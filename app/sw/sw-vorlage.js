@@ -8,7 +8,7 @@
  * 2. Mitteilungen bei Spielaufruf: Ein Tipp auf die Mitteilung holt die geöffnete App nach vorn.
  */
 const VERSION = '__VERSION__';
-const CACHE = `tt-turnier-${VERSION}`;
+const CACHE = `ttgpt-offline-${VERSION}`;
 const DATEIEN = __DATEIEN__;
 
 self.addEventListener('install', (e) => {
@@ -25,7 +25,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((namen) => Promise.all(namen.filter((n) => n.startsWith('tt-turnier-') && n !== CACHE).map((n) => caches.delete(n))))
+      .then((namen) => Promise.all(namen.filter((n) => n.startsWith('ttgpt-offline-') && n !== CACHE).map((n) => caches.delete(n))))
       .then(() => self.clients.claim()),
   );
 });
@@ -91,7 +91,7 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((fenster) => {
-      for (const f of fenster) if ('focus' in f) return f.focus();
+      for (const f of fenster) if ('focus' in f && f.url.startsWith(self.registration.scope)) return f.focus();
       return self.clients.openWindow ? self.clients.openWindow('./') : undefined;
     }),
   );

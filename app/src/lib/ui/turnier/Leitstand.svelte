@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { gptLocalStorage } from '../../gptSpeicher';
   import type { Snippet } from 'svelte';
   import { ART, PAUSE_MAX_SPIELER, PAUSE_WAHL } from '@shared/protokoll';
   import { T } from '../../texte';
@@ -78,7 +79,7 @@
   function ansichtLesen(): Ansicht {
     const std: Ansicht = { seite: 'links', liste: breitAnfang, reihen: 2, sort: 'verein', nachVorname: true, pauseMin: 15, tab: 'offen' };
     try {
-      const x = JSON.parse(localStorage.getItem(ANSICHT_SCHLUESSEL) ?? 'null') as Partial<Ansicht> | null;
+      const x = JSON.parse(gptLocalStorage.getItem(ANSICHT_SCHLUESSEL) ?? 'null') as Partial<Ansicht> | null;
       if (!x || typeof x !== 'object') return std;
       return {
         seite: x.seite === 'rechts' ? 'rechts' : 'links',
@@ -97,7 +98,7 @@
   function ansichtSetzen(neu: Partial<Ansicht>) {
     ansicht = { ...ansicht, ...neu };
     try {
-      localStorage.setItem(ANSICHT_SCHLUESSEL, JSON.stringify(ansicht));
+      gptLocalStorage.setItem(ANSICHT_SCHLUESSEL, JSON.stringify(ansicht));
     } catch {
       /* ohne Speicher gilt die Ansicht nur bis zum Neuladen */
     }

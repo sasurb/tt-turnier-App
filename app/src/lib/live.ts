@@ -1,3 +1,4 @@
+import { gptLocalStorage } from './gptSpeicher';
 /** Einstellungen der Live-Anzeige – je Gerät und Turnier (Beamer-Laptop, Fernseher in der Halle) */
 export interface LiveEinstellungen {
   /** Seitenwechsel in Sekunden (0 = aus, Blättern mit Pfeiltasten) */
@@ -31,7 +32,7 @@ export const LIVE_STANDARD: LiveEinstellungen = {
 
 export function liveEinstellungen(turnier: string): LiveEinstellungen {
   try {
-    const t = localStorage.getItem(`tt-live-${turnier}`);
+    const t = gptLocalStorage.getItem(`tt-live-${turnier}`);
     return t ? { ...LIVE_STANDARD, ...(JSON.parse(t) as Partial<LiveEinstellungen>), ansage: false } : { ...LIVE_STANDARD };
   } catch {
     return { ...LIVE_STANDARD };
@@ -40,7 +41,7 @@ export function liveEinstellungen(turnier: string): LiveEinstellungen {
 
 export function setzeLiveEinstellungen(turnier: string, e: LiveEinstellungen) {
   try {
-    localStorage.setItem(`tt-live-${turnier}`, JSON.stringify(e));
+    gptLocalStorage.setItem(`tt-live-${turnier}`, JSON.stringify(e));
   } catch {
     /* privater Modus */
   }
