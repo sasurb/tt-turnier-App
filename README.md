@@ -1,4 +1,13 @@
-# Tischtennis-Turnier
+# Tischtennis-Turnier – GPT-Version
+
+Eigenständige Weiterentwicklung von [sasurb/tt-turnier](https://github.com/sasurb/tt-turnier), Basis 0.29.1.
+Die Anwendung wird ausschließlich unter https://saschaurban.de/tt-turnier_gpt/ veröffentlicht.
+Die MySQL-Tabellen tragen fest das Präfix `gpt_`. Alle Konten und Turniere starten unabhängig vom Original.
+Browser-Speicher und Service-Worker-Cache besitzen einen eigenen Namensraum.
+Dies ist eine softwareseitige Isolation, keine separate MySQL-Berechtigung oder Browser-Origin.
+Der Upload wird nur für die exakt vorgesehenen GPT-Verzeichnisse freigegeben.
+Mailversand ist während der ersten Testphase deaktiviert. Die Lizenz und Urheberhinweise bleiben erhalten.
+
 
 Kostenlose Open-Source-Web-App für Tischtennisturniere auf **Handy und Tablet**: Turniere anlegen,
 Spieler auslosen, Ergebnisse eintragen, auf mehreren Geräten gleichzeitig.

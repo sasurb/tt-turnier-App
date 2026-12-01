@@ -43,6 +43,6 @@ Options -Indexes
 </IfModule>
 HT
 # Markierung: Dieser Ordner gehört der App (der Deploy löscht nur in eigenen Ordnern)
-printf 'tt-turnier\n' > "$ZIEL/public/.tt-turnier-app"
+printf 'tt-turnier-gpt\n' > "$ZIEL/public/.tt-turnier-gpt-app"
 git rev-parse --short HEAD > "$ZIEL/public/version.txt" 2>/dev/null || date -u +%Y%m%d%H%M > "$ZIEL/public/version.txt"
 echo "Paket gebaut: $ZIEL"
