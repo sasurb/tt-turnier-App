@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { gptLocalStorage } from '../../gptSpeicher';
   import { gruppeVorlaeufig, vorlaeufigePlatzierungen, wertungVorlaeufig } from '../../engine/modell';
   import { alsEineAktion } from '../../aktion';
   import { ART } from '@shared/protokoll';
@@ -37,7 +38,7 @@
   const ANSICHT = 'tt-tabellen-ansicht';
   function ansichtLesen(): Record<string, BaumWahl> {
     try {
-      const x = JSON.parse(localStorage.getItem(ANSICHT) ?? '{}') as unknown;
+      const x = JSON.parse(gptLocalStorage.getItem(ANSICHT) ?? '{}') as unknown;
       return x && typeof x === 'object' ? (x as Record<string, BaumWahl>) : {};
     } catch {
       return {};
@@ -50,7 +51,7 @@
     if (!k) return;
     ansichten = { ...ansichten, [k.id]: w };
     try {
-      localStorage.setItem(ANSICHT, JSON.stringify(ansichten));
+      gptLocalStorage.setItem(ANSICHT, JSON.stringify(ansichten));
     } catch {
       /* ohne Speicher gilt die Wahl bis zum Neuladen */
     }

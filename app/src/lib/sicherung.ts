@@ -1,3 +1,4 @@
+import { gptLocalStorage } from './gptSpeicher';
 import { SICHERUNG_FORMAT, type Sicherung, type SicherungTakt } from '@shared/protokoll';
 import type { LokalesEreignis } from './engine/typen';
 import { nativ } from './nativ';
@@ -141,7 +142,7 @@ const schluessel = (id: string) => `tt.sicherung.${id}`;
 
 export function lokaleSicherung(id: string): LokaleSicherung {
   try {
-    const roh = localStorage.getItem(schluessel(id));
+    const roh = gptLocalStorage.getItem(schluessel(id));
     if (roh) return { takt: 30, zuletzt: null, anzahl: 0, ...(JSON.parse(roh) as Partial<LokaleSicherung>) };
   } catch {
     /* gesperrt */
@@ -151,7 +152,7 @@ export function lokaleSicherung(id: string): LokaleSicherung {
 
 export function setzeLokaleSicherung(id: string, s: LokaleSicherung) {
   try {
-    localStorage.setItem(schluessel(id), JSON.stringify(s));
+    gptLocalStorage.setItem(schluessel(id), JSON.stringify(s));
   } catch {
     /* gesperrt */
   }
