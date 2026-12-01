@@ -23,6 +23,13 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
+      - name: Browser-Speicher-Isolation statisch prüfen
+        working-directory: .
+        run: |
+          if git grep -nE '(localStorage|sessionStorage)[[:space:]]*\.(getItem|setItem|removeItem|clear|key)' -- app/src ':!*.test.ts'; then
+            echo "::error::Direkter Zugriff auf Browser-Speicher; GPT-Wrapper verwenden."
+            exit 1
+          fi
       - run: npm ci
       - run: npm run check
       - run: npm test

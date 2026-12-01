@@ -169,16 +169,16 @@ final class Api
     /** Geheimnis des Servers (für Prüfsummen in Links, z. B. Abmelden vom Verteiler); beim ersten Bedarf erzeugt */
     public function geheimnis(): string
     {
-        $z = $this->db->eine("SELECT wert FROM meta WHERE schluessel = 'geheimnis'");
+        $z = $this->db->eine("SELECT wert FROM gpt_meta WHERE schluessel = 'geheimnis'");
         if ($z !== null && strlen((string)$z['wert']) === 64) {
             return (string)$z['wert'];
         }
         try {
-            $this->db->ausfuehren("INSERT INTO meta (schluessel, wert) VALUES ('geheimnis', ?)", [bin2hex(random_bytes(32))]);
+            $this->db->ausfuehren("INSERT INTO gpt_meta (schluessel, wert) VALUES ('geheimnis', ?)", [bin2hex(random_bytes(32))]);
         } catch (\PDOException) {
             // gleichzeitig angelegt
         }
-        return (string)($this->db->eine("SELECT wert FROM meta WHERE schluessel = 'geheimnis'")['wert'] ?? '');
+        return (string)($this->db->eine("SELECT wert FROM gpt_meta WHERE schluessel = 'geheimnis'")['wert'] ?? '');
     }
 
     public function jetzt(): int
@@ -353,7 +353,7 @@ final class Api
     public function anzahlVersuche(string $schluessel, int $fenster): int
     {
         $grenze = $this->jetzt() - $fenster;
-        return (int)($this->db->eine('SELECT COUNT(*) AS n FROM versuche WHERE schluessel = ? AND zeit >= ?', [$schluessel, $grenze])['n'] ?? 0);
+        return (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_versuche WHERE schluessel = ? AND zeit >= ?', [$schluessel, $grenze])['n'] ?? 0);
     }
 
     /** Höchstens $max Vorgänge je Fenster (z. B. neue Konten je IP und Stunde); zählt diesen Vorgang mit. */
@@ -444,19 +444,19 @@ final class Api
 
     public function fehlversuch(string $schluessel): void
     {
-        $this->db->ausfuehren('INSERT INTO versuche (schluessel, zeit) VALUES (?, ?)', [$schluessel, $this->jetzt()]);
+        $this->db->ausfuehren('INSERT INTO gpt_versuche (schluessel, zeit) VALUES (?, ?)', [$schluessel, $this->jetzt()]);
     }
 
     public function versucheLoeschen(string $schluessel): void
     {
-        $this->db->ausfuehren('DELETE FROM versuche WHERE schluessel = ?', [$schluessel]);
+        $this->db->ausfuehren('DELETE FROM gpt_versuche WHERE schluessel = ?', [$schluessel]);
     }
 
     private function neuesToken(?int $kontoId, ?string $turnierId, string $rolle, string $name, ?string $bezug = null, bool $helfer = false): string
     {
         $token = bin2hex(random_bytes(32));
         $this->db->ausfuehren(
-            'INSERT INTO sitzungen (token_hash, konto_id, turnier_id, rolle, name, ablauf, bezug, helfer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO gpt_sitzungen (token_hash, konto_id, turnier_id, rolle, name, ablauf, bezug, helfer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [hash('sha256', $token), $kontoId, $turnierId, $rolle, $name, $this->jetzt() + self::SITZUNG_DAUER, $bezug, $helfer ? 1 : 0]
         );
         return $token;
@@ -468,18 +468,18 @@ final class Api
         if ($a->token === null || !preg_match('/^[a-f0-9]{64}$/', $a->token)) {
             return null;
         }
-        $s = $this->db->eine('SELECT * FROM sitzungen WHERE token_hash = ?', [hash('sha256', $a->token)]);
+        $s = $this->db->eine('SELECT * FROM gpt_sitzungen WHERE token_hash = ?', [hash('sha256', $a->token)]);
         if ($s === null || (int)$s['ablauf'] < $this->jetzt()) {
             return null;
         }
         if ($s['konto_id'] !== null) {
-            $k = $this->db->eine('SELECT gesperrt, aktiv FROM konten WHERE id = ?', [(int)$s['konto_id']]);
+            $k = $this->db->eine('SELECT gesperrt, aktiv FROM gpt_konten WHERE id = ?', [(int)$s['konto_id']]);
             if ($k === null || (int)$k['gesperrt'] === 1) {
                 throw new ApiFehler('gesperrt', 'Dieses Konto ist gesperrt.');
             }
             // Nutzung merken (höchstens stündlich): Grundlage für die Löschung inaktiver Konten
             if ((int)($k['aktiv'] ?? 0) < $this->jetzt() - 3600) {
-                $this->db->ausfuehren('UPDATE konten SET aktiv = ?, erinnert = NULL WHERE id = ?', [$this->jetzt(), (int)$s['konto_id']]);
+                $this->db->ausfuehren('UPDATE gpt_konten SET aktiv = ?, erinnert = NULL WHERE id = ?', [$this->jetzt(), (int)$s['konto_id']]);
             }
         }
         return [
@@ -520,7 +520,7 @@ final class Api
 
     public function bedingungenAngenommen(int $konto): bool
     {
-        $k = $this->db->eine('SELECT rolle, bedingungen FROM konten WHERE id = ?', [$konto]);
+        $k = $this->db->eine('SELECT rolle, bedingungen FROM gpt_konten WHERE id = ?', [$konto]);
         return $k !== null && ($k['rolle'] === 'admin' || (string)($k['bedingungen'] ?? '') === self::BEDINGUNGEN_FASSUNG);
     }
 
@@ -531,10 +531,10 @@ final class Api
         if (($a->rumpf['zustimmung'] ?? false) !== true || ($a->rumpf['volljaehrig'] ?? false) !== true) {
             throw new ApiFehler('ungueltig', 'Bitte den Nutzungsbedingungen zustimmen und bestätigen, dass du mindestens 18 Jahre alt bist.');
         }
-        $this->db->ausfuehren('UPDATE konten SET bedingungen = ? WHERE id = ?', [self::BEDINGUNGEN_FASSUNG, (int)$s['konto_id']]);
+        $this->db->ausfuehren('UPDATE gpt_konten SET bedingungen = ? WHERE id = ?', [self::BEDINGUNGEN_FASSUNG, (int)$s['konto_id']]);
         // Spartenleitung: Zustimmung gilt auch als AVV der Sparte(n), für die sie noch fehlt
-        foreach ($this->db->alle("SELECT sparte_id FROM mitglieder WHERE konto_id = ? AND rolle = 'spartenleitung'", [(int)$s['konto_id']]) as $m) {
-            $this->db->ausfuehren('UPDATE sparten SET avv = ?, avv_konto = ? WHERE id = ? AND avv IS NULL', [$this->jetzt(), (int)$s['konto_id'], (int)$m['sparte_id']]);
+        foreach ($this->db->alle("SELECT sparte_id FROM gpt_mitglieder WHERE konto_id = ? AND rolle = 'spartenleitung'", [(int)$s['konto_id']]) as $m) {
+            $this->db->ausfuehren('UPDATE gpt_sparten SET avv = ?, avv_konto = ? WHERE id = ? AND avv IS NULL', [$this->jetzt(), (int)$s['konto_id'], (int)$m['sparte_id']]);
         }
         return $this->kontoVoll((int)$s['konto_id']);
     }
@@ -542,7 +542,7 @@ final class Api
     /** Konto mit Sparten, Ausschüssen und Stand der Bedingungen (Anmeldung, ich) */
     private function kontoVoll(int $kontoId): array
     {
-        $k = $this->db->eine('SELECT * FROM konten WHERE id = ?', [$kontoId]);
+        $k = $this->db->eine('SELECT * FROM gpt_konten WHERE id = ?', [$kontoId]);
         return self::kontoAusgabe($k) + $this->sparten->fuerKonto($kontoId)
             + ['bedingungen' => $k['rolle'] === 'admin' || (string)($k['bedingungen'] ?? '') === self::BEDINGUNGEN_FASSUNG];
     }
@@ -552,7 +552,7 @@ final class Api
     {
         $bremse = 'loeschen|' . $a->ip;
         $this->bremse($bremse);
-        $k = $this->db->eine('SELECT passwort_hash FROM konten WHERE id = ?', [$kontoId]);
+        $k = $this->db->eine('SELECT passwort_hash FROM gpt_konten WHERE id = ?', [$kontoId]);
         if ($k === null || !password_verify((string)($a->rumpf['passwort'] ?? ''), (string)$k['passwort_hash'])) {
             $this->fehlversuch($bremse);
             throw new ApiFehler('falsche_zugangsdaten', 'Das Passwort ist falsch.');
@@ -561,7 +561,7 @@ final class Api
 
     private function eingerichtet(): bool
     {
-        return $this->db->eine("SELECT id FROM konten WHERE rolle = 'admin' LIMIT 1") !== null;
+        return $this->db->eine("SELECT id FROM gpt_konten WHERE rolle = 'admin' LIMIT 1") !== null;
     }
 
     /** @param array<string,mixed> $z */
@@ -625,8 +625,8 @@ final class Api
         $id = self::turnierId($id);
         $t = preg_match(self::TURNIER_ID_MUSTER, $id)
             ? $this->db->eine(
-                'SELECT t.*, v.name AS veranstalter FROM turniere t LEFT JOIN sparten sp ON sp.id = t.sparte_id
-                 LEFT JOIN vereine v ON v.id = sp.verein_id WHERE t.id = ?',
+                'SELECT t.*, v.name AS veranstalter FROM gpt_turniere t LEFT JOIN gpt_sparten sp ON sp.id = t.sparte_id
+                 LEFT JOIN gpt_vereine v ON v.id = sp.verein_id WHERE t.id = ?',
                 [$id]
             )
             : null;
@@ -662,8 +662,8 @@ final class Api
     /** Kennung weder vergeben noch nach einer Löschung gesperrt */
     private function kennungFrei(string $id): bool
     {
-        return $this->db->eine('SELECT id FROM turniere WHERE id = ?', [$id]) === null
-            && $this->db->eine('SELECT id FROM kennungen_gesperrt WHERE id = ? AND bis >= ?', [$id, $this->jetzt()]) === null;
+        return $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ?', [$id]) === null
+            && $this->db->eine('SELECT id FROM gpt_kennungen_gesperrt WHERE id = ? AND bis >= ?', [$id, $this->jetzt()]) === null;
     }
 
     /** Wunschkennung prüfen (4–12 Zeichen A–Z, 0–9, Bindestrich, nicht am Rand) */
@@ -703,7 +703,7 @@ final class Api
         if ($s['rolle'] !== 'helfer' || $s['turnier_id'] === null || $s['bezug'] === null) {
             return [];
         }
-        $c = $this->db->eine("SELECT aufgaben FROM codes WHERE turnier_id = ? AND rolle = 'helfer' AND bezug = ?", [$s['turnier_id'], $s['bezug']]);
+        $c = $this->db->eine("SELECT aufgaben FROM gpt_codes WHERE turnier_id = ? AND rolle = 'helfer' AND bezug = ?", [$s['turnier_id'], $s['bezug']]);
         return $c === null ? [] : self::aufgabenLesen($c['aufgaben']);
     }
 
@@ -750,11 +750,11 @@ final class Api
         $email = $this->email($a);
         $pw = $this->passwortFeld($a);
         $this->db->ausfuehren(
-            'INSERT INTO konten (name, email, passwort_hash, rolle, gesperrt, angelegt, aktiv) VALUES (?, ?, ?, ?, 0, ?, ?)',
+            'INSERT INTO gpt_konten (name, email, passwort_hash, rolle, gesperrt, angelegt, aktiv) VALUES (?, ?, ?, ?, 0, ?, ?)',
             [$name, $email, password_hash($pw, PASSWORD_DEFAULT), 'admin', $this->jetzt(), $this->jetzt()]
         );
         // Eigene Sparte für den Betreiber (Tests, Vorführung); weitere legt er wie jedes Konto an
-        $k = $this->db->eine('SELECT id FROM konten WHERE email = ?', [$email]);
+        $k = $this->db->eine('SELECT id FROM gpt_konten WHERE email = ?', [$email]);
         $this->sparten->neueSparte(is_string($a->rumpf['verein'] ?? null) && trim($a->rumpf['verein']) !== '' ? $this->text($a, 'verein', 2, 160) : $name, 'Tischtennis', (int)$k['id'], true);
         $this->versucheLoeschen($schluessel);
         return ['ok' => true];
@@ -769,7 +769,7 @@ final class Api
         $pw = (string)($a->rumpf['passwort'] ?? '');
         $schluessel = 'login|' . $a->ip;
         $this->bremse($schluessel);
-        $k = $this->db->eine('SELECT * FROM konten WHERE email = ?', [$email]);
+        $k = $this->db->eine('SELECT * FROM gpt_konten WHERE email = ?', [$email]);
         if ($k === null || !password_verify($pw, (string)$k['passwort_hash'])) {
             $this->fehlversuch($schluessel);
             throw new ApiFehler('falsche_zugangsdaten', 'E-Mail oder Passwort ist falsch.');
@@ -779,7 +779,7 @@ final class Api
         }
         $this->versucheLoeschen($schluessel);
         if (password_needs_rehash((string)$k['passwort_hash'], PASSWORD_DEFAULT)) {
-            $this->db->ausfuehren('UPDATE konten SET passwort_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), (int)$k['id']]);
+            $this->db->ausfuehren('UPDATE gpt_konten SET passwort_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), (int)$k['id']]);
         }
         return $this->anmeldungAusgeben((int)$k['id']);
     }
@@ -787,8 +787,8 @@ final class Api
     /** Anmeldung abschließen: Zeitpunkte setzen, Token ausgeben. */
     private function anmeldungAusgeben(int $kontoId): array
     {
-        $this->db->ausfuehren('UPDATE konten SET letzte_anmeldung = ?, aktiv = ?, erinnert = NULL WHERE id = ?', [$this->jetzt(), $this->jetzt(), $kontoId]);
-        $k = $this->db->eine('SELECT * FROM konten WHERE id = ?', [$kontoId]);
+        $this->db->ausfuehren('UPDATE gpt_konten SET letzte_anmeldung = ?, aktiv = ?, erinnert = NULL WHERE id = ?', [$this->jetzt(), $this->jetzt(), $kontoId]);
+        $k = $this->db->eine('SELECT * FROM gpt_konten WHERE id = ?', [$kontoId]);
         $token = $this->neuesToken($kontoId, null, (string)$k['rolle'], (string)$k['name']);
         return ['token' => $token, 'konto' => $this->kontoVoll($kontoId)];
     }
@@ -796,7 +796,7 @@ final class Api
     private function logout(Anfrage $a): array
     {
         if ($a->token !== null) {
-            $this->db->ausfuehren('DELETE FROM sitzungen WHERE token_hash = ?', [hash('sha256', $a->token)]);
+            $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE token_hash = ?', [hash('sha256', $a->token)]);
         }
         return ['ok' => true];
     }
@@ -826,15 +826,15 @@ final class Api
     private function passwortAendern(Anfrage $a): array
     {
         $s = $this->konto($a, false, true);
-        $k = $this->db->eine('SELECT * FROM konten WHERE id = ?', [$s['konto_id']]);
+        $k = $this->db->eine('SELECT * FROM gpt_konten WHERE id = ?', [$s['konto_id']]);
         $alt = (string)($a->rumpf['alt'] ?? '');
         if ($k === null || !password_verify($alt, (string)$k['passwort_hash'])) {
             throw new ApiFehler('falsche_zugangsdaten', 'Das bisherige Passwort ist falsch.');
         }
         $neu = $this->passwortFeld($a, 'neu');
-        $this->db->ausfuehren('UPDATE konten SET passwort_hash = ? WHERE id = ?', [password_hash($neu, PASSWORD_DEFAULT), $s['konto_id']]);
+        $this->db->ausfuehren('UPDATE gpt_konten SET passwort_hash = ? WHERE id = ?', [password_hash($neu, PASSWORD_DEFAULT), $s['konto_id']]);
         // Alle anderen Sitzungen dieses Kontos beenden
-        $this->db->ausfuehren('DELETE FROM sitzungen WHERE konto_id = ? AND token_hash <> ?', [$s['konto_id'], hash('sha256', (string)$a->token)]);
+        $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE konto_id = ? AND token_hash <> ?', [$s['konto_id'], hash('sha256', (string)$a->token)]);
         return ['ok' => true];
     }
 
@@ -842,8 +842,8 @@ final class Api
     {
         $this->konto($a, true);
         $zeilen = $this->db->alle(
-            'SELECT k.*, (SELECT COUNT(*) FROM turniere t WHERE t.konto_id = k.id) AS turniere
-             FROM konten k ORDER BY k.rolle, k.name'
+            'SELECT k.*, (SELECT COUNT(*) FROM gpt_turniere t WHERE t.konto_id = k.id) AS turniere
+             FROM gpt_konten k ORDER BY k.rolle, k.name'
         );
         return ['konten' => array_map([self::class, 'kontoAusgabe'], $zeilen)];
     }
@@ -856,7 +856,7 @@ final class Api
         $pw = $this->passwortFeld($a);
         try {
             $this->db->ausfuehren(
-                'INSERT INTO konten (name, email, passwort_hash, rolle, gesperrt, angelegt, aktiv) VALUES (?, ?, ?, ?, 0, ?, ?)',
+                'INSERT INTO gpt_konten (name, email, passwort_hash, rolle, gesperrt, angelegt, aktiv) VALUES (?, ?, ?, ?, 0, ?, ?)',
                 [$name, $email, password_hash($pw, PASSWORD_DEFAULT), 'veranstalter', $this->jetzt(), $this->jetzt()]
             );
         } catch (\PDOException $e) {
@@ -865,7 +865,7 @@ final class Api
             }
             throw $e;
         }
-        $k = $this->db->eine('SELECT * FROM konten WHERE email = ?', [$email]);
+        $k = $this->db->eine('SELECT * FROM gpt_konten WHERE email = ?', [$email]);
         // Eigene Sparte; Nutzungsbedingungen und AVV bestätigt die Person beim ersten Anmelden
         $this->sparten->neueSparte(is_string($a->rumpf['verein'] ?? null) && trim($a->rumpf['verein']) !== '' ? $this->text($a, 'verein', 2, 160) : $name, 'Tischtennis', (int)$k['id'], false);
         return ['konto' => self::kontoAusgabe($k)];
@@ -882,13 +882,13 @@ final class Api
         if ($id === $s['konto_id']) {
             throw new ApiFehler('ungueltig', 'Das eigene Konto kann nicht gesperrt werden.');
         }
-        $k = $this->db->eine('SELECT * FROM konten WHERE id = ?', [$id]);
+        $k = $this->db->eine('SELECT * FROM gpt_konten WHERE id = ?', [$id]);
         if ($k === null) {
             throw new ApiFehler('nicht_gefunden', 'Konto nicht gefunden.');
         }
-        $this->db->ausfuehren('UPDATE konten SET gesperrt = ? WHERE id = ?', [$gesperrt ? 1 : 0, $id]);
+        $this->db->ausfuehren('UPDATE gpt_konten SET gesperrt = ? WHERE id = ?', [$gesperrt ? 1 : 0, $id]);
         if ($gesperrt) {
-            $this->db->ausfuehren('DELETE FROM sitzungen WHERE konto_id = ?', [$id]);
+            $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE konto_id = ?', [$id]);
         }
         $k['gesperrt'] = $gesperrt ? 1 : 0;
         return ['konto' => self::kontoAusgabe($k)];
@@ -902,12 +902,12 @@ final class Api
     public function anmeldungFreigabe(array $t): array
     {
         // ab 0.17 je Sparte: Alter der Sparte bzw. Freigabe durch den Administrator; Sparten des Admins immer
-        $sp = $t['sparte_id'] === null ? null : $this->db->eine('SELECT angelegt, anmeldung_frei FROM sparten WHERE id = ?', [(int)$t['sparte_id']]);
-        $k = $this->db->eine('SELECT rolle, gesperrt FROM konten WHERE id = ?', [(int)$t['konto_id']]);
+        $sp = $t['sparte_id'] === null ? null : $this->db->eine('SELECT angelegt, anmeldung_frei FROM gpt_sparten WHERE id = ?', [(int)$t['sparte_id']]);
+        $k = $this->db->eine('SELECT rolle, gesperrt FROM gpt_konten WHERE id = ?', [(int)$t['konto_id']]);
         if ($sp === null || $k === null || (int)$k['gesperrt'] === 1) {
             return ['erlaubt' => false, 'ab' => null];
         }
-        $adminSparte = $this->db->eine("SELECT k.id FROM mitglieder m JOIN konten k ON k.id = m.konto_id WHERE m.sparte_id = ? AND k.rolle = 'admin' LIMIT 1", [(int)$t['sparte_id']]) !== null;
+        $adminSparte = $this->db->eine("SELECT k.id FROM gpt_mitglieder m JOIN gpt_konten k ON k.id = m.konto_id WHERE m.sparte_id = ? AND k.rolle = 'admin' LIMIT 1", [(int)$t['sparte_id']]) !== null;
         if ($adminSparte || ($sp['anmeldung_frei'] !== null && (int)$sp['anmeldung_frei'] === 1)) {
             return ['erlaubt' => true, 'ab' => null];
         }
@@ -921,15 +921,15 @@ final class Api
     private function turniere(Anfrage $a): array
     {
         $s = $this->konto($a);
-        $sel = 'SELECT t.*, v.name AS veranstalter FROM turniere t LEFT JOIN sparten sp ON sp.id = t.sparte_id LEFT JOIN vereine v ON v.id = sp.verein_id';
+        $sel = 'SELECT t.*, v.name AS veranstalter FROM gpt_turniere t LEFT JOIN gpt_sparten sp ON sp.id = t.sparte_id LEFT JOIN gpt_vereine v ON v.id = sp.verein_id';
         if ($s['rolle'] === 'admin' && ($a->query['alle'] ?? '') === '1') {
             $zeilen = $this->db->alle("$sel ORDER BY t.angelegt DESC");
         } else {
             // Turniere der Sparten mit Spartenleitung und die mit eigenem Konto-Zugang
             $zeilen = $this->db->alle(
-                "$sel WHERE t.sparte_id IN (SELECT sparte_id FROM mitglieder WHERE konto_id = ? AND rolle = 'spartenleitung')
-                 OR (t.id IN (SELECT turnier_id FROM turnier_zugaenge WHERE konto_id = ?)
-                     AND t.sparte_id IN (SELECT sparte_id FROM mitglieder WHERE konto_id = ?))
+                "$sel WHERE t.sparte_id IN (SELECT sparte_id FROM gpt_mitglieder WHERE konto_id = ? AND rolle = 'spartenleitung')
+                 OR (t.id IN (SELECT turnier_id FROM gpt_turnier_zugaenge WHERE konto_id = ?)
+                     AND t.sparte_id IN (SELECT sparte_id FROM gpt_mitglieder WHERE konto_id = ?))
                  ORDER BY t.angelegt DESC",
                 [$s['konto_id'], $s['konto_id'], $s['konto_id']]
             );
@@ -945,7 +945,7 @@ final class Api
         if ($s['rolle'] === 'admin') {
             return;
         }
-        $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM turniere WHERE sparte_id = ?', [$sparte])['n'] ?? 0);
+        $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_turniere WHERE sparte_id = ?', [$sparte])['n'] ?? 0);
         if ($anzahl >= self::TURNIERE_JE_KONTO) {
             throw new ApiFehler('zu_gross', 'Die Sparte hat die Höchstzahl von ' . self::TURNIERE_JE_KONTO . ' Turnieren erreicht. Bitte alte Turniere löschen.');
         }
@@ -976,7 +976,7 @@ final class Api
             throw new ApiFehler('ungueltig', 'Löschfrist: 12 oder 24 Monate.');
         }
         $this->turnierGrenzenPruefen($s, (int)$sp['id']);
-        $konto = $this->db->eine('SELECT email FROM konten WHERE id = ?', [$s['konto_id']]);
+        $konto = $this->db->eine('SELECT email FROM gpt_konten WHERE id = ?', [$s['konto_id']]);
         $empfaenger = array_key_exists('sicherungAn', $a->rumpf ?? [])
             ? $this->empfaengerFeld($a->rumpf['sicherungAn'])
             : [(string)($konto['email'] ?? '')];
@@ -989,7 +989,7 @@ final class Api
         $id = is_string($wunsch) && trim($wunsch) !== '' ? $this->wunschKennung($wunsch) : $this->neueTurnierId();
         try {
             $this->db->ausfuehren(
-                'INSERT INTO turniere (id, konto_id, name, datum, leitung_hash, leitung_code, sicherung_an, sicherung_takt, angelegt, sparte_id, loeschen_nach)
+                'INSERT INTO gpt_turniere (id, konto_id, name, datum, leitung_hash, leitung_code, sicherung_an, sicherung_takt, angelegt, sparte_id, loeschen_nach)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [$id, $s['konto_id'], $name, $datum, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), null,
                  json_encode(array_values(array_filter($empfaenger))), 30, $this->jetzt(), (int)$sp['id'], $frist]
@@ -1002,7 +1002,7 @@ final class Api
         }
         // Turnierleitung (nicht Spartenleitung): Zugang zum eigenen Turnier
         if (!$sp['_leitung']) {
-            $this->db->ausfuehren('INSERT INTO turnier_zugaenge (turnier_id, konto_id, angelegt) VALUES (?, ?, ?)', [$id, (int)$s['konto_id'], $this->jetzt()]);
+            $this->db->ausfuehren('INSERT INTO gpt_turnier_zugaenge (turnier_id, konto_id, angelegt) VALUES (?, ?, ?)', [$id, (int)$s['konto_id'], $this->jetzt()]);
         }
         $this->turnierGezaehlt($s);
         $t = $this->turnierLaden($id);
@@ -1031,7 +1031,7 @@ final class Api
                 if ($s['konto_id'] !== null) {
                     $aus['identitaet'] = 'konto:' . $aus['rechte'] . ':' . $s['konto_id'];
                 } else {
-                    $c = $this->db->eine('SELECT c.* FROM codes c JOIN sitzungen s ON s.turnier_id = c.turnier_id
+                    $c = $this->db->eine('SELECT c.* FROM gpt_codes c JOIN gpt_sitzungen s ON s.turnier_id = c.turnier_id
                         AND s.rolle = c.rolle AND s.bezug = c.bezug
                         WHERE s.token_hash = ? AND c.gesperrt = 0', [hash('sha256', $a->token)]);
                     if ($c !== null) $aus['identitaet'] = $this->kennungsIdentitaet($c);
@@ -1076,7 +1076,7 @@ final class Api
             $this->db->anfangen();
             try {
                 $sperre = $this->db->treiber === 'mysql' ? ' FOR UPDATE' : '';
-                $c = $this->db->eine('SELECT * FROM codes WHERE turnier_id = ? AND code = ? AND gesperrt = 0' . $sperre, [$t['id'], $code]);
+                $c = $this->db->eine('SELECT * FROM gpt_codes WHERE turnier_id = ? AND code = ? AND gesperrt = 0' . $sperre, [$t['id'], $code]);
                 if ($c !== null) {
                     $rolle = (string)$c['rolle'];
                     $helfer = $rolle === 'spieler' && (int)$c['helfer'] === 1;
@@ -1116,7 +1116,7 @@ final class Api
         $t = $this->turnierLaden((string)($a->query['turnier'] ?? ''));
         $ab = (int)($a->query['ab'] ?? 0);
         $zeilen = $this->db->alle(
-            'SELECT * FROM ereignisse WHERE turnier_id = ? AND seq > ? ORDER BY seq LIMIT ' . (self::MAX_EREIGNISSE + 1),
+            'SELECT * FROM gpt_ereignisse WHERE turnier_id = ? AND seq > ? ORDER BY seq LIMIT ' . (self::MAX_EREIGNISSE + 1),
             [$t['id'], $ab]
         );
         $mehr = count($zeilen) > self::MAX_EREIGNISSE;
@@ -1125,7 +1125,7 @@ final class Api
         }
         // Bis hierher gelesen (auch wenn der Datenschutz-Filter Einträge weglässt)
         $bis = $zeilen === [] ? $ab : (int)$zeilen[count($zeilen) - 1]['seq'];
-        $hoechste = (int)($this->db->eine('SELECT MAX(seq) AS m FROM ereignisse WHERE turnier_id = ?', [$t['id']])['m'] ?? 0);
+        $hoechste = (int)($this->db->eine('SELECT MAX(seq) AS m FROM gpt_ereignisse WHERE turnier_id = ?', [$t['id']])['m'] ?? 0);
         $this->sicherungPruefen($t, $hoechste, false);
         $sicht = $this->sicht($a, $t);
         $liste = array_map(static fn(array $z): array => [
@@ -1220,7 +1220,7 @@ final class Api
     private function mannschaftenLaut(string $turnierId): array
     {
         $zeilen = $this->db->alle(
-            "SELECT daten FROM ereignisse WHERE turnier_id = ? AND art = 'mannschaft.gemeldet' AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq",
+            "SELECT daten FROM gpt_ereignisse WHERE turnier_id = ? AND art = 'mannschaft.gemeldet' AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq",
             [$turnierId]
         );
         $aus = [];
@@ -1246,7 +1246,7 @@ final class Api
     {
         $aus = ['ersatz' => 0, 'wechsel' => false, 'e_ersatz' => 0, 'e_wechsel' => false];
         $zeilen = $this->db->alle(
-            "SELECT art, daten FROM ereignisse WHERE turnier_id = ? AND art IN ('konkurrenz.angelegt', 'konkurrenz.geaendert', 'phase.gestartet') AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq",
+            "SELECT art, daten FROM gpt_ereignisse WHERE turnier_id = ? AND art IN ('konkurrenz.angelegt', 'konkurrenz.geaendert', 'phase.gestartet') AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq",
             [$turnierId]
         );
         $gestartet = false;
@@ -1367,7 +1367,7 @@ final class Api
             }
         }
         $bisher = $this->db->alle(
-            "SELECT daten FROM ereignisse WHERE turnier_id = ? AND art = 'mannschaft.aufgestellt' AND daten LIKE ?",
+            "SELECT daten FROM gpt_ereignisse WHERE turnier_id = ? AND art = 'mannschaft.aufgestellt' AND daten LIKE ?",
             [$turnierId, '%' . $m . '%']
         );
         $n = 0;
@@ -1397,7 +1397,7 @@ final class Api
     private function verdeckteAufstellungen(string $turnierId, ?string $bezug): array
     {
         $zeilen = $this->db->alle(
-            "SELECT event_id, daten FROM ereignisse WHERE turnier_id = ? AND art = 'mannschaft.aufgestellt' ORDER BY seq",
+            "SELECT event_id, daten FROM gpt_ereignisse WHERE turnier_id = ? AND art = 'mannschaft.aufgestellt' ORDER BY seq",
             [$turnierId]
         );
         if ($zeilen === []) {
@@ -1458,7 +1458,7 @@ final class Api
     private function begleitpersonen(string $turnierId): array
     {
         $zeilen = $this->db->alle(
-            "SELECT daten FROM ereignisse WHERE turnier_id = ? AND art IN ('spieler.angelegt', 'spieler.geaendert') AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq",
+            "SELECT daten FROM gpt_ereignisse WHERE turnier_id = ? AND art IN ('spieler.angelegt', 'spieler.geaendert') AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq",
             [$turnierId]
         );
         // Vorsichtig: wer je als Begleitperson eingetragen war, bleibt für Zuschauer ohne Namen (auch bei Rücknahmen)
@@ -1481,7 +1481,7 @@ final class Api
     private function entfernteSpieler(string $turnierId): array
     {
         $zeilen = $this->db->alle(
-            "SELECT event_id, art, daten, autor_rolle FROM ereignisse WHERE turnier_id = ? AND art IN ('spieler.angelegt', 'spieler.entfernt', 'eintrag.zurueckgenommen') ORDER BY seq",
+            "SELECT event_id, art, daten, autor_rolle FROM gpt_ereignisse WHERE turnier_id = ? AND art IN ('spieler.angelegt', 'spieler.entfernt', 'eintrag.zurueckgenommen') ORDER BY seq",
             [$turnierId]
         );
         return self::entfernteAus(array_map(static fn(array $z): array => [
@@ -1601,7 +1601,7 @@ final class Api
     {
         // Index (turnier_id, art, seq); LIKE als Vorfilter, gültig ist nur das Feld im JSON
         $zeilen = $this->db->alle(
-            "SELECT daten FROM ereignisse WHERE turnier_id = ? AND art = 'turnier.daten' AND autor_rolle IN ('leitung', 'admin', 'veranstalter') AND daten LIKE ? ORDER BY seq DESC",
+            "SELECT daten FROM gpt_ereignisse WHERE turnier_id = ? AND art = 'turnier.daten' AND autor_rolle IN ('leitung', 'admin', 'veranstalter') AND daten LIKE ? ORDER BY seq DESC",
             [$turnierId, '%"' . $feld . '"%']
         );
         foreach ($zeilen as $z) {
@@ -1705,7 +1705,7 @@ final class Api
         }
         $rolle = $s['rolle'] === 'admin' || $s['rolle'] === 'veranstalter' ? 'leitung' : $s['rolle'];
         // Obergrenze je Turnier (128 Spieler brauchen einige tausend Einträge)
-        $bisher = (int)($this->db->eine('SELECT COUNT(*) AS n FROM ereignisse WHERE turnier_id = ?', [$t['id']])['n'] ?? 0);
+        $bisher = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_ereignisse WHERE turnier_id = ?', [$t['id']])['n'] ?? 0);
         if ($bisher + count($liste) > self::MAX_JE_TURNIER) {
             throw new ApiFehler('zu_gross', 'Das Turnier hat die Höchstzahl an Einträgen erreicht.');
         }
@@ -1733,7 +1733,7 @@ final class Api
             // Reihenfolge sichtbar, in der sie vergeben wurden. Sonst könnte ein Gerät, das
             // gerade abholt, eine kleinere Laufnummer überspringen. (SQLite sperrt ohnehin.)
             if ($this->db->treiber === 'mysql') {
-                $this->db->eine('SELECT id FROM turniere WHERE id = ? FOR UPDATE', [$t['id']]);
+                $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ? FOR UPDATE', [$t['id']]);
             }
             foreach ($liste as $e) {
                 $e = $e instanceof \stdClass ? get_object_vars($e) : $e;
@@ -1785,7 +1785,7 @@ final class Api
             $this->db->zurueckrollen();
             throw $x;
         }
-        $hoechste = (int)($this->db->eine('SELECT MAX(seq) AS m FROM ereignisse WHERE turnier_id = ?', [$t['id']])['m'] ?? 0);
+        $hoechste = (int)($this->db->eine('SELECT MAX(seq) AS m FROM gpt_ereignisse WHERE turnier_id = ?', [$t['id']])['m'] ?? 0);
         $abschluss = false;
         foreach ($liste as $e) {
             $e = $e instanceof \stdClass ? get_object_vars($e) : $e;
@@ -1839,7 +1839,7 @@ final class Api
 
     public function bankAenderungMailen(array $t, string $iban, string $wer): void
     {
-        $konto = $this->db->eine('SELECT email, name FROM konten WHERE id = ?', [(int)$t['konto_id']]);
+        $konto = $this->db->eine('SELECT email, name FROM gpt_konten WHERE id = ?', [(int)$t['konto_id']]);
         if ($konto === null) {
             return;
         }
@@ -1888,7 +1888,7 @@ final class Api
             throw new ApiFehler('ungueltig', 'Ereignis-Daten sind zu groß.');
         }
 
-        $vorhanden = $this->db->eine('SELECT seq FROM ereignisse WHERE turnier_id = ? AND event_id = ?', [$turnierId, $id]);
+        $vorhanden = $this->db->eine('SELECT seq FROM gpt_ereignisse WHERE turnier_id = ? AND event_id = ?', [$turnierId, $id]);
         if ($vorhanden !== null) {
             return (int)$vorhanden['seq'];
         }
@@ -1913,7 +1913,7 @@ final class Api
             }
         }
         $this->db->ausfuehren(
-            'INSERT INTO ereignisse (turnier_id, event_id, art, daten, zeit, geraet, autor_rolle, autor_name, empfangen, autor_bezug, autor_helfer, autor_aufgaben)
+            'INSERT INTO gpt_ereignisse (turnier_id, event_id, art, daten, zeit, geraet, autor_rolle, autor_name, empfangen, autor_bezug, autor_helfer, autor_aufgaben)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$turnierId, $id, $art, $json, $zeit, $geraet, $rolle, $name, $this->jetzt(), $bezug, $helfer ? 1 : 0,
              $rolle === 'helfer' && $aufgaben !== null ? json_encode(array_values($aufgaben)) : null]
@@ -1939,7 +1939,7 @@ final class Api
         $id = (string)$t['id'];
         $ende = null;
         $z = $this->db->eine(
-            "SELECT art, empfangen FROM ereignisse WHERE turnier_id = ? AND art IN ('turnier.abgeschlossen', 'turnier.wiedereroeffnet') AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq DESC LIMIT 1",
+            "SELECT art, empfangen FROM gpt_ereignisse WHERE turnier_id = ? AND art IN ('turnier.abgeschlossen', 'turnier.wiedereroeffnet') AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq DESC LIMIT 1",
             [$id]
         );
         if ($z !== null && $z['art'] === 'turnier.abgeschlossen') {
@@ -1955,7 +1955,7 @@ final class Api
             return 'nach';
         }
         $start = $this->db->eine(
-            "SELECT seq FROM ereignisse WHERE turnier_id = ? AND art = 'phase.gestartet' AND autor_rolle IN ('leitung', 'admin', 'veranstalter') LIMIT 1",
+            "SELECT seq FROM gpt_ereignisse WHERE turnier_id = ? AND art = 'phase.gestartet' AND autor_rolle IN ('leitung', 'admin', 'veranstalter') LIMIT 1",
             [$id]
         );
         return $start === null ? 'vor' : 'offen';
@@ -1964,7 +1964,7 @@ final class Api
     private function turnierEnddatum(string $id, string $startdatum): ?string
     {
         $zeilen = $this->db->alle(
-            "SELECT daten FROM ereignisse WHERE turnier_id = ? AND art = 'turnier.daten' AND autor_rolle = 'leitung' AND daten LIKE ? ORDER BY seq DESC",
+            "SELECT daten FROM gpt_ereignisse WHERE turnier_id = ? AND art = 'turnier.daten' AND autor_rolle = 'leitung' AND daten LIKE ? ORDER BY seq DESC",
             [$id, '%"enddatum"%']
         );
         foreach ($zeilen as $zeile) {
@@ -2022,16 +2022,16 @@ final class Api
         $this->db->anfangen();
         try {
             // SQLite hält bereits die Schreibsperre; unter MySQL serialisiert eine bestehende Zeile die seltenen Mailreservierungen.
-            if ($this->db->treiber === 'mysql') $this->db->eine("SELECT wert FROM meta WHERE schluessel = 'schema' FOR UPDATE");
-            if ($this->db->eine('SELECT schluessel_hash FROM registrierlinks WHERE aufgabe_hash = ?', [hash('sha256', $aufgabe)]) !== null) {
+            if ($this->db->treiber === 'mysql') $this->db->eine("SELECT wert FROM gpt_meta WHERE schluessel = 'schema' FOR UPDATE");
+            if ($this->db->eine('SELECT schluessel_hash FROM gpt_registrierlinks WHERE aufgabe_hash = ?', [hash('sha256', $aufgabe)]) !== null) {
                 throw new ApiFehler('ungueltig', 'Bitte eine neue Registrierung starten.');
             }
-            $last = $this->db->eine('SELECT MAX(gesendet) AS letzte, COUNT(*) AS anzahl FROM registrierlinks WHERE adresse_hash = ? AND gesendet > ?', [$adresse, $jetzt - self::TAG]);
+            $last = $this->db->eine('SELECT MAX(gesendet) AS letzte, COUNT(*) AS anzahl FROM gpt_registrierlinks WHERE adresse_hash = ? AND gesendet > ?', [$adresse, $jetzt - self::TAG]);
             if ((int)$last['anzahl'] >= 3 || ($last['letzte'] !== null && (int)$last['letzte'] > $jetzt - 900)) {
                 throw new ApiFehler('zu_viele_versuche', 'Ein Link wurde bereits angefordert. Neuversand nach 15 Minuten, höchstens dreimal in 24 Stunden.');
             }
             $this->begrenzen('registrierlink|' . $a->ip, 15, 3600, 'Bitte später erneut versuchen.');
-            $this->db->ausfuehren('INSERT INTO registrierlinks (schluessel_hash, adresse_hash, einladung_hash, aufgabe_hash, gesendet) VALUES (?, ?, ?, ?, ?)',
+            $this->db->ausfuehren('INSERT INTO gpt_registrierlinks (schluessel_hash, adresse_hash, einladung_hash, aufgabe_hash, gesendet) VALUES (?, ?, ?, ?, ?)',
                 [hash('sha256', $token), $adresse, hash('sha256', $einladung), hash('sha256', $aufgabe), $jetzt]);
             $this->db->festschreiben();
         } catch (\Throwable $e) {
@@ -2077,7 +2077,7 @@ final class Api
         }
         $bedingung = 'verbraucht = 0 AND schluessel_hash = ? AND adresse_hash = ? AND einladung_hash = ? AND gesendet > ?';
         $parameter = [hash('sha256', $nachweis), hash_hmac('sha256', strtolower($email), $this->geheimnis()), hash('sha256', $einladungSchluessel), $this->jetzt() - self::TAG];
-        if (!$this->db->eine("SELECT 1 FROM registrierlinks WHERE $bedingung", $parameter)) {
+        if (!$this->db->eine("SELECT 1 FROM gpt_registrierlinks WHERE $bedingung", $parameter)) {
             throw new ApiFehler('ungueltig', $ungueltig);
         }
         $schluessel = 'registrieren|' . $a->ip;
@@ -2092,15 +2092,15 @@ final class Api
         }
         try {
             $this->db->anfangen();
-            if ($this->db->ausfuehren("UPDATE registrierlinks SET verbraucht = 1 WHERE $bedingung", $parameter) !== 1) {
+            if ($this->db->ausfuehren("UPDATE gpt_registrierlinks SET verbraucht = 1 WHERE $bedingung", $parameter) !== 1) {
                 throw new ApiFehler('ungueltig', $ungueltig);
             }
             $this->begrenzen($schluessel, $max, 3600, 'Von diesem Anschluss wurden gerade viele Konten angelegt. Bitte später erneut versuchen.');
             $this->db->ausfuehren(
-                'INSERT INTO konten (name, email, passwort_hash, rolle, gesperrt, angelegt, aktiv, bedingungen) VALUES (?, ?, ?, ?, 0, ?, ?, ?)',
+                'INSERT INTO gpt_konten (name, email, passwort_hash, rolle, gesperrt, angelegt, aktiv, bedingungen) VALUES (?, ?, ?, ?, 0, ?, ?, ?)',
                 [$name, $email, password_hash($pw, PASSWORD_DEFAULT), 'veranstalter', $this->jetzt(), $this->jetzt(), self::BEDINGUNGEN_FASSUNG]
             );
-            $k = $this->db->eine('SELECT * FROM konten WHERE email = ?', [$email]);
+            $k = $this->db->eine('SELECT * FROM gpt_konten WHERE email = ?', [$email]);
             if ($einladung !== null) {
                 $this->sparten->einloesen($einladung, (int)$k['id']);
             } else {
@@ -2148,13 +2148,13 @@ final class Api
         }
         $this->begrenzen('vergessen|' . $a->ip, 5, 3600, 'Zu viele Anfragen. Bitte in einer Stunde erneut versuchen.');
         $email = $this->email($a);
-        $k = $this->db->eine('SELECT * FROM konten WHERE email = ?', [$email]);
+        $k = $this->db->eine('SELECT * FROM gpt_konten WHERE email = ?', [$email]);
         // Immer dieselbe Antwort: verrät nicht, ob es die Adresse gibt
         if ($k !== null && (int)$k['gesperrt'] === 0 && $this->anzahlVersuche('vergessen-mail|' . $email, 3600) < 3) {
             $this->fehlversuch('vergessen-mail|' . $email);
             $schluessel = bin2hex(random_bytes(32));
             $this->db->ausfuehren(
-                'INSERT INTO rueckstellungen (schluessel_hash, konto_id, ablauf) VALUES (?, ?, ?)',
+                'INSERT INTO gpt_rueckstellungen (schluessel_hash, konto_id, ablauf) VALUES (?, ?, ?)',
                 [hash('sha256', $schluessel), (int)$k['id'], $this->jetzt() + self::RUECKSTELLUNG_DAUER]
             );
             $link = $this->appUrl() . '#/zuruecksetzen/' . $schluessel;
@@ -2172,14 +2172,14 @@ final class Api
         $this->bremse($bremse);
         $schluessel = $a->rumpf['schluessel'] ?? '';
         $z = is_string($schluessel) && preg_match('/^[a-f0-9]{64}$/', $schluessel)
-            ? $this->db->eine('SELECT * FROM rueckstellungen WHERE schluessel_hash = ?', [hash('sha256', $schluessel)])
+            ? $this->db->eine('SELECT * FROM gpt_rueckstellungen WHERE schluessel_hash = ?', [hash('sha256', $schluessel)])
             : null;
         if ($z === null || (int)$z['ablauf'] < $this->jetzt()) {
             $this->fehlversuch($bremse);
             throw new ApiFehler('falsche_zugangsdaten', 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern.');
         }
         $kontoId = (int)$z['konto_id'];
-        $k = $this->db->eine('SELECT gesperrt FROM konten WHERE id = ?', [$kontoId]);
+        $k = $this->db->eine('SELECT gesperrt FROM gpt_konten WHERE id = ?', [$kontoId]);
         if ($k === null || (int)$k['gesperrt'] === 1) {
             throw new ApiFehler('gesperrt', 'Dieses Konto ist gesperrt. Bitte an den Administrator wenden.');
         }
@@ -2187,12 +2187,12 @@ final class Api
         $hash = password_hash($neu, PASSWORD_DEFAULT);
         $this->db->anfangen();
         try {
-            if ($this->db->ausfuehren('DELETE FROM rueckstellungen WHERE schluessel_hash = ? AND ablauf >= ?', [hash('sha256', $schluessel), $this->jetzt()]) !== 1) {
+            if ($this->db->ausfuehren('DELETE FROM gpt_rueckstellungen WHERE schluessel_hash = ? AND ablauf >= ?', [hash('sha256', $schluessel), $this->jetzt()]) !== 1) {
                 throw new ApiFehler('falsche_zugangsdaten', 'Der Link ist abgelaufen oder wurde schon benutzt.');
             }
-            $this->db->ausfuehren('UPDATE konten SET passwort_hash = ? WHERE id = ?', [$hash, $kontoId]);
-            $this->db->ausfuehren('DELETE FROM rueckstellungen WHERE konto_id = ?', [$kontoId]);
-            $this->db->ausfuehren('DELETE FROM sitzungen WHERE konto_id = ?', [$kontoId]);
+            $this->db->ausfuehren('UPDATE gpt_konten SET passwort_hash = ? WHERE id = ?', [$hash, $kontoId]);
+            $this->db->ausfuehren('DELETE FROM gpt_rueckstellungen WHERE konto_id = ?', [$kontoId]);
+            $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE konto_id = ?', [$kontoId]);
             $this->versucheLoeschen($bremse);
             $antwort = $this->anmeldungAusgeben($kontoId);
             $this->db->festschreiben();
@@ -2246,17 +2246,17 @@ final class Api
     /** Turnier mit allem löschen; die Kennung bleibt 180 Tage gesperrt (alte Links sollen nicht auf ein neues Turnier zeigen). */
     public function turnierEntfernen(string $id): void
     {
-        $this->db->ausfuehren('DELETE FROM ereignisse WHERE turnier_id = ?', [$id]);
-        $this->db->ausfuehren('DELETE FROM sitzungen WHERE turnier_id = ?', [$id]);
-        $this->db->ausfuehren('DELETE FROM codes WHERE turnier_id = ?', [$id]);
-        $this->db->ausfuehren('DELETE FROM anmeldungen WHERE turnier_id = ?', [$id]);
-        $this->db->ausfuehren('DELETE FROM turnier_zugaenge WHERE turnier_id = ?', [$id]);
-        $this->db->ausfuehren('DELETE FROM sicherung_empfaenger WHERE turnier_id = ?', [$id]);
-        $this->db->ausfuehren("DELETE FROM einladungen WHERE art = 'turnier' AND ziel = ?", [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_ereignisse WHERE turnier_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE turnier_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_codes WHERE turnier_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE turnier_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_turnier_zugaenge WHERE turnier_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_sicherung_empfaenger WHERE turnier_id = ?', [$id]);
+        $this->db->ausfuehren("DELETE FROM gpt_einladungen WHERE art = 'turnier' AND ziel = ?", [$id]);
         $this->nachrichten->turnierEntfernt($id);
-        $this->db->ausfuehren('DELETE FROM turniere WHERE id = ?', [$id]);
-        $this->db->ausfuehren('DELETE FROM kennungen_gesperrt WHERE id = ?', [$id]);
-        $this->db->ausfuehren('INSERT INTO kennungen_gesperrt (id, bis) VALUES (?, ?)', [$id, $this->jetzt() + self::KENNUNG_SPERRE_TAGE * self::TAG]);
+        $this->db->ausfuehren('DELETE FROM gpt_turniere WHERE id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_kennungen_gesperrt WHERE id = ?', [$id]);
+        $this->db->ausfuehren('INSERT INTO gpt_kennungen_gesperrt (id, bis) VALUES (?, ?)', [$id, $this->jetzt() + self::KENNUNG_SPERRE_TAGE * self::TAG]);
     }
 
     /**
@@ -2268,9 +2268,9 @@ final class Api
         $this->db->anfangen();
         try {
             $this->sparten->kontoEntfernt($kontoId);
-            $this->db->ausfuehren('DELETE FROM sitzungen WHERE konto_id = ?', [$kontoId]);
-            $this->db->ausfuehren('DELETE FROM rueckstellungen WHERE konto_id = ?', [$kontoId]);
-            $this->db->ausfuehren('DELETE FROM konten WHERE id = ?', [$kontoId]);
+            $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE konto_id = ?', [$kontoId]);
+            $this->db->ausfuehren('DELETE FROM gpt_rueckstellungen WHERE konto_id = ?', [$kontoId]);
+            $this->db->ausfuehren('DELETE FROM gpt_konten WHERE id = ?', [$kontoId]);
             $this->db->festschreiben();
         } catch (\Throwable $x) {
             $this->db->zurueckrollen();
@@ -2297,7 +2297,7 @@ final class Api
         } catch (ApiFehler) {
             $s = null;
         }
-        $konto = $s !== null && $s['konto_id'] !== null ? $this->db->eine('SELECT * FROM konten WHERE id = ?', [$s['konto_id']]) : null;
+        $konto = $s !== null && $s['konto_id'] !== null ? $this->db->eine('SELECT * FROM gpt_konten WHERE id = ?', [$s['konto_id']]) : null;
         if ($konto !== null) {
             $name = (string)$konto['name'];
             $email = (string)$konto['email'];
@@ -2370,7 +2370,7 @@ final class Api
     {
         $basis = $t['datum'] !== null ? (int)strtotime((string)$t['datum'] . 'T23:59:59Z') : null;
         if ($basis === null || $basis === 0) {
-            $letzte ??= (int)($this->db->eine('SELECT MAX(empfangen) AS m FROM ereignisse WHERE turnier_id = ?', [$t['id']])['m'] ?? 0);
+            $letzte ??= (int)($this->db->eine('SELECT MAX(empfangen) AS m FROM gpt_ereignisse WHERE turnier_id = ?', [$t['id']])['m'] ?? 0);
             $basis = max((int)$t['angelegt'], $letzte);
         }
         $monate = in_array((int)($t['loeschen_nach'] ?? 12), self::LOESCHFRISTEN, true) ? (int)$t['loeschen_nach'] : 12;
@@ -2381,8 +2381,8 @@ final class Api
     private function leitungsAdressen(array $t): array
     {
         $zeilen = $this->db->alle(
-            "SELECT email FROM konten WHERE id = ? OR id IN (SELECT konto_id FROM turnier_zugaenge WHERE turnier_id = ?)
-             OR id IN (SELECT konto_id FROM mitglieder WHERE sparte_id = ? AND rolle = 'spartenleitung')",
+            "SELECT email FROM gpt_konten WHERE id = ? OR id IN (SELECT konto_id FROM gpt_turnier_zugaenge WHERE turnier_id = ?)
+             OR id IN (SELECT konto_id FROM gpt_mitglieder WHERE sparte_id = ? AND rolle = 'spartenleitung')",
             [(int)($t['konto_id'] ?? 0), (string)$t['id'], (int)($t['sparte_id'] ?? 0)]
         );
         return array_values(array_unique(array_map(static fn(array $z): string => mb_strtolower((string)$z['email']), $zeilen)));
@@ -2396,7 +2396,7 @@ final class Api
         $ok = [];
         foreach ($liste as $e) {
             if (in_array(mb_strtolower($e), $leitung, true)
-                || $this->db->eine('SELECT email FROM sicherung_empfaenger WHERE turnier_id = ? AND email = ? AND bestaetigt IS NOT NULL', [(string)$t['id'], $e]) !== null) {
+                || $this->db->eine('SELECT email FROM gpt_sicherung_empfaenger WHERE turnier_id = ? AND email = ? AND bestaetigt IS NOT NULL', [(string)$t['id'], $e]) !== null) {
                 $ok[] = $e;
             }
         }
@@ -2421,7 +2421,7 @@ final class Api
             if (in_array(mb_strtolower($e), $leitung, true)) {
                 continue;
             }
-            $z = $this->db->eine('SELECT * FROM sicherung_empfaenger WHERE turnier_id = ? AND email = ?', [$sid, $e]);
+            $z = $this->db->eine('SELECT * FROM gpt_sicherung_empfaenger WHERE turnier_id = ? AND email = ?', [$sid, $e]);
             if ($z !== null && ($z['bestaetigt'] !== null || (int)$z['angelegt'] > $this->jetzt() - 3600)) {
                 continue;
             }
@@ -2439,8 +2439,8 @@ final class Api
             $this->fehlversuch($kTurnier);
             $this->fehlversuch($kSparte);
             $schluessel = bin2hex(random_bytes(32));
-            $this->db->ausfuehren('DELETE FROM sicherung_empfaenger WHERE turnier_id = ? AND email = ?', [$sid, $e]);
-            $this->db->ausfuehren('INSERT INTO sicherung_empfaenger (turnier_id, email, schluessel_hash, angelegt, bestaetigt, name) VALUES (?, ?, ?, ?, NULL, ?)',
+            $this->db->ausfuehren('DELETE FROM gpt_sicherung_empfaenger WHERE turnier_id = ? AND email = ?', [$sid, $e]);
+            $this->db->ausfuehren('INSERT INTO gpt_sicherung_empfaenger (turnier_id, email, schluessel_hash, angelegt, bestaetigt, name) VALUES (?, ?, ?, ?, NULL, ?)',
                 [$sid, $e, hash('sha256', $schluessel), $this->jetzt(), mb_substr((string)$t['name'], 0, 160)]);
             if ($this->mailBereit()) {
                 $link = $this->appUrl() . '#/sicherung/' . rawurlencode($sid) . '/' . $schluessel;
@@ -2476,14 +2476,14 @@ final class Api
         $id = self::turnierId($a->rumpf['turnier'] ?? '');
         $schluessel = $a->rumpf['schluessel'] ?? '';
         $z = preg_match(self::TURNIER_ID_MUSTER, $id) && is_string($schluessel) && preg_match('/^[a-f0-9]{64}$/', $schluessel)
-            ? $this->db->eine('SELECT * FROM sicherung_empfaenger WHERE turnier_id = ? AND schluessel_hash = ?', [$id, hash('sha256', $schluessel)])
+            ? $this->db->eine('SELECT * FROM gpt_sicherung_empfaenger WHERE turnier_id = ? AND schluessel_hash = ?', [$id, hash('sha256', $schluessel)])
             : null;
         if ($z === null) {
             $this->fehlversuch($bremse);
             throw new ApiFehler('abgelaufen', 'Der Link ist ungültig oder die Adresse wurde wieder entfernt.');
         }
-        $this->db->ausfuehren('UPDATE sicherung_empfaenger SET bestaetigt = ? WHERE turnier_id = ? AND email = ?', [$this->jetzt(), $id, $z['email']]);
-        $t = $this->db->eine('SELECT name FROM turniere WHERE id = ?', [$id]);
+        $this->db->ausfuehren('UPDATE gpt_sicherung_empfaenger SET bestaetigt = ? WHERE turnier_id = ? AND email = ?', [$this->jetzt(), $id, $z['email']]);
+        $t = $this->db->eine('SELECT name FROM gpt_turniere WHERE id = ?', [$id]);
         return ['ok' => true, 'email' => (string)$z['email'], 'turnier' => (string)($t['name'] ?? $z['name'] ?? '')];
     }
 
@@ -2527,7 +2527,7 @@ final class Api
             if (!is_int($frist) || !in_array($frist, self::LOESCHFRISTEN, true)) {
                 throw new ApiFehler('ungueltig', 'Löschfrist: 12 oder 24 Monate.');
             }
-            $this->db->ausfuehren('UPDATE turniere SET loeschen_nach = ?, loeschung_erinnert = NULL WHERE id = ?', [$frist, $t['id']]);
+            $this->db->ausfuehren('UPDATE gpt_turniere SET loeschen_nach = ?, loeschung_erinnert = NULL WHERE id = ?', [$frist, $t['id']]);
         }
         if (array_key_exists('sicherungAn', $r)) {
             $neu = $this->empfaengerFeld($r['sicherungAn']);
@@ -2540,8 +2540,8 @@ final class Api
             if ($fremdNeu !== [] && !$this->anmeldungFreigabe($t)['erlaubt']) {
                 throw new ApiFehler('keine_berechtigung', 'Neue Sparten können Sicherungen in den ersten ' . self::ANMELDUNG_NACH_TAGEN . ' Tagen nur an die eigenen Adressen senden. Der Administrator kann die Sparte früher freischalten.');
             }
-            $this->db->ausfuehren('UPDATE turniere SET sicherung_an = ? WHERE id = ?', [json_encode($neu), $t['id']]);
-            $this->db->ausfuehren('DELETE FROM sicherung_empfaenger WHERE turnier_id = ? AND email NOT IN (' . implode(',', array_fill(0, max(1, count($neu)), '?')) . ')',
+            $this->db->ausfuehren('UPDATE gpt_turniere SET sicherung_an = ? WHERE id = ?', [json_encode($neu), $t['id']]);
+            $this->db->ausfuehren('DELETE FROM gpt_sicherung_empfaenger WHERE turnier_id = ? AND email NOT IN (' . implode(',', array_fill(0, max(1, count($neu)), '?')) . ')',
                 array_merge([(string)$t['id']], $neu === [] ? [''] : $neu));
             $this->empfaengerVormerken($t, $neu, $this->sitzung($a));
             // Neue Empfänger von jemand anderem als dem Eigentümer-Konto: Das Konto erfährt es (die Sicherung
@@ -2550,7 +2550,7 @@ final class Api
             $s = $this->sitzung($a);
             if ($hinzu !== [] && ($s['konto_id'] ?? null) !== (int)$t['konto_id'] && $this->mailBereit()
                 && array_diff(array_map('mb_strtolower', $hinzu), $this->leitungsAdressen($t)) !== []) {
-                $konto = $this->db->eine('SELECT email, name FROM konten WHERE id = ?', [(int)$t['konto_id']]);
+                $konto = $this->db->eine('SELECT email, name FROM gpt_konten WHERE id = ?', [(int)$t['konto_id']]);
                 if ($konto !== null) {
                     $this->mail((string)$konto['email'], "Neue Empfänger der Sicherung: {$t['name']}", "Hallo {$konto['name']},\n\n"
                         . "im Turnier „{$t['name']}“ gehen Sicherungen jetzt auch an:\n\n  " . implode("\n  ", $hinzu) . "\n\n"
@@ -2563,7 +2563,7 @@ final class Api
         // Name und Datum (ab 0.11; die App trägt zusätzlich turnier.umbenannt ein). Das Datum zählt für die
         // Löschfrist der Online-Anmeldung.
         if (array_key_exists('name', $r)) {
-            $this->db->ausfuehren('UPDATE turniere SET name = ? WHERE id = ?', [$this->text($a, 'name', 2, 160), $t['id']]);
+            $this->db->ausfuehren('UPDATE gpt_turniere SET name = ? WHERE id = ?', [$this->text($a, 'name', 2, 160), $t['id']]);
         }
         if (array_key_exists('datum', $r)) {
             $datum = $r['datum'];
@@ -2578,21 +2578,21 @@ final class Api
             if (is_string($datum) && $ts < $this->jetzt() - 400 * self::TAG && ($this->sitzung($a)['konto_id'] ?? null) === null) {
                 throw new ApiFehler('keine_berechtigung', 'Ein Turniertag, der über ein Jahr zurückliegt, lässt sich nur mit Konto eintragen (danach wird das Turnier bald automatisch gelöscht).');
             }
-            if ($datum === null && $this->db->eine('SELECT id FROM anmeldungen WHERE turnier_id = ? LIMIT 1', [$t['id']]) !== null) {
+            if ($datum === null && $this->db->eine('SELECT id FROM gpt_anmeldungen WHERE turnier_id = ? LIMIT 1', [$t['id']]) !== null) {
                 throw new ApiFehler('konflikt', 'Es gibt Online-Anmeldungen – das Datum bleibt gesetzt (die Löschfrist richtet sich danach).');
             }
             $ende = $this->turnierEnddatum((string)$t['id'], (string)($t['datum'] ?? ''));
             if ($datum !== null && $ende !== null && $datum > $ende) {
                 throw new ApiFehler('ungueltig', 'Das Startdatum darf nicht nach dem Enddatum liegen.');
             }
-            $this->db->ausfuehren('UPDATE turniere SET datum = ? WHERE id = ?', [$datum, $t['id']]);
+            $this->db->ausfuehren('UPDATE gpt_turniere SET datum = ? WHERE id = ?', [$datum, $t['id']]);
         }
         if (array_key_exists('sicherungTakt', $r)) {
             $takt = $r['sicherungTakt'];
             if (!is_int($takt) || !in_array($takt, self::SICHERUNG_TAKTE, true)) {
                 throw new ApiFehler('ungueltig', 'Ungültiger Abstand für die Sicherung.');
             }
-            $this->db->ausfuehren('UPDATE turniere SET sicherung_takt = ? WHERE id = ?', [$takt, $t['id']]);
+            $this->db->ausfuehren('UPDATE gpt_turniere SET sicherung_takt = ? WHERE id = ?', [$takt, $t['id']]);
         }
         return $this->einstellungen($this->turnierLaden((string)$t['id']), $a);
     }
@@ -2611,11 +2611,11 @@ final class Api
                 : 'Die eingetragenen Empfänger haben ihre Adresse noch nicht bestätigt (Link in der Mail).');
         }
         $this->begrenzen('sichern|' . $t['id'], 3, 600, 'Bitte einige Minuten warten, bevor erneut gesichert wird.');
-        $hoechste = (int)($this->db->eine('SELECT MAX(seq) AS m FROM ereignisse WHERE turnier_id = ?', [$t['id']])['m'] ?? 0);
+        $hoechste = (int)($this->db->eine('SELECT MAX(seq) AS m FROM gpt_ereignisse WHERE turnier_id = ?', [$t['id']])['m'] ?? 0);
         if (!$this->sicherungSenden($t, $empf, 'auf Anforderung')) {
             throw new ApiFehler('serverfehler', 'Die Sicherung konnte nicht gesendet werden.');
         }
-        $this->db->ausfuehren('UPDATE turniere SET sicherung_letzte = ?, sicherung_seq = ? WHERE id = ?', [$this->jetzt(), $hoechste, $t['id']]);
+        $this->db->ausfuehren('UPDATE gpt_turniere SET sicherung_letzte = ?, sicherung_seq = ? WHERE id = ?', [$this->jetzt(), $hoechste, $t['id']]);
         return ['ok' => true, 'gesendetAn' => $empf, 'zeit' => self::iso($this->jetzt())];
     }
 
@@ -2644,7 +2644,7 @@ final class Api
             }
             // Nur ein Aufruf darf senden, auch wenn viele Geräte gleichzeitig abholen
             $n = $this->db->ausfuehren(
-                'UPDATE turniere SET sicherung_letzte = ?, sicherung_seq = ? WHERE id = ? AND sicherung_seq = ?',
+                'UPDATE gpt_turniere SET sicherung_letzte = ?, sicherung_seq = ? WHERE id = ? AND sicherung_seq = ?',
                 [$this->jetzt(), $hoechste, $t['id'], $altSeq]
             );
             if ($n !== 1) {
@@ -2652,7 +2652,7 @@ final class Api
             }
             if (!$this->sicherungSenden($t, $empf, $abschluss ? 'Turnier abgeschlossen' : "automatisch, alle {$takt} Minuten")) {
                 // Beim nächsten fälligen Zeitpunkt erneut versuchen
-                $this->db->ausfuehren('UPDATE turniere SET sicherung_seq = ? WHERE id = ?', [$altSeq, $t['id']]);
+                $this->db->ausfuehren('UPDATE gpt_turniere SET sicherung_seq = ? WHERE id = ?', [$altSeq, $t['id']]);
             }
         } catch (\Throwable $x) {
             error_log('tt-turnier Sicherung: ' . $x);
@@ -2663,7 +2663,7 @@ final class Api
     /** Alle Ereignisse eines Turniers im Format der Sicherungsdatei */
     private function sicherungsEreignisse(string $id): array
     {
-        $zeilen = $this->db->alle('SELECT * FROM ereignisse WHERE turnier_id = ? ORDER BY seq', [$id]);
+        $zeilen = $this->db->alle('SELECT * FROM gpt_ereignisse WHERE turnier_id = ? ORDER BY seq', [$id]);
         $ereignisse = [];
         foreach ($zeilen as $z) {
             $ereignisse[] = [
@@ -2785,7 +2785,7 @@ final class Api
             throw new ApiFehler('konflikt', 'Das Turnier liegt schon auf „' . $t['zentrale'] . '“ (seit '
                 . gmdate('d.m.Y H:i', (int)$t['zentrale_seit']) . ' UTC). Erst dort zurückgeben – oder „Trotzdem übernehmen“ wählen.');
         }
-        $this->db->ausfuehren('UPDATE turniere SET zentrale = ?, zentrale_id = ?, zentrale_seit = ? WHERE id = ?', [$name, $zid, $this->jetzt(), $t['id']]);
+        $this->db->ausfuehren('UPDATE gpt_turniere SET zentrale = ?, zentrale_id = ?, zentrale_seit = ? WHERE id = ?', [$name, $zid, $this->jetzt(), $t['id']]);
         $t = $this->turnierLaden((string)$t['id']);
         $codes = $this->codesListe((string)$t['id'])['codes'];
         return [
@@ -2809,7 +2809,7 @@ final class Api
         if (!preg_match(self::TURNIER_ID_MUSTER, $id)) {
             throw new ApiFehler('ungueltig', 'Turnier-Kennung ungültig.');
         }
-        $roh = $this->db->eine('SELECT id FROM turniere WHERE id = ?', [$id]);
+        $roh = $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ?', [$id]);
         if ($roh === null) {
             // Auf der Zentrale angelegtes Turnier: hier neu anlegen, gleiche Kennung
             $neu = $a->rumpf['neu'] ?? null;
@@ -2819,7 +2819,7 @@ final class Api
             }
             $sp = $this->sparten->sparteFuer($s, $neu['sparte'] ?? null, 'anlegen');
             $this->turnierGrenzenPruefen($s, (int)$sp['id']);
-            if ($this->db->eine('SELECT id FROM kennungen_gesperrt WHERE id = ? AND bis >= ?', [$id, $this->jetzt()]) !== null) {
+            if ($this->db->eine('SELECT id FROM gpt_kennungen_gesperrt WHERE id = ? AND bis >= ?', [$id, $this->jetzt()]) !== null) {
                 throw new ApiFehler('konflikt', 'Diese Turnierkennung war vergeben und ist noch gesperrt. Bitte das Turnier auf der Zentrale neu anlegen.');
             }
             $n = new Anfrage('POST', '', [], $neu, null, $a->ip);
@@ -2828,16 +2828,16 @@ final class Api
             if ($datum !== null && (!is_string($datum) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $datum))) {
                 throw new ApiFehler('ungueltig', 'Datum im Format JJJJ-MM-TT angeben.');
             }
-            $konto = $this->db->eine('SELECT email FROM konten WHERE id = ?', [$s['konto_id']]);
+            $konto = $this->db->eine('SELECT email FROM gpt_konten WHERE id = ?', [$s['konto_id']]);
             $this->db->ausfuehren(
-                'INSERT INTO turniere (id, konto_id, name, datum, leitung_hash, leitung_code, sicherung_an, sicherung_takt, angelegt, zentrale, zentrale_id, zentrale_seit, sparte_id)
+                'INSERT INTO gpt_turniere (id, konto_id, name, datum, leitung_hash, leitung_code, sicherung_an, sicherung_takt, angelegt, zentrale, zentrale_id, zentrale_seit, sparte_id)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [$id, $s['konto_id'], $name, $datum, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), null,
                  json_encode([(string)($konto['email'] ?? '')]), 30, $this->jetzt(),
                  mb_substr(trim((string)($a->rumpf['zentrale'] ?? 'Zentrale')), 0, 160), $zid, $this->jetzt(), (int)$sp['id']]
             );
             if (!$sp['_leitung']) {
-                $this->db->ausfuehren('INSERT INTO turnier_zugaenge (turnier_id, konto_id, angelegt) VALUES (?, ?, ?)', [$id, (int)$s['konto_id'], $this->jetzt()]);
+                $this->db->ausfuehren('INSERT INTO gpt_turnier_zugaenge (turnier_id, konto_id, angelegt) VALUES (?, ?, ?)', [$id, (int)$s['konto_id'], $this->jetzt()]);
             }
             $this->sparten->cacheLeeren();
             $this->turnierGezaehlt($s);
@@ -2857,7 +2857,7 @@ final class Api
         $this->db->anfangen();
         try {
             if ($this->db->treiber === 'mysql') {
-                $this->db->eine('SELECT id FROM turniere WHERE id = ? FOR UPDATE', [$t['id']]);
+                $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ? FOR UPDATE', [$t['id']]);
             }
             foreach ($liste as $e) {
                 $e = $e instanceof \stdClass ? get_object_vars($e) : $e;
@@ -2880,7 +2880,7 @@ final class Api
             $this->db->zurueckrollen();
             throw $x;
         }
-        $hoechste = (int)($this->db->eine('SELECT MAX(seq) AS m FROM ereignisse WHERE turnier_id = ?', [$t['id']])['m'] ?? 0);
+        $hoechste = (int)($this->db->eine('SELECT MAX(seq) AS m FROM gpt_ereignisse WHERE turnier_id = ?', [$t['id']])['m'] ?? 0);
         return ['angenommen' => $angenommen, 'hoechsteSeq' => $hoechste];
     }
 
@@ -2902,7 +2902,7 @@ final class Api
                     throw new ApiFehler('ungueltig', 'Feld „codes“ muss eine Liste sein.');
                 }
                 $alt = [];
-                foreach ($this->db->alle('SELECT * FROM codes WHERE turnier_id = ?', [$t['id']]) as $c) {
+                foreach ($this->db->alle('SELECT * FROM gpt_codes WHERE turnier_id = ?', [$t['id']]) as $c) {
                     $alt[$c['rolle'] . '|' . $c['bezug']] = $c;
                 }
                 $neu = [];
@@ -2927,7 +2927,7 @@ final class Api
                         $this->codeSitzungenBeenden((string)$t['id'], (string)$c['rolle'], (string)$c['bezug']);
                     }
                 }
-                $this->db->ausfuehren('DELETE FROM codes WHERE turnier_id = ?', [$t['id']]);
+                $this->db->ausfuehren('DELETE FROM gpt_codes WHERE turnier_id = ?', [$t['id']]);
                 foreach ($neu as $k => [$rolle, $bezug, $name, $code, $gesperrt, $helfer, $auf]) {
                     // Konto, für das die Kennung angelegt wurde, bleibt erhalten (Sperre beim Entfernen des Kontos);
                     // online schon gesperrte Kennungen eines Kontos bleiben gesperrt
@@ -2936,7 +2936,7 @@ final class Api
                         $gesperrt = 1;
                     }
                     $this->db->ausfuehren(
-                        'INSERT INTO codes (turnier_id, rolle, bezug, name, code, gesperrt, angelegt, helfer, aufgaben, konto_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, gesperrt, angelegt, helfer, aufgaben, konto_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                         [$t['id'], $rolle, $bezug, $name, $code, $gesperrt, $this->jetzt(), $helfer, $auf, $kontoId]
                     );
                 }
@@ -2946,19 +2946,19 @@ final class Api
             if (is_array($ein)) {
                 if (array_key_exists('sicherungAn', $ein)) {
                     $liste = $this->erlaubteEmpfaenger($t, $this->empfaengerFeld($ein['sicherungAn']), self::empfaengerAus($t));
-                    $this->db->ausfuehren('UPDATE turniere SET sicherung_an = ? WHERE id = ?', [json_encode($liste), $t['id']]);
+                    $this->db->ausfuehren('UPDATE gpt_turniere SET sicherung_an = ? WHERE id = ?', [json_encode($liste), $t['id']]);
                     $vormerken = $liste;
                 }
                 if (isset($ein['sicherungTakt']) && is_int($ein['sicherungTakt']) && in_array($ein['sicherungTakt'], self::SICHERUNG_TAKTE, true)) {
-                    $this->db->ausfuehren('UPDATE turniere SET sicherung_takt = ? WHERE id = ?', [$ein['sicherungTakt'], $t['id']]);
+                    $this->db->ausfuehren('UPDATE gpt_turniere SET sicherung_takt = ? WHERE id = ?', [$ein['sicherungTakt'], $t['id']]);
                 }
             }
             $ueb = $r['uebersicht'] ?? null;
             $ueb = $ueb instanceof \stdClass ? get_object_vars($ueb) : $ueb;
             if (is_array($ueb) && is_string($ueb['text'] ?? null) && mb_strlen($ueb['text']) <= self::MAX_UEBERSICHT) {
-                $this->db->ausfuehren('UPDATE turniere SET uebersicht = ?, uebersicht_zeit = ? WHERE id = ?', [$ueb['text'], $this->jetzt(), $t['id']]);
+                $this->db->ausfuehren('UPDATE gpt_turniere SET uebersicht = ?, uebersicht_zeit = ? WHERE id = ?', [$ueb['text'], $this->jetzt(), $t['id']]);
             }
-            $this->db->ausfuehren('UPDATE turniere SET zentrale = NULL, zentrale_id = NULL, zentrale_seit = NULL WHERE id = ?', [$t['id']]);
+            $this->db->ausfuehren('UPDATE gpt_turniere SET zentrale = NULL, zentrale_id = NULL, zentrale_seit = NULL WHERE id = ?', [$t['id']]);
             $this->db->festschreiben();
         } catch (\Throwable $x) {
             $this->db->zurueckrollen();
@@ -3014,8 +3014,8 @@ final class Api
             $zeit = is_string($ueb['zeit'] ?? null) ? strtotime($ueb['zeit']) : false;
             $uebersicht = ['text' => $ueb['text'], 'zeit' => $zeit === false ? $this->jetzt() : $zeit];
         }
-        $konto = $this->db->eine('SELECT name, email FROM konten WHERE id = ?', [$s['konto_id']]);
-        $erste = $this->db->eine('SELECT sparte_id FROM mitglieder WHERE konto_id = ? ORDER BY sparte_id LIMIT 1', [$s['konto_id']]);
+        $konto = $this->db->eine('SELECT name, email FROM gpt_konten WHERE id = ?', [$s['konto_id']]);
+        $erste = $this->db->eine('SELECT sparte_id FROM gpt_mitglieder WHERE konto_id = ? ORDER BY sparte_id LIMIT 1', [$s['konto_id']]);
         $pseudo = ['id' => $tr['id'], 'name' => mb_substr(trim($tr['name']), 0, 160), 'konto_id' => (int)$s['konto_id'], 'sparte_id' => $erste === null ? null : (int)$erste['sparte_id']];
         // Noch nicht freigegebene Sparten (jünger als 7 Tage): Sicherung nur an die eigene Adresse (gegen Mail-Missbrauch)
         if (!$this->anmeldungFreigabe($pseudo)['erlaubt'] && array_diff($empf, [(string)($konto['email'] ?? '')]) !== []) {
@@ -3023,7 +3023,7 @@ final class Api
         }
         // Gibt es die Kennung online, darf nur deren Leitung (per Konto) senden – sonst ließe sich unter fremdem
         // Turniernamen an dort bestätigte Adressen schreiben
-        $online = $this->db->eine('SELECT * FROM turniere WHERE id = ?', [$tr['id']]);
+        $online = $this->db->eine('SELECT * FROM gpt_turniere WHERE id = ?', [$tr['id']]);
         if ($online !== null && !$this->sparten->kontoLeitet($s, $online)) {
             throw new ApiFehler('keine_berechtigung', 'Zu dieser Turnierkennung gibt es online ein Turnier einer anderen Turnierleitung.');
         }
@@ -3032,7 +3032,7 @@ final class Api
         $sid = 'Z' . strtoupper(substr(hash('sha256', 'z|' . $s['konto_id'] . '|' . $tr['id']), 0, 11));
         $this->empfaengerVormerken($pseudo, $empf, $s, $eigene, $sid);
         $empf = array_values(array_filter($empf, fn(string $e): bool => in_array(mb_strtolower($e), $eigene, true)
-            || $this->db->eine('SELECT email FROM sicherung_empfaenger WHERE turnier_id = ? AND email = ? AND bestaetigt IS NOT NULL', [$sid, $e]) !== null));
+            || $this->db->eine('SELECT email FROM gpt_sicherung_empfaenger WHERE turnier_id = ? AND email = ? AND bestaetigt IS NOT NULL', [$sid, $e]) !== null));
         if ($empf === []) {
             return ['ok' => true, 'gesendetAn' => [], 'zeit' => self::iso($this->jetzt()), 'unbestaetigt' => true];
         }
@@ -3092,7 +3092,7 @@ final class Api
             if (!self::codeGueltig($code) || $code === (string)$t['id']) {
                 continue;
             }
-            if ($this->db->eine('SELECT bezug FROM codes WHERE turnier_id = ? AND code = ?', [$t['id'], $code]) === null) {
+            if ($this->db->eine('SELECT bezug FROM gpt_codes WHERE turnier_id = ? AND code = ?', [$t['id'], $code]) === null) {
                 return $code;
             }
         }
@@ -3114,7 +3114,7 @@ final class Api
     private function codesListe(string $turnierId): array
     {
         $zeilen = $this->db->alle(
-            "SELECT * FROM codes WHERE turnier_id = ? ORDER BY CASE rolle WHEN 'leitung' THEN 0 WHEN 'helfer' THEN 1 ELSE 2 END, name",
+            "SELECT * FROM gpt_codes WHERE turnier_id = ? ORDER BY CASE rolle WHEN 'leitung' THEN 0 WHEN 'helfer' THEN 1 ELSE 2 END, name",
             [$turnierId]
         );
         return ['codes' => array_map([self::class, 'codeAusgabe'], $zeilen)];
@@ -3123,12 +3123,12 @@ final class Api
     /** Eine Kennung anlegen (Zeile aus der Datenbank zurück) */
     private function codeAnlegen(array $t, string $rolle, string $bezug, string $name, ?array $aufgaben = null, ?int $kontoId = null): array
     {
-        $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM codes WHERE turnier_id = ?', [$t['id']])['n'] ?? 0);
+        $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_codes WHERE turnier_id = ?', [$t['id']])['n'] ?? 0);
         if ($anzahl >= self::MAX_CODES) {
             throw new ApiFehler('ungueltig', 'Höchstens ' . self::MAX_CODES . ' Kennungen je Turnier.');
         }
         $this->db->ausfuehren(
-            'INSERT INTO codes (turnier_id, rolle, bezug, name, code, gesperrt, angelegt, helfer, aufgaben, konto_id) VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?)',
+            'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, gesperrt, angelegt, helfer, aufgaben, konto_id) VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?)',
             [$t['id'], $rolle, $bezug, $name, $this->freierCode($t), $this->jetzt(),
              $rolle === 'helfer' && $aufgaben !== null ? json_encode(self::aufgabenLesen($aufgaben)) : null, $kontoId]
         );
@@ -3142,7 +3142,7 @@ final class Api
             return;
         }
         $n = (int)($this->db->eine(
-            "SELECT COUNT(*) AS n FROM codes WHERE turnier_id = ? AND rolle = 'leitung' AND gesperrt = 0 AND bezug <> ?",
+            "SELECT COUNT(*) AS n FROM gpt_codes WHERE turnier_id = ? AND rolle = 'leitung' AND gesperrt = 0 AND bezug <> ?",
             [$t['id'], $bezug]
         )['n'] ?? 0);
         if ($n === 0) {
@@ -3176,11 +3176,11 @@ final class Api
                 if (!in_array($rolle, self::CODE_ROLLEN, true) || !is_string($bezug) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $bezug) || $name === '') {
                     throw new ApiFehler('ungueltig', 'Ungültiger Eintrag für eine Kennung.');
                 }
-                $alt = $this->db->eine('SELECT name FROM codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
+                $alt = $this->db->eine('SELECT name FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
                 if ($alt !== null) {
                     if ($alt['name'] !== $name) {
-                        $this->db->ausfuehren('UPDATE codes SET name = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$name, $t['id'], $rolle, $bezug]);
-                        $this->db->ausfuehren('UPDATE sitzungen SET name = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$name, $t['id'], $rolle, $bezug]);
+                        $this->db->ausfuehren('UPDATE gpt_codes SET name = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$name, $t['id'], $rolle, $bezug]);
+                        $this->db->ausfuehren('UPDATE gpt_sitzungen SET name = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$name, $t['id'], $rolle, $bezug]);
                     }
                     continue;
                 }
@@ -3208,23 +3208,23 @@ final class Api
      */
     public function kontoKennungenSperren(int $kontoId, ?array $turniere): void
     {
-        foreach ($this->db->alle("SELECT turnier_id, bezug FROM codes WHERE konto_id = ? AND rolle = 'leitung' AND gesperrt = 0", [$kontoId]) as $c) {
+        foreach ($this->db->alle("SELECT turnier_id, bezug FROM gpt_codes WHERE konto_id = ? AND rolle = 'leitung' AND gesperrt = 0", [$kontoId]) as $c) {
             if ($turniere !== null && !in_array((string)$c['turnier_id'], $turniere, true)) {
                 continue;
             }
-            $this->db->ausfuehren("UPDATE codes SET gesperrt = 1 WHERE turnier_id = ? AND rolle = 'leitung' AND bezug = ?", [$c['turnier_id'], $c['bezug']]);
+            $this->db->ausfuehren("UPDATE gpt_codes SET gesperrt = 1 WHERE turnier_id = ? AND rolle = 'leitung' AND bezug = ?", [$c['turnier_id'], $c['bezug']]);
             $this->codeSitzungenBeenden((string)$c['turnier_id'], 'leitung', (string)$c['bezug']);
         }
     }
 
     private function codeSitzungenBeenden(string $turnierId, string $rolle, string $bezug): void
     {
-        $this->db->ausfuehren('DELETE FROM sitzungen WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$turnierId, $rolle, $bezug]);
+        $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$turnierId, $rolle, $bezug]);
     }
 
     private function codeLaden(array $t, string $rolle, string $bezug): array
     {
-        $c = $this->db->eine('SELECT * FROM codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
+        $c = $this->db->eine('SELECT * FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
         if ($c === null) {
             throw new ApiFehler('nicht_gefunden', 'Code nicht gefunden.');
         }
@@ -3240,7 +3240,7 @@ final class Api
         $this->codeLaden($t, $rolle, $bezug);
         $this->db->anfangen();
         try {
-            $this->db->ausfuehren('UPDATE codes SET code = ?, gesperrt = 0 WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$this->freierCode($t), $t['id'], $rolle, $bezug]);
+            $this->db->ausfuehren('UPDATE gpt_codes SET code = ?, gesperrt = 0 WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$this->freierCode($t), $t['id'], $rolle, $bezug]);
             $this->codeSitzungenBeenden((string)$t['id'], $rolle, $bezug);
             $this->db->festschreiben();
         } catch (\Throwable $x) {
@@ -3263,7 +3263,7 @@ final class Api
         }
         $this->db->anfangen();
         try {
-            $this->db->ausfuehren('UPDATE codes SET gesperrt = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$gesperrt ? 1 : 0, $t['id'], $rolle, $bezug]);
+            $this->db->ausfuehren('UPDATE gpt_codes SET gesperrt = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$gesperrt ? 1 : 0, $t['id'], $rolle, $bezug]);
             if ($gesperrt) {
                 $this->codeSitzungenBeenden((string)$t['id'], $rolle, $bezug);
             }
@@ -3284,7 +3284,7 @@ final class Api
         $this->letzteLeitungPruefen($t, $rolle, $bezug);
         $this->db->anfangen();
         try {
-            $this->db->ausfuehren('DELETE FROM codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
+            $this->db->ausfuehren('DELETE FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
             $this->codeSitzungenBeenden((string)$t['id'], $rolle, $bezug);
             $this->db->festschreiben();
         } catch (\Throwable $x) {
@@ -3386,7 +3386,7 @@ final class Api
         }
         $this->codeLaden($t, 'spieler', $bezug);
         $helfer = ($a->rumpf['helfer'] ?? false) === true;
-        $this->db->ausfuehren('UPDATE codes SET helfer = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$helfer ? 1 : 0, $t['id'], 'spieler', $bezug]);
+        $this->db->ausfuehren('UPDATE gpt_codes SET helfer = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$helfer ? 1 : 0, $t['id'], 'spieler', $bezug]);
         $this->codeSitzungenBeenden((string)$t['id'], 'spieler', $bezug);
         return ['code' => self::codeAusgabe($this->codeLaden($t, 'spieler', $bezug))];
     }
@@ -3407,7 +3407,7 @@ final class Api
         if ($aufgaben === []) {
             throw new ApiFehler('ungueltig', 'Bitte mindestens eine Aufgabe wählen.');
         }
-        $this->db->ausfuehren("UPDATE codes SET aufgaben = ? WHERE turnier_id = ? AND rolle = 'helfer' AND bezug = ?", [json_encode($aufgaben), $t['id'], $bezug]);
+        $this->db->ausfuehren("UPDATE gpt_codes SET aufgaben = ? WHERE turnier_id = ? AND rolle = 'helfer' AND bezug = ?", [json_encode($aufgaben), $t['id'], $bezug]);
         return ['code' => self::codeAusgabe($this->codeLaden($t, 'helfer', $bezug))];
     }
 
@@ -3418,7 +3418,7 @@ final class Api
     {
         $s = $this->konto($a);
         $sp = $this->sparten->sparteFuer($s, $a->query['sparte'] ?? ($a->rumpf['sparte'] ?? null));
-        $k = $this->db->eine('SELECT daten FROM sparten WHERE id = ?', [(int)$sp['id']]);
+        $k = $this->db->eine('SELECT daten FROM gpt_sparten WHERE id = ?', [(int)$sp['id']]);
         $d = json_decode((string)($k['daten'] ?? ''), true);
         $klassen = is_array($d) && is_array($d['klassen'] ?? null) ? array_values(array_filter($d['klassen'], 'is_string')) : [];
         $kasse = is_array($d) && is_array($d['kasse'] ?? null) ? $d['kasse'] : null;
@@ -3432,7 +3432,7 @@ final class Api
         if ($sparte === null) {
             return null;
         }
-        $k = $this->db->eine('SELECT daten FROM sparten WHERE id = ?', [$sparte]);
+        $k = $this->db->eine('SELECT daten FROM gpt_sparten WHERE id = ?', [$sparte]);
         $d = json_decode((string)($k['daten'] ?? ''), true);
         return is_array($d) && is_array($d['skala'] ?? null) ? $d['skala'] : null;
     }
@@ -3567,13 +3567,13 @@ final class Api
         // Ab 0.23 (Prüfung): übrige Felder der Sparte (z. B. Favoriten) bleiben erhalten – nur diese drei ersetzen
         $this->db->anfangen();
         try {
-            $roh = $this->db->eine('SELECT daten FROM sparten WHERE id = ?', [(int)$sp['id']]);
+            $roh = $this->db->eine('SELECT daten FROM gpt_sparten WHERE id = ?', [(int)$sp['id']]);
             $d = json_decode((string)($roh['daten'] ?? ''), true);
             $d = is_array($d) ? $d : [];
             $d['klassen'] = $klassen;
             $d['kasse'] = $kasse;
             $d['skala'] = $skala;
-            $this->db->ausfuehren('UPDATE sparten SET daten = ? WHERE id = ?', [json_encode($d, JSON_UNESCAPED_UNICODE), (int)$sp['id']]);
+            $this->db->ausfuehren('UPDATE gpt_sparten SET daten = ? WHERE id = ?', [json_encode($d, JSON_UNESCAPED_UNICODE), (int)$sp['id']]);
             $this->db->festschreiben();
         } catch (\Throwable $x) {
             $this->db->zurueckrollen();
@@ -3652,7 +3652,7 @@ final class Api
     private function pool(Anfrage $a): array
     {
         $sp = $this->poolSparte($a);
-        $zeilen = $this->db->alle('SELECT * FROM spieler_pool WHERE sparte_id = ? ORDER BY id', [$sp]);
+        $zeilen = $this->db->alle('SELECT * FROM gpt_spieler_pool WHERE sparte_id = ? ORDER BY id', [$sp]);
         return ['spieler' => array_map([self::class, 'poolAusgabe'], $zeilen)];
     }
 
@@ -3668,13 +3668,13 @@ final class Api
         try {
             foreach ($eintraege as [$id, $d]) {
                 $json = json_encode($d, JSON_UNESCAPED_UNICODE);
-                $n = $this->db->ausfuehren('UPDATE spieler_pool SET daten = ?, geaendert = ? WHERE sparte_id = ? AND id = ?', [$json, $this->jetzt(), $sp, $id]);
-                if ($n === 0 && $this->db->eine('SELECT id FROM spieler_pool WHERE sparte_id = ? AND id = ?', [$sp, $id]) === null) {
-                    $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM spieler_pool WHERE sparte_id = ?', [$sp])['n'] ?? 0);
+                $n = $this->db->ausfuehren('UPDATE gpt_spieler_pool SET daten = ?, geaendert = ? WHERE sparte_id = ? AND id = ?', [$json, $this->jetzt(), $sp, $id]);
+                if ($n === 0 && $this->db->eine('SELECT id FROM gpt_spieler_pool WHERE sparte_id = ? AND id = ?', [$sp, $id]) === null) {
+                    $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_spieler_pool WHERE sparte_id = ?', [$sp])['n'] ?? 0);
                     if ($anzahl >= self::MAX_POOL) {
                         throw new ApiFehler('ungueltig', 'Höchstens ' . self::MAX_POOL . ' Spieler im Pool.');
                     }
-                    $this->db->ausfuehren('INSERT INTO spieler_pool (sparte_id, id, daten, geaendert) VALUES (?, ?, ?, ?)', [$sp, $id, $json, $this->jetzt()]);
+                    $this->db->ausfuehren('INSERT INTO gpt_spieler_pool (sparte_id, id, daten, geaendert) VALUES (?, ?, ?, ?)', [$sp, $id, $json, $this->jetzt()]);
                 }
             }
             $this->db->festschreiben();
@@ -3695,7 +3695,7 @@ final class Api
         }
         foreach ($ids as $id) {
             if (is_string($id)) {
-                $this->db->ausfuehren('DELETE FROM spieler_pool WHERE sparte_id = ? AND id = ?', [$sp, $id]);
+                $this->db->ausfuehren('DELETE FROM gpt_spieler_pool WHERE sparte_id = ? AND id = ?', [$sp, $id]);
             }
         }
         return ['ok' => true];
@@ -3712,7 +3712,7 @@ final class Api
         if (!is_string($text) || mb_strlen($text) > self::MAX_UEBERSICHT) {
             throw new ApiFehler('ungueltig', 'Übersicht fehlt oder ist zu lang.');
         }
-        $this->db->ausfuehren('UPDATE turniere SET uebersicht = ?, uebersicht_zeit = ? WHERE id = ?', [$text, $this->jetzt(), $t['id']]);
+        $this->db->ausfuehren('UPDATE gpt_turniere SET uebersicht = ?, uebersicht_zeit = ? WHERE id = ?', [$text, $this->jetzt(), $t['id']]);
         return ['ok' => true];
     }
 
@@ -3727,10 +3727,10 @@ final class Api
     {
         $jetzt = $this->jetzt();
         $letzte = [];
-        foreach ($this->db->alle('SELECT turnier_id, MAX(empfangen) AS m FROM ereignisse GROUP BY turnier_id') as $z) {
+        foreach ($this->db->alle('SELECT turnier_id, MAX(empfangen) AS m FROM gpt_ereignisse GROUP BY turnier_id') as $z) {
             $letzte[(string)$z['turnier_id']] = (int)$z['m'];
         }
-        foreach ($this->db->alle('SELECT * FROM turniere WHERE zentrale_id IS NULL') as $t) {
+        foreach ($this->db->alle('SELECT * FROM gpt_turniere WHERE zentrale_id IS NULL') as $t) {
             try {
                 $this->turnierAufraeumen($t, $letzte[(string)$t['id']] ?? 0, $jetzt);
             } catch (\Throwable $x) {
@@ -3746,7 +3746,7 @@ final class Api
             $erinnert = $t['loeschung_erinnert'] === null ? null : (int)$t['loeschung_erinnert'];
             if ($jetzt < $termin - self::TURNIER_ERINNERUNG_VORHER) {
                 if ($erinnert !== null) {
-                    $this->db->ausfuehren('UPDATE turniere SET loeschung_erinnert = NULL WHERE id = ?', [$t['id']]);
+                    $this->db->ausfuehren('UPDATE gpt_turniere SET loeschung_erinnert = NULL WHERE id = ?', [$t['id']]);
                 }
                 return;
             }
@@ -3765,7 +3765,7 @@ final class Api
                         $this->mail($an, "Turnier wird gelöscht: {$t['name']}", $text, 'sicherung-' . $t['id'] . '.json', strlen($json) <= self::MAX_SICHERUNG_BYTES ? $json : null);
                     }
                 }
-                $this->db->ausfuehren('UPDATE turniere SET loeschung_erinnert = ? WHERE id = ?', [$jetzt, $t['id']]);
+                $this->db->ausfuehren('UPDATE gpt_turniere SET loeschung_erinnert = ? WHERE id = ?', [$jetzt, $t['id']]);
                 return;
             }
             if ($jetzt >= $termin && $jetzt >= $erinnert + self::TURNIER_ERINNERUNG_VORHER) {
@@ -3785,10 +3785,10 @@ final class Api
     {
         try {
             $jetzt = $this->jetzt();
-            $z = $this->db->eine("SELECT wert FROM meta WHERE schluessel = 'wartung'");
+            $z = $this->db->eine("SELECT wert FROM gpt_meta WHERE schluessel = 'wartung'");
             if ($z === null) {
                 try {
-                    $this->db->ausfuehren("INSERT INTO meta (schluessel, wert) VALUES ('wartung', '0')");
+                    $this->db->ausfuehren("INSERT INTO gpt_meta (schluessel, wert) VALUES ('wartung', '0')");
                 } catch (\PDOException) {
                     // gleichzeitig angelegt
                 }
@@ -3800,24 +3800,24 @@ final class Api
                 return;
             }
             // Nur ein Aufruf führt die Wartung aus
-            if ($this->db->ausfuehren("UPDATE meta SET wert = ? WHERE schluessel = 'wartung' AND wert = ?", [(string)$jetzt, $alt]) !== 1) {
+            if ($this->db->ausfuehren("UPDATE gpt_meta SET wert = ? WHERE schluessel = 'wartung' AND wert = ?", [(string)$jetzt, $alt]) !== 1) {
                 return;
             }
-            $this->db->ausfuehren('DELETE FROM sitzungen WHERE ablauf < ?', [$jetzt]);
-            $this->db->ausfuehren('DELETE FROM rueckstellungen WHERE ablauf < ?', [$jetzt]);
-            $this->db->ausfuehren('DELETE FROM registrierlinks WHERE gesendet < ?', [$jetzt - 30 * self::TAG]);
-            $this->db->ausfuehren('DELETE FROM versuche WHERE zeit < ?', [$jetzt - self::TAG]);
+            $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE ablauf < ?', [$jetzt]);
+            $this->db->ausfuehren('DELETE FROM gpt_rueckstellungen WHERE ablauf < ?', [$jetzt]);
+            $this->db->ausfuehren('DELETE FROM gpt_registrierlinks WHERE gesendet < ?', [$jetzt - 30 * self::TAG]);
+            $this->db->ausfuehren('DELETE FROM gpt_versuche WHERE zeit < ?', [$jetzt - self::TAG]);
             $this->anmeldung->aufraeumen();
             $this->sparten->aufraeumen();
             $this->nachrichten->aufraeumen();
-            $this->db->ausfuehren('DELETE FROM kennungen_gesperrt WHERE bis < ?', [$jetzt]);
-            $this->db->ausfuehren('DELETE FROM sicherung_empfaenger WHERE bestaetigt IS NULL AND angelegt < ?', [$jetzt - 30 * self::TAG]);
-            $this->db->ausfuehren('DELETE FROM sicherung_empfaenger WHERE angelegt < ? AND turnier_id NOT IN (SELECT id FROM turniere)', [$jetzt - 365 * self::TAG]);
+            $this->db->ausfuehren('DELETE FROM gpt_kennungen_gesperrt WHERE bis < ?', [$jetzt]);
+            $this->db->ausfuehren('DELETE FROM gpt_sicherung_empfaenger WHERE bestaetigt IS NULL AND angelegt < ?', [$jetzt - 30 * self::TAG]);
+            $this->db->ausfuehren('DELETE FROM gpt_sicherung_empfaenger WHERE angelegt < ? AND turnier_id NOT IN (SELECT id FROM gpt_turniere)', [$jetzt - 365 * self::TAG]);
             $this->turniereAufraeumen();
 
             // Erinnerung 30 Tage vor der Löschung
             $erinnern = $this->db->alle(
-                "SELECT * FROM konten WHERE rolle = 'veranstalter' AND erinnert IS NULL AND aktiv < ?",
+                "SELECT * FROM gpt_konten WHERE rolle = 'veranstalter' AND erinnert IS NULL AND aktiv < ?",
                 [$jetzt - self::KONTO_LOESCHEN_NACH + self::KONTO_ERINNERUNG_VORHER]
             );
             foreach ($erinnern as $k) {
@@ -3834,12 +3834,12 @@ final class Api
                         . "Brauchst du es nicht mehr, musst du nichts tun.");
                 }
                 $this->sparten->loeschungAnkuendigen((int)$k['id'], $am);
-                $this->db->ausfuehren('UPDATE konten SET erinnert = ? WHERE id = ?', [$jetzt, (int)$k['id']]);
+                $this->db->ausfuehren('UPDATE gpt_konten SET erinnert = ? WHERE id = ?', [$jetzt, (int)$k['id']]);
             }
 
             // Löschen: 12 Monate ohne Nutzung und Erinnerung vor mindestens 30 Tagen
             $loeschen = $this->db->alle(
-                "SELECT id FROM konten WHERE rolle = 'veranstalter' AND aktiv < ? AND erinnert IS NOT NULL AND erinnert <= ?",
+                "SELECT id FROM gpt_konten WHERE rolle = 'veranstalter' AND aktiv < ? AND erinnert IS NOT NULL AND erinnert <= ?",
                 [$jetzt - self::KONTO_LOESCHEN_NACH, $jetzt - self::KONTO_ERINNERUNG_VORHER]
             );
             foreach ($loeschen as $k) {

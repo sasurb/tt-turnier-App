@@ -35,7 +35,7 @@ function neueApi(?TestMailer $mailer = null, array $optionen = []): Api
     if (str_starts_with($dsn, 'mysql:')) {
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
         foreach (['registrierlinks', 'meta', 'konten', 'turniere', 'sitzungen', 'ereignisse', 'versuche', 'rueckstellungen', 'codes', 'pool', 'anmeldungen', 'vereine', 'sparten', 'mitglieder', 'turnier_zugaenge', 'einladungen', 'ausschuesse', 'ausschuss_mitglieder', 'ausschuss_nachrichten', 'veranstaltungen', 'spieler_pool', 'kennungen_gesperrt', 'sicherung_empfaenger', 'mail_warteschlange', 'nachrichten', 'verteiler'] as $t) {
-            $pdo->exec("DROP TABLE IF EXISTS $t");
+            $pdo->exec("DROP TABLE IF EXISTS gpt_$t");
         }
     }
     $config = [
@@ -1363,19 +1363,34 @@ rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $tid, 'sicherungAn' =>
 pruefe(count(array_filter(array_slice($mailer->mails, $vorher), fn($m) => $m->an === 'nord@example.org')) === 0, 'Änderung durch das Konto selbst: keine Mail an das Konto');
 
 echo "Migration von Version 1\n";
+// Isolation: vorhandene Originaltabellen dürfen weder migriert noch gelöscht werden.
+$gemeinsam = new PDO('sqlite::memory:');
+$gemeinsam->exec("CREATE TABLE meta (schluessel TEXT PRIMARY KEY, wert TEXT)");
+$gemeinsam->exec("INSERT INTO meta VALUES ('schema','99')");
+$gemeinsam->exec("CREATE TABLE pool (id TEXT PRIMARY KEY)");
+$gemeinsam->exec("INSERT INTO pool VALUES ('original')");
+$gemeinsam->exec("CREATE TABLE turniere (id TEXT PRIMARY KEY)");
+$gemeinsam->exec("INSERT INTO turniere VALUES ('original')");
+$gptDb = new Datenbank($gemeinsam);
+$gptDb->migrieren();
+pruefe((int)$gemeinsam->query("SELECT wert FROM gpt_meta WHERE schluessel='schema'")->fetchColumn() === Datenbank::SCHEMA_VERSION, 'GPT: eigenes Schema');
+pruefe($gemeinsam->query("SELECT wert FROM meta WHERE schluessel='schema'")->fetchColumn() === '99', 'GPT: Original-Schema bleibt unverändert');
+pruefe($gemeinsam->query("SELECT id FROM pool")->fetchColumn() === 'original' && $gemeinsam->query("SELECT id FROM turniere")->fetchColumn() === 'original', 'GPT: Originaldaten bleiben unverändert');
+$gptDb->migrieren();
+
 $pdo = new PDO('sqlite::memory:');
 $alt = new Datenbank($pdo);
-$pdo->exec("CREATE TABLE meta (schluessel VARCHAR(64) NOT NULL PRIMARY KEY, wert VARCHAR(255) NOT NULL)");
+$pdo->exec("CREATE TABLE gpt_meta (schluessel VARCHAR(64) NOT NULL PRIMARY KEY, wert VARCHAR(255) NOT NULL)");
 $m = new ReflectionMethod(Datenbank::class, 'schemaV1');
 foreach (array_slice($m->invoke($alt), 1) as $sql) {
     $pdo->exec($sql);
 }
-$pdo->exec("INSERT INTO meta VALUES ('schema', '1')");
-$pdo->exec("INSERT INTO konten (name, email, passwort_hash, rolle, gesperrt, angelegt, letzte_anmeldung) VALUES ('Alt', 'alt@example.org', '" . password_hash('altpass12', PASSWORD_DEFAULT) . "', 'admin', 0, 1000, 2000)");
-$pdo->exec("INSERT INTO turniere (id, konto_id, name, datum, leitung_hash, angelegt) VALUES ('altturnier', 1, 'Alt', NULL, '" . password_hash('altesPasswort', PASSWORD_DEFAULT) . "', 1000)");
+$pdo->exec("INSERT INTO gpt_meta VALUES ('schema', '1')");
+$pdo->exec("INSERT INTO gpt_konten (name, email, passwort_hash, rolle, gesperrt, angelegt, letzte_anmeldung) VALUES ('Alt', 'alt@example.org', '" . password_hash('altpass12', PASSWORD_DEFAULT) . "', 'admin', 0, 1000, 2000)");
+$pdo->exec("INSERT INTO gpt_turniere (id, konto_id, name, datum, leitung_hash, angelegt) VALUES ('altturnier', 1, 'Alt', NULL, '" . password_hash('altesPasswort', PASSWORD_DEFAULT) . "', 1000)");
 $apiAlt = new Api($alt, ['setup_code' => 'einrichtung-123456']);
 [$s, $d] = rufe($apiAlt, 'POST', 'login', ['email' => 'alt@example.org', 'passwort' => 'altpass12']);
-pruefe($s === 200 && $pdo->query("SELECT wert FROM meta WHERE schluessel = 'schema'")->fetchColumn() === '11', 'Schema 1 → 11 angehoben, Anmeldung geht');
+pruefe($s === 200 && $pdo->query("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")->fetchColumn() === '11', 'Schema 1 → 11 angehoben, Anmeldung geht');
 $altTok = $d['token'];
 [$s, $d] = rufe($apiAlt, 'GET', 'turnier', null, $altTok, ['id' => 'altturnier']);
 pruefe($s === 200 && $d['turnier']['rechte'] === 'leitung' && $d['turnier']['id'] === 'ALTTURNIER', 'alte Turnierkennung (10 Zeichen) bleibt erreichbar (ab 0.17 ohne Groß/klein)');
@@ -2009,7 +2024,7 @@ pruefe($api->nachrichten->wartend(null) === $wartendVorher, 'Zugangsmail geht di
 $dbX = (fn() => $this->db)->call($api);
 $gespeichert = 0;
 foreach (['versuche' => 'schluessel', 'mail_warteschlange' => 'an', 'nachrichten' => 'text', 'codes' => 'name', 'ereignisse' => 'daten'] as $tab => $sp) {
-    $gespeichert += (int)($dbX->eine("SELECT COUNT(*) AS n FROM $tab WHERE $sp LIKE ?", ['%ole.eltern%'])['n'] ?? 0);
+    $gespeichert += (int)($dbX->eine("SELECT COUNT(*) AS n FROM gpt_$tab WHERE $sp LIKE ?", ['%ole.eltern%'])['n'] ?? 0);
 }
 pruefe($gespeichert === 0, 'Zugang per Mail: Adresse nirgends gespeichert (auch nicht in der Drosselung)');
 [$s] = rufe($api, 'POST', 'code.mail', ['turnier' => $nt, 'rolle' => 'spieler', 'bezug' => $oleId, 'email' => 'x@example.org'], $oleTok);
@@ -2102,7 +2117,7 @@ $zeit += 7 * 3600;
 $apiW->nachrichten->abarbeiten(5, 2.0);
 pruefe($wackel->n === $n0 + 4, 'nach der Pause geht es weiter');
 $zeit += 301; // Pause für die folgenden Prüfungen ablaufen lassen
-(fn() => $this->db->ausfuehren('DELETE FROM mail_warteschlange'))->call($api);
+(fn() => $this->db->ausfuehren('DELETE FROM gpt_mail_warteschlange'))->call($api);
 // Ergebnis-Mail
 [$s] = rufe($api, 'POST', 'turnier.ergebnis', ['turnier' => $nt, 'liste' => 'Herren: 1. Ole', 'plaetze' => []], $adm);
 pruefe($s === 409, 'Ergebnis-Mail erst nach dem Abschluss');
@@ -2157,9 +2172,9 @@ pruefe($s === 429, 'höchstens drei Ankündigungen je Tag');
 // Kennung entfernen löscht ihren Posteingang, Turnier löschen alles
 rufe($api, 'POST', 'code.entfernen', ['turnier' => $nt, 'rolle' => 'spieler', 'bezug' => 'spx'], $adm);
 $pdo18 = (fn() => $this->db)->call($api);
-pruefe((int)$pdo18->eine("SELECT COUNT(*) AS n FROM nachrichten WHERE bezug = 'spx'")['n'] === 0, 'Kennung entfernt: Posteingang gelöscht');
+pruefe((int)$pdo18->eine("SELECT COUNT(*) AS n FROM gpt_nachrichten WHERE bezug = 'spx'")['n'] === 0, 'Kennung entfernt: Posteingang gelöscht');
 $api->turnierEntfernen($nt);
-pruefe((int)$pdo18->eine('SELECT COUNT(*) AS n FROM nachrichten WHERE turnier_id = ?', [$nt])['n'] === 0, 'Turnier gelöscht: Nachrichten gelöscht');
+pruefe((int)$pdo18->eine('SELECT COUNT(*) AS n FROM gpt_nachrichten WHERE turnier_id = ?', [$nt])['n'] === 0, 'Turnier gelöscht: Nachrichten gelöscht');
 
 echo "Paket 0.18b: Anmeldeform, Gruppen- und Mannschaftsanmeldung, Ersatzregel und Wechsel\n";
 $mailerB = new TestMailer();

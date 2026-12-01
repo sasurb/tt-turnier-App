@@ -241,6 +241,9 @@
   /** Reiterleiste am Handy: aktiven Reiter in die Mitte rollen (Schatten an den Rändern zeigen „hier geht es weiter“) */
   let mehrOffen = $state(false);
   const hauptReiter = new Set(['meine', 'leitstand', 'spiele', 'tische', 'tabellen']);
+  function navGruppe(r: Reiter): string {
+    return hauptReiter.has(r) ? 'Turnierbetrieb' : ['teilnehmer', 'kasse', 'konkurrenzen'].includes(r) ? 'Organisation' : 'Verwaltung';
+  }
   let reiterNav = $state<HTMLElement | null>(null);
   $effect(() => {
     void aktiv;
@@ -249,7 +252,7 @@
     if (!n) return;
     void tick().then(() => {
       const a = n.querySelector<HTMLElement>('a.aktiv');
-      if (a && n.scrollWidth > n.clientWidth) n.scrollTo({ left: a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2 });
+      if (a && window.innerWidth > 600 && n.scrollWidth > n.clientWidth) n.scrollTo({ left: a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2 });
     });
   });
   /** Reiter „Spielerpool“: wer aus dem Pool spielt schon mit */
@@ -901,14 +904,17 @@
   </section>
   {/if}
   <nav class="reiter" class:mehrOffen aria-label="Bereiche" bind:this={reiterNav}>
-    {#each reiterListe as r (r)}
+    {#if reiterListe.some((r) => !hauptReiter.has(r))}
+      <button class="mehr" aria-expanded={mehrOffen} onclick={() => (mehrOffen = !mehrOffen)}>Mehr</button>
+    {/if}
+    {#each reiterListe as r, i (r)}
+      {#if !leisteSchmal && (i === 0 || navGruppe(reiterListe[i - 1]!) !== navGruppe(r))}
+        <span class="nav-gruppe nur-pc" aria-hidden="true">{navGruppe(r)}</span>
+      {/if}
       <a href={linkZu(`t/${id}/${r}`)} data-bereich={r} class:nebenbereich={!hauptReiter.has(r)} class:aktiv={aktiv === r} onclick={() => (mehrOffen = false)} aria-current={aktiv === r ? 'page' : undefined} title={leisteSchmal ? reiterText(r) : undefined}
         ><span class="sym"><Symbol name={r} /></span><span class="text">{reiterText(r)}</span>{#if r === 'teilnehmer' && anmeldungNeu > 0}<span class="zaehler" data-testid="reiter-neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>{anmeldungNeu}</span>{/if}</a
       >
     {/each}
-    {#if reiterListe.some((r) => !hauptReiter.has(r))}
-      <button class="mehr" aria-expanded={mehrOffen} onclick={() => (mehrOffen = !mehrOffen)}>Mehr</button>
-    {/if}
     {#if rolle === 'zuschauer'}<a href={linkZu(`live/${id}`)} data-bereich="live" title={leisteSchmal ? 'Live' : undefined}><span class="sym"><Symbol name="live" /></span><span class="text">Live</span></a>{/if}
     <button class="einklappen nur-pc" onclick={leisteUmschalten} aria-pressed={leisteSchmal} data-testid="leiste-umschalten" title={leisteSchmal ? T.leiste.ausklappen : T.leiste.einklappen}
       ><Symbol name={leisteSchmal ? 'ausklappen' : 'einklappen'} /><span class="text">{leisteSchmal ? T.leiste.ausklappen : T.leiste.einklappen}</span></button
@@ -1247,7 +1253,7 @@
   .reiter a.aktiv .sym { color: var(--auf-bereich); }
   .einklappen { display: none; }
   /* Bereichsfarbe oben an den Karten: zeigt auch beim Rollen, wo man ist */
-  .hauptteil :global(.karte) { border-top: 3px solid var(--bereich); }
+  .hauptteil :global(.karte) { border-top: 1px solid var(--linie); }
 
   @media (min-width: 1100px) {
     .turnier {
@@ -1347,9 +1353,23 @@
   .live-link a, .live-zeile a { display: inline-flex; align-items: center; min-height: 44px; }
   .reiter .mehr { display: none; }
   @media (max-width: 600px) {
-    .reiter { flex-wrap: wrap; }
+    /* Kein klebender, überlappender Menübereich auf sehr schmalen Geräten. */
+    .reiter { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; overflow: visible; margin: 0 0 14px; padding: 6px 0; background: var(--grund); }
+    .reiter a { min-width: 0; max-width: 100%; padding: 0 8px; gap: 6px; border-radius: 9px; }
+    .reiter a .text { min-width: 0; overflow-wrap: anywhere; }
     /* „Mehr“ nie verdeckt oder gestaucht (CI: aktiver Nebenreiter lag darüber) */
-    .reiter .mehr { display: inline-block; min-width: 44px; min-height: 44px; flex: none; position: relative; z-index: 2; }
+    .reiter .mehr { display: block; grid-column: 1 / -1; width: 100%; min-width: 44px; min-height: 44px; border-radius: 9px; }
     .reiter:not(.mehrOffen) .nebenbereich:not(.aktiv) { display: none; }
+  }
+  @media (min-width: 1100px) {
+    .reiter { background: #14243a; border-color: #24364e; padding: 10px 8px; box-shadow: none; }
+    .reiter a { color: #e2e8f0; font-weight: 500; border-radius: 8px; }
+    .reiter a .sym { color: #b6c8df; background: transparent; }
+    .reiter a:hover { background: #233750; color: #fff; }
+    .reiter a.aktiv { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 700; }
+    .reiter a.aktiv .sym { color: #fff; }
+    .nav-gruppe { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; color: #b2c2d7; padding: 12px 10px 3px; }
+    .einklappen { color: #cbd5e1; border-top-color: #40536b; }
+    .einklappen:hover { background: #233750; }
   }
 </style>

@@ -1,3 +1,4 @@
+import { gptLocalStorage } from './gptSpeicher';
 /**
  * Vorschläge für den Vereinsnamen: einmal eingegebene Vereine (auf diesem Gerät gemerkt), die Vereine
  * aus Spielerpool und Turnier und (ab 0.22) alle Vereine des TTVSH (Schleswig-Holstein) in der Schreibweise von
@@ -12,7 +13,7 @@ const MAX_VORSCHLAEGE = 1000;
 
 function gemerkt(): string[] {
   try {
-    const v = JSON.parse(localStorage.getItem(SCHLUESSEL) ?? '[]') as unknown;
+    const v = JSON.parse(gptLocalStorage.getItem(SCHLUESSEL) ?? '[]') as unknown;
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, MAX) : [];
   } catch {
     return [];
@@ -25,7 +26,7 @@ export function vereinMerken(name: string | null | undefined) {
   if (!n) return;
   const liste = [n, ...gemerkt().filter((x) => x.toLowerCase() !== n.toLowerCase())].slice(0, MAX);
   try {
-    localStorage.setItem(SCHLUESSEL, JSON.stringify(liste));
+    gptLocalStorage.setItem(SCHLUESSEL, JSON.stringify(liste));
   } catch {
     /* Speicher voll oder gesperrt */
   }

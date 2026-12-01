@@ -1,13 +1,134 @@
-name: Veröffentlichung (Sicherheitssperre)
+name: GPT – Veröffentlichen
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+concurrency:
+  group: tt-turnier-gpt-veroeffentlichen
+  cancel-in-progress: false
 permissions:
   contents: read
+
 jobs:
-  gesperrt:
+  tests:
+    if: github.repository == 'sasurb/tt-turnier-gpt' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/tests.yml
+
+  webspace:
+    name: GPT-Webspace (SFTP)
+    needs: tests
     runs-on: ubuntu-latest
+    env:
+      SFTP_HOST: ${{ secrets.SFTP_HOST }}
+      SFTP_USER: ${{ secrets.SFTP_USER }}
+      LFTP_PASSWORD: ${{ secrets.SFTP_PASSWORT }}
+      SFTP_ZIEL: ${{ secrets.SFTP_ZIEL }}
+      SFTP_ZIEL_WEB: ${{ secrets.SFTP_ZIEL_WEB }}
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASSWORT: ${{ secrets.DB_PASSWORT }}
+      SETUP_CODE: ${{ secrets.SETUP_CODE }}
+      APP_URL: https://saschaurban.de/tt-turnier_gpt
+      VITE_KONTAKT_URL: https://saschaurban.de/tt-turnier_gpt/
+      VITE_BETREIBER_NAME: ${{ vars.BETREIBER_NAME }}
+      VITE_BETREIBER_ANSCHRIFT: ${{ vars.BETREIBER_ANSCHRIFT }}
+      VITE_BETREIBER_MAIL: ${{ vars.BETREIBER_MAIL }}
+      VITE_BETREIBER_TELEFON: ${{ vars.BETREIBER_TELEFON }}
     steps:
-      - name: Veröffentlichung gesperrt
+      - name: Zielverzeichnisse und Voraussetzungen prüfen
         run: |
-          echo "::error::GPT-Version noch nicht datenbankseitig isoliert. Kein Upload."
+          set -euo pipefail
+          for var in SFTP_HOST SFTP_USER LFTP_PASSWORD SFTP_ZIEL SFTP_ZIEL_WEB DB_HOST DB_NAME DB_USER DB_PASSWORT SETUP_CODE VITE_BETREIBER_NAME VITE_BETREIBER_ANSCHRIFT VITE_BETREIBER_MAIL; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Fehlende Konfiguration: $var"
+              exit 1
+            fi
+          done
+          if [ "${#SETUP_CODE}" -lt 12 ]; then
+            echo "::error::SETUP_CODE muss mindestens 12 Zeichen haben."
+            exit 1
+          fi
+          if [[ "$SFTP_ZIEL" != "tt-turnier-gpt-server" || "$SFTP_ZIEL_WEB" != "saschaurban/tt-turnier_gpt" ]]; then
+            echo "::error::Nur die beiden GPT-Zielverzeichnisse sind erlaubt. Kein Upload."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: GPT-App bauen
+        working-directory: app
+        run: npm ci && npm run build
+      - name: GPT-Paket erzeugen (Mailversand deaktiviert)
+        run: |
+          set -euo pipefail
+          ./scripts/paket-bauen.sh paket
+          php -r '
+            $c = [
+              "db" => [
+                "dsn" => "mysql:host=" . getenv("DB_HOST") . ";dbname=" . getenv("DB_NAME") . ";charset=utf8mb4",
+                "user" => getenv("DB_USER"),
+                "pass" => getenv("DB_PASSWORT"),
+              ],
+              "setup_code" => getenv("SETUP_CODE"),
+              "app_url" => getenv("APP_URL"),
+              "mail" => [],
+            ];
+            file_put_contents("paket/config.php", "<?php\nreturn " . var_export($c, true) . ";\n");
+          '
+          printf "<?php\nreturn __DIR__ . '/../../../tt-turnier-gpt-server';\n" > paket/public/api/server.php
+          printf 'tt-turnier-gpt-server\n' > paket/gpt-server.marker
+          test "$(cat paket/public/.tt-turnier-gpt-app)" = "tt-turnier-gpt"
+      - name: Ausschließlich in GPT-Verzeichnisse hochladen
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq lftp > /dev/null
+          verbinden() {
+            lftp --env-password "sftp://${SFTP_USER}@${SFTP_HOST}" \
+              -e "set cmd:fail-exit yes; set sftp:auto-confirm yes; set net:max-retries 2; set net:timeout 30; $1 bye"
+          }
+          # Hart kodierte Zielpfade, unabhängig von möglicherweise falschen Secrets.
+          WEB=saschaurban/tt-turnier_gpt
+          SERVER=tt-turnier-gpt-server
+          verbinden "mkdir -p -f $WEB; mkdir -p -f $SERVER;"
+          pruefen() {
+            local ordner="$1" marker="$2" inhalt
+            inhalt=$(verbinden "cls -1a $ordner/;")
+            inhalt=$(printf '%s\n' "$inhalt" | sed 's#/$##;s#.*/##' | grep -vE '^\.{1,2}$|^$' || true)
+            if [ -n "$inhalt" ]; then
+              if ! printf '%s\n' "$inhalt" | grep -Fxq "$marker"; then
+                echo "::error::GPT-Ziel enthält fremde Dateien; kein Upload."
+                exit 1
+              fi
+              local erwartet="${marker#.}"
+              if [ "$marker" = ".tt-turnier-gpt-app" ]; then erwartet="tt-turnier-gpt"; fi
+              if [ "$(verbinden "cat $ordner/$marker;")" != "$erwartet" ]; then
+                echo "::error::Ungültige GPT-Markierung; kein Upload."
+                exit 1
+              fi
+            fi
+          }
+          pruefen "$WEB" .tt-turnier-gpt-app
+          pruefen "$SERVER" .tt-turnier-gpt-server
+          verbinden "
+            put paket/gpt-server.marker -o $SERVER/.tt-turnier-gpt-server;
+            mirror --reverse --delete --verbose=1 paket/src $SERVER/src;
+            put paket/config.php -o $SERVER/config.php;
+            mirror --reverse --delete --verbose=1 paket/public $WEB;"
+      - name: GPT-Version überprüfen
+        run: |
+          set -euo pipefail
+          erwartet=$(git rev-parse --short HEAD)
+          for n in 1 2 3; do
+            if version=$(curl -fsS --max-time 20 "$APP_URL/version.txt") && [ "$version" = "$erwartet" ]; then
+              curl -fsS --max-time 20 "$APP_URL/" > /dev/null
+              curl -fsS --max-time 20 "$APP_URL/api/index.php?r=info" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("app")=="tt-turnier", "Unerwartete API-Antwort"; print("GPT-Webseite und API erreichbar")'
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Upload durchgeführt, aber die GPT-Version konnte nicht bestätigt werden."
           exit 1

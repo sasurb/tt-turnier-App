@@ -3,7 +3,7 @@
   import { T } from '../texte';
 
   /** Quellcode-Hinweis nach AGPL-3.0 § 13 und Urheberhinweis nach § 7 b (in veränderten Fassungen beibehalten) */
-  const QUELLCODE = 'https://github.com/Sasurb/tt-turnier';
+  const QUELLCODE = 'https://github.com/sasurb/tt-turnier-gpt';
 </script>
 
 <h1>{T.ueber.titel}</h1>

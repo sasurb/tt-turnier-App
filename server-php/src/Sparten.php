@@ -53,7 +53,7 @@ final class Sparten
     {
         $k = "m|$konto|$sparte";
         if (!array_key_exists($k, $this->cache)) {
-            $this->cache[$k] = $this->db->eine('SELECT * FROM mitglieder WHERE sparte_id = ? AND konto_id = ?', [$sparte, $konto]);
+            $this->cache[$k] = $this->db->eine('SELECT * FROM gpt_mitglieder WHERE sparte_id = ? AND konto_id = ?', [$sparte, $konto]);
         }
         return $this->cache[$k];
     }
@@ -76,7 +76,7 @@ final class Sparten
         }
         $k = 'admin|' . $s['konto_id'];
         if (!array_key_exists($k, $this->cache)) {
-            $this->cache[$k] = $this->db->eine("SELECT id FROM konten WHERE id = ? AND rolle = 'admin'", [(int)$s['konto_id']]);
+            $this->cache[$k] = $this->db->eine("SELECT id FROM gpt_konten WHERE id = ? AND rolle = 'admin'", [(int)$s['konto_id']]);
         }
         return $this->cache[$k] !== null;
     }
@@ -103,7 +103,7 @@ final class Sparten
         }
         $k = 'z|' . $s['konto_id'] . '|' . $t['id'];
         if (!array_key_exists($k, $this->cache)) {
-            $this->cache[$k] = $this->db->eine('SELECT turnier_id FROM turnier_zugaenge WHERE turnier_id = ? AND konto_id = ?', [$t['id'], (int)$s['konto_id']]);
+            $this->cache[$k] = $this->db->eine('SELECT turnier_id FROM gpt_turnier_zugaenge WHERE turnier_id = ? AND konto_id = ?', [$t['id'], (int)$s['konto_id']]);
         }
         return $this->cache[$k] !== null && $t['sparte_id'] !== null && $this->mitglied((int)$s['konto_id'], (int)$t['sparte_id']) !== null;
     }
@@ -125,7 +125,7 @@ final class Sparten
             throw new ApiFehler('ungueltig', 'Sparte ungültig.');
         }
         if ($wunsch === null) {
-            $m = $this->db->eine('SELECT sparte_id FROM mitglieder WHERE konto_id = ? ORDER BY sparte_id LIMIT 1', [$konto]);
+            $m = $this->db->eine('SELECT sparte_id FROM gpt_mitglieder WHERE konto_id = ? ORDER BY sparte_id LIMIT 1', [$konto]);
             if ($m === null) {
                 throw new ApiFehler('keine_berechtigung', 'Dein Konto gehört noch zu keiner Sparte. Lege unter „Sparte“ eine an oder lass dich einladen.');
             }
@@ -191,13 +191,13 @@ final class Sparten
         $d = json_decode((string)($sp['daten'] ?? ''), true);
         $d = is_array($d) ? $d : [];
         $d['favoriten'] = $liste;
-        $this->db->ausfuehren('UPDATE sparten SET daten = ? WHERE id = ?', [json_encode($d, JSON_UNESCAPED_UNICODE), (int)$sp['id']]);
+        $this->db->ausfuehren('UPDATE gpt_sparten SET daten = ? WHERE id = ?', [json_encode($d, JSON_UNESCAPED_UNICODE), (int)$sp['id']]);
         return ['favoriten' => $liste];
     }
 
     public function sparteLaden(int $id): array
     {
-        $sp = $this->db->eine('SELECT s.*, v.name AS verein FROM sparten s JOIN vereine v ON v.id = s.verein_id WHERE s.id = ?', [$id]);
+        $sp = $this->db->eine('SELECT s.*, v.name AS verein FROM gpt_sparten s JOIN gpt_vereine v ON v.id = s.verein_id WHERE s.id = ?', [$id]);
         if ($sp === null) {
             throw new ApiFehler('nicht_gefunden', 'Sparte nicht gefunden.');
         }
@@ -209,8 +209,8 @@ final class Sparten
     {
         $sparten = [];
         foreach ($this->db->alle(
-            'SELECT s.id, s.name, s.sportart, s.avv, v.name AS verein, m.rolle, m.anlegen FROM mitglieder m
-             JOIN sparten s ON s.id = m.sparte_id JOIN vereine v ON v.id = s.verein_id WHERE m.konto_id = ? ORDER BY s.id',
+            'SELECT s.id, s.name, s.sportart, s.avv, v.name AS verein, m.rolle, m.anlegen FROM gpt_mitglieder m
+             JOIN gpt_sparten s ON s.id = m.sparte_id JOIN gpt_vereine v ON v.id = s.verein_id WHERE m.konto_id = ? ORDER BY s.id',
             [$konto]
         ) as $z) {
             $sparten[] = [
@@ -220,8 +220,8 @@ final class Sparten
         }
         $ausschuesse = [];
         foreach ($this->db->alle(
-            'SELECT a.id, a.name, a.sparte_id, s.name AS sparte FROM ausschuss_mitglieder am JOIN ausschuesse a ON a.id = am.ausschuss_id
-             JOIN sparten s ON s.id = a.sparte_id WHERE am.konto_id = ? AND am.gesperrt = 0 ORDER BY a.name',
+            'SELECT a.id, a.name, a.sparte_id, s.name AS sparte FROM gpt_ausschuss_mitglieder am JOIN gpt_ausschuesse a ON a.id = am.ausschuss_id
+             JOIN gpt_sparten s ON s.id = a.sparte_id WHERE am.konto_id = ? AND am.gesperrt = 0 ORDER BY a.name',
             [$konto]
         ) as $z) {
             $ausschuesse[] = ['id' => (int)$z['id'], 'name' => (string)$z['name'], 'sparte' => (int)$z['sparte_id'], 'sparteName' => (string)$z['sparte']];
@@ -233,15 +233,15 @@ final class Sparten
     public function neueSparte(string $verein, string $name, int $konto, bool $avv): int
     {
         $jetzt = $this->api->jetzt();
-        $this->db->ausfuehren('INSERT INTO vereine (name, angelegt) VALUES (?, ?)', [$verein, $jetzt]);
+        $this->db->ausfuehren('INSERT INTO gpt_vereine (name, angelegt) VALUES (?, ?)', [$verein, $jetzt]);
         $v = (int)$this->db->pdo->lastInsertId();
         $this->db->ausfuehren(
-            'INSERT INTO sparten (verein_id, name, sportart, daten, angelegt, avv, avv_konto) VALUES (?, ?, ?, NULL, ?, ?, ?)',
+            'INSERT INTO gpt_sparten (verein_id, name, sportart, daten, angelegt, avv, avv_konto) VALUES (?, ?, ?, NULL, ?, ?, ?)',
             [$v, $name, 'tischtennis', $jetzt, $avv ? $jetzt : null, $avv ? $konto : null]
         );
         $sp = (int)$this->db->pdo->lastInsertId();
         $this->db->ausfuehren(
-            "INSERT INTO mitglieder (sparte_id, konto_id, rolle, anlegen, angelegt) VALUES (?, ?, 'spartenleitung', 1, ?)",
+            "INSERT INTO gpt_mitglieder (sparte_id, konto_id, rolle, anlegen, angelegt) VALUES (?, ?, 'spartenleitung', 1, ?)",
             [$sp, $konto, $jetzt]
         );
         $this->cacheLeeren();
@@ -282,11 +282,11 @@ final class Sparten
         $id = (int)$sp['id'];
         $mitglieder = [];
         foreach ($this->db->alle(
-            'SELECT m.*, k.name, k.email, k.aktiv FROM mitglieder m JOIN konten k ON k.id = m.konto_id WHERE m.sparte_id = ? ORDER BY m.rolle, k.name',
+            'SELECT m.*, k.name, k.email, k.aktiv FROM gpt_mitglieder m JOIN gpt_konten k ON k.id = m.konto_id WHERE m.sparte_id = ? ORDER BY m.rolle, k.name',
             [$id]
         ) as $z) {
             $turniere = array_map(static fn(array $x): string => (string)$x['turnier_id'], $this->db->alle(
-                'SELECT z.turnier_id FROM turnier_zugaenge z JOIN turniere t ON t.id = z.turnier_id WHERE z.konto_id = ? AND t.sparte_id = ?',
+                'SELECT z.turnier_id FROM gpt_turnier_zugaenge z JOIN gpt_turniere t ON t.id = z.turnier_id WHERE z.konto_id = ? AND t.sparte_id = ?',
                 [(int)$z['konto_id'], $id]
             ));
             $mitglieder[] = [
@@ -297,19 +297,19 @@ final class Sparten
             ];
         }
         $einladungen = array_map([self::class, 'einladungAusgabe'], $this->db->alle(
-            "SELECT * FROM einladungen WHERE sparte_id = ? AND art IN ('sparte', 'turnier') AND ablauf >= ? ORDER BY angelegt DESC",
+            "SELECT * FROM gpt_einladungen WHERE sparte_id = ? AND art IN ('sparte', 'turnier') AND ablauf >= ? ORDER BY angelegt DESC",
             [$id, $this->api->jetzt()]
         ));
         $ausschuesse = [];
-        foreach ($this->db->alle('SELECT * FROM ausschuesse WHERE sparte_id = ? ORDER BY name', [$id]) as $z) {
-            $n = $this->db->eine('SELECT COUNT(*) AS n FROM ausschuss_mitglieder WHERE ausschuss_id = ? AND gesperrt = 0', [(int)$z['id']]);
+        foreach ($this->db->alle('SELECT * FROM gpt_ausschuesse WHERE sparte_id = ? ORDER BY name', [$id]) as $z) {
+            $n = $this->db->eine('SELECT COUNT(*) AS n FROM gpt_ausschuss_mitglieder WHERE ausschuss_id = ? AND gesperrt = 0', [(int)$z['id']]);
             $ausschuesse[] = ['id' => (int)$z['id'], 'name' => (string)$z['name'], 'mitglieder' => (int)($n['n'] ?? 0), 'angelegt' => Api::iso((int)$z['angelegt'])];
         }
         $veranstaltungen = array_map(static fn(array $z): array => [
             'id' => (int)$z['id'], 'name' => (string)$z['name'], 'datum' => $z['datum'] === null ? null : (string)$z['datum'],
             'ausschuss' => $z['ausschuss_id'] === null ? null : (int)$z['ausschuss_id'],
-        ], $this->db->alle('SELECT * FROM veranstaltungen WHERE sparte_id = ? ORDER BY datum, name', [$id]));
-        $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM turniere WHERE sparte_id = ?', [$id])['n'] ?? 0);
+        ], $this->db->alle('SELECT * FROM gpt_veranstaltungen WHERE sparte_id = ? ORDER BY datum, name', [$id]));
+        $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_turniere WHERE sparte_id = ?', [$id])['n'] ?? 0);
         return [
             'sparte' => $this->sparteAusgabe($sp) + ['turniere' => $anzahl],
             'mitglieder' => $mitglieder,
@@ -324,15 +324,15 @@ final class Sparten
     {
         $this->api->kontoSitzung($a, true);
         $aus = [];
-        foreach ($this->db->alle('SELECT s.*, v.name AS verein FROM sparten s JOIN vereine v ON v.id = s.verein_id ORDER BY v.name, s.name') as $sp) {
+        foreach ($this->db->alle('SELECT s.*, v.name AS verein FROM gpt_sparten s JOIN gpt_vereine v ON v.id = s.verein_id ORDER BY v.name, s.name') as $sp) {
             $leitung = array_map(static fn(array $z): string => (string)$z['name'], $this->db->alle(
-                "SELECT k.name FROM mitglieder m JOIN konten k ON k.id = m.konto_id WHERE m.sparte_id = ? AND m.rolle = 'spartenleitung' ORDER BY k.name",
+                "SELECT k.name FROM gpt_mitglieder m JOIN gpt_konten k ON k.id = m.konto_id WHERE m.sparte_id = ? AND m.rolle = 'spartenleitung' ORDER BY k.name",
                 [(int)$sp['id']]
             ));
             $aus[] = $this->sparteAusgabe($sp) + [
                 'leitung' => $leitung,
-                'mitglieder' => (int)($this->db->eine('SELECT COUNT(*) AS n FROM mitglieder WHERE sparte_id = ?', [(int)$sp['id']])['n'] ?? 0),
-                'turniere' => (int)($this->db->eine('SELECT COUNT(*) AS n FROM turniere WHERE sparte_id = ?', [(int)$sp['id']])['n'] ?? 0),
+                'mitglieder' => (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_mitglieder WHERE sparte_id = ?', [(int)$sp['id']])['n'] ?? 0),
+                'turniere' => (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_turniere WHERE sparte_id = ?', [(int)$sp['id']])['n'] ?? 0),
             ];
         }
         return ['sparten' => $aus];
@@ -347,7 +347,7 @@ final class Sparten
         }
         $verein = $this->api->text($a, 'verein', 2, 160);
         $name = $this->api->text($a, 'name', 2, 120);
-        $n = (int)($this->db->eine("SELECT COUNT(*) AS n FROM mitglieder WHERE konto_id = ? AND rolle = 'spartenleitung'", [(int)$s['konto_id']])['n'] ?? 0);
+        $n = (int)($this->db->eine("SELECT COUNT(*) AS n FROM gpt_mitglieder WHERE konto_id = ? AND rolle = 'spartenleitung'", [(int)$s['konto_id']])['n'] ?? 0);
         if ($n >= self::MAX_SPARTEN_JE_KONTO && !$this->istAdmin($s)) {
             throw new ApiFehler('zu_gross', 'Höchstens ' . self::MAX_SPARTEN_JE_KONTO . ' Sparten je Konto.');
         }
@@ -363,13 +363,13 @@ final class Sparten
         $sp = $this->sparteFuer($s, $a->rumpf['sparte'] ?? null, 'leitung');
         $r = $a->rumpf ?? [];
         if (array_key_exists('name', $r)) {
-            $this->db->ausfuehren('UPDATE sparten SET name = ? WHERE id = ?', [$this->api->text($a, 'name', 2, 120), (int)$sp['id']]);
+            $this->db->ausfuehren('UPDATE gpt_sparten SET name = ? WHERE id = ?', [$this->api->text($a, 'name', 2, 120), (int)$sp['id']]);
         }
         if (array_key_exists('verein', $r)) {
-            $this->db->ausfuehren('UPDATE vereine SET name = ? WHERE id = ?', [$this->api->text($a, 'verein', 2, 160), (int)$sp['verein_id']]);
+            $this->db->ausfuehren('UPDATE gpt_vereine SET name = ? WHERE id = ?', [$this->api->text($a, 'verein', 2, 160), (int)$sp['verein_id']]);
         }
         if (($r['avv'] ?? null) === true) {
-            $this->db->ausfuehren('UPDATE sparten SET avv = ?, avv_konto = ? WHERE id = ?', [$this->api->jetzt(), (int)$s['konto_id'], (int)$sp['id']]);
+            $this->db->ausfuehren('UPDATE gpt_sparten SET avv = ?, avv_konto = ? WHERE id = ?', [$this->api->jetzt(), (int)$s['konto_id'], (int)$sp['id']]);
         }
         return ['sparte' => $this->sparteAusgabe($this->sparteLaden((int)$sp['id']))];
     }
@@ -385,7 +385,7 @@ final class Sparten
         }
         $this->sparteLaden($id);
         $wert = $stufe === 'auto' ? null : ($stufe === 'frei' ? 1 : 0);
-        $this->db->ausfuehren('UPDATE sparten SET anmeldung_frei = ? WHERE id = ?', [$wert, $id]);
+        $this->db->ausfuehren('UPDATE gpt_sparten SET anmeldung_frei = ? WHERE id = ?', [$wert, $id]);
         return ['sparte' => $this->sparteAusgabe($this->sparteLaden($id))];
     }
 
@@ -396,7 +396,7 @@ final class Sparten
         $sp = $this->sparteFuer($s, $a->rumpf['sparte'] ?? null, 'leitung');
         $this->api->passwortPruefen($a, (int)$s['konto_id']);
         $empfaenger = $this->alleAdressen((int)$sp['id'], (int)$s['konto_id']);
-        $wer = (string)($this->db->eine('SELECT name FROM konten WHERE id = ?', [(int)$s['konto_id']])['name'] ?? '');
+        $wer = (string)($this->db->eine('SELECT name FROM gpt_konten WHERE id = ?', [(int)$s['konto_id']])['name'] ?? '');
         $this->entfernen((int)$sp['id']);
         if ($this->api->mailBereit()) {
             foreach (array_slice($empfaenger, 0, 300) as $m) {
@@ -411,7 +411,7 @@ final class Sparten
     /** Sparte endgültig löschen (Turniere, Pool, Mitglieder, Einladungen, Ausschüsse, Veranstaltungen; Verein, wenn leer) */
     public function entfernen(int $id): void
     {
-        $sp = $this->db->eine('SELECT * FROM sparten WHERE id = ?', [$id]);
+        $sp = $this->db->eine('SELECT * FROM gpt_sparten WHERE id = ?', [$id]);
         if ($sp === null) {
             return;
         }
@@ -421,19 +421,19 @@ final class Sparten
         }
         try {
             $this->api->nachrichten->sparteEntfernt($id);
-            foreach ($this->db->alle('SELECT id FROM turniere WHERE sparte_id = ?', [$id]) as $t) {
+            foreach ($this->db->alle('SELECT id FROM gpt_turniere WHERE sparte_id = ?', [$id]) as $t) {
                 $this->api->turnierEntfernen((string)$t['id']);
             }
-            foreach ($this->db->alle('SELECT id FROM ausschuesse WHERE sparte_id = ?', [$id]) as $au) {
+            foreach ($this->db->alle('SELECT id FROM gpt_ausschuesse WHERE sparte_id = ?', [$id]) as $au) {
                 $this->ausschussEntfernen((int)$au['id']);
             }
-            $this->db->ausfuehren('DELETE FROM spieler_pool WHERE sparte_id = ?', [$id]);
-            $this->db->ausfuehren('DELETE FROM mitglieder WHERE sparte_id = ?', [$id]);
-            $this->db->ausfuehren('DELETE FROM einladungen WHERE sparte_id = ?', [$id]);
-            $this->db->ausfuehren('DELETE FROM veranstaltungen WHERE sparte_id = ?', [$id]);
-            $this->db->ausfuehren('DELETE FROM sparten WHERE id = ?', [$id]);
-            if ($this->db->eine('SELECT id FROM sparten WHERE verein_id = ?', [(int)$sp['verein_id']]) === null) {
-                $this->db->ausfuehren('DELETE FROM vereine WHERE id = ?', [(int)$sp['verein_id']]);
+            $this->db->ausfuehren('DELETE FROM gpt_spieler_pool WHERE sparte_id = ?', [$id]);
+            $this->db->ausfuehren('DELETE FROM gpt_mitglieder WHERE sparte_id = ?', [$id]);
+            $this->db->ausfuehren('DELETE FROM gpt_einladungen WHERE sparte_id = ?', [$id]);
+            $this->db->ausfuehren('DELETE FROM gpt_veranstaltungen WHERE sparte_id = ?', [$id]);
+            $this->db->ausfuehren('DELETE FROM gpt_sparten WHERE id = ?', [$id]);
+            if ($this->db->eine('SELECT id FROM gpt_sparten WHERE verein_id = ?', [(int)$sp['verein_id']]) === null) {
+                $this->db->ausfuehren('DELETE FROM gpt_vereine WHERE id = ?', [(int)$sp['verein_id']]);
             }
             if ($eigene) {
                 $this->db->festschreiben();
@@ -449,11 +449,11 @@ final class Sparten
 
     private function ausschussEntfernen(int $id): void
     {
-        $this->db->ausfuehren('DELETE FROM ausschuss_nachrichten WHERE ausschuss_id = ?', [$id]);
-        $this->db->ausfuehren('DELETE FROM ausschuss_mitglieder WHERE ausschuss_id = ?', [$id]);
-        $this->db->ausfuehren("DELETE FROM einladungen WHERE art = 'ausschuss' AND ziel = ?", [(string)$id]);
-        $this->db->ausfuehren('UPDATE veranstaltungen SET ausschuss_id = NULL WHERE ausschuss_id = ?', [$id]);
-        $this->db->ausfuehren('DELETE FROM ausschuesse WHERE id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_ausschuss_nachrichten WHERE ausschuss_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_ausschuss_mitglieder WHERE ausschuss_id = ?', [$id]);
+        $this->db->ausfuehren("DELETE FROM gpt_einladungen WHERE art = 'ausschuss' AND ziel = ?", [(string)$id]);
+        $this->db->ausfuehren('UPDATE gpt_veranstaltungen SET ausschuss_id = NULL WHERE ausschuss_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_ausschuesse WHERE id = ?', [$id]);
     }
 
     /**
@@ -463,9 +463,9 @@ final class Sparten
     public function letzteLeitungIn(int $konto): array
     {
         return $this->db->alle(
-            "SELECT s.*, v.name AS verein FROM mitglieder m JOIN sparten s ON s.id = m.sparte_id JOIN vereine v ON v.id = s.verein_id
+            "SELECT s.*, v.name AS verein FROM gpt_mitglieder m JOIN gpt_sparten s ON s.id = m.sparte_id JOIN gpt_vereine v ON v.id = s.verein_id
              WHERE m.konto_id = ? AND m.rolle = 'spartenleitung'
-             AND NOT EXISTS (SELECT 1 FROM mitglieder m2 WHERE m2.sparte_id = m.sparte_id AND m2.rolle = 'spartenleitung' AND m2.konto_id <> m.konto_id)",
+             AND NOT EXISTS (SELECT 1 FROM gpt_mitglieder m2 WHERE m2.sparte_id = m.sparte_id AND m2.rolle = 'spartenleitung' AND m2.konto_id <> m.konto_id)",
             [$konto]
         );
     }
@@ -474,8 +474,8 @@ final class Sparten
     public function alleAdressen(int $sparte, ?int $ohneKonto = null): array
     {
         $zeilen = $this->db->alle(
-            'SELECT DISTINCT k.id, k.email, k.name FROM konten k WHERE k.id IN (SELECT konto_id FROM mitglieder WHERE sparte_id = ?)
-             OR k.id IN (SELECT am.konto_id FROM ausschuss_mitglieder am JOIN ausschuesse a ON a.id = am.ausschuss_id WHERE a.sparte_id = ? AND am.gesperrt = 0)',
+            'SELECT DISTINCT k.id, k.email, k.name FROM gpt_konten k WHERE k.id IN (SELECT konto_id FROM gpt_mitglieder WHERE sparte_id = ?)
+             OR k.id IN (SELECT am.konto_id FROM gpt_ausschuss_mitglieder am JOIN gpt_ausschuesse a ON a.id = am.ausschuss_id WHERE a.sparte_id = ? AND am.gesperrt = 0)',
             [$sparte, $sparte]
         );
         return array_values(array_filter($zeilen, static fn(array $z): bool => (int)$z['id'] !== $ohneKonto));
@@ -487,7 +487,7 @@ final class Sparten
         if (!$this->api->mailBereit()) {
             return;
         }
-        $wer = $this->db->eine('SELECT name FROM konten WHERE id = ?', [$konto]);
+        $wer = $this->db->eine('SELECT name FROM gpt_konten WHERE id = ?', [$konto]);
         foreach ($this->letzteLeitungIn($konto) as $sp) {
             foreach ($this->alleAdressen((int)$sp['id'], $konto) as $m) {
                 $this->api->mail((string)$m['email'], "Sparte wird gelöscht: {$sp['verein']} – {$sp['name']}", "Hallo {$m['name']},\n\n"
@@ -512,31 +512,31 @@ final class Sparten
         }
         $this->api->kontoKennungenSperren($konto, null);
         // Adresse aus den Sicherungsempfängern der weitergeführten Turniere entfernen
-        $mail = mb_strtolower((string)($this->db->eine('SELECT email FROM konten WHERE id = ?', [$konto])['email'] ?? ''));
+        $mail = mb_strtolower((string)($this->db->eine('SELECT email FROM gpt_konten WHERE id = ?', [$konto])['email'] ?? ''));
         if ($mail !== '') {
-            foreach ($this->db->alle('SELECT id, sicherung_an FROM turniere WHERE sicherung_an LIKE ?', ['%' . $mail . '%']) as $t) {
+            foreach ($this->db->alle('SELECT id, sicherung_an FROM gpt_turniere WHERE sicherung_an LIKE ?', ['%' . $mail . '%']) as $t) {
                 $liste = json_decode((string)$t['sicherung_an'], true);
                 if (is_array($liste)) {
                     $neu = array_values(array_filter($liste, static fn(mixed $e): bool => is_string($e) && mb_strtolower($e) !== $mail));
-                    $this->db->ausfuehren('UPDATE turniere SET sicherung_an = ? WHERE id = ?', [json_encode($neu), $t['id']]);
+                    $this->db->ausfuehren('UPDATE gpt_turniere SET sicherung_an = ? WHERE id = ?', [json_encode($neu), $t['id']]);
                 }
             }
-            $this->db->ausfuehren('DELETE FROM sicherung_empfaenger WHERE email = ?', [$mail]);
+            $this->db->ausfuehren('DELETE FROM gpt_sicherung_empfaenger WHERE email = ?', [$mail]);
         }
-        foreach ($this->db->alle('SELECT DISTINCT sparte_id FROM turniere WHERE konto_id = ? AND sparte_id IS NOT NULL', [$konto]) as $z) {
+        foreach ($this->db->alle('SELECT DISTINCT sparte_id FROM gpt_turniere WHERE konto_id = ? AND sparte_id IS NOT NULL', [$konto]) as $z) {
             $neu = $this->db->eine(
-                "SELECT konto_id FROM mitglieder WHERE sparte_id = ? AND rolle = 'spartenleitung' AND konto_id <> ? ORDER BY angelegt LIMIT 1",
+                "SELECT konto_id FROM gpt_mitglieder WHERE sparte_id = ? AND rolle = 'spartenleitung' AND konto_id <> ? ORDER BY angelegt LIMIT 1",
                 [(int)$z['sparte_id'], $konto]
             );
             if ($neu !== null) {
-                $this->db->ausfuehren('UPDATE turniere SET konto_id = ? WHERE konto_id = ? AND sparte_id = ?', [(int)$neu['konto_id'], $konto, (int)$z['sparte_id']]);
+                $this->db->ausfuehren('UPDATE gpt_turniere SET konto_id = ? WHERE konto_id = ? AND sparte_id = ?', [(int)$neu['konto_id'], $konto, (int)$z['sparte_id']]);
             }
         }
-        $this->db->ausfuehren('DELETE FROM mitglieder WHERE konto_id = ?', [$konto]);
-        $this->db->ausfuehren('DELETE FROM turnier_zugaenge WHERE konto_id = ?', [$konto]);
-        $this->db->ausfuehren('DELETE FROM einladungen WHERE von_konto = ?', [$konto]);
-        $this->db->ausfuehren('DELETE FROM ausschuss_mitglieder WHERE konto_id = ?', [$konto]);
-        $this->db->ausfuehren("UPDATE ausschuss_nachrichten SET konto_id = NULL, name = 'Gelöschtes Konto' WHERE konto_id = ?", [$konto]);
+        $this->db->ausfuehren('DELETE FROM gpt_mitglieder WHERE konto_id = ?', [$konto]);
+        $this->db->ausfuehren('DELETE FROM gpt_turnier_zugaenge WHERE konto_id = ?', [$konto]);
+        $this->db->ausfuehren('DELETE FROM gpt_einladungen WHERE von_konto = ?', [$konto]);
+        $this->db->ausfuehren('DELETE FROM gpt_ausschuss_mitglieder WHERE konto_id = ?', [$konto]);
+        $this->db->ausfuehren("UPDATE gpt_ausschuss_nachrichten SET konto_id = NULL, name = 'Gelöschtes Konto' WHERE konto_id = ?", [$konto]);
         $this->cacheLeeren();
     }
 
@@ -563,7 +563,7 @@ final class Sparten
         if ($m['rolle'] === 'spartenleitung' && $rolle !== 'spartenleitung') {
             $this->nichtLetzteLeitung((int)$sp['id'], $konto);
         }
-        $this->db->ausfuehren('UPDATE mitglieder SET rolle = ?, anlegen = ? WHERE sparte_id = ? AND konto_id = ?',
+        $this->db->ausfuehren('UPDATE gpt_mitglieder SET rolle = ?, anlegen = ? WHERE sparte_id = ? AND konto_id = ?',
             [$rolle, $rolle === 'spartenleitung' || $anlegen ? 1 : 0, (int)$sp['id'], $konto]);
         $this->cacheLeeren();
         return $this->sparte(new Anfrage('GET', 'sparte', ['id' => (string)$sp['id']], null, $a->token, $a->ip));
@@ -571,7 +571,7 @@ final class Sparten
 
     private function nichtLetzteLeitung(int $sparte, int $konto): void
     {
-        $andere = $this->db->eine("SELECT konto_id FROM mitglieder WHERE sparte_id = ? AND rolle = 'spartenleitung' AND konto_id <> ? LIMIT 1", [$sparte, $konto]);
+        $andere = $this->db->eine("SELECT konto_id FROM gpt_mitglieder WHERE sparte_id = ? AND rolle = 'spartenleitung' AND konto_id <> ? LIMIT 1", [$sparte, $konto]);
         if ($andere === null) {
             throw new ApiFehler('konflikt', 'Die Sparte braucht mindestens eine Spartenleitung. Lade zuerst eine weitere Person als Spartenleitung ein.');
         }
@@ -594,16 +594,16 @@ final class Sparten
         if ($m['rolle'] === 'spartenleitung') {
             $this->nichtLetzteLeitung((int)$sp['id'], $konto);
         }
-        $turniere = array_map(static fn(array $z): string => (string)$z['id'], $this->db->alle('SELECT id FROM turniere WHERE sparte_id = ?', [(int)$sp['id']]));
+        $turniere = array_map(static fn(array $z): string => (string)$z['id'], $this->db->alle('SELECT id FROM gpt_turniere WHERE sparte_id = ?', [(int)$sp['id']]));
         $this->api->kontoKennungenSperren($konto, $turniere);
-        $this->db->ausfuehren("DELETE FROM einladungen WHERE von_konto = ? AND sparte_id = ? AND art <> 'ausschuss'", [$konto, (int)$sp['id']]);
-        $this->db->ausfuehren('DELETE FROM mitglieder WHERE sparte_id = ? AND konto_id = ?', [(int)$sp['id'], $konto]);
-        $this->db->ausfuehren('DELETE FROM turnier_zugaenge WHERE konto_id = ? AND turnier_id IN (SELECT id FROM turniere WHERE sparte_id = ?)', [$konto, (int)$sp['id']]);
+        $this->db->ausfuehren("DELETE FROM gpt_einladungen WHERE von_konto = ? AND sparte_id = ? AND art <> 'ausschuss'", [$konto, (int)$sp['id']]);
+        $this->db->ausfuehren('DELETE FROM gpt_mitglieder WHERE sparte_id = ? AND konto_id = ?', [(int)$sp['id'], $konto]);
+        $this->db->ausfuehren('DELETE FROM gpt_turnier_zugaenge WHERE konto_id = ? AND turnier_id IN (SELECT id FROM gpt_turniere WHERE sparte_id = ?)', [$konto, (int)$sp['id']]);
         // Sitzungen des Kontos für Turniere dieser Sparte enden (Konto-Token ohne Turnier bleiben gültig)
-        $this->db->ausfuehren('DELETE FROM sitzungen WHERE konto_id = ? AND turnier_id IN (SELECT id FROM turniere WHERE sparte_id = ?)', [$konto, (int)$sp['id']]);
-        $neu = $this->db->eine("SELECT konto_id FROM mitglieder WHERE sparte_id = ? AND rolle = 'spartenleitung' ORDER BY angelegt LIMIT 1", [(int)$sp['id']]);
+        $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE konto_id = ? AND turnier_id IN (SELECT id FROM gpt_turniere WHERE sparte_id = ?)', [$konto, (int)$sp['id']]);
+        $neu = $this->db->eine("SELECT konto_id FROM gpt_mitglieder WHERE sparte_id = ? AND rolle = 'spartenleitung' ORDER BY angelegt LIMIT 1", [(int)$sp['id']]);
         if ($neu !== null) {
-            $this->db->ausfuehren('UPDATE turniere SET konto_id = ? WHERE konto_id = ? AND sparte_id = ?', [(int)$neu['konto_id'], $konto, (int)$sp['id']]);
+            $this->db->ausfuehren('UPDATE gpt_turniere SET konto_id = ? WHERE konto_id = ? AND sparte_id = ?', [(int)$neu['konto_id'], $konto, (int)$sp['id']]);
         }
         $this->cacheLeeren();
         return $selbst ? ['ok' => true] + $this->fuerKonto($konto)
@@ -624,11 +624,11 @@ final class Sparten
     private function turnierKontenListe(array $t): array
     {
         $konten = array_map(static fn(array $z): array => ['konto' => (int)$z['konto_id'], 'name' => (string)$z['name']], $this->db->alle(
-            'SELECT z.konto_id, k.name FROM turnier_zugaenge z JOIN konten k ON k.id = z.konto_id WHERE z.turnier_id = ? ORDER BY k.name',
+            'SELECT z.konto_id, k.name FROM gpt_turnier_zugaenge z JOIN gpt_konten k ON k.id = z.konto_id WHERE z.turnier_id = ? ORDER BY k.name',
             [$t['id']]
         ));
         $einladungen = array_map([self::class, 'einladungAusgabe'], $this->db->alle(
-            "SELECT * FROM einladungen WHERE art = 'turnier' AND ziel = ? AND ablauf >= ? ORDER BY angelegt DESC",
+            "SELECT * FROM gpt_einladungen WHERE art = 'turnier' AND ziel = ? AND ablauf >= ? ORDER BY angelegt DESC",
             [$t['id'], $this->api->jetzt()]
         ));
         return ['konten' => $konten, 'einladungen' => $einladungen];
@@ -646,11 +646,11 @@ final class Sparten
         if (!is_int($konto)) {
             throw new ApiFehler('ungueltig', 'Feld „konto“ fehlt.');
         }
-        if ($this->db->eine('SELECT konto_id FROM turnier_zugaenge WHERE turnier_id = ? AND konto_id = ?', [$t['id'], $konto]) === null) {
+        if ($this->db->eine('SELECT konto_id FROM gpt_turnier_zugaenge WHERE turnier_id = ? AND konto_id = ?', [$t['id'], $konto]) === null) {
             return $this->turnierKontenListe($t);
         }
-        $this->db->ausfuehren('DELETE FROM turnier_zugaenge WHERE turnier_id = ? AND konto_id = ?', [$t['id'], $konto]);
-        $this->db->ausfuehren('DELETE FROM sitzungen WHERE konto_id = ? AND turnier_id = ?', [$konto, $t['id']]);
+        $this->db->ausfuehren('DELETE FROM gpt_turnier_zugaenge WHERE turnier_id = ? AND konto_id = ?', [$t['id'], $konto]);
+        $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE konto_id = ? AND turnier_id = ?', [$konto, $t['id']]);
         // Spartenleitung behält die Leitung ohnehin; sonst auch die beim Anlegen erzeugte Kennung sperren
         if ($t['sparte_id'] === null || ($this->mitglied($konto, (int)$t['sparte_id'])['rolle'] ?? '') !== 'spartenleitung') {
             $this->api->kontoKennungenSperren($konto, [(string)$t['id']]);
@@ -686,20 +686,20 @@ final class Sparten
                 : 'Neue Sparten können in den ersten 7 Tagen höchstens 10 Einladungen am Tag verschicken. Der Administrator kann die Sparte früher freischalten.');
         $jetzt = $this->api->jetzt();
         // Gleiche Einladung nochmals: alte ersetzen
-        $this->db->ausfuehren('DELETE FROM einladungen WHERE sparte_id = ? AND art = ? AND email = ? AND ' . ($ziel === null ? 'ziel IS NULL' : 'ziel = ?'),
+        $this->db->ausfuehren('DELETE FROM gpt_einladungen WHERE sparte_id = ? AND art = ? AND email = ? AND ' . ($ziel === null ? 'ziel IS NULL' : 'ziel = ?'),
             $ziel === null ? [(int)$sp['id'], $art, $email] : [(int)$sp['id'], $art, $email, $ziel]);
-        $offen = (int)($this->db->eine('SELECT COUNT(*) AS n FROM einladungen WHERE sparte_id = ? AND ablauf >= ?', [(int)$sp['id'], $jetzt])['n'] ?? 0);
+        $offen = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_einladungen WHERE sparte_id = ? AND ablauf >= ?', [(int)$sp['id'], $jetzt])['n'] ?? 0);
         if ($offen >= 200) {
             throw new ApiFehler('zu_gross', 'Es sind schon sehr viele Einladungen offen. Bitte alte zurückziehen.');
         }
         $schluessel = bin2hex(random_bytes(32));
         $id = $this->neueId();
         $this->db->ausfuehren(
-            'INSERT INTO einladungen (id, schluessel_hash, art, sparte_id, ziel, rolle, anlegen, email, name, von_konto, angelegt, ablauf) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO gpt_einladungen (id, schluessel_hash, art, sparte_id, ziel, rolle, anlegen, email, name, von_konto, angelegt, ablauf) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$id, hash('sha256', $schluessel), $art, (int)$sp['id'], $ziel, $rolle, $anlegen ? 1 : 0, $email, $name, $konto, $jetzt, $jetzt + self::EINLADUNG_DAUER]
         );
         $link = $this->api->appUrl() . '#/einladung/' . $schluessel;
-        $von = (string)($this->db->eine('SELECT name FROM konten WHERE id = ?', [$konto])['name'] ?? '');
+        $von = (string)($this->db->eine('SELECT name FROM gpt_konten WHERE id = ?', [$konto])['name'] ?? '');
         $gesendet = false;
         if ($this->api->mailBereit()) {
             // Ohne frei eingegebenen Namen der eingeladenen Person (die Mail geht an eine fremde Adresse)
@@ -711,7 +711,7 @@ final class Sparten
         }
         // Den Link bekommt die einladende Person nur, wenn keine Mail verschickt wurde (sonst könnte sie selbst
         // ein Konto auf die fremde Adresse anlegen)
-        return ['einladung' => self::einladungAusgabe($this->db->eine('SELECT * FROM einladungen WHERE id = ?', [$id])), 'link' => $gesendet ? '' : $link, 'gesendet' => $gesendet];
+        return ['einladung' => self::einladungAusgabe($this->db->eine('SELECT * FROM gpt_einladungen WHERE id = ?', [$id])), 'link' => $gesendet ? '' : $link, 'gesendet' => $gesendet];
     }
 
     private function einladungsFelder(Anfrage $a): array
@@ -750,7 +750,7 @@ final class Sparten
             throw new ApiFehler('ungueltig', 'Rolle ungültig.');
         }
         $anlegen = ($a->rumpf['anlegen'] ?? false) === true;
-        $n = (int)($this->db->eine('SELECT COUNT(*) AS n FROM mitglieder WHERE sparte_id = ?', [(int)$sp['id']])['n'] ?? 0);
+        $n = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_mitglieder WHERE sparte_id = ?', [(int)$sp['id']])['n'] ?? 0);
         if ($n >= self::MAX_MITGLIEDER) {
             throw new ApiFehler('zu_gross', 'Höchstens ' . self::MAX_MITGLIEDER . ' Mitglieder je Sparte.');
         }
@@ -763,7 +763,7 @@ final class Sparten
     {
         $s = $this->api->kontoSitzung($a);
         $id = $a->rumpf['id'] ?? null;
-        $e = is_string($id) ? $this->db->eine('SELECT * FROM einladungen WHERE id = ?', [$id]) : null;
+        $e = is_string($id) ? $this->db->eine('SELECT * FROM gpt_einladungen WHERE id = ?', [$id]) : null;
         if ($e === null) {
             throw new ApiFehler('nicht_gefunden', 'Einladung nicht gefunden.');
         }
@@ -779,7 +779,7 @@ final class Sparten
         if (!$darf) {
             throw new ApiFehler('keine_berechtigung', 'Diese Einladung darfst du nicht zurückziehen.');
         }
-        $this->db->ausfuehren('DELETE FROM einladungen WHERE id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_einladungen WHERE id = ?', [$id]);
         return ['ok' => true];
     }
 
@@ -789,7 +789,7 @@ final class Sparten
         $this->api->bremse($bremse);
         $schluessel = $a->rumpf['schluessel'] ?? '';
         $e = is_string($schluessel) && preg_match('/^[a-f0-9]{64}$/', $schluessel)
-            ? $this->db->eine('SELECT * FROM einladungen WHERE schluessel_hash = ?', [hash('sha256', $schluessel)])
+            ? $this->db->eine('SELECT * FROM gpt_einladungen WHERE schluessel_hash = ?', [hash('sha256', $schluessel)])
             : null;
         if ($e === null || (int)$e['ablauf'] < $this->api->jetzt()) {
             $this->api->fehlversuch($bremse);
@@ -804,13 +804,13 @@ final class Sparten
         $sp = $this->sparteLaden((int)$e['sparte_id']);
         $ziel = null;
         if ($e['art'] === 'turnier') {
-            $t = $this->db->eine('SELECT name FROM turniere WHERE id = ?', [(string)$e['ziel']]);
+            $t = $this->db->eine('SELECT name FROM gpt_turniere WHERE id = ?', [(string)$e['ziel']]);
             $ziel = $t === null ? null : (string)$t['name'];
         } elseif ($e['art'] === 'ausschuss') {
-            $au = $this->db->eine('SELECT name FROM ausschuesse WHERE id = ?', [(int)$e['ziel']]);
+            $au = $this->db->eine('SELECT name FROM gpt_ausschuesse WHERE id = ?', [(int)$e['ziel']]);
             $ziel = $au === null ? null : (string)$au['name'];
         }
-        $von = $this->db->eine('SELECT name FROM konten WHERE id = ?', [(int)$e['von_konto']]);
+        $von = $this->db->eine('SELECT name FROM gpt_konten WHERE id = ?', [(int)$e['von_konto']]);
         // E-Mail nur teilweise zeigen (der Link könnte weitergegeben worden sein)
         [$lokal, $domain] = array_pad(explode('@', (string)$e['email'], 2), 2, '');
         return [
@@ -830,7 +830,7 @@ final class Sparten
     /** Einladung für ein Konto einlösen (nur mit derselben E-Mail-Adresse) */
     public function einloesen(array $e, int $konto): void
     {
-        $k = $this->db->eine('SELECT email FROM konten WHERE id = ?', [$konto]);
+        $k = $this->db->eine('SELECT email FROM gpt_konten WHERE id = ?', [$konto]);
         if ($k === null || mb_strtolower((string)$k['email']) !== mb_strtolower((string)$e['email'])) {
             throw new ApiFehler('keine_berechtigung', 'Diese Einladung gilt für eine andere E-Mail-Adresse. Bitte mit der eingeladenen Adresse anmelden oder ein Konto anlegen.');
         }
@@ -838,40 +838,40 @@ final class Sparten
         $jetzt = $this->api->jetzt();
         $m = $this->mitglied($konto, $sparte);
         if ($e['art'] === 'ausschuss') {
-            $au = $this->db->eine('SELECT id FROM ausschuesse WHERE id = ?', [(int)$e['ziel']]);
+            $au = $this->db->eine('SELECT id FROM gpt_ausschuesse WHERE id = ?', [(int)$e['ziel']]);
             if ($au === null) {
                 throw new ApiFehler('nicht_gefunden', 'Den Ausschuss gibt es nicht mehr.');
             }
-            $am = $this->db->eine('SELECT gesperrt FROM ausschuss_mitglieder WHERE ausschuss_id = ? AND konto_id = ?', [(int)$e['ziel'], $konto]);
+            $am = $this->db->eine('SELECT gesperrt FROM gpt_ausschuss_mitglieder WHERE ausschuss_id = ? AND konto_id = ?', [(int)$e['ziel'], $konto]);
             if ($am !== null && (int)$am['gesperrt'] === 1) {
                 throw new ApiFehler('gesperrt', 'Du bist in diesem Ausschuss gesperrt. Bitte an ein Mitglied des Ausschusses wenden.');
             }
             if ($am === null) {
-                $n = (int)($this->db->eine('SELECT COUNT(*) AS n FROM ausschuss_mitglieder WHERE ausschuss_id = ?', [(int)$e['ziel']])['n'] ?? 0);
+                $n = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_ausschuss_mitglieder WHERE ausschuss_id = ?', [(int)$e['ziel']])['n'] ?? 0);
                 if ($n >= self::MAX_AUSSCHUSS_MITGLIEDER) {
                     throw new ApiFehler('zu_gross', 'Der Ausschuss hat schon die Höchstzahl an Mitgliedern.');
                 }
-                $this->db->ausfuehren('INSERT INTO ausschuss_mitglieder (ausschuss_id, konto_id, gesperrt, angelegt) VALUES (?, ?, 0, ?)', [(int)$e['ziel'], $konto, $jetzt]);
+                $this->db->ausfuehren('INSERT INTO gpt_ausschuss_mitglieder (ausschuss_id, konto_id, gesperrt, angelegt) VALUES (?, ?, 0, ?)', [(int)$e['ziel'], $konto, $jetzt]);
             }
         } else {
-            if ($e['art'] === 'turnier' && $this->db->eine('SELECT id FROM turniere WHERE id = ?', [(string)$e['ziel']]) === null) {
+            if ($e['art'] === 'turnier' && $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ?', [(string)$e['ziel']]) === null) {
                 throw new ApiFehler('nicht_gefunden', 'Das Turnier gibt es nicht mehr.');
             }
             $rolle = (string)$e['rolle'];
             $anlegen = (int)$e['anlegen'];
             if ($m === null) {
-                $this->db->ausfuehren('INSERT INTO mitglieder (sparte_id, konto_id, rolle, anlegen, angelegt) VALUES (?, ?, ?, ?, ?)',
+                $this->db->ausfuehren('INSERT INTO gpt_mitglieder (sparte_id, konto_id, rolle, anlegen, angelegt) VALUES (?, ?, ?, ?, ?)',
                     [$sparte, $konto, $rolle, $rolle === 'spartenleitung' ? 1 : $anlegen, $jetzt]);
             } elseif ($m['rolle'] !== 'spartenleitung' && ($rolle === 'spartenleitung' || $anlegen === 1)) {
                 // Nur hochstufen, nie zurückstufen
-                $this->db->ausfuehren('UPDATE mitglieder SET rolle = ?, anlegen = 1 WHERE sparte_id = ? AND konto_id = ?', [$rolle, $sparte, $konto]);
+                $this->db->ausfuehren('UPDATE gpt_mitglieder SET rolle = ?, anlegen = 1 WHERE sparte_id = ? AND konto_id = ?', [$rolle, $sparte, $konto]);
             }
             if ($e['art'] === 'turnier') {
-                $this->db->ausfuehren('DELETE FROM turnier_zugaenge WHERE turnier_id = ? AND konto_id = ?', [(string)$e['ziel'], $konto]);
-                $this->db->ausfuehren('INSERT INTO turnier_zugaenge (turnier_id, konto_id, angelegt) VALUES (?, ?, ?)', [(string)$e['ziel'], $konto, $jetzt]);
+                $this->db->ausfuehren('DELETE FROM gpt_turnier_zugaenge WHERE turnier_id = ? AND konto_id = ?', [(string)$e['ziel'], $konto]);
+                $this->db->ausfuehren('INSERT INTO gpt_turnier_zugaenge (turnier_id, konto_id, angelegt) VALUES (?, ?, ?)', [(string)$e['ziel'], $konto, $jetzt]);
             }
         }
-        $this->db->ausfuehren('DELETE FROM einladungen WHERE id = ?', [$e['id']]);
+        $this->db->ausfuehren('DELETE FROM gpt_einladungen WHERE id = ?', [$e['id']]);
         $this->cacheLeeren();
     }
 
@@ -902,7 +902,7 @@ final class Sparten
         if (is_string($id) && ctype_digit($id)) {
             $id = (int)$id;
         }
-        $au = is_int($id) ? $this->db->eine('SELECT * FROM ausschuesse WHERE id = ?', [$id]) : null;
+        $au = is_int($id) ? $this->db->eine('SELECT * FROM gpt_ausschuesse WHERE id = ?', [$id]) : null;
         if ($au === null) {
             throw new ApiFehler('nicht_gefunden', 'Ausschuss nicht gefunden.');
         }
@@ -911,7 +911,7 @@ final class Sparten
 
     private function ausschussMitglied(int $ausschuss, int $konto): bool
     {
-        return $this->db->eine('SELECT konto_id FROM ausschuss_mitglieder WHERE ausschuss_id = ? AND konto_id = ? AND gesperrt = 0', [$ausschuss, $konto]) !== null;
+        return $this->db->eine('SELECT konto_id FROM gpt_ausschuss_mitglieder WHERE ausschuss_id = ? AND konto_id = ? AND gesperrt = 0', [$ausschuss, $konto]) !== null;
     }
 
     /** Mitglied (nicht gesperrt) oder Spartenleitung der Sparte */
@@ -928,13 +928,13 @@ final class Sparten
         $s = $this->api->kontoSitzung($a);
         $sp = $this->sparteFuer($s, $a->rumpf['sparte'] ?? null, 'leitung');
         $name = $this->api->text($a, 'name', 2, 120);
-        $n = (int)($this->db->eine('SELECT COUNT(*) AS n FROM ausschuesse WHERE sparte_id = ?', [(int)$sp['id']])['n'] ?? 0);
+        $n = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_ausschuesse WHERE sparte_id = ?', [(int)$sp['id']])['n'] ?? 0);
         if ($n >= self::MAX_AUSSCHUESSE) {
             throw new ApiFehler('zu_gross', 'Höchstens ' . self::MAX_AUSSCHUESSE . ' Ausschüsse je Sparte.');
         }
-        $this->db->ausfuehren('INSERT INTO ausschuesse (sparte_id, name, angelegt) VALUES (?, ?, ?)', [(int)$sp['id'], $name, $this->api->jetzt()]);
+        $this->db->ausfuehren('INSERT INTO gpt_ausschuesse (sparte_id, name, angelegt) VALUES (?, ?, ?)', [(int)$sp['id'], $name, $this->api->jetzt()]);
         $id = (int)$this->db->pdo->lastInsertId();
-        $this->db->ausfuehren('INSERT INTO ausschuss_mitglieder (ausschuss_id, konto_id, gesperrt, angelegt) VALUES (?, ?, 0, ?)', [$id, (int)$s['konto_id'], $this->api->jetzt()]);
+        $this->db->ausfuehren('INSERT INTO gpt_ausschuss_mitglieder (ausschuss_id, konto_id, gesperrt, angelegt) VALUES (?, ?, 0, ?)', [$id, (int)$s['konto_id'], $this->api->jetzt()]);
         return $this->ausschussAusgabe($s, $this->ausschussLaden($id), 0);
     }
 
@@ -945,11 +945,11 @@ final class Sparten
             'konto' => (int)$z['konto_id'], 'name' => (string)$z['name'], 'gesperrt' => (int)$z['gesperrt'] === 1,
             'ich' => (int)$z['konto_id'] === (int)$s['konto_id'],
         ], $this->db->alle(
-            'SELECT am.konto_id, am.gesperrt, k.name FROM ausschuss_mitglieder am JOIN konten k ON k.id = am.konto_id WHERE am.ausschuss_id = ? ORDER BY am.gesperrt, k.name',
+            'SELECT am.konto_id, am.gesperrt, k.name FROM gpt_ausschuss_mitglieder am JOIN gpt_konten k ON k.id = am.konto_id WHERE am.ausschuss_id = ? ORDER BY am.gesperrt, k.name',
             [$id]
         ));
         $zeilen = $this->db->alle(
-            'SELECT * FROM ausschuss_nachrichten WHERE ausschuss_id = ? AND id > ? ORDER BY id DESC LIMIT ' . self::NACHRICHTEN_AUSGABE,
+            'SELECT * FROM gpt_ausschuss_nachrichten WHERE ausschuss_id = ? AND id > ? ORDER BY id DESC LIMIT ' . self::NACHRICHTEN_AUSGABE,
             [$id, $ab]
         );
         $nachrichten = array_reverse(array_map(static fn(array $z): array => [
@@ -965,7 +965,7 @@ final class Sparten
             }
             return $e;
         }, $this->db->alle(
-            "SELECT * FROM einladungen WHERE art = 'ausschuss' AND ziel = ? AND ablauf >= ? ORDER BY angelegt DESC",
+            "SELECT * FROM gpt_einladungen WHERE art = 'ausschuss' AND ziel = ? AND ablauf >= ? ORDER BY angelegt DESC",
             [(string)$id, $this->api->jetzt()]
         ));
         $sp = $this->sparteLaden((int)$au['sparte_id']);
@@ -1014,19 +1014,19 @@ final class Sparten
         if ($konto === (int)$s['konto_id']) {
             throw new ApiFehler('ungueltig', 'Dich selbst kannst du nicht sperren – nutze „Ausschuss verlassen“.');
         }
-        if ($this->db->eine('SELECT konto_id FROM ausschuss_mitglieder WHERE ausschuss_id = ? AND konto_id = ?', [(int)$au['id'], $konto]) === null) {
+        if ($this->db->eine('SELECT konto_id FROM gpt_ausschuss_mitglieder WHERE ausschuss_id = ? AND konto_id = ?', [(int)$au['id'], $konto]) === null) {
             throw new ApiFehler('nicht_gefunden', 'Mitglied nicht gefunden.');
         }
         if ($gesperrt) {
-            $aktive = (int)($this->db->eine('SELECT COUNT(*) AS n FROM ausschuss_mitglieder WHERE ausschuss_id = ? AND gesperrt = 0 AND konto_id <> ?', [(int)$au['id'], $konto])['n'] ?? 0);
+            $aktive = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_ausschuss_mitglieder WHERE ausschuss_id = ? AND gesperrt = 0 AND konto_id <> ?', [(int)$au['id'], $konto])['n'] ?? 0);
             if ($aktive === 0) {
                 throw new ApiFehler('konflikt', 'Das letzte Mitglied kann nicht gesperrt werden.');
             }
         }
-        $this->db->ausfuehren('UPDATE ausschuss_mitglieder SET gesperrt = ? WHERE ausschuss_id = ? AND konto_id = ?', [$gesperrt ? 1 : 0, (int)$au['id'], $konto]);
+        $this->db->ausfuehren('UPDATE gpt_ausschuss_mitglieder SET gesperrt = ? WHERE ausschuss_id = ? AND konto_id = ?', [$gesperrt ? 1 : 0, (int)$au['id'], $konto]);
         if ($gesperrt) {
             // Offene Einladungen der gesperrten Person in diesem Ausschuss verfallen
-            $this->db->ausfuehren("DELETE FROM einladungen WHERE art = 'ausschuss' AND ziel = ? AND von_konto = ?", [(string)$au['id'], $konto]);
+            $this->db->ausfuehren("DELETE FROM gpt_einladungen WHERE art = 'ausschuss' AND ziel = ? AND von_konto = ?", [(string)$au['id'], $konto]);
         }
         return $this->ausschussAusgabe($s, $au, 0);
     }
@@ -1036,7 +1036,7 @@ final class Sparten
     {
         $s = $this->api->kontoSitzung($a);
         $au = $this->ausschussLaden($a->rumpf['ausschuss'] ?? null);
-        $this->db->ausfuehren('DELETE FROM ausschuss_mitglieder WHERE ausschuss_id = ? AND konto_id = ? AND gesperrt = 0', [(int)$au['id'], (int)$s['konto_id']]);
+        $this->db->ausfuehren('DELETE FROM gpt_ausschuss_mitglieder WHERE ausschuss_id = ? AND konto_id = ? AND gesperrt = 0', [(int)$au['id'], (int)$s['konto_id']]);
         return ['ok' => true] + $this->fuerKonto((int)$s['konto_id']);
     }
 
@@ -1048,8 +1048,8 @@ final class Sparten
         $this->ausschussZugang($s, $au);
         $text = $this->api->text($a, 'text', 1, self::MAX_NACHRICHT, false);
         $this->api->begrenzen('nachricht|' . $s['konto_id'], 60, 3600, 'Zu viele Nachrichten in kurzer Zeit. Bitte etwas warten.');
-        $name = (string)($this->db->eine('SELECT name FROM konten WHERE id = ?', [(int)$s['konto_id']])['name'] ?? '');
-        $this->db->ausfuehren('INSERT INTO ausschuss_nachrichten (ausschuss_id, konto_id, name, text, zeit) VALUES (?, ?, ?, ?, ?)',
+        $name = (string)($this->db->eine('SELECT name FROM gpt_konten WHERE id = ?', [(int)$s['konto_id']])['name'] ?? '');
+        $this->db->ausfuehren('INSERT INTO gpt_ausschuss_nachrichten (ausschuss_id, konto_id, name, text, zeit) VALUES (?, ?, ?, ?, ?)',
             [(int)$au['id'], (int)$s['konto_id'], $name, $text, $this->api->jetzt()]);
         return $this->ausschussAusgabe($s, $au, 0);
     }
@@ -1092,11 +1092,11 @@ final class Sparten
                 throw new ApiFehler('ungueltig', 'Der Ausschuss gehört zu einer anderen Sparte.');
             }
         }
-        $n = (int)($this->db->eine('SELECT COUNT(*) AS n FROM veranstaltungen WHERE sparte_id = ?', [(int)$sp['id']])['n'] ?? 0);
+        $n = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_veranstaltungen WHERE sparte_id = ?', [(int)$sp['id']])['n'] ?? 0);
         if ($n >= self::MAX_VERANSTALTUNGEN) {
             throw new ApiFehler('zu_gross', 'Höchstens ' . self::MAX_VERANSTALTUNGEN . ' Veranstaltungen je Sparte.');
         }
-        $this->db->ausfuehren('INSERT INTO veranstaltungen (sparte_id, name, datum, ausschuss_id, angelegt) VALUES (?, ?, ?, ?, ?)',
+        $this->db->ausfuehren('INSERT INTO gpt_veranstaltungen (sparte_id, name, datum, ausschuss_id, angelegt) VALUES (?, ?, ?, ?, ?)',
             [(int)$sp['id'], $name, $datum, $ausschuss === null ? null : (int)$ausschuss, $this->api->jetzt()]);
         return $this->sparte(new Anfrage('GET', 'sparte', ['id' => (string)$sp['id']], null, $a->token, $a->ip));
     }
@@ -1110,7 +1110,7 @@ final class Sparten
         if (!is_int($id)) {
             throw new ApiFehler('ungueltig', 'Feld „id“ fehlt.');
         }
-        $this->db->ausfuehren('DELETE FROM veranstaltungen WHERE id = ? AND sparte_id = ?', [$id, (int)$sp['id']]);
+        $this->db->ausfuehren('DELETE FROM gpt_veranstaltungen WHERE id = ? AND sparte_id = ?', [$id, (int)$sp['id']]);
         return $this->sparte(new Anfrage('GET', 'sparte', ['id' => (string)$sp['id']], null, $a->token, $a->ip));
     }
 
@@ -1119,7 +1119,7 @@ final class Sparten
     public function aufraeumen(): void
     {
         $jetzt = $this->api->jetzt();
-        $this->db->ausfuehren('DELETE FROM einladungen WHERE ablauf < ?', [$jetzt]);
-        $this->db->ausfuehren('DELETE FROM ausschuss_nachrichten WHERE zeit < ?', [$jetzt - self::NACHRICHTEN_LOESCHEN_NACH]);
+        $this->db->ausfuehren('DELETE FROM gpt_einladungen WHERE ablauf < ?', [$jetzt]);
+        $this->db->ausfuehren('DELETE FROM gpt_ausschuss_nachrichten WHERE zeit < ?', [$jetzt - self::NACHRICHTEN_LOESCHEN_NACH]);
     }
 }

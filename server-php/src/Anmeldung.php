@@ -119,7 +119,7 @@ final class Anmeldung
     private function zeilen(string $turnierId): array
     {
         $aus = [];
-        foreach ($this->db->alle('SELECT * FROM anmeldungen WHERE turnier_id = ? ORDER BY angelegt, id', [$turnierId]) as $z) {
+        foreach ($this->db->alle('SELECT * FROM gpt_anmeldungen WHERE turnier_id = ? ORDER BY angelegt, id', [$turnierId]) as $z) {
             $d = json_decode((string)$z['daten'], true);
             $z['d'] = is_array($d) ? $d : ['konkurrenzen' => []];
             $aus[] = $z;
@@ -130,7 +130,7 @@ final class Anmeldung
     private function speichern(array $z): void
     {
         $this->db->ausfuehren(
-            'UPDATE anmeldungen SET daten = ?, bestaetigt = ?, spieler = ? WHERE turnier_id = ? AND id = ?',
+            'UPDATE gpt_anmeldungen SET daten = ?, bestaetigt = ?, spieler = ? WHERE turnier_id = ? AND id = ?',
             [json_encode($z['d'], JSON_UNESCAPED_UNICODE), $z['bestaetigt'], $z['spieler'], $z['turnier_id'], $z['id']]
         );
     }
@@ -290,7 +290,7 @@ final class Anmeldung
     /** Antworten auf Anmelde-Mails gehen an die Turnierleitung (Eigentümer-Konto), nicht an den Betreiber */
     private function leitungMail(array $t): ?string
     {
-        $k = $this->db->eine('SELECT email FROM konten WHERE id = ?', [(int)$t['konto_id']]);
+        $k = $this->db->eine('SELECT email FROM gpt_konten WHERE id = ?', [(int)$t['konto_id']]);
         return $k === null ? null : (string)$k['email'];
     }
 
@@ -534,7 +534,7 @@ final class Anmeldung
         $id = $this->neueId((string)$t['id']);
         $schluessel = bin2hex(random_bytes(32));
         $this->db->ausfuehren(
-            'INSERT INTO anmeldungen (turnier_id, id, email, daten, schluessel_hash, angelegt, bestaetigt, spieler) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)',
+            'INSERT INTO gpt_anmeldungen (turnier_id, id, email, daten, schluessel_hash, angelegt, bestaetigt, spieler) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)',
             [$t['id'], $id, $email, json_encode($d, JSON_UNESCAPED_UNICODE), hash('sha256', $schluessel), $this->api->jetzt()]
         );
         // Erste Mail ohne frei eingegebenen Text (Namen) – sie geht an eine noch unbestätigte Adresse
@@ -649,7 +649,7 @@ final class Anmeldung
         $id = $this->neueId((string)$t['id']);
         $schluessel = bin2hex(random_bytes(32));
         $this->db->ausfuehren(
-            'INSERT INTO anmeldungen (turnier_id, id, email, daten, schluessel_hash, angelegt, bestaetigt, spieler) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)',
+            'INSERT INTO gpt_anmeldungen (turnier_id, id, email, daten, schluessel_hash, angelegt, bestaetigt, spieler) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)',
             [$t['id'], $id, $email, json_encode($d, JSON_UNESCAPED_UNICODE), hash('sha256', $schluessel), $this->api->jetzt()]
         );
         $this->mailen($t, $email, "Bitte bestätigen: Gruppenanmeldung {$t['name']}", "Hallo,\n\n"
@@ -752,7 +752,7 @@ final class Anmeldung
     private function neuerSchluessel(array $z): string
     {
         $s = bin2hex(random_bytes(32));
-        $this->db->ausfuehren('UPDATE anmeldungen SET schluessel_hash = ? WHERE turnier_id = ? AND id = ?', [hash('sha256', $s), $z['turnier_id'], $z['id']]);
+        $this->db->ausfuehren('UPDATE gpt_anmeldungen SET schluessel_hash = ? WHERE turnier_id = ? AND id = ?', [hash('sha256', $s), $z['turnier_id'], $z['id']]);
         return $s;
     }
 
@@ -763,7 +763,7 @@ final class Anmeldung
             for ($j = 0; $j < 10; $j++) {
                 $id .= self::ID_ZEICHEN[random_int(0, strlen(self::ID_ZEICHEN) - 1)];
             }
-            if ($this->db->eine('SELECT id FROM anmeldungen WHERE turnier_id = ? AND id = ?', [$turnierId, $id]) === null) {
+            if ($this->db->eine('SELECT id FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$turnierId, $id]) === null) {
                 return $id;
             }
         }
@@ -778,14 +778,14 @@ final class Anmeldung
         $t = $this->api->turnierLaden((string)($a->rumpf['turnier'] ?? ''));
         $s = $a->rumpf['schluessel'] ?? '';
         $z = is_string($s) && preg_match('/^[a-f0-9]{64}$/', $s)
-            ? $this->db->eine('SELECT * FROM anmeldungen WHERE turnier_id = ? AND schluessel_hash = ?', [$t['id'], hash('sha256', $s)])
+            ? $this->db->eine('SELECT * FROM gpt_anmeldungen WHERE turnier_id = ? AND schluessel_hash = ?', [$t['id'], hash('sha256', $s)])
             : null;
         if ($z === null) {
             $this->api->fehlversuch($bremse);
             throw new ApiFehler('falsche_zugangsdaten', 'Dieser Link ist ungültig oder abgelaufen (eine Anmeldung muss innerhalb von 24 Stunden bestätigt werden). Bitte melde dich neu an.');
         }
         if ($z['bestaetigt'] === null && (int)$z['angelegt'] < $this->api->jetzt() - self::BESTAETIGEN_DAUER) {
-            $this->db->ausfuehren('DELETE FROM anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
+            $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
             throw new ApiFehler('abgelaufen', 'Der Bestätigungslink ist abgelaufen. Bitte melde dich neu an.');
         }
         $d = json_decode((string)$z['daten'], true);
@@ -799,7 +799,7 @@ final class Anmeldung
         $this->db->anfangen();
         try {
             if ($this->db->treiber === 'mysql') {
-                $this->db->eine('SELECT id FROM turniere WHERE id = ? FOR UPDATE', [$turnierId]);
+                $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ? FOR UPDATE', [$turnierId]);
             }
             $r = $f();
             $this->db->festschreiben();
@@ -830,7 +830,7 @@ final class Anmeldung
         if ($z['bestaetigt'] === null) {
             $this->gesperrt((string)$t['id'], function () use ($t, $e, &$z, &$neu): void {
                 // in der Sperre neu lesen: Doppelklick/zwei Tabs bestätigen nur einmal
-                $frisch = $this->db->eine('SELECT bestaetigt FROM anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
+                $frisch = $this->db->eine('SELECT bestaetigt FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
                 if ($frisch === null || $frisch['bestaetigt'] !== null) {
                     return;
                 }
@@ -999,7 +999,7 @@ final class Anmeldung
     {
         [$t, $z] = $this->zumSchluessel($a);
         if ($z['bestaetigt'] === null) {
-            $this->db->ausfuehren('DELETE FROM anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
+            $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
             throw new ApiFehler('nicht_gefunden', 'Die Anmeldung war noch nicht bestätigt und ist jetzt gelöscht.');
         }
         if (!$this->abmeldbar($t)) {
@@ -1043,7 +1043,7 @@ final class Anmeldung
     {
         $an = false;
         foreach ($this->db->alle(
-            "SELECT art, daten FROM ereignisse WHERE turnier_id = ? AND art IN ('phase.gestartet', 'phase.zurueckgenommen') AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq",
+            "SELECT art, daten FROM gpt_ereignisse WHERE turnier_id = ? AND art IN ('phase.gestartet', 'phase.zurueckgenommen') AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq",
             [$turnierId]
         ) as $z) {
             $d = json_decode((string)$z['daten'], true);
@@ -1391,7 +1391,7 @@ final class Anmeldung
                 : 'Die Online-Anmeldung ist für dieses Konto nicht freigegeben. Bitte wende dich an den Administrator.');
         }
         $alt = self::einst($t);
-        $this->db->ausfuehren('UPDATE turniere SET anmeldung = ? WHERE id = ?', [json_encode($e, JSON_UNESCAPED_UNICODE), $t['id']]);
+        $this->db->ausfuehren('UPDATE gpt_turniere SET anmeldung = ? WHERE id = ?', [json_encode($e, JSON_UNESCAPED_UNICODE), $t['id']]);
         $s = $this->api->sitzung($a);
         if ($bank !== null && ($alt['bank']['iban'] ?? null) !== $bank['iban'] && ($s['konto_id'] ?? null) !== (int)$t['konto_id'] && $this->api->mailBereit()) {
             $this->api->bankAenderungMailen($t, $bank['iban'], (string)($s['name'] ?? ''));
@@ -1406,7 +1406,7 @@ final class Anmeldung
 
     private function zeile(array $t, string $id): array
     {
-        $z = $this->db->eine('SELECT * FROM anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $id]);
+        $z = $this->db->eine('SELECT * FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $id]);
         if ($z === null) {
             throw new ApiFehler('nicht_gefunden', 'Anmeldung nicht gefunden.');
         }
@@ -1470,7 +1470,7 @@ final class Anmeldung
         }
         foreach ($ids as $id) {
             if (is_string($id) && preg_match('/^[a-z0-9]{1,16}$/', $id)) {
-                $this->db->ausfuehren('UPDATE anmeldungen SET spieler = ? WHERE turnier_id = ? AND id = ? AND bestaetigt IS NOT NULL', [$id, $t['id'], $id]);
+                $this->db->ausfuehren('UPDATE gpt_anmeldungen SET spieler = ? WHERE turnier_id = ? AND id = ? AND bestaetigt IS NOT NULL', [$id, $t['id'], $id]);
             }
         }
         return ['ok' => true];
@@ -1481,7 +1481,7 @@ final class Anmeldung
         $t = $this->leitung($a, true);
         $e = self::einst($t) ?? self::leer();
         $z = $this->zeile($t, (string)($a->rumpf['id'] ?? ''));
-        $this->db->ausfuehren('DELETE FROM anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
+        $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
         foreach ($z['d']['konkurrenzen'] as $k) {
             if (($k['status'] ?? null) === 'platz') {
                 $this->nachruecken($t, $e, $k['id']);
@@ -1494,7 +1494,7 @@ final class Anmeldung
 
     private function unbestaetigteLoeschen(): void
     {
-        $this->db->ausfuehren('DELETE FROM anmeldungen WHERE bestaetigt IS NULL AND angelegt < ?', [$this->api->jetzt() - self::BESTAETIGEN_DAUER]);
+        $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE bestaetigt IS NULL AND angelegt < ?', [$this->api->jetzt() - self::BESTAETIGEN_DAUER]);
     }
 
     /** Wartung: unbestätigte nach 24 Stunden, alle 30 Tage nach dem Turniertag */
@@ -1503,10 +1503,10 @@ final class Anmeldung
         $this->unbestaetigteLoeschen();
         $grenze = gmdate('Y-m-d', $this->api->jetzt() - self::LOESCHEN_NACH_TAGEN * 86400);
         $this->db->ausfuehren(
-            'DELETE FROM anmeldungen WHERE turnier_id IN (SELECT id FROM turniere WHERE datum IS NOT NULL AND datum < ?)',
+            'DELETE FROM gpt_anmeldungen WHERE turnier_id IN (SELECT id FROM gpt_turniere WHERE datum IS NOT NULL AND datum < ?)',
             [$grenze]
         );
         // Ersatzfrist, falls das Turnierdatum weit verschoben wurde
-        $this->db->ausfuehren('DELETE FROM anmeldungen WHERE angelegt < ?', [$this->api->jetzt() - self::LOESCHEN_SPAETESTENS_TAGE * 86400]);
+        $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE angelegt < ?', [$this->api->jetzt() - self::LOESCHEN_SPAETESTENS_TAGE * 86400]);
     }
 }

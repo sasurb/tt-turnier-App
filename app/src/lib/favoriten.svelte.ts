@@ -1,3 +1,4 @@
+import { gptLocalStorage } from './gptSpeicher';
 /**
  * Favoriten für Konkurrenzen (ab 0.18): gespeicherte Vorgaben (Spielsystem, Gewinnsätze, Startgeld …). Mit Konto
  * gehören sie der Sparte (Server), sonst liegen sie auf diesem Gerät.
@@ -17,7 +18,7 @@ const MAX = 50;
 
 function amGeraet(): Favorit[] {
   try {
-    const l = JSON.parse(localStorage.getItem(SCHLUESSEL) ?? '[]');
+    const l = JSON.parse(gptLocalStorage.getItem(SCHLUESSEL) ?? '[]');
     return Array.isArray(l) ? l.filter((f) => f && typeof f.name === 'string' && f.einst && typeof f.einst === 'object').slice(0, MAX) : [];
   } catch {
     return [];
@@ -25,7 +26,7 @@ function amGeraet(): Favorit[] {
 }
 function geraetSpeichern(l: Favorit[]) {
   try {
-    localStorage.setItem(SCHLUESSEL, JSON.stringify(l.slice(0, MAX)));
+    gptLocalStorage.setItem(SCHLUESSEL, JSON.stringify(l.slice(0, MAX)));
   } catch {
     /* Speicher voll oder gesperrt */
   }

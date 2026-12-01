@@ -122,7 +122,7 @@ export class SpeicherImArbeitsspeicher implements EreignisSpeicher {
   }
 }
 
-const DB_NAME = 'tt-turnier';
+const DB_NAME = 'ttgpt-turnier';
 const DB_VERSION = 1;
 
 function anfrage<T>(r: IDBRequest<T>): Promise<T> {

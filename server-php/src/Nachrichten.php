@@ -58,7 +58,7 @@ final class Nachrichten
         }
         $jetzt = $this->api->jetzt();
         $this->db->ausfuehren(
-            'INSERT INTO mail_warteschlange (an, betreff, text, antwort, zusatz, art, turnier_id, sparte_id, angelegt, naechster, versuche) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO gpt_mail_warteschlange (an, betreff, text, antwort, zusatz, art, turnier_id, sparte_id, angelegt, naechster, versuche) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$an, mb_substr($betreff, 0, 250), $text, $antwortAn, $zusatz === [] ? null : json_encode($zusatz), $art, $turnier, $sparte, $jetzt,
                 $versuche > 0 ? $jetzt + $this->warteZeit($versuche) : $jetzt, $versuche]
         );
@@ -73,8 +73,8 @@ final class Nachrichten
     public function wartend(?string $turnier = null): int
     {
         $z = $turnier === null
-            ? $this->db->eine('SELECT COUNT(*) AS n FROM mail_warteschlange')
-            : $this->db->eine('SELECT COUNT(*) AS n FROM mail_warteschlange WHERE turnier_id = ?', [$turnier]);
+            ? $this->db->eine('SELECT COUNT(*) AS n FROM gpt_mail_warteschlange')
+            : $this->db->eine('SELECT COUNT(*) AS n FROM gpt_mail_warteschlange WHERE turnier_id = ?', [$turnier]);
         return (int)($z['n'] ?? 0);
     }
 
@@ -96,19 +96,19 @@ final class Nachrichten
             if ($this->api->anzahlVersuche('mail-versand', 60) >= $this->jeMinute()) {
                 break;
             }
-            $z = $this->db->eine('SELECT * FROM mail_warteschlange WHERE naechster <= ? ORDER BY naechster, id LIMIT 1', [$jetzt]);
+            $z = $this->db->eine('SELECT * FROM gpt_mail_warteschlange WHERE naechster <= ? ORDER BY naechster, id LIMIT 1', [$jetzt]);
             if ($z === null) {
                 break;
             }
             // Reservieren: nur wer die Zeile ändern konnte, sendet
-            if ($this->db->ausfuehren('UPDATE mail_warteschlange SET naechster = ? WHERE id = ? AND naechster = ?', [$jetzt + 900, (int)$z['id'], (int)$z['naechster']]) !== 1) {
+            if ($this->db->ausfuehren('UPDATE gpt_mail_warteschlange SET naechster = ? WHERE id = ? AND naechster = ?', [$jetzt + 900, (int)$z['id'], (int)$z['naechster']]) !== 1) {
                 continue;
             }
             $zusatz = json_decode((string)($z['zusatz'] ?? ''), true);
             $ok = $this->mailer->senden(new Mail((string)$z['an'], (string)$z['betreff'], (string)$z['text'], $z['antwort'] === null ? null : (string)$z['antwort'], null, null, 'application/json', is_array($zusatz) ? $zusatz : []));
             $this->api->fehlversuch('mail-versand');
             if ($ok) {
-                $this->db->ausfuehren('DELETE FROM mail_warteschlange WHERE id = ?', [(int)$z['id']]);
+                $this->db->ausfuehren('DELETE FROM gpt_mail_warteschlange WHERE id = ?', [(int)$z['id']]);
                 $gesendet++;
                 continue;
             }
@@ -116,9 +116,9 @@ final class Nachrichten
             $fehler = $this->mailer instanceof SmtpMailer ? $this->mailer->fehler() : 'Versand fehlgeschlagen';
             if ($versuche >= self::MAX_VERSUCHE) {
                 error_log('tt-turnier: Mail ' . $this->api->logKennung((string)$z['an']) . " nach {$versuche} Versuchen verworfen ({$fehler})");
-                $this->db->ausfuehren('DELETE FROM mail_warteschlange WHERE id = ?', [(int)$z['id']]);
+                $this->db->ausfuehren('DELETE FROM gpt_mail_warteschlange WHERE id = ?', [(int)$z['id']]);
             } else {
-                $this->db->ausfuehren('UPDATE mail_warteschlange SET versuche = ?, naechster = ?, fehler = ? WHERE id = ?', [$versuche, $jetzt + $this->warteZeit($versuche), mb_substr($fehler, 0, 250), (int)$z['id']]);
+                $this->db->ausfuehren('UPDATE gpt_mail_warteschlange SET versuche = ?, naechster = ?, fehler = ? WHERE id = ?', [$versuche, $jetzt + $this->warteZeit($versuche), mb_substr($fehler, 0, 250), (int)$z['id']]);
             }
             $this->api->fehlversuch('mail-fehler');
             if ($this->api->anzahlVersuche('mail-fehler', 600) >= 3) {
@@ -135,7 +135,7 @@ final class Nachrichten
     private function zustellen(string $turnier, string $rolle, string $bezug, string $art, string $titel, string $text, string $von): void
     {
         $this->db->ausfuehren(
-            'INSERT INTO nachrichten (turnier_id, rolle, bezug, art, titel, text, von, zeit, gelesen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)',
+            'INSERT INTO gpt_nachrichten (turnier_id, rolle, bezug, art, titel, text, von, zeit, gelesen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)',
             [$turnier, $rolle, $bezug, $art, mb_substr($titel, 0, 160), $text, mb_substr($von, 0, 120), $this->api->jetzt()]
         );
     }
@@ -162,7 +162,7 @@ final class Nachrichten
         $t = $this->api->turnierLaden((string)($a->query['turnier'] ?? ''));
         [$rolle, $bezug] = $this->empfaengerDerSitzung($a, $t);
         $zeilen = $this->db->alle(
-            'SELECT * FROM nachrichten WHERE turnier_id = ? AND rolle = ? AND bezug = ? ORDER BY id DESC LIMIT ' . self::MAX_POSTFACH,
+            'SELECT * FROM gpt_nachrichten WHERE turnier_id = ? AND rolle = ? AND bezug = ? ORDER BY id DESC LIMIT ' . self::MAX_POSTFACH,
             [$t['id'], $rolle, $bezug]
         );
         $liste = array_map(static fn(array $z): array => [
@@ -187,7 +187,7 @@ final class Nachrichten
             throw new ApiFehler('ungueltig', 'Feld „bis“ fehlt.');
         }
         $this->db->ausfuehren(
-            'UPDATE nachrichten SET gelesen = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ? AND id <= ? AND gelesen IS NULL',
+            'UPDATE gpt_nachrichten SET gelesen = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ? AND id <= ? AND gelesen IS NULL',
             [$this->api->jetzt(), $t['id'], $rolle, $bezug, $bis]
         );
         return ['ok' => true];
@@ -205,7 +205,7 @@ final class Nachrichten
         if ($s === null || $s['konto_id'] === null) {
             return null;
         }
-        $k = $this->db->eine('SELECT email FROM konten WHERE id = ?', [(int)$s['konto_id']]);
+        $k = $this->db->eine('SELECT email FROM gpt_konten WHERE id = ?', [(int)$s['konto_id']]);
         return $k === null ? null : (string)$k['email'];
     }
 
@@ -238,7 +238,7 @@ final class Nachrichten
     private function kennungen(string $turnier, string $rolle): array
     {
         $aus = [];
-        foreach ($this->db->alle('SELECT bezug FROM codes WHERE turnier_id = ? AND rolle = ? AND gesperrt = 0', [$turnier, $rolle]) as $z) {
+        foreach ($this->db->alle('SELECT bezug FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND gesperrt = 0', [$turnier, $rolle]) as $z) {
             $aus[(string)$z['bezug']] = true;
         }
         return $aus;
@@ -256,7 +256,7 @@ final class Nachrichten
             return $aus;
         }
         $zeilen = [];
-        foreach ($this->db->alle('SELECT id, email, bestaetigt FROM anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL', [$turnier]) as $z) {
+        foreach ($this->db->alle('SELECT id, email, bestaetigt FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL', [$turnier]) as $z) {
             $zeilen[(string)$z['id']] = mb_strtolower((string)$z['email']);
         }
         foreach ($spieler as $id) {
@@ -276,7 +276,7 @@ final class Nachrichten
             return $aus;
         }
         $will = array_fill_keys($konkurrenzen, true);
-        foreach ($this->db->alle('SELECT email, daten FROM anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL', [$turnier]) as $z) {
+        foreach ($this->db->alle('SELECT email, daten FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL', [$turnier]) as $z) {
             $d = json_decode((string)$z['daten'], true);
             foreach (is_array($d['konkurrenzen'] ?? null) ? $d['konkurrenzen'] : [] as $k) {
                 if (isset($will[$k['id'] ?? '']) && ($k['status'] ?? '') === 'warteliste') {
@@ -362,7 +362,7 @@ final class Nachrichten
     /** Ist das Turnier abgeschlossen (letzter Eintrag von abgeschlossen/wiedereröffnet)? */
     private function abgeschlossen(string $turnier): bool
     {
-        $z = $this->db->eine("SELECT art FROM ereignisse WHERE turnier_id = ? AND art IN ('turnier.abgeschlossen', 'turnier.wiedereroeffnet') ORDER BY seq DESC LIMIT 1", [$turnier]);
+        $z = $this->db->eine("SELECT art FROM gpt_ereignisse WHERE turnier_id = ? AND art IN ('turnier.abgeschlossen', 'turnier.wiedereroeffnet') ORDER BY seq DESC LIMIT 1", [$turnier]);
         return $z !== null && $z['art'] === 'turnier.abgeschlossen';
     }
 
@@ -401,9 +401,9 @@ final class Nachrichten
         $this->db->anfangen();
         try {
             if ($this->db->treiber === 'mysql') {
-                $this->db->eine('SELECT id FROM turniere WHERE id = ? FOR UPDATE', [$t['id']]);
+                $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ? FOR UPDATE', [$t['id']]);
             }
-            $frisch = $this->db->eine('SELECT ergebnis_mails FROM turniere WHERE id = ?', [$t['id']]);
+            $frisch = $this->db->eine('SELECT ergebnis_mails FROM gpt_turniere WHERE id = ?', [$t['id']]);
             if ((int)($frisch['ergebnis_mails'] ?? 0) >= self::ERGEBNIS_MAX) {
                 throw new ApiFehler('zu_viele_versuche', 'Die Ergebnisse wurden für dieses Turnier schon ' . self::ERGEBNIS_MAX . '-mal verschickt.');
             }
@@ -426,7 +426,7 @@ final class Nachrichten
                     $mails++;
                 }
             }
-            $this->db->ausfuehren('UPDATE turniere SET ergebnis_mails = ergebnis_mails + 1 WHERE id = ?', [$t['id']]);
+            $this->db->ausfuehren('UPDATE gpt_turniere SET ergebnis_mails = ergebnis_mails + 1 WHERE id = ?', [$t['id']]);
             $this->zustellen((string)$t['id'], 'gesendet', '', 'ergebnis', $titel, "Posteingang: {$postfach} · E-Mails: {$mails}\n\n{$liste}", 'Turnierleitung');
             $this->db->festschreiben();
         } catch (\Throwable $x) {
@@ -445,7 +445,7 @@ final class Nachrichten
             for ($j = 0; $j < 12; $j++) {
                 $id .= self::ID_ZEICHEN[random_int(0, strlen(self::ID_ZEICHEN) - 1)];
             }
-            if ($this->db->eine('SELECT id FROM verteiler WHERE id = ?', [$id]) === null) {
+            if ($this->db->eine('SELECT id FROM gpt_verteiler WHERE id = ?', [$id]) === null) {
                 return $id;
             }
         }
@@ -465,7 +465,7 @@ final class Nachrichten
 
     private function sparteVon(array $t): array
     {
-        $sp = $t['sparte_id'] === null ? null : $this->db->eine('SELECT s.*, v.name AS verein FROM sparten s JOIN vereine v ON v.id = s.verein_id WHERE s.id = ?', [(int)$t['sparte_id']]);
+        $sp = $t['sparte_id'] === null ? null : $this->db->eine('SELECT s.*, v.name AS verein FROM gpt_sparten s JOIN gpt_vereine v ON v.id = s.verein_id WHERE s.id = ?', [(int)$t['sparte_id']]);
         if ($sp === null) {
             throw new ApiFehler('nicht_gefunden', 'Zu diesem Turnier gibt es keinen Verteiler.');
         }
@@ -482,16 +482,16 @@ final class Nachrichten
             return;
         }
         $email = mb_strtolower($email);
-        $alt = $this->db->eine('SELECT id, bestaetigt FROM verteiler WHERE sparte_id = ? AND email = ?', [(int)$t['sparte_id'], $email]);
+        $alt = $this->db->eine('SELECT id, bestaetigt FROM gpt_verteiler WHERE sparte_id = ? AND email = ?', [(int)$t['sparte_id'], $email]);
         $jetzt = $this->api->jetzt();
         if ($alt !== null) {
             if ($alt['bestaetigt'] === null) {
-                $this->db->ausfuehren('UPDATE verteiler SET bestaetigt = ? WHERE id = ?', [$jetzt, $alt['id']]);
+                $this->db->ausfuehren('UPDATE gpt_verteiler SET bestaetigt = ? WHERE id = ?', [$jetzt, $alt['id']]);
             }
             return;
         }
         $this->db->ausfuehren(
-            'INSERT INTO verteiler (id, sparte_id, email, name, schluessel_hash, angelegt, bestaetigt, jugend, quelle) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)',
+            'INSERT INTO gpt_verteiler (id, sparte_id, email, name, schluessel_hash, angelegt, bestaetigt, jugend, quelle) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)',
             [$this->neueId(), (int)$t['sparte_id'], $email, mb_substr($name, 0, 120), hash('sha256', bin2hex(random_bytes(32))), $jetzt, $jetzt, (string)$t['id']]
         );
     }
@@ -499,7 +499,7 @@ final class Nachrichten
     /** Abmeldelink für eine Adresse (für die Bestätigungsmail der Anmeldung) */
     public function abmeldeLinkFuer(array $t, string $email): ?string
     {
-        $z = $t['sparte_id'] === null ? null : $this->db->eine('SELECT id FROM verteiler WHERE sparte_id = ? AND email = ? AND bestaetigt IS NOT NULL', [(int)$t['sparte_id'], mb_strtolower($email)]);
+        $z = $t['sparte_id'] === null ? null : $this->db->eine('SELECT id FROM gpt_verteiler WHERE sparte_id = ? AND email = ? AND bestaetigt IS NOT NULL', [(int)$t['sparte_id'], mb_strtolower($email)]);
         return $z === null ? null : $this->abmeldeLink((string)$z['id']);
     }
 
@@ -535,7 +535,7 @@ final class Nachrichten
         }
         $this->api->begrenzen('verteiler-sparte|' . (int)$sp['id'], 50, 3600, 'Gerade kamen sehr viele Einträge. Bitte später erneut versuchen.');
         $this->api->fehlversuch($mk);
-        $alt = $this->db->eine('SELECT id, bestaetigt FROM verteiler WHERE sparte_id = ? AND email = ?', [(int)$sp['id'], $email]);
+        $alt = $this->db->eine('SELECT id, bestaetigt FROM gpt_verteiler WHERE sparte_id = ? AND email = ?', [(int)$sp['id'], $email]);
         if ($alt !== null && $alt['bestaetigt'] !== null) {
             return ['ok' => true]; // schon eingetragen: keine weitere Mail
         }
@@ -543,14 +543,14 @@ final class Nachrichten
         if ($alt === null) {
             try {
                 $this->db->ausfuehren(
-                    'INSERT INTO verteiler (id, sparte_id, email, name, schluessel_hash, angelegt, bestaetigt, jugend, quelle) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)',
+                    'INSERT INTO gpt_verteiler (id, sparte_id, email, name, schluessel_hash, angelegt, bestaetigt, jugend, quelle) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)',
                     [$this->neueId(), (int)$sp['id'], $email, $name, hash('sha256', $schluessel), $this->api->jetzt(), $voll ? 0 : 1, (string)$t['id']]
                 );
             } catch (\PDOException) {
                 return ['ok' => true]; // gleichzeitig eingetragen
             }
         } else {
-            $this->db->ausfuehren('UPDATE verteiler SET schluessel_hash = ?, name = ?, jugend = ?, angelegt = ? WHERE id = ?', [hash('sha256', $schluessel), $name, $voll ? 0 : 1, $this->api->jetzt(), $alt['id']]);
+            $this->db->ausfuehren('UPDATE gpt_verteiler SET schluessel_hash = ?, name = ?, jugend = ?, angelegt = ? WHERE id = ?', [hash('sha256', $schluessel), $name, $voll ? 0 : 1, $this->api->jetzt(), $alt['id']]);
         }
         // Erste Mail ohne frei eingegebenen Text (Name) – sie geht an eine noch unbestätigte Adresse
         $this->api->mail($email, 'Bitte bestätigen: Ankündigungen von ' . $sp['verein'], "Hallo,\n\n"
@@ -568,14 +568,14 @@ final class Nachrichten
         $bremse = 'verteiler-link|' . $a->ip;
         $this->api->bremse($bremse);
         $s = $a->rumpf['schluessel'] ?? '';
-        $z = is_string($s) && preg_match('/^[a-f0-9]{64}$/D', $s) ? $this->db->eine('SELECT * FROM verteiler WHERE schluessel_hash = ?', [hash('sha256', $s)]) : null;
+        $z = is_string($s) && preg_match('/^[a-f0-9]{64}$/D', $s) ? $this->db->eine('SELECT * FROM gpt_verteiler WHERE schluessel_hash = ?', [hash('sha256', $s)]) : null;
         if ($z === null || ($z['bestaetigt'] === null && (int)$z['angelegt'] < $this->api->jetzt() - self::BESTAETIGEN_DAUER)) {
             $this->api->fehlversuch($bremse);
             throw new ApiFehler('abgelaufen', 'Der Link ist ungültig, abgelaufen oder schon benutzt. Hast du schon bestätigt, ist nichts weiter zu tun.');
         }
         // Bestätigen und den Link entwerten (danach gilt nur noch der Abmeldelink aus den Mails)
-        $this->db->ausfuehren('UPDATE verteiler SET bestaetigt = COALESCE(bestaetigt, ?), schluessel_hash = ? WHERE id = ?', [$this->api->jetzt(), hash('sha256', bin2hex(random_bytes(32))), $z['id']]);
-        $sp = $this->db->eine('SELECT s.name, v.name AS verein FROM sparten s JOIN vereine v ON v.id = s.verein_id WHERE s.id = ?', [(int)$z['sparte_id']]);
+        $this->db->ausfuehren('UPDATE gpt_verteiler SET bestaetigt = COALESCE(bestaetigt, ?), schluessel_hash = ? WHERE id = ?', [$this->api->jetzt(), hash('sha256', bin2hex(random_bytes(32))), $z['id']]);
+        $sp = $this->db->eine('SELECT s.name, v.name AS verein FROM gpt_sparten s JOIN gpt_vereine v ON v.id = s.verein_id WHERE s.id = ?', [(int)$z['sparte_id']]);
         return ['verein' => (string)($sp['verein'] ?? ''), 'sparte' => (string)($sp['name'] ?? ''), 'abmelden' => $this->abmeldeKennung((string)$z['id'])];
     }
 
@@ -589,7 +589,7 @@ final class Nachrichten
             $this->api->fehlversuch($bremse);
             throw new ApiFehler('abgelaufen', 'Der Link ist ungültig.');
         }
-        $this->db->ausfuehren('DELETE FROM verteiler WHERE id = ?', [$m[1]]);
+        $this->db->ausfuehren('DELETE FROM gpt_verteiler WHERE id = ?', [$m[1]]);
         return ['ok' => true];
     }
 
@@ -607,7 +607,7 @@ final class Nachrichten
     public function liste(Anfrage $a): array
     {
         [, $sp] = $this->sparteLeitung($a, $a->query['sparte'] ?? null);
-        $zeilen = $this->db->alle('SELECT * FROM verteiler WHERE sparte_id = ? ORDER BY name, email', [(int)$sp['id']]);
+        $zeilen = $this->db->alle('SELECT * FROM gpt_verteiler WHERE sparte_id = ? ORDER BY name, email', [(int)$sp['id']]);
         return [
             'eintraege' => array_map(static fn(array $z): array => [
                 'id' => (string)$z['id'], 'name' => (string)$z['name'], 'email' => (string)$z['email'],
@@ -624,7 +624,7 @@ final class Nachrichten
     {
         [, $sp] = $this->sparteLeitung($a, $a->rumpf['sparte'] ?? null);
         $id = $a->rumpf['id'] ?? '';
-        $this->db->ausfuehren('DELETE FROM verteiler WHERE sparte_id = ? AND id = ?', [(int)$sp['id'], is_string($id) ? $id : '']);
+        $this->db->ausfuehren('DELETE FROM gpt_verteiler WHERE sparte_id = ? AND id = ?', [(int)$sp['id'], is_string($id) ? $id : '']);
         return $this->liste(new Anfrage('GET', 'verteiler', ['sparte' => (string)$sp['id']], null, $a->token, $a->ip));
     }
 
@@ -641,11 +641,11 @@ final class Nachrichten
         $betreff = $this->textFeld($a, 'betreff', 2, self::MAX_TITEL, true);
         $text = $this->textFeld($a, 'text', 2, self::MAX_TEXT, false);
         $this->api->begrenzen('verteiler-senden|' . (int)$sp['id'], self::VERTEILER_JE_TAG, 86400, 'Heute wurden schon ' . self::VERTEILER_JE_TAG . ' Ankündigungen verschickt. Bitte morgen wieder.');
-        $k = $this->db->eine('SELECT email FROM konten WHERE id = ?', [(int)$s['konto_id']]);
+        $k = $this->db->eine('SELECT email FROM gpt_konten WHERE id = ?', [(int)$s['konto_id']]);
         $n = 0;
         $this->db->anfangen();
         try {
-            foreach ($this->db->alle('SELECT id, email FROM verteiler WHERE sparte_id = ? AND bestaetigt IS NOT NULL', [(int)$sp['id']]) as $z) {
+            foreach ($this->db->alle('SELECT id, email FROM gpt_verteiler WHERE sparte_id = ? AND bestaetigt IS NOT NULL', [(int)$sp['id']]) as $z) {
                 $ab = $this->abmeldeLink((string)$z['id']);
                 $this->vormerken((string)$z['email'], $betreff, "Ankündigung von „{$sp['verein']} – {$sp['name']}“:\n\n{$text}\n\n"
                     . "Du bekommst diese Mail, weil du dich für Ankündigungen eingetragen hast. Abbestellen: {$ab}"
@@ -664,27 +664,27 @@ final class Nachrichten
 
     public function turnierEntfernt(string $id): void
     {
-        $this->db->ausfuehren('DELETE FROM nachrichten WHERE turnier_id = ?', [$id]);
-        $this->db->ausfuehren('DELETE FROM mail_warteschlange WHERE turnier_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_nachrichten WHERE turnier_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_mail_warteschlange WHERE turnier_id = ?', [$id]);
     }
 
     public function sparteEntfernt(int $id): void
     {
-        $this->db->ausfuehren('DELETE FROM verteiler WHERE sparte_id = ?', [$id]);
-        $this->db->ausfuehren('DELETE FROM mail_warteschlange WHERE sparte_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_verteiler WHERE sparte_id = ?', [$id]);
+        $this->db->ausfuehren('DELETE FROM gpt_mail_warteschlange WHERE sparte_id = ?', [$id]);
     }
 
     /** Entfernte Kennung: ihr Posteingang wird gelöscht (gesperrte behalten ihn, falls sie wieder freigegeben werden) */
     public function kennungEntfernt(string $turnier, string $rolle, string $bezug): void
     {
-        $this->db->ausfuehren('DELETE FROM nachrichten WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$turnier, $rolle, $bezug]);
+        $this->db->ausfuehren('DELETE FROM gpt_nachrichten WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$turnier, $rolle, $bezug]);
     }
 
     public function aufraeumen(): void
     {
         $jetzt = $this->api->jetzt();
-        $this->db->ausfuehren('DELETE FROM mail_warteschlange WHERE angelegt < ?', [$jetzt - self::AUFBEWAHREN]);
-        $this->db->ausfuehren('DELETE FROM verteiler WHERE bestaetigt IS NULL AND angelegt < ?', [$jetzt - self::BESTAETIGEN_DAUER]);
-        $this->db->ausfuehren('DELETE FROM nachrichten WHERE turnier_id NOT IN (SELECT id FROM turniere)');
+        $this->db->ausfuehren('DELETE FROM gpt_mail_warteschlange WHERE angelegt < ?', [$jetzt - self::AUFBEWAHREN]);
+        $this->db->ausfuehren('DELETE FROM gpt_verteiler WHERE bestaetigt IS NULL AND angelegt < ?', [$jetzt - self::BESTAETIGEN_DAUER]);
+        $this->db->ausfuehren('DELETE FROM gpt_nachrichten WHERE turnier_id NOT IN (SELECT id FROM gpt_turniere)');
     }
 }

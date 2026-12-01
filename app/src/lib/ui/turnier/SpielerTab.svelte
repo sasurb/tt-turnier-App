@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { gptLocalStorage } from '../../gptSpeicher';
   import { alsEineAktion } from '../../aktion';
   import { onMount } from 'svelte';
   import { ART, type PoolSpieler } from '@shared/protokoll';
@@ -28,7 +29,7 @@
   const LISTE_SCHLUESSEL = 'tt-teilnehmerliste';
   function listeLesen(): { sort: Sortierung; nachVorname: boolean } {
     try {
-      const x = JSON.parse(localStorage.getItem(LISTE_SCHLUESSEL) ?? 'null') as { sort?: string; nachVorname?: boolean } | null;
+      const x = JSON.parse(gptLocalStorage.getItem(LISTE_SCHLUESSEL) ?? 'null') as { sort?: string; nachVorname?: boolean } | null;
       return { sort: (['gruppe', 'klasse', 'verein', 'name'] as const).includes(x?.sort as Sortierung) ? (x!.sort as Sortierung) : 'verein', nachVorname: x?.nachVorname !== false };
     } catch {
       return { sort: 'verein', nachVorname: true };
@@ -39,7 +40,7 @@
     liste = { ...liste, ...neu };
     filter = null;
     try {
-      localStorage.setItem(LISTE_SCHLUESSEL, JSON.stringify(liste));
+      gptLocalStorage.setItem(LISTE_SCHLUESSEL, JSON.stringify(liste));
     } catch {
       /* ohne Speicher nur bis zum Neuladen */
     }

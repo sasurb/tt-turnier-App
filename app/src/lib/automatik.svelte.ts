@@ -1,3 +1,4 @@
+import { gptLocalStorage } from './gptSpeicher';
 import { ART } from '@shared/protokoll';
 import { aufrufGeraet, setzeAufrufGeraet, type AufrufGeraet } from './ansage';
 import { automatischeAufrufe } from './engine/abfragen';
@@ -92,7 +93,7 @@ export function automatik(turnier: string): Lauf {
 const autoSchluessel = (turnier: string) => `tt-auto-aufrufe-${turnier}`;
 export function autoLesen(turnier: string): string[] {
   try {
-    const x = JSON.parse(localStorage.getItem(autoSchluessel(turnier)) ?? '[]');
+    const x = JSON.parse(gptLocalStorage.getItem(autoSchluessel(turnier)) ?? '[]');
     return Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string').slice(-200) : [];
   } catch {
     return [];
@@ -100,8 +101,8 @@ export function autoLesen(turnier: string): string[] {
 }
 export function autoSchreiben(turnier: string, liste: string[]) {
   try {
-    if (liste.length) localStorage.setItem(autoSchluessel(turnier), JSON.stringify(liste.slice(-200)));
-    else localStorage.removeItem(autoSchluessel(turnier));
+    if (liste.length) gptLocalStorage.setItem(autoSchluessel(turnier), JSON.stringify(liste.slice(-200)));
+    else gptLocalStorage.removeItem(autoSchluessel(turnier));
   } catch {
     /* ohne Speicher geht es auch – dann gibt es nach dem Neuladen keine Rückfrage */
   }

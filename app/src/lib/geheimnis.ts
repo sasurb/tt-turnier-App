@@ -1,3 +1,4 @@
+import { gptSessionStorage } from './gptSpeicher';
 /**
  * Geheimnis, mit dem die Hülle (Android-App oder Start am PC) die App geöffnet hat: …/?zentrale=<geheimnis>.
  * Nur mit diesem Geheimnis nimmt die Zentrale Geräte-Routen (zentrale.*) an – so kann keine fremde
@@ -10,12 +11,12 @@ export function zentraleGeheimnis(): string | null {
     const q = new URLSearchParams(location.search);
     const neu = q.get('zentrale');
     if (neu && /^[0-9a-f]{32}$/.test(neu)) {
-      sessionStorage.setItem(GEHEIMNIS_SCHLUESSEL, neu);
+      gptSessionStorage.setItem(GEHEIMNIS_SCHLUESSEL, neu);
       q.delete('zentrale');
       const rest = q.toString();
       history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
     }
-    return sessionStorage.getItem(GEHEIMNIS_SCHLUESSEL);
+    return gptSessionStorage.getItem(GEHEIMNIS_SCHLUESSEL);
   } catch {
     return null;
   }

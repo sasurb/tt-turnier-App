@@ -156,7 +156,7 @@ test('Sparte, Einladung einer Turnierleitung, Recht „Turniere anlegen“, Auss
   await expect(page.getByRole('heading', { name: /Vereinbarung zur Auftragsverarbeitung/ })).toBeVisible();
   await page.getByTestId('fuss-ueber').click();
   await expect(page.getByTestId('urheber')).toHaveText('Entwickelt von Sascha Urban.');
-  await expect(page.getByTestId('quellcode')).toHaveAttribute('href', 'https://github.com/Sasurb/tt-turnier');
+  await expect(page.getByTestId('quellcode')).toHaveAttribute('href', 'https://github.com/sasurb/tt-turnier-gpt');
   await layoutPruefen(page, page.locator('main'));
   await bild(page, '17-06-ueber');
 });

@@ -6,8 +6,8 @@ export async function reiterSichtbarMachen(page: Page, name: string | RegExp) {
   const mehr = navigation.getByRole('button', { name: 'Mehr', exact: true });
   await expect(navigation).toBeVisible();
   if (!(await link.isVisible()) && await mehr.isVisible() && await mehr.getAttribute('aria-expanded') === 'false') {
-    // Ab 0.25: erst nach oben rollen – sonst liegt die klebende Reiterleiste beim Klick teils unter dem Kopf (CI-Wackler)
-    await page.evaluate(() => window.scrollTo(0, 0));
+    // Der Klick bleibt ein echter Nutzerschritt, ohne erzwungenes Scrollen während der Navigation.
+    await mehr.scrollIntoViewIfNeeded();
     await expect(mehr).toBeInViewport();
     await mehr.click();
     await expect(mehr).toHaveAttribute('aria-expanded', 'true');

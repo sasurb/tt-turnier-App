@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import { gptLocalStorage } from '../../gptSpeicher';
   /**
    * Reiter „Teilnehmer“ (ab 0.22): angegebene TTR-Werte mit der LivePZ (TTVSH, TischtennisLive) bzw. dem Q-TTR abgleichen.
    * Die Leitung öffnet je Verein die Vereinsliste, kopiert die Tabelle und fügt sie hier ein; die App ordnet zu.
@@ -62,7 +63,7 @@
   const WAHL = 'tt-ttvsh-zuordnung';
   function wahlLesen(): Record<string, number> {
     try {
-      const v = JSON.parse(localStorage.getItem(WAHL) ?? '{}') as unknown;
+      const v = JSON.parse(gptLocalStorage.getItem(WAHL) ?? '{}') as unknown;
       return v && typeof v === 'object' ? (v as Record<string, number>) : {};
     } catch {
       return {};
@@ -72,7 +73,7 @@
   function vereinSetzen(schluessel: string, nr: number) {
     vereinWahl = { ...vereinWahl, [schluessel]: nr };
     try {
-      localStorage.setItem(WAHL, JSON.stringify(vereinWahl));
+      gptLocalStorage.setItem(WAHL, JSON.stringify(vereinWahl));
     } catch {
       /* Speicher gesperrt */
     }

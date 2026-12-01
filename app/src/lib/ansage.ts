@@ -1,3 +1,4 @@
+import { gptLocalStorage } from './gptSpeicher';
 import { name as tnName, rundeVon } from './engine/abfragen';
 import type { Spiel } from './engine/modell';
 import { alleOffenenAufgerufenen, type TurnierZustand } from './engine/zustand';
@@ -169,7 +170,7 @@ export class Ansager {
 
 function lesen<T>(schluessel: string, standard: T): T {
   try {
-    const t = localStorage.getItem(schluessel);
+    const t = gptLocalStorage.getItem(schluessel);
     return t ? { ...standard, ...(JSON.parse(t) as T) } : standard;
   } catch {
     return standard;
@@ -177,7 +178,7 @@ function lesen<T>(schluessel: string, standard: T): T {
 }
 function schreiben(schluessel: string, wert: unknown) {
   try {
-    localStorage.setItem(schluessel, JSON.stringify(wert));
+    gptLocalStorage.setItem(schluessel, JSON.stringify(wert));
   } catch {
     /* privater Modus */
   }
