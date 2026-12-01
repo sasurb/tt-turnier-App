@@ -29,7 +29,7 @@
 <header>
   <a class="marke-app" href={linkZu('')}>
     <img src="./favicon.svg" alt="" width="28" height="28" />
-    <span class="lang">{T.app.titel}</span>
+    <span class="lang">{T.app.titel}</span><span class="gpt-marke" aria-label="GPT-Version">GPT</span>
     <span class="kurz">{T.app.kurz}</span>
   </a>
 
@@ -195,4 +195,5 @@
   }
   .menue a:hover, .menue button:hover { background: var(--grund); }
   .menue .abmelden { color: var(--rot); }
+  .gpt-marke { font-size: .68rem; font-weight: 800; letter-spacing: .06em; color: #fff; padding: 3px 6px; border: 1px solid #ffffff66; border-radius: 5px; background: #ffffff16; }
 </style>

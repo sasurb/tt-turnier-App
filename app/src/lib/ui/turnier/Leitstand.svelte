@@ -675,6 +675,17 @@
     {/if}
 
     <div class="mitte">
+      <details class="gpt-kennzahlen" open>
+        <summary>Turnierübersicht</summary>
+        <div class="gpt-kennzahlen-raster" aria-label="Turnierkennzahlen">
+          <div><span>Spieler</span><strong>{listeSpieler.length}</strong></div>
+          <div class="frei-zahl"><span>Freie Tische</span><strong>{zaehlung.frei}<small> / {tischListe.length}</small></strong></div>
+          <div><span>Laufende Tische</span><strong>{zaehlung.lauf}</strong></div>
+          <div><span>Aufgerufen</span><strong>{zaehlung.auf}</strong></div>
+          <div><span>Beendete Spiele</span><strong>{beendet.length}</strong></div>
+          <div class:pruef-zahl={fehlt.length > 0}><span>Ergebnis fehlt</span><strong>{fehlt.length}</strong></div>
+        </div>
+      </details>
       <section class="tische-karte" aria-label={T.leitstand.tische}>
         <div class="reihe">
           <h3>{T.leitstand.tische}</h3>
@@ -920,7 +931,7 @@
 
 <style>
   /* Feste Farben (auch im dunklen Modus): Status muss auf jedem Bildschirm und bei Sonnenlicht eindeutig sein */
-  .ls { --ls-text: #0f172a; --ls-leise: #334155; --ls-linie: #cbd5e1; --ls-akzent: #1d4ed8; color: var(--ls-text); background: #e2e8f0; border-radius: var(--radius); margin-bottom: var(--abstand); }
+  .ls { --ls-text: #0f172a; --ls-leise: #334155; --ls-linie: #cbd5e1; --ls-akzent: #1d4ed8; color: var(--ls-text); background: #f1f5f9; border-radius: var(--radius); margin-bottom: var(--abstand); }
   .ls :global(.hilfe-knopf) { color: inherit; }
   .fett { font-weight: 700; }
   .leise { color: var(--ls-leise); font-size: 0.9rem; }
@@ -932,7 +943,7 @@
   h4 { margin: 0; font-size: 1rem; }
 
   /* Kopf: Titel, Spielerliste, Farberklärung, Automatik, Zahnrad, Uhr */
-  .kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; background: #0f172a; color: #fff; border-radius: var(--radius) var(--radius) 0 0; }
+  .kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; background: #14243a; color: #fff; border-radius: var(--radius) var(--radius) 0 0; }
   .unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
   .ls-titel { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
   .titel { font-size: 1.45rem; font-weight: 800; color: #fff; }
@@ -994,7 +1005,7 @@
   .mitte { order: 1; flex: 999 1 36rem; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 
   /* Spielerliste */
-  .liste { flex: 1 1 24rem; max-width: 27rem; min-width: 0; display: flex; background: #fff; border: 2px solid var(--ls-linie); border-radius: 14px; overflow: hidden; }
+  .liste { flex: 1 1 24rem; max-width: 27rem; min-width: 0; display: flex; background: #fff; border: 1px solid var(--ls-linie); border-radius: 12px; overflow: hidden; }
   .liste-inhalt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .schiene { order: 2; width: 76px; flex: none; background: #f1f5f9; border-left: 2px solid #e2e8f0; display: flex; flex-direction: column; gap: 8px; padding: 10px 8px; overflow-y: auto; max-height: 64rem; box-sizing: border-box; }
   .flaeche.rechts .schiene { order: 0; border-left: 0; border-right: 2px solid #e2e8f0; }
@@ -1158,4 +1169,13 @@
     .seg-reihe.tabs .seg:last-child { border-radius: 0 0 10px 10px; }
     .schiene button { min-width: 48px; flex: 0 0 auto; padding: 4px 8px; }
   }
+  .gpt-kennzahlen { background: #fff; border: 1px solid var(--ls-linie); border-radius: 12px; padding: 10px 12px; }
+  .gpt-kennzahlen summary { cursor: pointer; font-weight: 700; color: #334155; min-height: 44px; padding-top: 8px; }
+  .gpt-kennzahlen-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 8px; }
+  .gpt-kennzahlen-raster > div { background: #f1f5f9; border-radius: 8px; padding: 10px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .gpt-kennzahlen-raster span { font-size: .78rem; color: #475569; }
+  .gpt-kennzahlen-raster strong { font-size: 1.65rem; line-height: 1.2; color: #14243a; font-variant-numeric: tabular-nums; }
+  .gpt-kennzahlen-raster small { font-size: .8rem; color: #475569; }
+  .gpt-kennzahlen-raster .frei-zahl strong { color: #17733f; }
+  .gpt-kennzahlen-raster .pruef-zahl strong { color: #9a3412; }
 </style>

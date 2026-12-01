@@ -86,7 +86,7 @@
 <style>
   .spiel {
     display: grid;
-    gap: 2px;
+    gap: 8px;
     width: 100%;
     text-align: left;
     justify-content: stretch;
@@ -95,7 +95,7 @@
     border: 1px solid var(--linie);
     border-left: 4px solid var(--blau);
     border-radius: 10px;
-    padding: 10px 12px;
+    padding: 14px 16px;
     font-weight: 400;
     margin-bottom: 8px;
   }
@@ -105,10 +105,13 @@
   .spiel.amtisch { border-left-color: var(--gruen); background: color-mix(in srgb, var(--gruen) 6%, var(--flaeche)); }
   .tisch { color: var(--gruen); }
   .namen { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 1.05rem; font-weight: 600; }
-  .sieger { color: var(--gruen); }
+  .sieger { color: var(--gruen); font-weight: 750; }
   .ich { text-decoration: underline; text-underline-offset: 3px; }
   .erg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
   .marke.warn { color: var(--orange-text); border-color: var(--orange); }
   .marke.plan { color: var(--blau); border-color: var(--blau); }
   .zeit { font-weight: 600; color: var(--blau); }
+  .erg { border-top: 1px solid var(--linie); padding-top: 8px; }
+  .erg strong { font-size: 1.12rem; font-weight: 750; }
+  .ort { font-size: .8rem; }
 </style>
