@@ -1,3 +1,4 @@
+import { gptLocalStorage } from './gptSpeicher';
 import type { InfoAntwort } from '@shared/protokoll';
 import { PROTOKOLL_VERSION } from '@shared/protokoll';
 import { Api, ApiFehler } from './engine/api';
@@ -33,7 +34,7 @@ export type ServerZustand =
 const INFO_SCHLUESSEL = 'tt-server-info';
 function gemerkteInfo(): InfoAntwort | null {
   try {
-    const t = localStorage.getItem(INFO_SCHLUESSEL);
+    const t = gptLocalStorage.getItem(INFO_SCHLUESSEL);
     const i = t ? (JSON.parse(t) as InfoAntwort) : null;
     return i && i.app === 'tt-turnier' && i.protokoll === PROTOKOLL_VERSION && i.eingerichtet ? i : null;
   } catch {
@@ -42,7 +43,7 @@ function gemerkteInfo(): InfoAntwort | null {
 }
 function infoMerken(i: InfoAntwort) {
   try {
-    localStorage.setItem(INFO_SCHLUESSEL, JSON.stringify(i));
+    gptLocalStorage.setItem(INFO_SCHLUESSEL, JSON.stringify(i));
   } catch {
     /* Speicher voll oder gesperrt */
   }

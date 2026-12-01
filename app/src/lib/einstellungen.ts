@@ -1,3 +1,4 @@
+import { gptLocalStorage } from './gptSpeicher';
 import type { Aufgabe, Konto, Rolle } from '@shared/protokoll';
 import { neueId } from './engine/ids';
 
@@ -46,7 +47,7 @@ const schreibfehler = new Set<string>();
 
 function lesen<T>(schluessel: string, standard: T): T {
   try {
-    const roh = schreibfehler.has(schluessel) ? fluechtig.get(schluessel) ?? null : localStorage.getItem(schluessel);
+    const roh = schreibfehler.has(schluessel) ? fluechtig.get(schluessel) ?? null : gptLocalStorage.getItem(schluessel);
     return roh === null ? standard : (JSON.parse(roh) as T);
   } catch {
     const roh = fluechtig.get(schluessel);
@@ -58,8 +59,8 @@ function schreiben(schluessel: string, wert: unknown) {
   const roh = JSON.stringify(wert);
   fluechtig.set(schluessel, roh);
   try {
-    if (wert === null) localStorage.removeItem(schluessel);
-    else localStorage.setItem(schluessel, roh);
+    if (wert === null) gptLocalStorage.removeItem(schluessel);
+    else gptLocalStorage.setItem(schluessel, roh);
     schreibfehler.delete(schluessel);
   } catch {
     schreibfehler.add(schluessel);
