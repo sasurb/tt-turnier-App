@@ -198,6 +198,7 @@
   .gpt-marke { font-size: .68rem; font-weight: 800; letter-spacing: .06em; color: #fff; padding: 3px 6px; border: 1px solid #ffffff66; border-radius: 5px; background: #ffffff16; }
   /* Die GPT-Kennung darf die Kopfzeile auf schmalen Geräten nicht verbreitern. */
   @media (max-width: 600px) {
+    header { position: relative; }
     .gpt-marke { display: none; }
     .marke-app { min-width: 0; gap: 8px; }
     .marke-app img { flex: none; }

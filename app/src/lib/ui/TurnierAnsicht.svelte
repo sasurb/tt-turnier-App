@@ -252,7 +252,7 @@
     if (!n) return;
     void tick().then(() => {
       const a = n.querySelector<HTMLElement>('a.aktiv');
-      if (a && n.scrollWidth > n.clientWidth) n.scrollTo({ left: a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2 });
+      if (a && window.innerWidth > 600 && n.scrollWidth > n.clientWidth) n.scrollTo({ left: a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2 });
     });
   });
   /** Reiter „Spielerpool“: wer aus dem Pool spielt schon mit */
@@ -904,6 +904,9 @@
   </section>
   {/if}
   <nav class="reiter" class:mehrOffen aria-label="Bereiche" bind:this={reiterNav}>
+    {#if reiterListe.some((r) => !hauptReiter.has(r))}
+      <button class="mehr" aria-expanded={mehrOffen} onclick={() => (mehrOffen = !mehrOffen)}>Mehr</button>
+    {/if}
     {#each reiterListe as r, i (r)}
       {#if !leisteSchmal && (i === 0 || navGruppe(reiterListe[i - 1]!) !== navGruppe(r))}
         <span class="nav-gruppe nur-pc" aria-hidden="true">{navGruppe(r)}</span>
@@ -912,9 +915,6 @@
         ><span class="sym"><Symbol name={r} /></span><span class="text">{reiterText(r)}</span>{#if r === 'teilnehmer' && anmeldungNeu > 0}<span class="zaehler" data-testid="reiter-neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>{anmeldungNeu}</span>{/if}</a
       >
     {/each}
-    {#if reiterListe.some((r) => !hauptReiter.has(r))}
-      <button class="mehr" aria-expanded={mehrOffen} onclick={() => (mehrOffen = !mehrOffen)}>Mehr</button>
-    {/if}
     {#if rolle === 'zuschauer'}<a href={linkZu(`live/${id}`)} data-bereich="live" title={leisteSchmal ? 'Live' : undefined}><span class="sym"><Symbol name="live" /></span><span class="text">Live</span></a>{/if}
     <button class="einklappen nur-pc" onclick={leisteUmschalten} aria-pressed={leisteSchmal} data-testid="leiste-umschalten" title={leisteSchmal ? T.leiste.ausklappen : T.leiste.einklappen}
       ><Symbol name={leisteSchmal ? 'ausklappen' : 'einklappen'} /><span class="text">{leisteSchmal ? T.leiste.ausklappen : T.leiste.einklappen}</span></button
@@ -1354,11 +1354,11 @@
   .reiter .mehr { display: none; }
   @media (max-width: 600px) {
     /* Kein klebender, überlappender Menübereich auf sehr schmalen Geräten. */
-    .reiter { position: relative; top: auto; z-index: 1; flex-wrap: wrap; overflow: visible; margin: 0 0 14px; padding: 6px 0; background: var(--grund); scroll-margin-top: 76px; }
-    .reiter a { max-width: 100%; }
+    .reiter { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; overflow: visible; margin: 0 0 14px; padding: 6px 0; background: var(--grund); }
+    .reiter a { min-width: 0; max-width: 100%; padding: 0 8px; gap: 6px; border-radius: 9px; }
     .reiter a .text { min-width: 0; overflow-wrap: anywhere; }
     /* „Mehr“ nie verdeckt oder gestaucht (CI: aktiver Nebenreiter lag darüber) */
-    .reiter .mehr { display: inline-block; min-width: 44px; min-height: 44px; flex: none; position: relative; z-index: 2; }
+    .reiter .mehr { display: block; grid-column: 1 / -1; width: 100%; min-width: 44px; min-height: 44px; border-radius: 9px; }
     .reiter:not(.mehrOffen) .nebenbereich:not(.aktiv) { display: none; }
   }
   @media (min-width: 1100px) {

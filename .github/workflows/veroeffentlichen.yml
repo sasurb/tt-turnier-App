@@ -30,6 +30,7 @@ jobs:
       DB_PASSWORT: ${{ secrets.DB_PASSWORT }}
       SETUP_CODE: ${{ secrets.SETUP_CODE }}
       APP_URL: https://saschaurban.de/tt-turnier_gpt
+      VITE_KONTAKT_URL: https://saschaurban.de/tt-turnier_gpt/
       VITE_BETREIBER_NAME: ${{ vars.BETREIBER_NAME }}
       VITE_BETREIBER_ANSCHRIFT: ${{ vars.BETREIBER_ANSCHRIFT }}
       VITE_BETREIBER_MAIL: ${{ vars.BETREIBER_MAIL }}
@@ -44,6 +45,10 @@ jobs:
               exit 1
             fi
           done
+          if [ "${#SETUP_CODE}" -lt 12 ]; then
+            echo "::error::SETUP_CODE muss mindestens 12 Zeichen haben."
+            exit 1
+          fi
           if [[ "$SFTP_ZIEL" != "tt-turnier-gpt-server" || "$SFTP_ZIEL_WEB" != "saschaurban/tt-turnier_gpt" ]]; then
             echo "::error::Nur die beiden GPT-Zielverzeichnisse sind erlaubt. Kein Upload."
             exit 1
@@ -119,7 +124,8 @@ jobs:
           erwartet=$(git rev-parse --short HEAD)
           for n in 1 2 3; do
             if version=$(curl -fsS --max-time 20 "$APP_URL/version.txt") && [ "$version" = "$erwartet" ]; then
-              curl -fsS --max-time 20 "$APP_URL/api/index.php?r=info"
+              curl -fsS --max-time 20 "$APP_URL/" > /dev/null
+              curl -fsS --max-time 20 "$APP_URL/api/index.php?r=info" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("app")=="tt-turnier", "Unerwartete API-Antwort"; print("GPT-Webseite und API erreichbar")'
               exit 0
             fi
             sleep 5
