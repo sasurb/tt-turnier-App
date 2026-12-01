@@ -89,7 +89,7 @@ final class Datenbank
     {
         $version = 0;
         try {
-            $wert = $this->pdo->query("SELECT wert FROM meta WHERE schluessel = 'schema'")->fetchColumn();
+            $wert = $this->pdo->query("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")->fetchColumn();
             $version = (int)$wert;
         } catch (\PDOException) {
             $version = 0;
@@ -101,7 +101,7 @@ final class Datenbank
             foreach ($this->schemaV1() as $sql) {
                 $this->pdo->exec($sql);
             }
-            $this->pdo->prepare('INSERT INTO meta (schluessel, wert) VALUES (?, ?)')->execute(['schema', '1']);
+            $this->pdo->prepare('INSERT INTO gpt_meta (schluessel, wert) VALUES (?, ?)')->execute(['schema', '1']);
         }
         if ($version < 2) {
             foreach ($this->schemaV2() as $sql) {
@@ -114,7 +114,7 @@ final class Datenbank
                     }
                 }
             }
-            $this->pdo->prepare('UPDATE meta SET wert = ? WHERE schluessel = ?')->execute(['2', 'schema']);
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['2', 'schema']);
         }
         if ($version < 3) {
             foreach ($this->schemaV3() as $sql) {
@@ -126,7 +126,7 @@ final class Datenbank
                     }
                 }
             }
-            $this->pdo->prepare('UPDATE meta SET wert = ? WHERE schluessel = ?')->execute(['3', 'schema']);
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['3', 'schema']);
         }
         if ($version < 4) {
             foreach ($this->schemaV4() as $sql) {
@@ -138,7 +138,7 @@ final class Datenbank
                     }
                 }
             }
-            $this->pdo->prepare('UPDATE meta SET wert = ? WHERE schluessel = ?')->execute(['4', 'schema']);
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['4', 'schema']);
         }
         if ($version < 5) {
             foreach ($this->schemaV5() as $sql) {
@@ -150,18 +150,18 @@ final class Datenbank
                     }
                 }
             }
-            $this->pdo->prepare('UPDATE meta SET wert = ? WHERE schluessel = ?')->execute(['5', 'schema']);
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['5', 'schema']);
         }
         if ($version < 6) {
             // Version 6 (Etappe 7): Index für die Abfrage „Namen für Zuschauer“ (turnier.daten je Turnier)
             try {
-                $this->pdo->exec('CREATE INDEX idx_ereignisse_art ON ereignisse (turnier_id, art, seq)');
+                $this->pdo->exec('CREATE INDEX gpt_idx_ereignisse_art ON gpt_ereignisse (turnier_id, art, seq)');
             } catch (\PDOException $e) {
                 if (!preg_match('/duplicate|already exists|exists/i', $e->getMessage())) {
                     throw $e;
                 }
             }
-            $this->pdo->prepare('UPDATE meta SET wert = ? WHERE schluessel = ?')->execute(['6', 'schema']);
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['6', 'schema']);
         }
         if ($version < 7) {
             foreach ($this->schemaV7() as $sql) {
@@ -173,18 +173,18 @@ final class Datenbank
                     }
                 }
             }
-            $this->pdo->prepare('UPDATE meta SET wert = ? WHERE schluessel = ?')->execute(['7', 'schema']);
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['7', 'schema']);
         }
         if ($version < 8) {
             // Etappe 10: Freigabe der Online-Anmeldung je Konto (NULL = automatisch nach 7 Tagen, 1 = frei, 0 = gesperrt)
             try {
-                $this->pdo->exec('ALTER TABLE konten ADD COLUMN anmeldung_frei INTEGER NULL');
+                $this->pdo->exec('ALTER TABLE gpt_konten ADD COLUMN anmeldung_frei INTEGER NULL');
             } catch (\PDOException $e) {
                 if (!preg_match('/duplicate|already exists|exists/i', $e->getMessage())) {
                     throw $e;
                 }
             }
-            $this->pdo->prepare('UPDATE meta SET wert = ? WHERE schluessel = ?')->execute(['8', 'schema']);
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['8', 'schema']);
         }
         if ($version < 9) {
             foreach ($this->schemaV9() as $sql) {
@@ -197,7 +197,7 @@ final class Datenbank
                 }
             }
             $this->spartenUebernehmen();
-            $this->pdo->prepare('UPDATE meta SET wert = ? WHERE schluessel = ?')->execute(['9', 'schema']);
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['9', 'schema']);
         }
         if ($version < 10) {
             foreach ($this->schemaV10() as $sql) {
@@ -209,14 +209,14 @@ final class Datenbank
                     }
                 }
             }
-            $this->pdo->prepare('UPDATE meta SET wert = ? WHERE schluessel = ?')->execute(['10', 'schema']);
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['10', 'schema']);
         }
         if ($version < 11) {
-            $this->pdo->exec('CREATE TABLE IF NOT EXISTS registrierlinks (
+            $this->pdo->exec('CREATE TABLE IF NOT EXISTS gpt_registrierlinks (
                 schluessel_hash VARCHAR(64) PRIMARY KEY, adresse_hash VARCHAR(64) NOT NULL,
                 einladung_hash VARCHAR(64) NOT NULL, aufgabe_hash VARCHAR(64) NOT NULL UNIQUE, verbraucht INTEGER NOT NULL DEFAULT 0, gesendet BIGINT NOT NULL
             )');
-            $this->pdo->prepare('UPDATE meta SET wert = ? WHERE schluessel = ?')->execute(['11', 'schema']);
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['11', 'schema']);
         }
     }
 
@@ -232,7 +232,7 @@ final class Datenbank
         $lang = $mysql ? 'MEDIUMTEXT' : 'TEXT';
         $nach = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
         return [
-            "CREATE TABLE mail_warteschlange (
+            "CREATE TABLE gpt_mail_warteschlange (
                 id $pk,
                 an VARCHAR(190) NOT NULL,
                 betreff VARCHAR(250) NOT NULL,
@@ -247,8 +247,8 @@ final class Datenbank
                 versuche INTEGER NOT NULL DEFAULT 0,
                 fehler VARCHAR(250) NULL
             )$nach",
-            'CREATE INDEX idx_warteschlange_naechster ON mail_warteschlange (naechster)',
-            "CREATE TABLE nachrichten (
+            'CREATE INDEX gpt_idx_warteschlange_naechster ON gpt_mail_warteschlange (naechster)',
+            "CREATE TABLE gpt_nachrichten (
                 id $pk,
                 turnier_id VARCHAR(16) NOT NULL,
                 rolle VARCHAR(10) NOT NULL,
@@ -260,8 +260,8 @@ final class Datenbank
                 zeit BIGINT NOT NULL,
                 gelesen BIGINT NULL
             )$nach",
-            'CREATE INDEX idx_nachrichten_empfaenger ON nachrichten (turnier_id, rolle, bezug, id)',
-            "CREATE TABLE verteiler (
+            'CREATE INDEX gpt_idx_nachrichten_empfaenger ON gpt_nachrichten (turnier_id, rolle, bezug, id)',
+            "CREATE TABLE gpt_verteiler (
                 id VARCHAR(16) NOT NULL PRIMARY KEY,
                 sparte_id BIGINT NOT NULL,
                 email VARCHAR(190) NOT NULL,
@@ -272,9 +272,9 @@ final class Datenbank
                 jugend INTEGER NOT NULL DEFAULT 0,
                 quelle VARCHAR(16) NULL
             )$nach",
-            'CREATE UNIQUE INDEX idx_verteiler_adresse ON verteiler (sparte_id, email)',
-            'CREATE INDEX idx_verteiler_schluessel ON verteiler (schluessel_hash)',
-            'ALTER TABLE turniere ADD COLUMN ergebnis_mails INTEGER NOT NULL DEFAULT 0',
+            'CREATE UNIQUE INDEX gpt_idx_verteiler_adresse ON gpt_verteiler (sparte_id, email)',
+            'CREATE INDEX gpt_idx_verteiler_schluessel ON gpt_verteiler (schluessel_hash)',
+            'ALTER TABLE gpt_turniere ADD COLUMN ergebnis_mails INTEGER NOT NULL DEFAULT 0',
         ];
     }
 
@@ -291,12 +291,12 @@ final class Datenbank
         $pk = $mysql ? 'BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
         $nach = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
         return [
-            "CREATE TABLE vereine (
+            "CREATE TABLE gpt_vereine (
                 id $pk,
                 name VARCHAR(160) NOT NULL,
                 angelegt BIGINT NOT NULL
             )$nach",
-            "CREATE TABLE sparten (
+            "CREATE TABLE gpt_sparten (
                 id $pk,
                 verein_id BIGINT NOT NULL,
                 name VARCHAR(120) NOT NULL,
@@ -308,7 +308,7 @@ final class Datenbank
                 avv_konto BIGINT NULL,
                 loeschung_erinnert BIGINT NULL
             )$nach",
-            "CREATE TABLE mitglieder (
+            "CREATE TABLE gpt_mitglieder (
                 sparte_id BIGINT NOT NULL,
                 konto_id BIGINT NOT NULL,
                 rolle VARCHAR(20) NOT NULL,
@@ -316,15 +316,15 @@ final class Datenbank
                 angelegt BIGINT NOT NULL,
                 PRIMARY KEY (sparte_id, konto_id)
             )$nach",
-            'CREATE INDEX idx_mitglieder_konto ON mitglieder (konto_id)',
-            "CREATE TABLE turnier_zugaenge (
+            'CREATE INDEX gpt_idx_mitglieder_konto ON gpt_mitglieder (konto_id)',
+            "CREATE TABLE gpt_turnier_zugaenge (
                 turnier_id VARCHAR(16) NOT NULL,
                 konto_id BIGINT NOT NULL,
                 angelegt BIGINT NOT NULL,
                 PRIMARY KEY (turnier_id, konto_id)
             )$nach",
-            'CREATE INDEX idx_zugaenge_konto ON turnier_zugaenge (konto_id)',
-            "CREATE TABLE einladungen (
+            'CREATE INDEX gpt_idx_zugaenge_konto ON gpt_turnier_zugaenge (konto_id)',
+            "CREATE TABLE gpt_einladungen (
                 id VARCHAR(16) NOT NULL PRIMARY KEY,
                 schluessel_hash CHAR(64) NOT NULL,
                 art VARCHAR(20) NOT NULL,
@@ -338,21 +338,21 @@ final class Datenbank
                 angelegt BIGINT NOT NULL,
                 ablauf BIGINT NOT NULL
             )$nach",
-            'CREATE UNIQUE INDEX idx_einladungen_schluessel ON einladungen (schluessel_hash)',
-            "CREATE TABLE ausschuesse (
+            'CREATE UNIQUE INDEX gpt_idx_einladungen_schluessel ON gpt_einladungen (schluessel_hash)',
+            "CREATE TABLE gpt_ausschuesse (
                 id $pk,
                 sparte_id BIGINT NOT NULL,
                 name VARCHAR(120) NOT NULL,
                 angelegt BIGINT NOT NULL
             )$nach",
-            "CREATE TABLE ausschuss_mitglieder (
+            "CREATE TABLE gpt_ausschuss_mitglieder (
                 ausschuss_id BIGINT NOT NULL,
                 konto_id BIGINT NOT NULL,
                 gesperrt INTEGER NOT NULL DEFAULT 0,
                 angelegt BIGINT NOT NULL,
                 PRIMARY KEY (ausschuss_id, konto_id)
             )$nach",
-            "CREATE TABLE ausschuss_nachrichten (
+            "CREATE TABLE gpt_ausschuss_nachrichten (
                 id $pk,
                 ausschuss_id BIGINT NOT NULL,
                 konto_id BIGINT NULL,
@@ -360,8 +360,8 @@ final class Datenbank
                 text TEXT NOT NULL,
                 zeit BIGINT NOT NULL
             )$nach",
-            'CREATE INDEX idx_nachrichten_ausschuss ON ausschuss_nachrichten (ausschuss_id, id)',
-            "CREATE TABLE veranstaltungen (
+            'CREATE INDEX gpt_idx_nachrichten_ausschuss ON gpt_ausschuss_nachrichten (ausschuss_id, id)',
+            "CREATE TABLE gpt_veranstaltungen (
                 id $pk,
                 sparte_id BIGINT NOT NULL,
                 name VARCHAR(160) NOT NULL,
@@ -369,18 +369,18 @@ final class Datenbank
                 ausschuss_id BIGINT NULL,
                 angelegt BIGINT NOT NULL
             )$nach",
-            "CREATE TABLE spieler_pool (
+            "CREATE TABLE gpt_spieler_pool (
                 sparte_id BIGINT NOT NULL,
                 id VARCHAR(40) NOT NULL,
                 daten TEXT NOT NULL,
                 geaendert BIGINT NOT NULL,
                 PRIMARY KEY (sparte_id, id)
             )$nach",
-            "CREATE TABLE kennungen_gesperrt (
+            "CREATE TABLE gpt_kennungen_gesperrt (
                 id VARCHAR(16) NOT NULL PRIMARY KEY,
                 bis BIGINT NOT NULL
             )$nach",
-            "CREATE TABLE sicherung_empfaenger (
+            "CREATE TABLE gpt_sicherung_empfaenger (
                 turnier_id VARCHAR(16) NOT NULL,
                 email VARCHAR(190) NOT NULL,
                 schluessel_hash CHAR(64) NOT NULL,
@@ -389,19 +389,19 @@ final class Datenbank
                 name VARCHAR(160) NULL,
                 PRIMARY KEY (turnier_id, email)
             )$nach",
-            'ALTER TABLE turniere ADD COLUMN sparte_id BIGINT NULL',
-            'ALTER TABLE turniere ADD COLUMN loeschen_nach INTEGER NOT NULL DEFAULT 12',
-            'ALTER TABLE turniere ADD COLUMN loeschung_erinnert BIGINT NULL',
-            'CREATE INDEX idx_turniere_sparte ON turniere (sparte_id)',
-            'ALTER TABLE konten ADD COLUMN bedingungen VARCHAR(20) NULL',
+            'ALTER TABLE gpt_turniere ADD COLUMN sparte_id BIGINT NULL',
+            'ALTER TABLE gpt_turniere ADD COLUMN loeschen_nach INTEGER NOT NULL DEFAULT 12',
+            'ALTER TABLE gpt_turniere ADD COLUMN loeschung_erinnert BIGINT NULL',
+            'CREATE INDEX gpt_idx_turniere_sparte ON gpt_turniere (sparte_id)',
+            'ALTER TABLE gpt_konten ADD COLUMN bedingungen VARCHAR(20) NULL',
             // Konto, für das eine Leitungskennung beim Anlegen erzeugt wurde (wird beim Entfernen gesperrt)
-            'ALTER TABLE codes ADD COLUMN konto_id BIGINT NULL',
+            'ALTER TABLE gpt_codes ADD COLUMN konto_id BIGINT NULL',
             // Turnierkennungen ohne Groß/klein (ab 0.17 in Großbuchstaben gespeichert; ältere waren Ziffern bzw. a–z)
-            'UPDATE turniere SET id = UPPER(id)',
-            'UPDATE ereignisse SET turnier_id = UPPER(turnier_id)',
-            'UPDATE codes SET turnier_id = UPPER(turnier_id)',
-            'UPDATE sitzungen SET turnier_id = UPPER(turnier_id) WHERE turnier_id IS NOT NULL',
-            'UPDATE anmeldungen SET turnier_id = UPPER(turnier_id)',
+            'UPDATE gpt_turniere SET id = UPPER(id)',
+            'UPDATE gpt_ereignisse SET turnier_id = UPPER(turnier_id)',
+            'UPDATE gpt_codes SET turnier_id = UPPER(turnier_id)',
+            'UPDATE gpt_sitzungen SET turnier_id = UPPER(turnier_id) WHERE turnier_id IS NOT NULL',
+            'UPDATE gpt_anmeldungen SET turnier_id = UPPER(turnier_id)',
         ];
     }
 
@@ -413,39 +413,39 @@ final class Datenbank
     private function spartenUebernehmen(): void
     {
         try {
-            $this->pdo->query('SELECT COUNT(*) FROM pool')->fetchColumn();
+            $this->pdo->query('SELECT COUNT(*) FROM gpt_pool')->fetchColumn();
             $altPool = true;
         } catch (\PDOException) {
             $altPool = false; // keine alte Pool-Tabelle (neue Installation oder schon übernommen)
         }
-        $konten = $this->alle('SELECT * FROM konten WHERE id NOT IN (SELECT konto_id FROM mitglieder)');
+        $konten = $this->alle('SELECT * FROM gpt_konten WHERE id NOT IN (SELECT konto_id FROM gpt_mitglieder)');
         foreach ($konten as $k) {
             $jetzt = (int)($k['angelegt'] ?? time());
-            $this->ausfuehren('INSERT INTO vereine (name, angelegt) VALUES (?, ?)', [mb_substr((string)$k['name'], 0, 160), $jetzt]);
+            $this->ausfuehren('INSERT INTO gpt_vereine (name, angelegt) VALUES (?, ?)', [mb_substr((string)$k['name'], 0, 160), $jetzt]);
             $verein = (int)$this->pdo->lastInsertId();
             $this->ausfuehren(
-                'INSERT INTO sparten (verein_id, name, sportart, daten, angelegt, anmeldung_frei) VALUES (?, ?, ?, ?, ?, ?)',
+                'INSERT INTO gpt_sparten (verein_id, name, sportart, daten, angelegt, anmeldung_frei) VALUES (?, ?, ?, ?, ?, ?)',
                 [$verein, 'Tischtennis', 'tischtennis', $k['daten'] ?? null, $jetzt, $k['anmeldung_frei'] ?? null]
             );
             $sparte = (int)$this->pdo->lastInsertId();
             $this->ausfuehren(
-                'INSERT INTO mitglieder (sparte_id, konto_id, rolle, anlegen, angelegt) VALUES (?, ?, ?, 1, ?)',
+                'INSERT INTO gpt_mitglieder (sparte_id, konto_id, rolle, anlegen, angelegt) VALUES (?, ?, ?, 1, ?)',
                 [$sparte, (int)$k['id'], 'spartenleitung', $jetzt]
             );
-            $this->ausfuehren('UPDATE turniere SET sparte_id = ? WHERE konto_id = ?', [$sparte, (int)$k['id']]);
+            $this->ausfuehren('UPDATE gpt_turniere SET sparte_id = ? WHERE konto_id = ?', [$sparte, (int)$k['id']]);
             if ($altPool) {
                 $this->ausfuehren(
-                    'INSERT INTO spieler_pool (sparte_id, id, daten, geaendert) SELECT ?, id, daten, geaendert FROM pool WHERE konto_id = ?',
+                    'INSERT INTO gpt_spieler_pool (sparte_id, id, daten, geaendert) SELECT ?, id, daten, geaendert FROM gpt_pool WHERE konto_id = ?',
                     [$sparte, (int)$k['id']]
                 );
             }
         }
         // Alte Tabelle erst entfernen, wenn alles übernommen ist (Zahl der Einträge gleich)
         if ($altPool) {
-            $alt = (int)$this->pdo->query('SELECT COUNT(*) FROM pool')->fetchColumn();
-            $neu = (int)$this->pdo->query('SELECT COUNT(*) FROM spieler_pool')->fetchColumn();
+            $alt = (int)$this->pdo->query('SELECT COUNT(*) FROM gpt_pool')->fetchColumn();
+            $neu = (int)$this->pdo->query('SELECT COUNT(*) FROM gpt_spieler_pool')->fetchColumn();
             if ($neu >= $alt) {
-                $this->pdo->exec('DROP TABLE pool');
+                $this->pdo->exec('DROP TABLE gpt_pool');
             }
         }
     }
@@ -460,10 +460,10 @@ final class Datenbank
         $mysql = $this->treiber === 'mysql';
         $nach = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
         return [
-            'ALTER TABLE codes ADD COLUMN aufgaben VARCHAR(80) NULL',
-            'ALTER TABLE ereignisse ADD COLUMN autor_aufgaben VARCHAR(80) NULL',
-            'ALTER TABLE turniere ADD COLUMN anmeldung TEXT NULL',
-            "CREATE TABLE anmeldungen (
+            'ALTER TABLE gpt_codes ADD COLUMN aufgaben VARCHAR(80) NULL',
+            'ALTER TABLE gpt_ereignisse ADD COLUMN autor_aufgaben VARCHAR(80) NULL',
+            'ALTER TABLE gpt_turniere ADD COLUMN anmeldung TEXT NULL',
+            "CREATE TABLE gpt_anmeldungen (
                 turnier_id VARCHAR(16) NOT NULL,
                 id VARCHAR(16) NOT NULL,
                 email VARCHAR(190) NOT NULL,
@@ -474,7 +474,7 @@ final class Datenbank
                 spieler VARCHAR(16) NULL,
                 PRIMARY KEY (turnier_id, id)
             )$nach",
-            'CREATE INDEX idx_anmeldungen_schluessel ON anmeldungen (schluessel_hash)',
+            'CREATE INDEX gpt_idx_anmeldungen_schluessel ON gpt_anmeldungen (schluessel_hash)',
         ];
     }
 
@@ -487,15 +487,15 @@ final class Datenbank
     private function schemaV5(): array
     {
         return [
-            'ALTER TABLE codes ADD COLUMN helfer INTEGER NOT NULL DEFAULT 0',
-            'ALTER TABLE sitzungen ADD COLUMN helfer INTEGER NOT NULL DEFAULT 0',
-            'ALTER TABLE ereignisse ADD COLUMN autor_helfer INTEGER NOT NULL DEFAULT 0',
-            'ALTER TABLE konten ADD COLUMN daten TEXT NULL',
-            'DELETE FROM codes',
-            'DELETE FROM sitzungen WHERE konto_id IS NULL',
-            $this->treiber === 'sqlite' ? 'DROP INDEX IF EXISTS idx_codes_code' : 'DROP INDEX idx_codes_code ON codes',
-            'CREATE UNIQUE INDEX idx_codes_code ON codes (turnier_id, code)',
-            'UPDATE turniere SET leitung_code = NULL',
+            'ALTER TABLE gpt_codes ADD COLUMN helfer INTEGER NOT NULL DEFAULT 0',
+            'ALTER TABLE gpt_sitzungen ADD COLUMN helfer INTEGER NOT NULL DEFAULT 0',
+            'ALTER TABLE gpt_ereignisse ADD COLUMN autor_helfer INTEGER NOT NULL DEFAULT 0',
+            'ALTER TABLE gpt_konten ADD COLUMN daten TEXT NULL',
+            'DELETE FROM gpt_codes',
+            'DELETE FROM gpt_sitzungen WHERE konto_id IS NULL',
+            $this->treiber === 'sqlite' ? 'DROP INDEX IF EXISTS gpt_idx_codes_code' : 'DROP INDEX gpt_idx_codes_code ON gpt_codes',
+            'CREATE UNIQUE INDEX gpt_idx_codes_code ON gpt_codes (turnier_id, code)',
+            'UPDATE gpt_turniere SET leitung_code = NULL',
         ];
     }
 
@@ -506,9 +506,9 @@ final class Datenbank
     private function schemaV4(): array
     {
         return [
-            'ALTER TABLE turniere ADD COLUMN zentrale VARCHAR(160) NULL',
-            'ALTER TABLE turniere ADD COLUMN zentrale_id VARCHAR(40) NULL',
-            'ALTER TABLE turniere ADD COLUMN zentrale_seit BIGINT NULL',
+            'ALTER TABLE gpt_turniere ADD COLUMN zentrale VARCHAR(160) NULL',
+            'ALTER TABLE gpt_turniere ADD COLUMN zentrale_id VARCHAR(40) NULL',
+            'ALTER TABLE gpt_turniere ADD COLUMN zentrale_seit BIGINT NULL',
         ];
     }
 
@@ -521,11 +521,11 @@ final class Datenbank
         $nach = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
 
         return [
-            "CREATE TABLE meta (
+            "CREATE TABLE gpt_meta (
                 schluessel VARCHAR(64) NOT NULL PRIMARY KEY,
                 wert VARCHAR(255) NOT NULL
             )$nach",
-            "CREATE TABLE konten (
+            "CREATE TABLE gpt_konten (
                 id $pk,
                 name VARCHAR(120) NOT NULL,
                 email VARCHAR(190) NOT NULL UNIQUE,
@@ -535,7 +535,7 @@ final class Datenbank
                 angelegt BIGINT NOT NULL,
                 letzte_anmeldung BIGINT NULL
             )$nach",
-            "CREATE TABLE turniere (
+            "CREATE TABLE gpt_turniere (
                 id VARCHAR(16) NOT NULL PRIMARY KEY,
                 konto_id BIGINT NOT NULL,
                 name VARCHAR(160) NOT NULL,
@@ -543,7 +543,7 @@ final class Datenbank
                 leitung_hash VARCHAR(255) NOT NULL,
                 angelegt BIGINT NOT NULL
             )$nach",
-            "CREATE TABLE sitzungen (
+            "CREATE TABLE gpt_sitzungen (
                 token_hash CHAR(64) NOT NULL PRIMARY KEY,
                 konto_id BIGINT NULL,
                 turnier_id VARCHAR(16) NULL,
@@ -551,7 +551,7 @@ final class Datenbank
                 name VARCHAR(120) NOT NULL,
                 ablauf BIGINT NOT NULL
             )$nach",
-            "CREATE TABLE ereignisse (
+            "CREATE TABLE gpt_ereignisse (
                 seq $pk,
                 turnier_id VARCHAR(16) NOT NULL,
                 event_id VARCHAR(64) NOT NULL,
@@ -564,13 +564,13 @@ final class Datenbank
                 empfangen BIGINT NOT NULL,
                 UNIQUE (turnier_id, event_id)
             )$nach",
-            'CREATE INDEX idx_ereignisse_turnier ON ereignisse (turnier_id, seq)',
-            "CREATE TABLE versuche (
+            'CREATE INDEX gpt_idx_ereignisse_turnier ON gpt_ereignisse (turnier_id, seq)',
+            "CREATE TABLE gpt_versuche (
                 id $pk,
                 schluessel VARCHAR(190) NOT NULL,
                 zeit BIGINT NOT NULL
             )$nach",
-            'CREATE INDEX idx_versuche ON versuche (schluessel, zeit)',
+            'CREATE INDEX gpt_idx_versuche ON gpt_versuche (schluessel, zeit)',
         ];
     }
 
@@ -584,16 +584,16 @@ final class Datenbank
         $mysql = $this->treiber === 'mysql';
         $nach = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
         return [
-            'ALTER TABLE konten ADD COLUMN aktiv BIGINT NULL',
-            'ALTER TABLE konten ADD COLUMN erinnert BIGINT NULL',
-            'UPDATE konten SET aktiv = COALESCE(letzte_anmeldung, angelegt)',
-            'ALTER TABLE turniere ADD COLUMN leitung_code VARCHAR(12) NULL',
-            'ALTER TABLE turniere ADD COLUMN sicherung_an VARCHAR(600) NULL',
-            'ALTER TABLE turniere ADD COLUMN sicherung_takt INTEGER NOT NULL DEFAULT 30',
-            'ALTER TABLE turniere ADD COLUMN sicherung_letzte BIGINT NULL',
-            'ALTER TABLE turniere ADD COLUMN sicherung_seq BIGINT NOT NULL DEFAULT 0',
-            'CREATE INDEX idx_turniere_konto ON turniere (konto_id)',
-            "CREATE TABLE rueckstellungen (
+            'ALTER TABLE gpt_konten ADD COLUMN aktiv BIGINT NULL',
+            'ALTER TABLE gpt_konten ADD COLUMN erinnert BIGINT NULL',
+            'UPDATE gpt_konten SET aktiv = COALESCE(letzte_anmeldung, angelegt)',
+            'ALTER TABLE gpt_turniere ADD COLUMN leitung_code VARCHAR(12) NULL',
+            'ALTER TABLE gpt_turniere ADD COLUMN sicherung_an VARCHAR(600) NULL',
+            'ALTER TABLE gpt_turniere ADD COLUMN sicherung_takt INTEGER NOT NULL DEFAULT 30',
+            'ALTER TABLE gpt_turniere ADD COLUMN sicherung_letzte BIGINT NULL',
+            'ALTER TABLE gpt_turniere ADD COLUMN sicherung_seq BIGINT NOT NULL DEFAULT 0',
+            'CREATE INDEX gpt_idx_turniere_konto ON gpt_turniere (konto_id)',
+            "CREATE TABLE gpt_rueckstellungen (
                 schluessel_hash CHAR(64) NOT NULL PRIMARY KEY,
                 konto_id BIGINT NOT NULL,
                 ablauf BIGINT NOT NULL
@@ -612,11 +612,11 @@ final class Datenbank
         $langtext = $mysql ? 'MEDIUMTEXT' : 'TEXT';
         $nach = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
         return [
-            'ALTER TABLE sitzungen ADD COLUMN bezug VARCHAR(64) NULL',
-            'ALTER TABLE ereignisse ADD COLUMN autor_bezug VARCHAR(64) NULL',
-            "ALTER TABLE turniere ADD COLUMN uebersicht $langtext NULL",
-            'ALTER TABLE turniere ADD COLUMN uebersicht_zeit BIGINT NULL',
-            "CREATE TABLE codes (
+            'ALTER TABLE gpt_sitzungen ADD COLUMN bezug VARCHAR(64) NULL',
+            'ALTER TABLE gpt_ereignisse ADD COLUMN autor_bezug VARCHAR(64) NULL',
+            "ALTER TABLE gpt_turniere ADD COLUMN uebersicht $langtext NULL",
+            'ALTER TABLE gpt_turniere ADD COLUMN uebersicht_zeit BIGINT NULL',
+            "CREATE TABLE gpt_codes (
                 turnier_id VARCHAR(16) NOT NULL,
                 rolle VARCHAR(20) NOT NULL,
                 bezug VARCHAR(64) NOT NULL,
@@ -626,8 +626,8 @@ final class Datenbank
                 angelegt BIGINT NOT NULL,
                 PRIMARY KEY (turnier_id, rolle, bezug)
             )$nach",
-            'CREATE UNIQUE INDEX idx_codes_code ON codes (turnier_id, code)',
-            "CREATE TABLE pool (
+            'CREATE UNIQUE INDEX gpt_idx_codes_code ON gpt_codes (turnier_id, code)',
+            "CREATE TABLE gpt_pool (
                 konto_id BIGINT NOT NULL,
                 id VARCHAR(40) NOT NULL,
                 daten TEXT NOT NULL,
