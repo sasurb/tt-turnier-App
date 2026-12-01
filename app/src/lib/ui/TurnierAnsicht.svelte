@@ -1353,7 +1353,10 @@
   .live-link a, .live-zeile a { display: inline-flex; align-items: center; min-height: 44px; }
   .reiter .mehr { display: none; }
   @media (max-width: 600px) {
-    .reiter { flex-wrap: wrap; }
+    /* Kein klebender, überlappender Menübereich auf sehr schmalen Geräten. */
+    .reiter { position: relative; top: auto; z-index: 1; flex-wrap: wrap; overflow: visible; margin: 0 0 14px; padding: 6px 0; background: var(--grund); scroll-margin-top: 76px; }
+    .reiter a { max-width: 100%; }
+    .reiter a .text { min-width: 0; overflow-wrap: anywhere; }
     /* „Mehr“ nie verdeckt oder gestaucht (CI: aktiver Nebenreiter lag darüber) */
     .reiter .mehr { display: inline-block; min-width: 44px; min-height: 44px; flex: none; position: relative; z-index: 2; }
     .reiter:not(.mehrOffen) .nebenbereich:not(.aktiv) { display: none; }
