@@ -2518,5 +2518,72 @@ if (function_exists('pcntl_fork')) {
     }
 }
 
+
+/**
+ * MySQL-Isolation: nur die ausdrücklich konfigurierte lokale CI-Testdatenbank.
+ * Unpräfixierte Attrappen sind temporär, existieren nur in dieser PDO-Sitzung
+ * und können niemals permanente Originaltabellen überschreiben oder löschen.
+ */
+if (getenv('TT_TEST_DSN') === 'mysql:host=127.0.0.1;port=3306;dbname=tt_test;charset=utf8mb4') {
+    echo "GPT-Isolation mit MySQL-Originalattrappen\n";
+    neueApi(); // ausschließlich GPT-Testtabellen im lokalen Testschema zurücksetzen
+    $isoDb = Datenbank::verbinden([
+        'dsn' => getenv('TT_TEST_DSN'),
+        'user' => getenv('TT_TEST_USER') ?: null,
+        'pass' => getenv('TT_TEST_PASS') ?: null,
+    ]);
+    if ($isoDb->pdo->query('SELECT DATABASE()')->fetchColumn() !== 'tt_test') {
+        throw new RuntimeException('MySQL-Isolationsprüfung ausschließlich in tt_test erlaubt.');
+    }
+    $originalNamen = ['registrierlinks', 'meta', 'konten', 'turniere', 'sitzungen', 'ereignisse', 'versuche', 'rueckstellungen', 'codes', 'pool', 'anmeldungen', 'vereine', 'sparten', 'mitglieder', 'turnier_zugaenge', 'einladungen', 'ausschuesse', 'ausschuss_mitglieder', 'ausschuss_nachrichten', 'veranstaltungen', 'spieler_pool', 'kennungen_gesperrt', 'sicherung_empfaenger', 'mail_warteschlange', 'nachrichten', 'verteiler'];
+    $angelegt = [];
+    try {
+        foreach ($originalNamen as $t) {
+            // Absichtlich keine echten Originaldaten und keine permanenten Tabellen.
+            $isoDb->pdo->exec("CREATE TEMPORARY TABLE `$t` (schluessel VARCHAR(64) PRIMARY KEY, wert VARCHAR(255) NOT NULL)");
+            $angelegt[] = $t;
+            $isoDb->ausfuehren("INSERT INTO `$t` (schluessel, wert) VALUES (?, ?)", ['schema', '99']);
+            $isoDb->ausfuehren("INSERT INTO `$t` (schluessel, wert) VALUES (?, ?)", ['original', "marker-$t"]);
+        }
+        $isoDb->migrieren();
+        $isoDb->migrieren();
+        pruefe((int)$isoDb->pdo->query("SELECT wert FROM gpt_meta WHERE schluessel='schema'")->fetchColumn() === Datenbank::SCHEMA_VERSION,
+            'MySQL: GPT-Migration verwendet eigenes Schema trotz vorhandenem Original-Marker');
+        $isoApi = new Api($isoDb, ['setup_code' => 'einrichtung-123456', 'ohne_warten' => true], null, new TestMailer());
+        [$s, $d] = rufe($isoApi, 'GET', 'info');
+        pruefe($s === 200 && ($d['eingerichtet'] ?? null) === false, 'MySQL: Originalattrappen beeinflussen GPT-Ersteinrichtung nicht');
+        [$s] = rufe($isoApi, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'GPT Test', 'email' => 'isolation@example.org', 'passwort' => 'geheim123']);
+        pruefe($s === 200, 'MySQL: GPT-Admin in eigener Tabelle angelegt');
+        [$s, $d] = rufe($isoApi, 'POST', 'login', ['email' => 'isolation@example.org', 'passwort' => 'geheim123']);
+        pruefe($s === 200 && ($d['konto']['rolle'] ?? '') === 'admin', 'MySQL: GPT-Admin-Anmeldung mit Originalattrappen');
+        if ($s === 200 && isset($d['token'])) {
+            $isoAdmin = $d['token'];
+            [$s] = rufe($isoApi, 'POST', 'konto.anlegen', ['name' => 'GPT Verein', 'email' => 'isolation-verein@example.org', 'passwort' => 'veranst123'], $isoAdmin);
+            pruefe($s === 200, 'MySQL: GPT-Veranstalter angelegt');
+            [$s, $d] = rufe($isoApi, 'POST', 'login', ['email' => 'isolation-verein@example.org', 'passwort' => 'veranst123']);
+            pruefe($s === 200 && isset($d['token']), 'MySQL: GPT-Veranstalter angemeldet');
+            if ($s === 200 && isset($d['token'])) {
+                $isoTok = $d['token'];
+                [$s] = rufe($isoApi, 'POST', 'konto.bedingungen', ['zustimmung' => true, 'volljaehrig' => true], $isoTok);
+                pruefe($s === 200, 'MySQL: GPT-Bedingungen angenommen');
+                [$s, $d] = rufe($isoApi, 'POST', 'turnier.anlegen', ['name' => 'GPT-Isolationstest', 'datum' => null], $isoTok);
+                pruefe($s === 200 && isset($d['turnier']['id']), 'MySQL: GPT-Testturnier angelegt');
+                if ($s === 200 && isset($d['turnier']['id'])) {
+                    [$s] = rufe($isoApi, 'POST', 'turnier.loeschen', ['turnier' => $d['turnier']['id'], 'passwort' => 'veranst123'], $isoTok);
+                    pruefe($s === 200, 'MySQL: nur GPT-Testturnier gelöscht');
+                }
+            }
+        }
+        foreach ($originalNamen as $t) {
+            $marker = $isoDb->pdo->query("SELECT schluessel, wert FROM `$t` ORDER BY schluessel")->fetchAll(PDO::FETCH_KEY_PAIR);
+            pruefe($marker === ['original' => "marker-$t", 'schema' => '99'], "MySQL: Originalattrappe $t unverändert");
+        }
+    } finally {
+        foreach ($angelegt as $t) {
+            $isoDb->pdo->exec("DROP TEMPORARY TABLE IF EXISTS `$t`");
+        }
+    }
+}
+
 echo "\n$anzahl Prüfungen, $fehler Fehler\n";
 exit($fehler === 0 ? 0 : 1);

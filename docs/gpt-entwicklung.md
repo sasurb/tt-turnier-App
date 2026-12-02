@@ -26,3 +26,7 @@ Ein P1-Teilpaket für Anmeldung, Einrichtung und die adaptive Ansicht „Meine T
 Die P1–P6-Teilpakete wurden im gemeinsamen Prüfstand `gpt/p7-pruefstand` zusammengeführt. [GPT_PRUEFSTAND.md](GPT_PRUEFSTAND.md) dokumentiert die Ergebnisse und die offene Strato-Abnahme. P0 bleibt beim Datenbank-Verbindungsaufbau offen. P7 bleibt bis zur Gesamtprüfung offen.
 
 Wiederaufnahme: PR 13 (privater GPT-Konfigurationspfad) geprüft und in main integriert. Aktuelle Strato-Prüfung 46842340920; zuletzt DNS-/Hostnamenauflösung mit Treibercode 2002. PR 12 bleibt offen; zwei veraltete Teilnehmer-Testselektoren nach dem Umbau zur responsiven Tabelle korrigiert, alle bisherigen fachlichen Prüfungen bleiben bestehen. Keine Meilensteine vor Gesamtprüfung als abgeschlossen markieren.
+
+## Aktueller Fortschritt 02.12.2026
+
+P0: API erstmals auf Strato mit HTTP 200 nachgewiesen (0200dab, 46842340920 Versuch 3); DB_HOST und DB_NAME korrigiert. Ersteinrichtung und reale Rollen-/Isolationsabnahme bleiben offen. P1–P6: gemeinsame Integrationsprüfung zweimal 178/178 Browsertests erfolgreich, PR 12 in main fac3ace0 integriert, Veröffentlichung 46849793260 läuft. PR 14 ergänzt MySQL-Isolation mit 26 temporären Originalattrappen, auf vorherigem Stand vollständig geprüft, neue CI der Kombination erforderlich. P7: Online-Startseitenprüfung mit 14 Browserformaten vorbereitet und ausgelöst, noch nicht ausgewertet. Keine Meilensteine vor vollständiger Abnahme abhaken.

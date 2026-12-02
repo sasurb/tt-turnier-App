@@ -39,3 +39,10 @@ Beim Original wurde nur die statische Startseite zum optischen Vergleich gerende
 Die sieben Prüfungen liefen mit Chromium gegen eine lokale PHP-Instanz mit SQLite oder im lokalen Spielmodus. Der Versand in diesen Tests schrieb ausschließlich in einen lokalen Ordner. Der Browser-Test `gpt-isolation.spec.ts` ergänzt die Wiederholbarkeit der Cache- und Offline-Prüfung.
 
 Am gemeinsamen Stand `0.29.1-gpt.2` bestanden der App-Build und 333 lokale App-Tests. Die zwölf gezielten Chromium-Prüfungen auf Handy, Tablet und PC bestanden ebenfalls. Sie decken getrennte Serverstörungs- und Demo-Sitzungen, Darstellung sowie das Cache-Update mit Original-Markern und den Offline-Neustart ab.
+
+## Fortschreibung 02.12.2026
+
+- Integration 70b4763: beide vollständigen CI-Läufe 46842536035 und 46842546609 jeweils 178/178 Browsertests, App, PHP, Java, Mehrgeräte grün. Merge fac3ace0, Main-Veröffentlichung 46849793260 läuft.
+- Strato 0200dab: Health-Check 46842340920 Versuch 3 erfolgreich, API HTTP 200; nach DB_HOST-/DB_NAME-Korrektur. Keine vollständige Rollen-/Isolationsabnahme auf Strato erfolgt.
+- PR 14: MySQL-Regressionsprüfung mit 26 temporären Originalattrappen im lokalen CI-Schema; 664 Prüfungen ohne Fehler je PHP-Version. Zusätzlich 629 SQLite-Prüfungen. Die Kombination mit neuem main ist erneut zu prüfen.
+- Online-Startseitenprüfung 46850006925 auf Diagnosebranch: 11 Chromium- und 3 WebKit-Formate, Screenshots, GET/HEAD ausschließlich im GPT-Pfad, keine Schreibaktionen. Ergebnis offen, tatsächlich geprüfte Version anhand Log feststellen.

@@ -1,14 +1,36 @@
 # GPT-Übergabe
 
-Stand 02.12.2026 · P0 und P7: Wiederaufnahme im normalen Chat
+Stand 02.12.2026 · P0: API erstmals nachgewiesen erreichbar; P1–P6 integriert, Veröffentlichung in Prüfung
 
 | Stand | Wert |
 | --- | --- |
-| Arbeitsbranch | `gpt/p7-pruefstand`, gemeinsamer Prüfstand für P1–P7 |
-| Letzter vollständig geprüfter Anwendungsstand in CI | `0200dab` auf `main` (PR 13: zwei vollständige erfolgreiche PR-Tests für `9953a94`; Main-Deployment läuft) |
-| Letzte bestätigte Strato-Version | `b154941`, statische Inhalte und SFTP bestätigt; API HTTP 500, DNS-/Hostnamenauflösung. |
-| Pull Requests | Nr. 2, 3, 7 und 13 integriert. Nr. 12 ist der gemeinsame Integrations-PR; Nr. 4–6 und 8–11 bleiben als Teilpaket-PRs offen, nicht einzeln mergen. |
-| Veröffentlichungen | [`7b70202`: Upload erfolgreich, API-Prüfung fehlgeschlagen](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46834914319). [Main 46837874150](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46837874150): CI und Upload grün, API 500 (`hostname_aufloesung`). [Main 46842340920](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46842340920) für `0200dab` läuft. |
+| Arbeitsbranch | `gpt/p0-mysql-isolation` (PR 14, zusätzliche Tests und Dokumentation) |
+| Main | `fac3ace0a23dc0b2cdbe269e6cafcfa67d157aba`, PR 12 integriert |
+| Letzter vollständig geprüfter Anwendungsstand | `70b4763`, beide vollständigen CI-Läufe mit je 178/178 Browsertests |
+| Letzte bestätigte Strato-Version | `0200dab`, Upload, Version und API HTTP 200 bestätigt in Lauf 46842340920 Versuch 3 |
+| Aktuelles Deployment | [46849793260](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46849793260), `fac3ace0`, läuft |
+| Offene PRs | Nr. 14: MySQL-Isolation und Übergabe. Nr. 4–6 und 8–11: durch Nr. 12 integrierte Teilpakete; nicht einzeln mergen. |
+| Online-Prüfung | [46850006925](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46850006925), rein lesende 14 Browserformate auf Diagnosebranch `gpt/p0-hostcheck`, läuft; tatsächliche geprüfte Version im Log prüfen. |
+
+## Aktuell maßgebliche nächste Schritte
+
+1. Main-Deployment 46849793260 für fac3ace0 vollständig auswerten. Nur bei erfolgreichem Upload und API HTTP 200 die Veröffentlichung von 0.29.1-gpt.2 bestätigen.
+2. Online-Prüfung 46850006925 auswerten (öffentliche Startseite, Einrichtung/Online-Status, 11 Chromium- und 3 WebKit-Formate, Screenshots). Falls sie noch die vorherige Version 0200dab geprüft hat, nach Veröffentlichung der neuen Version denselben Job erneut ausführen. Kein schreibender HTTP-Zugriff, kein Zugriff auf Originalpfad.
+3. Je nach Ergebnis `info.eingerichtet` Ersteinrichtung oder Testkonto klären. Keine unbekannten Administrator-Zugangsdaten setzen oder ausgeben. Rollen, parallele Ergebniseingabe, Offlinebetrieb und tatsächliche GPT-Datenbanktrennung auf Strato mit ausdrücklich gekennzeichneten Testdaten prüfen. Mail bleibt deaktiviert.
+4. PR 14 erst nach vollständiger neuer CI und abgeschlossenem laufenden Main-Deployment mergen. Enthält zusätzliche MySQL-Tests, keine Änderungen am produktiven Anwendungscode. Vorherigen Teststand da2a1f3 bestätigen: beide vollständigen CI-Läufe 46844895588 und 46844929051 erfolgreich, je PHP-Version 629 SQLite- und 664 MySQL-Prüfungen ohne Fehler, alle 26 Originalattrappen unverändert. Kein Nachweis realer Strato-Datentrennung.
+5. Die überholten Teil-PRs nach Nachweis der Übernahme ihrer Commits über PR 12 als superseded behandeln. P0–P7 vollständig abnehmen und die noch offenen Teilfunktionen aus dem Plan bearbeiten.
+6. Nicht den Diagnosebranch mergen. Keine Änderungen am Original. Keine erneute Anforderung von DB_HOST oder DB_NAME ohne neuen konkreten Befund.
+
+## Neuer belegter Verlauf
+
+- MySQL 2002 / hostname_aufloesung: Betreiber korrigierte DB_HOST. Geschützte Formatprüfung bestätigte vollständiges Strato-Hostmuster.
+- MySQL 1044: DB_NAME war kein einfacher Bezeichner. Betreiber korrigierte DB_NAME, danach bestätigte Formatprüfung dbs... und DB_USER dbu.... Keine Secret-Werte offengelegt.
+- [Main 46842340920](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46842340920) Versuch 3, Job 143350186090: 02.12.2026 09:18:32 UTC API HTTP 200, Diagnose leer, Webseite/API erreichbar.
+- PR 12 mit exakt geprüftem Head 70b4763 und Basis 0200dab regulär gemergt (fac3ace0). Der Main-Workflow prüft das Gesamtpaket erneut vor Upload.
+- PR 14 enthält die zusätzliche MySQL-Isolationsregression mit temporären Tabellen ausschließlich im lokalen CI-Schema tt_test. Für die Kombination mit aktuellem main wurde der Test unverändert übernommen. CI wird erneut ausgeführt.
+- Der direkte Webseitenabruf aus dem Chat ist nicht möglich; die GitHub-Health-Checks und der separate echte Playwright-Browserlauf liefern die Nachweise. Nutzungsguthaben nicht exakt einsehbar. Automation aktiv, bei Work/Codex-Wechsel pausieren.
+
+## Historische Übergabe (ältere Stände, durch den oben stehenden Stand ersetzt)
 
 ## Abgeschlossen und geprüft
 

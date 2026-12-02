@@ -54,3 +54,9 @@
 
 - PR 13 bindet installierte GPT-API an ihre private config.php statt einer gegebenenfalls geerbten TT_CONFIG-Variablen. Beide vollständigen PR-Testläufe erfolgreich, in main mit 0200dab übernommen. Strato-Ergebnis noch offen; letzter belegter Fehler: Hostnamenauflösung (2002).
 - Integrationsprüfung: zwei alte Listen-Selektoren in etappe12.spec.ts und wertung.spec.ts auf die stabile Kennung der responsiven Teilnehmerzeile umgestellt. Alle Ergebnis-, Text- und Layoutprüfungen bleiben erhalten. Integration übernimmt PR 13; erneute vollständige CI erforderlich.
+
+## 0.29.1-gpt.2 · Integrationsfreigabe und Strato-Zugriff
+
+- 70b4763: beide vollständigen CI-Läufe grün, je 178/178 Browserprüfungen. PR 12 in main fac3ace0 integriert; neuer Main-Workflow läuft, noch kein Nachweis der Veröffentlichung von gpt.2.
+- DB_HOST und DB_NAME vom Betreiber korrigiert. Strato-Upload 46842340920 Versuch 3: API HTTP 200, Webseite und Version bestätigt. Letzter bestätigter Online-Code 0200dab.
+- PR 14: zusätzlicher MySQL-Isolationstest mit 26 temporären Originalattrappen im lokalen CI-Schema. PHP 8.1 und 8.3 jeweils 629 SQLite- und 664 MySQL-Prüfungen ohne Fehler; keine produktiven Originaldaten verwendet. Kombination mit aktuellem main erneut in CI.
