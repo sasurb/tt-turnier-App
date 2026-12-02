@@ -120,7 +120,8 @@
       {/if}
       <div class="gruppe">
       <h3>{platzGruppe || k.gruppen.length > 1 ? gruppeTitel(k, g.nr) : T.konk.modi.jgj}{#if gruppeVorlaeufig(k, g.nr)} <span class="marke">{T.druck.vorlaeufig}</span>{/if}{#if klassen[g.nr]}<span class="marke klasse">{klassen[g.nr]}</span>{/if}<Hilfe text={ms ? T.mannschaft.systemHilfe : T.wertung.kurz[k.einst.wertung] + '. ' + T.wertung[k.einst.wertung]} /></h3>
-      <div class="rollen">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (Der horizontale Tabellenbereich muss per Tastatur scrollbar sein.) -->
+      <div class="rollen" role="region" aria-label={gruppeTitel(k, g.nr)} tabindex="0">
         <table data-testid="tabelle-{gruppenName(g.nr)}">
           <thead>
             <tr>
@@ -135,7 +136,7 @@
               {/if}
               {#if k.einst.wertung === 'ittf' && !ms}<th class="z">{T.tab.punkte}</th>{/if}
               <th class="z">{T.tab.saetze}</th>
-              {#if k.einst.eingabe === 'punkte'}<th class="z breit-nur">{T.tab.baelle}</th>{/if}
+              {#if k.einst.eingabe === 'punkte'}<th class="z">{T.tab.baelle}</th>{/if}
             </tr>
           </thead>
           <tbody>
@@ -156,7 +157,7 @@
                 {/if}
                 {#if k.einst.wertung === 'ittf' && !ms}<td class="z">{r.punkte}</td>{/if}
                 <td class="z">{r.saetzeG}:{r.saetzeV}</td>
-                {#if k.einst.eingabe === 'punkte'}<td class="z breit-nur">{r.baelleG}:{r.baelleV}</td>{/if}
+                {#if k.einst.eingabe === 'punkte'}<td class="z">{r.baelleG}:{r.baelleV}</td>{/if}
               </tr>
             {/each}
           </tbody>
@@ -258,18 +259,18 @@
   }
   h3.stufe { font-size: 1.15rem; border-bottom: 2px solid var(--linie); padding-bottom: 4px; margin-top: 22px; }
   .klasse { font-weight: 500; }
-  .rollen { overflow-x: auto; }
+  .gruppe { min-width: 0; }
+  .rollen { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+  .rollen:focus-visible { outline: 3px solid var(--fokus); outline-offset: -3px; }
   table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
   th, td { padding: 8px 6px; border-bottom: 1px solid var(--linie); text-align: left; vertical-align: top; }
   th { font-size: 0.8rem; color: var(--leise); font-weight: 600; }
   .z { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .name { font-weight: 600; }
   .verein { display: block; font-size: 0.8rem; }
+  tr.weiter { background: color-mix(in srgb, var(--gruen) 8%, var(--flaeche)); }
   tr.weiter td:first-child { box-shadow: inset 3px 0 0 var(--gruen); }
   tr.raus { opacity: 0.6; }
-  @media (max-width: 420px) {
-    .breit-nur { display: none; }
-  }
   .plaetze { list-style: none; padding: 0; margin: 0; }
   .plaetze li { padding: 6px 0; border-bottom: 1px solid var(--linie); }
   .pl { display: inline-block; min-width: 3.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }

@@ -46,6 +46,17 @@
   /** Turnierkennungen aus Links ohne Groß/klein (ab 0.17) */
   const tid = $derived(route.param ? turnierIdNorm(route.param) : null);
 
+  let serverWirdGeprueft = $state(false);
+
+  async function serverErneutPruefen() {
+    serverWirdGeprueft = true;
+    try {
+      await serverLaden(true);
+    } finally {
+      serverWirdGeprueft = false;
+    }
+  }
+
   onMount(() => {
     void serverLaden();
     // Wieder Netz: Server neu prüfen (Offline-Hinweis verschwindet, Einträge werden nachgetragen)
@@ -62,10 +73,17 @@
 {:else}
 <Kopf />
 
-<main class="inhalt" class:startseite={route.seite === ''} class:breit={route.seite === 't' && route.rest[0] === 'leitstand'} class:turnierseite={route.seite === 't' || route.seite === 'c'} class:weit={WEITE_SEITEN.has(route.seite)}>
+<main class="inhalt" class:startseite={route.seite === ''} class:anmeldeseite={route.seite === 'anmelden'} class:breit={route.seite === 't' && route.rest[0] === 'leitstand'} class:turnierseite={route.seite === 't' || route.seite === 'c'} class:weit={WEITE_SEITEN.has(route.seite)}>
   <BedingungenDialog />
   {#if app.server.art === 'bereit' && app.server.offline}
     <div class="meldung info" role="status" data-testid="offline">{T.app.offline}</div>
+  {:else if app.server.art === 'gestoert'}
+    <div class="meldung fehler">
+      <div role="status" data-testid="server-gestoert">{T.app.serverGestoert}</div>
+      <button class="zweit" type="button" disabled={serverWirdGeprueft} onclick={serverErneutPruefen}>
+        {serverWirdGeprueft ? T.app.laden : T.app.serverPruefen}
+      </button>
+    </div>
   {/if}
   {#if route.seite === ''}
     <Start />

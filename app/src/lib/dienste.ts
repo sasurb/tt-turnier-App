@@ -28,6 +28,7 @@ export const speicher = Object.assign(speicherErzeugen(), { sitzungsbereiche: tr
 export type ServerZustand =
   | { art: 'pruefe' }
   | { art: 'keiner' }
+  | { art: 'gestoert' }
   | { art: 'bereit'; info: InfoAntwort; offline?: boolean }
   | { art: 'nicht_eingerichtet'; info: InfoAntwort };
 
@@ -63,6 +64,7 @@ export function serverPruefen(neu = false): Promise<ServerZustand> {
       })
       .catch((x: unknown): ServerZustand => {
         // Kein Netz, aber der Server ist bekannt: offline weiterarbeiten
+        if (x instanceof ApiFehler && x.status >= 500) return { art: 'gestoert' };
         const gemerkt = x instanceof ApiFehler && x.istNetzwerk ? gemerkteInfo() : null;
         return gemerkt ? { art: 'bereit', info: gemerkt, offline: true } : { art: 'keiner' };
       });

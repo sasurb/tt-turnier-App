@@ -4,7 +4,7 @@ import { kontrast, variablen } from './farben';
 import { BEREICHE } from './bereiche';
 
 const hell = variablen(css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))));
-const dunkelStart = css.indexOf('@media (prefers-color-scheme: dark)');
+const dunkelStart = css.indexOf(":root[data-farbschema='dunkel'] {");
 const dunkel = { ...hell, ...variablen(css.slice(dunkelStart, css.indexOf('\n}\n', dunkelStart))) };
 
 describe('Farben (Lesbarkeit auch bei Sonnenlicht)', () => {

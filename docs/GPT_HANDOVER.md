@@ -1,22 +1,21 @@
 # GPT-Übergabe
 
-Stand 02.12.2026 · P0: Strato-Diagnose und technische Stabilität
+Stand 02.12.2026 · P0 und P7: Wiederaufnahme im normalen Chat
 
 | Stand | Wert |
 | --- | --- |
-| Arbeitsbranch | `gpt/p0-stabilitaet` |
-| Letzter geprüfter Entwicklungscommit | `da9450ed78385036f3d658fc3855865a9124c28b` |
-| Letzter stabiler Code-Stand in CI | `da9450e`, übernommen in `main` mit `0de9d5c` |
-| Letzte bestätigte Strato-Version | `195baea`; Startseite und `version.txt` mit HTTP 200, API mit HTTP 500 |
-| Pull Requests | Nr. 2 geprüft und zusammengeführt. Folgearbeiten auf `gpt/p0-stabilitaet`. |
-| Laufende Veröffentlichung bei Erstellung | [GitHub Actions 46831531783](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46831531783) für `0de9d5c` |
+| Arbeitsbranch | `gpt/p7-pruefstand`, gemeinsamer Prüfstand für P1–P7 |
+| Letzter vollständig geprüfter Anwendungsstand in CI | `0200dab` auf `main` (PR 13: zwei vollständige erfolgreiche PR-Tests für `9953a94`; Main-Deployment läuft) |
+| Letzte bestätigte Strato-Version | `b154941`, statische Inhalte und SFTP bestätigt; API HTTP 500, DNS-/Hostnamenauflösung. |
+| Pull Requests | Nr. 2, 3, 7 und 13 integriert. Nr. 12 ist der gemeinsame Integrations-PR; Nr. 4–6 und 8–11 bleiben als Teilpaket-PRs offen, nicht einzeln mergen. |
+| Veröffentlichungen | [`7b70202`: Upload erfolgreich, API-Prüfung fehlgeschlagen](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46834914319). [Main 46837874150](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46837874150): CI und Upload grün, API 500 (`hostname_aufloesung`). [Main 46842340920](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46842340920) für `0200dab` läuft. |
 
 ## Abgeschlossen und geprüft
 
 - Beide bisherigen CI-Läufe zu [PR Nr. 2](https://github.com/sasurb/tt-turnier-gpt/pull/2) mit jeweils sechs erfolgreichen Jobs geprüft. Der jüngste Lauf gilt für `da9450e`. Er umfasst die App, PHP 8.1 und 8.3 mit MySQL und SQLite, Zwei-Geräte-Abgleich, die Oberfläche und die Zentrale.
 - Lokaler App-Typtest, Produktionsbuild und Vitest erfolgreich. 333 Tests bestanden, zwei Integrationsprüfungen in der lokalen Standardkonfiguration übersprungen.
 - Die geänderten Dateien des integrierten Pakets sind im Pull Request dokumentiert. Dieses Arbeitspaket führt zusätzlich `docs/GPT_HANDOVER.md` und `docs/GPT_CHANGELOG.md` ein und pflegt `docs/gpt-entwicklung.md`.
-- Der alte SFTP-Lauf hat hochgeladen und scheiterte bei der abschließenden API-Prüfung. Der öffentliche JSON-Fehler belegt, dass die Anfrage den PHP-Startcode erreicht. Die genaue Ursache wird über die geschützte Diagnose des neuen Deployments ermittelt.
+- Der alte SFTP-Lauf hat hochgeladen und scheiterte bei der abschließenden API-Prüfung. Der öffentliche JSON-Fehler belegt, dass die Anfrage den PHP-Startcode erreicht. Der geschützte Check liefert weiterhin `datenbankverbindung`, `PDOException`, `HY000`, Treibercode `2002`. Der Betreiber aktualisierte `DB_HOST`. Ein danach neu gestarteter Workflow bestätigte den Verbindungsfehler vor der Migration. Das Diagnosepaket für DNS, fehlenden Socket, Verbindungsablehnung und Zeitüberschreitung ist in `main` und wird beim nächsten geprüften Upload aktiv.
 
 ## Entscheidungen und Grenzen
 
@@ -27,12 +26,58 @@ Stand 02.12.2026 · P0: Strato-Diagnose und technische Stabilität
 
 ## Nächste Schritte und Mitwirkung
 
-1. Deploymentlauf und geschützte Diagnose prüfen. Bei Verbindungsfehlern zuerst SQLSTATE und Treibercode auswerten, bei Migrationsfehlern den konkreten GPT-Migrationsschritt ermitteln.
+1. Main-Workflow 46842340920 für `0200dab` auswerten. Bei weiterem DNS-Fehler gezielt die GPT-Konfiguration und den Strato-Datenbankserver prüfen; DB_HOST wurde bereits aktualisiert, keine Original-Secrets ändern.
 2. Strato-Startseite, `version.txt` und öffentliche GPT-API anhand der veröffentlichten Revision praktisch prüfen. Erst nach HTTP 200 prüfen, ob eine Ersteinrichtung erforderlich ist und mit eindeutig gekennzeichneten Testdaten Rollen und Trennung verifizieren.
 3. Nach P0 die noch offenen Arbeiten P1 bis P7 nach `docs/gpt-entwicklung.md` umsetzen und anhand der Geräte- und Rollentests abnehmen.
 
-Bei Erstellung war keine Mitwirkung erforderlich. Eine Änderung von Strato- oder GitHub-Zugangsdaten ist nur bei entsprechender Diagnose nötig. Zugangsdaten gehören ausschließlich in die dafür vorgesehene Konfiguration.
+Der Betreiber hat `DB_HOST` bereits aktualisiert. Die genauere Diagnose ergab `hostname_aufloesung`; PR 13 bindet die installierte API an ihre eigene private Konfiguration. Zugangsdaten gehören ausschließlich in die dafür vorgesehene Konfiguration.
 
 ## Folgepaket auf dem Arbeitsbranch
 
-Die Quellcodeprüfung hat eine Lücke in der Erstmigration festgestellt. Bleibt nach dem Anlegen der ersten Tabellen oder Indizes der Eintrag für die Schema-Version aus, scheiterte die nächste Anfrage an bereits vorhandenen Objekten. Der Folgecommit macht den ersten Schritt wiederholbar und serialisiert parallele Anläufe. Außerdem trennt er die Namen der MySQL-Sperren für die Anfragenbegrenzung. Geändert werden `server-php/src/Datenbank.php`, `server-php/src/Api.php` und `server-php/tests/ApiTest.php` sowie diese Dokumentation. Ein Zusammenhang mit dem Strato-Fehler ist erst nach der geschützten Diagnose feststellbar.
+Die Quellcodeprüfung hat eine Lücke in der Erstmigration festgestellt. Bleibt nach dem Anlegen der ersten Tabellen oder Indizes der Eintrag für die Schema-Version aus, scheiterte die nächste Anfrage an bereits vorhandenen Objekten. Der Folgecommit macht den ersten Schritt wiederholbar und serialisiert parallele Anläufe. Außerdem trennt er die Namen der MySQL-Sperren für die Anfragenbegrenzung. Geändert werden `server-php/src/Datenbank.php`, `server-php/src/Api.php` und `server-php/tests/ApiTest.php` sowie diese Dokumentation. Diese CI-geprüfte Korrektur ist auf `main`. Die Strato-Diagnose belegt, dass MySQL-Code `2002` vor der Migration entsteht.
+
+## Lokale Browser-Prüfung
+
+Die Startseite von `0de9d5c` bestand in Chromium die Layoutprüfung bei allen elf vorgegebenen Fenstergrößen. Für den Online-Zustand wurde `GET info` simuliert. Ein zusätzlicher Test unter `/tt-turnier_gpt/` belegte die dortige Service-Worker-Scope, einen eigenen Cache, den Offline-Neustart und den Erhalt lokaler Attrappen der Originalspeicher auf derselben Origin. Die produktive Datenbanktrennung bleibt zu prüfen.
+
+## Folgepaket auf `gpt/p0-serverstatus`
+
+Die Startseite unterschied eine API-Störung bisher nicht vom Demo-Modus. Der Folgecommit zeigt die Störung mit Wiederholaktion und erhält das schnelle Einzelspiel. Er enthält einen Browser-Regressionsfall für HTTP 500, Wiederholung und Demo sowie die GPT-eigene Strato-Anleitung. Geändert werden `app/src/App.svelte`, `app/src/lib/dienste.ts`, `app/src/lib/texte.ts`, `app/src/lib/ui/Start.svelte`, `app/src/lib/ui/VereinslistePflege.svelte`, `e2e/playwright.config.ts`, `e2e/tests/gpt-start.spec.ts` und `docs/strato-einrichtung.md`.
+
+## P1-Teilpaket `gpt/p1-konto-turniere`
+
+Während der Strato-Prüfung wurde ein eigenständiges P1-Teilpaket für Anmeldung, Einrichtung und „Meine Turniere“ vorbereitet. Geändert werden `app/src/App.svelte`, `app/src/app.css`, `app/src/lib/texte.ts` sowie `Anmelden.svelte`, `Einrichtung.svelte` und `MeineTurniere.svelte` unter `app/src/lib/ui/`. Lokaler Svelte-Typtest, Produktionsbuild und 333 App-Tests sind grün. In Chromium wurden Anmeldung, Passwortanzeige, Turnierkarten, Kennungssuche und Rücksetzen der Suche bei 320, 820 und 1440 Pixeln Breite mit simulierten API-Antworten geprüft. P1 bleibt offen, insbesondere die weitere Überarbeitung der Navigation, Dialoge und übergreifenden Komponenten. P2 bis P7 sind noch nicht abgenommen.
+
+## P2-Teilpaket `gpt/p2-leitstand`
+
+Kennzahlen und Fortschrittsanzeige im Leitstand sowie verfügbare Satz-/Teilspielstände, Konflikthinweise und Schiedsrichter an laufenden Tischen. Geändert werden `app/src/lib/texte.ts`, `app/src/lib/ui/turnier/Leitstand.svelte` und `e2e/tests/leitstand.spec.ts`. Der gezielte Chromium-Test mit lokalem Turnier bestand auf Handy, Tablet und PC. Typprüfung, Build und 333 App-Tests sind grün. P2 bleibt für die weitere Überarbeitung der Tischdarstellung und die Online-Abnahme offen.
+
+## P3-Teilpaket `gpt/p3-spiele-ergebnisse`
+
+Spielkarten mit zeilenweisem Spielstand und überarbeitete Satzgewinner-Auswahl. Geändert werden `app/src/lib/ui/turnier/SpielKarte.svelte`, `app/src/lib/ui/turnier/ErgebnisDialog.svelte` und `e2e/tests/paket29.spec.ts`. Neun lokale Chromium-Prüfungen auf Handy, Tablet und PC bestanden, einschließlich Tastatur, Antippen und der F-006-Matrix für Hoch- und Querformat. App-Typprüfung, Build und 333 Tests sind grün. Die Online-Prüfung mit Rollen und gleichzeitiger Ergebniseingabe steht aus.
+
+## P4-Teilpaket `gpt/p4-teilnehmer`
+
+Teilnehmertabelle und mobile Karten aus derselben Liste. Geändert werden `app/src/lib/texte.ts`, `app/src/lib/ui/turnier/SpielerTab.svelte` und `e2e/tests/etappe21.spec.ts`. Der Chromium-Ablauf mit Teilnehmerfilter, Spielerpool, Ersatz und Kasse bestand auf Handy, Tablet und PC. Typprüfung, Build und 333 App-Tests sind grün. Die Phasenübergänge verwenden weiter die vorhandene Komponente in „Spiele“ und im Leitstand. P4 bleibt für die übrigen Organisationsansichten und Online-Abnahme offen.
+
+## P5-Teilpaket `gpt/p5-tabellen-turnierbaum`
+
+Zoom für den Hauptturnierbaum, Top-Ränge und mobile Ballwertung in den Gruppentabellen. Geändert werden `app/src/lib/texte.ts`, `app/src/lib/ui/turnier/Tabellen.svelte`, `app/src/lib/ui/turnier/Turnierbaum.svelte` und `e2e/tests/paket28.spec.ts`. Zwölf Chromium-Prüfungen auf Handy, Tablet und PC bestanden, einschließlich Zoom, Sieger, Vorschau und Start der Platzierungsrunde im Leitstand. Typprüfung, Build und 333 App-Tests sind grün. Weitere Tabellen, Live-Ansichten, Druck und Export bleiben Teil der Gesamtabnahme.
+
+## P6-Teilpaket `gpt/p6-darstellung`
+
+Gerätebezogene Auswahl für Farbschema und Standard-/Kompaktansicht. Geändert werden zentrale CSS-Werte, `main.ts`, `darstellung.svelte.ts`, Texte, Fußzeile, Tische und die Tests für Kontrast und Darstellung. Die lokale Chromium-Prüfung bestand auf Handy, Tablet und PC. Sie kontrolliert Systemvorgabe, manuelle Wahl, Speicherung und Wechsel der Systemvorgabe. Typprüfung, Build und 333 App-Tests sind grün. Die Großanzeige hat einen eigenen Ansichtsweg ohne Eingabeformular. Ihre Strato-Praxisprüfung und die vollständige Barrierefreiheitsprüfung stehen aus.
+
+## Gemeinsame Prüfung P7
+
+Der Integrationsbranch enthält alle gesicherten UI-Teilpakete, den überarbeiteten WebKit-Test aus PR 4 sowie die neue geschützte Datenbankdiagnose. Die App-Version für dieses Paket ist `0.29.1-gpt.2`. [GPT_PRUEFSTAND.md](GPT_PRUEFSTAND.md) enthält die Ergebnisse nach Umgebung sowie die offene Strato-Gesamtabnahme. Der zusätzliche Browser-Test prüft das Cache-Update und den Offline-Neustart mit lokalen Original-Markern.
+
+Bei Wiederaufnahme zuerst `main`, offene PR-Heads, Actions und `version.txt` prüfen. Zwischenzeitliche Änderungen anderer Arbeitsumgebungen berücksichtigen. Nach erfolgreicher CI des gemeinsamen Prüfstands und geklärter P0-Verbindung die GPT-Version zusammenführen, ausliefern und auf Strato mit GPT-Testkonten praktisch abnehmen.
+
+## Wiederaufnahme im normalen Chat am 02.12.2026
+
+- PR 13 nach Prüfung des Diffs und der erfolgreichen Läufe 46838868391 und 46838885196 in main integriert (0200dab). Kein Nachweis, dass dadurch der DNS-Fehler behoben ist. Der neue testgesicherte Main-Workflow 46842340920 läuft.
+- PR 12 war auf ec4745d: CI 46838400141: fünf Jobs erfolgreich, Browser 171/178 bestanden. Sieben Fehler in etappe12.spec.ts (vier Geräte) und wertung.spec.ts (drei Geräte), weil die alten Selektoren auf li statt auf die neue responsive Teilnehmerzeile zielten. Die vorhandenen Text-, Wertungs-, Layout- und Ablaufassertionen bleiben erhalten. Nur die beiden Selektoren verwenden nun die bestehende stabile Kennung teilnehmer-eintrag.
+- Dieser Integrationscommit übernimmt zusätzlich die drei geprüften PR-13-Dateien aus main. Vor Übernahme wurde bestätigt, dass die drei Dateien im bisherigen Integrationsbranch identisch mit dem alten main waren. Keine Originaldateien oder -daten bearbeitet.
+- Aktueller Arbeitsbranch: gpt/p7-pruefstand; aktueller Commit ist der Commit, der diese Dokumentation enthält. Vor weiterer Arbeit Branch-Head und Actions erneut prüfen. Neue CI ist zwingend vor Merge; die alten Läufe gelten nur für ec4745d. Nach P0-Erfolg und grünem PR 12 integrieren; keine parallelen Teil-PRs mergen. P0–P7 weiterhin nicht vollständig abgenommen.
+- Die stündliche Automatisierung bleibt pausiert, um konkurrierende Schreibzugriffe zu verhindern. Kein verlässlicher Zugriff auf ein exaktes Nutzungsbudget; Arbeitsstand ist in GitHub gesichert.
