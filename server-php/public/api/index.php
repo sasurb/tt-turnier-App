@@ -5,15 +5,17 @@ declare(strict_types=1);
 // Der Programmcode liegt außerhalb des Webroots. Wo genau, steht in server.php
 // (beim Deploy erzeugt, z. B. wenn die App in einem Unterordner der Hauptdomain liegt);
 // ohne server.php gilt die Standardstruktur <ordner>/public/api → <ordner>/src.
-$server = is_file(__DIR__ . '/server.php') ? require __DIR__ . '/server.php' : dirname(__DIR__, 2);
 // Keine PHP-Fehler, Pfade oder Konfigurationswerte im öffentlichen HTTP-Body.
 ini_set('display_errors', '0');
 try {
+    $serverDatei = __DIR__ . '/server.php';
+    $installiert = is_file($serverDatei);
+    $server = $installiert ? require $serverDatei : dirname(__DIR__, 2);
     if (!is_string($server) || !is_file($server . '/src/bootstrap.php')) {
         throw new RuntimeException('GPT-Serverpaket nicht erreichbar.');
     }
     require $server . '/src/bootstrap.php';
-    \TtTurnier\ausfuehren();
+    \TtTurnier\ausfuehren($installiert ? $server . '/config.php' : null);
 } catch (\Throwable $t) {
     error_log('ttgpt: Startfehler ' . $t);
     http_response_code(500);
