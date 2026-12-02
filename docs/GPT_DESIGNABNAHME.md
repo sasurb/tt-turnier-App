@@ -38,3 +38,17 @@ Die öffentliche GPT-Startseite (0200dab, API HTTP 200, eingerichtet=false, mail
 - Turnierassistent: dunkler Fortschrittskopf im gemeinsamen Sport-Look, acht sichtbare Fortschrittssegmente, einspaltige Aktionszone auf kleinen Bildschirmen, zweispaltige Konkurrenz- und Spielsystemauswahl ab Tabletbreite. Schritte, Eingaben, Validierung und Weiter-/Zurück-/Schnellanlegen-Funktionen bleiben erhalten.
 - Turnierbeitritt: zusammengehörige Karten, hervorgehobene Turnierdaten, bei gefundenem Turnier zweispaltige Ansicht ab Tabletbreite; mobile Aktionen in voller Breite. Kennungsblöcke können innerhalb schmaler Container schrumpfen, unveränderte Eingabelogik.
 - Regression: bestehende Assistenten-Ablauftests bleiben erhalten; zusätzlicher Test für Fortschritt, Fehler, Auswahl, Rücknavigation, beide Farbschemata und 320px auf Chromium-Handy, plus Tablet, PC und WebKit. CI und Screenshot-Abnahme noch ausstehend; Beitritts- und übrige Formularvarianten weiterhin praktisch zu prüfen.
+
+## Folgepaket P1 – Konto, Administration, Sparte, Ausschuss und Spielerpool
+
+- Gemeinsamer dunkler Profil-/Verwaltungskopf, adaptives Kartenraster ab 760 px, Administratorkonten als einzeln abgegrenzte Karten mit echten Kontodaten und vorhandenen Aktionen. Lange Namen/E-Mail-Adressen können umbrechen. Löschbereiche bleiben deutlich gekennzeichnet.
+- Sparte und Ausschuss: Rolleninformationen und Kopf konsistent; Mitgliederkarten, Nachrichten und Mitglieder ab Tablet nebeneinander, mobile Ansicht gestapelt. Keine Änderung der Rechte, Nachrichtenlogik oder Mailkonfiguration.
+- Spielerpool: mobile Aktionszone und umbruchfähige Teilnehmerzeilen, sichtbarer Tastaturfokus für Dateiimport. Keine Änderung von Import, Export oder Spielerdaten.
+- Zusätzlicher lokaler PHP-Browsertest für Konto und Admin-Verwaltung (bestehendes CI-Testkonto, keine schreibenden Kontoaktionen), kleine Displays und beide Farbschemata, Screenshots. CI und visuelle Abnahme ausstehend; die vorhandenen Sparten-, Ausschuss- und Pooltests bleiben unverändert.
+
+## Korrektur – ausgerichtete Formularfelder (Nutzerbefund 02.12.2026)
+
+- Screenshot 597 × 672: Start-/Enddatum und Ort/Halle/Tischanzahl versetzt. Ursache: unterschiedliche Beschriftungszeilen (Hilfe, Umbruch) und getrennte Höhen. Gemeinsames Feldraster mit CSS-Subgrid, gleich breiten Spalten und schmaler Einspaltenansicht. Ausdrücklich eingesetzt in NeuesTurnier, SpielerForm, KonkurrenzForm (inkl. Endrunde/Vorgabe), TurnierAngaben und PlanenDialog. Quellcodeprüfung weiterer Formulare (TurnierEinstellungen, SchnellesSpiel, KasseTab, ErgebnisDialog, CheckinKonkurrenz, Einrichtung, Registrieren, Zentrale) ergab keine identische Struktur mit zwei unabhängigen Feldspalten; andere Layoutprobleme sind damit nicht ausgeschlossen. Gesamtprüfung weiterhin offen.
+- Browserregression prüft tatsächliche Feldkoordinaten und Höhen bei 320/597/820/1280 px auf allen vier Browserprofilen; 320 px bewusst gestapelt. CI/Screenshot-Abnahme noch ausstehend.
+- PR 17: CI 46870515187 meldete 186 bestandene, vier fehlgeschlagene Browsertests; alle vier an veraltetem exaktem Menütext „Konto“ statt „Mein Konto“. Selektor korrigiert, keine fachliche Assertion entfernt.
+- Neue Offline- und Stationsanforderungen: [GPT_OFFLINE_STATIONEN.md](GPT_OFFLINE_STATIONEN.md). Keine Freigabe ungeprüfter Builds.

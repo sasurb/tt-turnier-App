@@ -78,18 +78,17 @@
 </script>
 
 {#if sitzung}
-  <h1>{T.konto.titel}</h1>
-  <div class="kacheln-pc">
-
-  <section class="karte">
-    <p><strong>{sitzung.konto.name}</strong><br /><span class="leise">{sitzung.konto.email}</span></p>
+  <header class="verwaltungs-kopf" data-testid="konto-profil">
+    <h1>{T.konto.titel}</h1>
+    <p class="profil-name"><strong>{sitzung.konto.name}</strong><br /><span class="leise">{sitzung.konto.email}</span></p>
     <p>
       <span class="marke">{sitzung.konto.rolle === 'admin' ? T.konto.rolleAdmin : T.konto.rolleVeranstalter}</span>
     </p>
     {#if sitzung.konto.rolle === 'admin'}
       <a class="knopf zweit" href={linkZu('verwaltung')}>{T.konto.zurVerwaltung}</a>
     {/if}
-  </section>
+  </header>
+  <div class="verwaltungs-raster">
 
   {#if spartenMoeglich()}
     <section class="karte" data-testid="konto-sparten">
@@ -170,10 +169,14 @@
 {/if}
 
 <style>
+  .profil-name strong { font-size: clamp(1.2rem, 3vw, 1.65rem); }
   .unten { margin: 10px 0 0; }
   .klassen { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 8px; }
   .klassen li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border: 1px solid var(--linie); border-radius: 999px; }
   .gefahrzone summary { color: var(--rot); }
   .liste { list-style: none; padding: 0; margin: 0; }
   .liste li { padding: 8px 0; border-bottom: 1px solid var(--linie); min-height: 44px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .liste li a { flex: 1 1 12rem; min-width: 0; min-height: 44px; display: flex; align-items: center; }
+  .klassen li { max-width: 100%; min-width: 0; }
+  .klassen li span { min-width: 0; overflow-wrap: anywhere; }
 </style>

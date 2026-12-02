@@ -94,7 +94,7 @@
 {/if}
 
 <section class="karte">
-  <div class="reihe">
+  <div class="reihe pool-aktionen">
     <button class="ok" onclick={() => (neu = !neu)} aria-expanded={neu}>+ {T.pool.neu}</button>
     <label class="knopf zweit datei">
       {T.pool.importieren}
@@ -141,7 +141,14 @@
 <style>
   .datei { position: relative; overflow: hidden; }
   .datei input { position: absolute; inset: 0; opacity: 0; cursor: pointer; min-height: 0; }
-  .zeile { display: flex; align-items: center; gap: 8px; }
-  .zeile .wachsen { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .datei:focus-within { outline: 3px solid var(--fokus); outline-offset: 2px; }
+  .zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .zeile .wachsen { flex: 1 1 12rem; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+  @media (max-width: 600px) {
+    .pool-aktionen { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .pool-aktionen > * { width: 100%; }
+    .zeile .wachsen { flex-basis: 100%; }
+    .zeile .marke { white-space: normal; }
+  }
   ul.liste { margin-top: 12px; }
 </style>

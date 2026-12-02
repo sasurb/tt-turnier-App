@@ -238,8 +238,8 @@
   {#if !kurz}
     <section class="karte"><p>{T.konto.keineSparte}</p></section>
   {:else}
-    <section class="karte">
-      <p><strong data-testid="sparte-name">{spartenName(kurz)}</strong></p>
+    <section class="verwaltungs-kopf">
+      <h2 data-testid="sparte-name">{spartenName(kurz)}</h2>
       <p class="leise">{T.sparte.deineRolle(T.sparte.rolle[kurz.rolle] ?? '', kurz.anlegen && kurz.rolle !== 'spartenleitung')} <Hilfe text={T.sparte.rolleHilfe} /></p>
       {#if !leitung}
         <p class="leise">{T.sparte.keineLeitung}</p>
@@ -252,7 +252,7 @@
   {#if meldung}<div class="meldung ok" role="status">{meldung}</div>{/if}
 
   {#if daten && leitung}
-  <div class="kacheln-pc">
+  <div class="verwaltungs-raster">
     {#if !daten.sparte.avv}
       <div class="meldung info voll">{T.sparte.avvFehlt} <button class="klein" onclick={avvZustimmen}>{T.sparte.avvZustimmen}</button></div>
     {/if}
@@ -415,6 +415,7 @@
   .liste { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 10px; }
   .liste li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--linie); }
   .liste li > div:first-child { flex: 1 1 220px; min-width: 0; }
+  .liste li[data-testid='mitglied'] { padding: 12px; background: var(--grund); border: 1px solid var(--linie); border-radius: var(--radius); }
   .umbruch { overflow-wrap: anywhere; }
   .unter { margin-top: 8px; }
   .gefahrzone summary { color: var(--rot); }
