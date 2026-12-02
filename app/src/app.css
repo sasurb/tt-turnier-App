@@ -321,3 +321,6 @@ label.haken input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; f
   .karte { padding: 18px; }
   .inhalt.turnierseite { max-width: 120rem; }
 }
+
+/* GPT-Startseite: gemeinsame responsive Arbeitsfläche. */
+.inhalt.startseite { max-width: 82rem; }

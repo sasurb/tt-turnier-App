@@ -62,7 +62,7 @@
 {:else}
 <Kopf />
 
-<main class="inhalt" class:breit={route.seite === 't' && route.rest[0] === 'leitstand'} class:turnierseite={route.seite === 't' || route.seite === 'c'} class:weit={WEITE_SEITEN.has(route.seite)}>
+<main class="inhalt" class:startseite={route.seite === ''} class:breit={route.seite === 't' && route.rest[0] === 'leitstand'} class:turnierseite={route.seite === 't' || route.seite === 'c'} class:weit={WEITE_SEITEN.has(route.seite)}>
   <BedingungenDialog />
   {#if app.server.art === 'bereit' && app.server.offline}
     <div class="meldung info" role="status" data-testid="offline">{T.app.offline}</div>

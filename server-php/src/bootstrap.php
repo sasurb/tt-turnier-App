@@ -50,18 +50,43 @@ function mailer(array $cfg): Mailer
     return new KeinMailer();
 }
 
+/** Nur für authentifizierte Health-Checks: keine Pfade, SQL-Texte, Zugangsdaten oder personenbezogenen Werte. */
+function gptDiagnose(array $cfg, string $phase, \Throwable $t): array
+{
+    $code = (string)($cfg['setup_code'] ?? '');
+    $token = (string)($_SERVER['HTTP_X_TTGPT_DIAGNOSE'] ?? '');
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || ($_GET['r'] ?? '') !== 'info'
+        || strlen($code) < 12 || !hash_equals(hash('sha256', $code), $token)) {
+        return [];
+    }
+    $daten = ['phase' => $phase, 'typ' => $t instanceof \PDOException ? 'PDOException' : 'PHP'];
+    if ($t instanceof \PDOException) {
+        $state = (string)($t->errorInfo[0] ?? $t->getCode());
+        $driver = $t->errorInfo[1] ?? null;
+        if (preg_match('/^[A-Z0-9]{5}$/D', $state)) $daten['sqlstate'] = $state;
+        if (is_int($driver)) $daten['treibercode'] = $driver;
+    }
+    return ['gpt_diagnose' => $daten];
+}
+
 function ausfuehren(): void
 {
     $api = null;
+    $cfg = [];
+    $phase = 'konfiguration';
     try {
         $cfg = konfiguration();
-        $api = new Api(Datenbank::verbinden($cfg['db']), $cfg, null, mailer($cfg));
+        $phase = 'datenbankverbindung';
+        $db = Datenbank::verbinden($cfg['db']);
+        $phase = 'initialisierung';
+        $api = new Api($db, $cfg, null, mailer($cfg));
+        $phase = 'anfrage';
         $antwort = $api->bearbeiten(Anfrage::ausGlobals());
     } catch (ApiFehler $f) {
         $antwort = new Antwort($f->status(), ['fehler' => $f->code_, 'meldung' => $f->getMessage()]);
     } catch (\Throwable $t) {
         error_log('tt-turnier: ' . $t);
-        $antwort = new Antwort(500, ['fehler' => 'serverfehler', 'meldung' => 'Keine Verbindung zur Datenbank.']);
+        $antwort = new Antwort(500, ['fehler' => 'serverfehler', 'meldung' => 'Keine Verbindung zur Datenbank.'] + gptDiagnose($cfg, $phase, $t));
     }
     $fpm = function_exists('fastcgi_finish_request');
     if ($api !== null && !$fpm) {
