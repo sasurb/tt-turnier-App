@@ -87,6 +87,10 @@ test('V-010: Tische als Tischtennistisch, Funktionen per Antippen, letztes Ergeb
   await expect(lauf1).toBeVisible();
   await expect(t1.getByText('aufgerufen', { exact: true })).toBeVisible();
   await expect(lauf1).toContainText('gerade aufgerufen');
+  await expect(lauf1.locator('.beginn')).toHaveCSS('font-weight','700');
+  await expect(lauf1.locator('.ende')).toHaveCSS('font-weight','400');
+  await expect(lauf1.locator('.ende')).toHaveCSS('text-align','right');
+  await expect(lauf1.locator('.ende')).toHaveText(/^Ende ca\. \d{2}:\d{2}$/);
   const paar = (await lauf1.getAttribute('aria-label'))!.replace(/^Tisch 1: /, '');
 
   // Tisch wechseln: Spiel geht an Tisch 2, Tisch 1 wird frei

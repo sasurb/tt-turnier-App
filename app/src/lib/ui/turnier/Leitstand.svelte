@@ -828,7 +828,7 @@
                   {#if zst === 'frei'}<span aria-hidden="true">○</span>{:else if zst === 'auf'}<span aria-hidden="true">🔔</span>{:else if zst === 'lauf'}<span aria-hidden="true">▶</span>{:else}<span aria-hidden="true">🔒</span>{/if}
                   <span>{zst === 'frei' ? T.leitstand.frei : zst === 'auf' ? T.leitstand.aufgerufen : zst === 'lauf' ? T.leitstand.laeuft : T.leitstand.gesperrt}</span>
                 </div>
-                <TischFlaeche anzeige={bild} {details} zeitTestId={`ls-seit-${t.nr}`} label={s ? `${T.tische.tisch(t.nr)}: ${paarText(s)}` : T.tische.tisch(t.nr)} />
+                <TischFlaeche anzeige={bild} {details} zeitTestId={`ls-seit-${t.nr}`} endeTestId={`ls-tisch-prognose-${t.nr}`} ende={prognose?.laeuft ? prognose.ende : null} label={s ? `${T.tische.tisch(t.nr)}: ${paarText(s)}` : T.tische.tisch(t.nr)} />
                 {#if anzeige.hinweis === 'strittig'}
                   <span class="konflikt">{T.leitstand.ergebnisStrittig}</span>
                 {:else if anzeige.hinweis === 'zu_bestaetigen'}
@@ -838,7 +838,6 @@
                   <div class="k-inhalt">
                     <div class="namen">
                       <span class="konk" title={ortLang(s)}>{ortLang(s)}</span>
-                      {#if prognose?.laeuft}<span class="prognose" data-testid="ls-tisch-prognose-{t.nr}">{T.leitstand.tischFreiAb(uhrzeitText(prognose.ende))}</span>{/if}
                       {#if s.schiri}<span class="klein-hinweis">{T.spiele.schiri(s.schiri.name)}</span>{/if}
                       {#if s.tisch2}<span class="klein-hinweis">{T.tische.mitTisch(s.tisch === t.nr ? s.tisch2 : s.tisch!)}</span>{/if}
                     </div>
@@ -1136,7 +1135,6 @@
   .kachel.gesperrt { border-color: #64748b; background: #f1f5f9; --band: #64748b; --band-text: #fff; --status: #334155; }
   .band { flex: none; box-sizing: border-box; background: var(--band); color: var(--band-text); display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 6px; }
   .band .kwahl { width: auto; min-width: 4rem; max-width: 70%; padding: 0 8px; }
-  .prognose { font-size: .79rem; color: #1d4ed8; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .nr { font-size: 1.4rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; padding-top: 2px; }
   .kwahl { position: relative; display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; min-height: 44px; margin: 0; border-radius: 8px; background: #fff; color: #0f172a; font-weight: 800; font-size: 0.82rem; cursor: pointer; overflow: hidden; }
   .kwahl:focus-within { outline: 3px solid #1d4ed8; outline-offset: 2px; }

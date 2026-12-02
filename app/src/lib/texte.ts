@@ -1146,6 +1146,7 @@ export const T = {
       'Die kompakte Tischfläche zeigt nur die aktuelle Paarung, die Zeit seit Aufruf oder Start und das voraussichtliche Ende. Freie Tische zeigen keine alten Ergebnisse. Ergebnisse stehen im Spiel-/Ergebnisbereich; das letzte Spiel kann bei Bedarf im Tischdialog geöffnet werden.',
     minuten: (n: number) => (n < 1 ? 'gerade aufgerufen' : `${n} Min.`),
     aufgerufenSeit: (n: number) => (n < 1 ? 'gerade aufgerufen' : `aufgerufen seit ${n} Min.`),
+    endeKurz: (uhr: string) => `Ende ca. ${uhr}`,
     vorMinuten: (n: number) => (n < 1 ? 'gerade beendet' : `vor ${n} Min. beendet`),
     zuBestaetigen: 'zu bestätigen',
     strittig: 'strittig',

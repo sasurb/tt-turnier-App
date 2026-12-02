@@ -141,7 +141,22 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await expect(t1).toHaveClass(/\bauf\b/);
   await expect(t1).toContainText('Aufgerufen');
   await expect(t1.getByTestId('tischflaeche')).toHaveClass(/aufgerufen/);
-  await expect(t1.getByTestId('ls-tisch-prognose-1')).toContainText('Voraussichtlich frei ab');
+  const beginn = t1.getByTestId('ls-seit-1');
+  const ende = t1.getByTestId('ls-tisch-prognose-1');
+  await expect(ende).toHaveText(/^Ende ca\. \d{2}:\d{2}$/);
+  await expect(ende).toHaveAttribute('title', /^Voraussichtlich frei ab/);
+  await expect(beginn).toHaveCSS('font-weight', '700');
+  await expect(ende).toHaveCSS('font-weight', '400');
+  await expect(beginn).toHaveCSS('text-align', 'left');
+  await expect(ende).toHaveCSS('text-align', 'right');
+  expect(await t1.getByTestId('tischflaeche').locator('.zeit').count()).toBe(1);
+  const position = await t1.getByTestId('tischflaeche').locator('.zeit').evaluate(el => {
+    const b = el.querySelector('.beginn')!.getBoundingClientRect();
+    const e = el.querySelector('.ende')!.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return { links: b.left < e.left, ohneUeberlappung: b.right <= e.left + 1, rechts: e.right <= r.right + 1 };
+  });
+  expect(position).toEqual({links:true, ohneUeberlappung:true, rechts:true});
   // Kacheln zeigen „Vorname N.“ (ab 0.21)
   for (const n of namen) await expect(t1).toContainText(n.replace(/^(\S+) (\S).*$/, '$1 $2.'));
   await expect(page.getByTestId('ls-meldung')).toContainText('Tisch 1:');

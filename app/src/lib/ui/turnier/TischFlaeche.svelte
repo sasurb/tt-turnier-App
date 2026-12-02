@@ -5,7 +5,7 @@
 
   /** Kompakte Tischfläche: ausschließlich aktuelles Spiel, keine Ergebnis-Historie und keine leeren Punktestandfelder. */
   let {
-    anzeige: a, label, aktion = null, leerText = null, details = [], ende = null, zeitTestId = undefined,
+    anzeige: a, label, aktion = null, leerText = null, details = [], ende = null, zeitTestId = undefined, endeTestId = undefined,
   }: {
     anzeige: TischAnzeige;
     label: string;
@@ -14,6 +14,7 @@
     details?: { verein: string; farbe: string; titel: string }[];
     ende?: number | null;
     zeitTestId?: string;
+    endeTestId?: string;
   } = $props();
 
   const seiten = $derived(a.spiel && a.a && a.b ? [a.a, a.b] : null);
@@ -36,8 +37,8 @@
   {/if}
   {#if zeitText || (a.spiel && ende !== null)}
     <span class="zeit">
-      {#if zeitText}<span data-testid={zeitTestId}>{zeitText}</span>{/if}
-      {#if a.spiel && ende !== null}<span class="ende">{T.leitstand.tischFreiAb(uhrzeitText(ende))}</span>{/if}
+      {#if zeitText}<span class="beginn" data-testid={zeitTestId}>{zeitText}</span>{/if}
+      {#if a.spiel && ende !== null}<span class="ende" data-testid={endeTestId} title={T.leitstand.tischFreiAb(uhrzeitText(ende))}>{T.tische.endeKurz(uhrzeitText(ende))}</span>{/if}
     </span>
   {/if}
 {/snippet}
@@ -88,8 +89,9 @@
   .verein, .teil { font-size: .7em; line-height: 1.15; color: var(--tt-schrift-leise); max-width: 100%; overflow-wrap: anywhere; }
   .verein { display: flex; align-items: center; gap: .28em; }
   .verein i { width: .68em; height: .68em; border: 1px solid currentColor; border-radius: 2px; flex: none; }
-  .zeit { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: .1em .55em; z-index: 2; background: var(--tt-flaeche); color: var(--tt-schrift-leise); font-size: .73em; line-height: 1.3; text-align: center; padding: .25em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .ende { font-weight: 700; }
+  .zeit { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .1em .45em; z-index: 2; background: var(--tt-flaeche); font-size: .73em; line-height: 1.3; padding: .25em; font-variant-numeric: tabular-nums; }
+  .beginn { min-width: 0; color: var(--tt-schrift); font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+  .ende { grid-column: 2; min-width: 0; color: var(--tt-schrift-leise); font-weight: 400; text-align: right; white-space: nowrap; }
   .mitte { grid-column: 1 / -1; justify-self: center; z-index: 2; background: var(--tt-flaeche); padding: 0 .35em; font-size: .83em; font-weight: 600; text-align: center; overflow-wrap: anywhere; max-width: 80%; }
   .tt.frei { --tt-flaeche: var(--flaeche); --tt-linie: var(--blau); --tt-schrift: var(--text); --tt-schrift-leise: var(--leise); border-style: dashed; }
   .tt.frei .mitte { color: var(--blau); }
