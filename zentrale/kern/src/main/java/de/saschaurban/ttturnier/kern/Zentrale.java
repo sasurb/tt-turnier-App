@@ -40,7 +40,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     /** Platzhalter für Begleitpersonen in der Sicht der Zuschauer (wie PHP Api::BEGLEITUNG_NAME) */
     static final String BEGLEITUNG_NAME = "Begleitperson";
     public static final int PROTOKOLL = 1;
-    public static final String ONLINE_STANDARD = "https://saschaurban.de/tt-turnier-App/api/index.php";
+    public static final String ONLINE_STANDARD = "https://www.saschaurban.de/saschaurban/tt-turnier-app/api/index.php";
 
     /** Produktion ausschließlich GPT. Abweichende URL nur im ausdrücklich gestarteten PHP-Kerntest. */
     static boolean onlineAdresseErlaubt(String url) {
