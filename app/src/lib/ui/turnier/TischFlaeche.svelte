@@ -114,8 +114,6 @@
   .tt.bestaetigen { --tt-kante: var(--orange); border-width: 0.24em; }
   .tt.strittig { --tt-kante: var(--rot); border-width: 0.24em; }
 
-  @media (prefers-color-scheme: dark) {
-    .tt { --tt-flaeche: #194766; --tt-linie: #e8edf3; --tt-linie-halb: rgb(232 237 243 / 45%); --tt-schrift: #f3f6fa; --tt-schrift-leise: #c6d6e6; }
-    .tt.aufgerufen { --tt-flaeche: #facc15; --tt-linie: #713f12; --tt-linie-halb: rgb(113 63 18 / 40%); --tt-schrift: #1c1917; --tt-schrift-leise: #422006; }
-  }
+  :global(:where(html[data-farbschema='dunkel'])) .tt { --tt-flaeche: #194766; --tt-linie: #e8edf3; --tt-linie-halb: rgb(232 237 243 / 45%); --tt-schrift: #f3f6fa; --tt-schrift-leise: #c6d6e6; }
+  :global(:where(html[data-farbschema='dunkel'])) .tt.aufgerufen { --tt-flaeche: #facc15; --tt-linie: #713f12; --tt-linie-halb: rgb(113 63 18 / 40%); --tt-schrift: #1c1917; --tt-schrift-leise: #422006; }
 </style>

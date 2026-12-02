@@ -64,3 +64,7 @@ Teilnehmertabelle und mobile Karten aus derselben Liste. Geändert werden `app/s
 ## P5-Teilpaket `gpt/p5-tabellen-turnierbaum`
 
 Zoom für den Hauptturnierbaum, Top-Ränge und mobile Ballwertung in den Gruppentabellen. Geändert werden `app/src/lib/texte.ts`, `app/src/lib/ui/turnier/Tabellen.svelte`, `app/src/lib/ui/turnier/Turnierbaum.svelte` und `e2e/tests/paket28.spec.ts`. Zwölf Chromium-Prüfungen auf Handy, Tablet und PC bestanden, einschließlich Zoom, Sieger, Vorschau und Start der Platzierungsrunde im Leitstand. Typprüfung, Build und 333 App-Tests sind grün. Weitere Tabellen, Live-Ansichten, Druck und Export bleiben Teil der Gesamtabnahme.
+
+## P6-Teilpaket `gpt/p6-darstellung`
+
+Gerätebezogene Auswahl für Farbschema und Standard-/Kompaktansicht. Geändert werden zentrale CSS-Werte, `main.ts`, `darstellung.svelte.ts`, Texte, Fußzeile, Tische und die Tests für Kontrast und Darstellung. Die lokale Chromium-Prüfung bestand auf Handy, Tablet und PC. Sie kontrolliert Systemvorgabe, manuelle Wahl, Speicherung und Wechsel der Systemvorgabe. Typprüfung, Build und 333 App-Tests sind grün. Die Großanzeige hat einen eigenen Ansichtsweg ohne Eingabeformular. Ihre Strato-Praxisprüfung und die vollständige Barrierefreiheitsprüfung stehen aus.

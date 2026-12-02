@@ -143,6 +143,13 @@ export const T = {
     neuTitel: 'Mehrere Geräte (Zentrale)',
     nurZentraleGeraet: 'Neue Turniere legt man am Gerät der Zentrale an. Andere Geräte treten mit einer Kennung bei.',
   },
+  darstellung: {
+    titel: 'Darstellung',
+    farbschema: 'Farbschema',
+    dichte: 'Ansicht',
+    schemaWerte: { system: 'Wie am Gerät', hell: 'Hell', dunkel: 'Dunkel' },
+    dichteWerte: { standard: 'Standard', kompakt: 'Kompakt' },
+  },
   fuss: {
     hilfe: 'Hilfe',
     impressum: 'Impressum',

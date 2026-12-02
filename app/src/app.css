@@ -46,54 +46,55 @@
   --b-live: #3b3fb5;
   /* Kopfzeile: in beiden Modi dunkles Blau mit weißer Schrift */
   --kopf: #14243a;
-  color-scheme: light dark;
+  color-scheme: light;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 17px;
   line-height: 1.45;
   -webkit-text-size-adjust: 100%;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --blau: #5b9bea;
-    --blau-dunkel: #3d7fd1;
-    --grund: #10151c;
-    --flaeche: #19212c;
-    --text: #e8edf3;
-    --leise: #9aa6b5;
-    --linie: #2c3644;
-    --gruen: #3fbf74;
-    --rot: #ef6b5b;
-    --orange-text: #f5a35c;
-    --schatten: none;
-    --k-primaer: #7fb2f0;
-    --k-primaer-text: #0b1626;
-    --k-ok: #5fcf8f;
-    --k-ok-text: #06200f;
-    --k-warn: #f5b341;
-    --k-warn-text: #2a1a00;
-    --k-gefahr: #f28b80;
-    --k-gefahr-text: #2a0705;
-    --t-ok: #5fcf8f;
-    --t-warn: #f5b341;
-    --t-gefahr: #f28b80;
-    --t-neutral: #c3ccd8;
-    --auf-bereich: #0d1218;
-    --b-leitstand: #a9adff;
-    --b-meine: #7fb2f0;
-    --b-spiele: #7fb2f0;
-    --b-tische: #5fcf8f;
-    --b-tabellen: #c3a2f5;
-    --b-teilnehmer: #5cc6d0;
-    --b-kasse: #f0b45a;
-    --b-konkurrenzen: #f08cc0;
-    --b-zugaenge: #d9b089;
-    --b-drucken: #aebbcc;
-    --b-pool: #bccf6e;
-    --b-einstellungen: #c3ccd8;
-    --b-live: #a9adff;
-  }
+:root[data-farbschema='dunkel'] {
+  color-scheme: dark;
+  --blau: #5b9bea;
+  --blau-dunkel: #3d7fd1;
+  --grund: #10151c;
+  --flaeche: #19212c;
+  --text: #e8edf3;
+  --leise: #9aa6b5;
+  --linie: #2c3644;
+  --gruen: #3fbf74;
+  --rot: #ef6b5b;
+  --orange-text: #f5a35c;
+  --schatten: none;
+  --k-primaer: #7fb2f0;
+  --k-primaer-text: #0b1626;
+  --k-ok: #5fcf8f;
+  --k-ok-text: #06200f;
+  --k-warn: #f5b341;
+  --k-warn-text: #2a1a00;
+  --k-gefahr: #f28b80;
+  --k-gefahr-text: #2a0705;
+  --t-ok: #5fcf8f;
+  --t-warn: #f5b341;
+  --t-gefahr: #f28b80;
+  --t-neutral: #c3ccd8;
+  --auf-bereich: #0d1218;
+  --b-leitstand: #a9adff;
+  --b-meine: #7fb2f0;
+  --b-spiele: #7fb2f0;
+  --b-tische: #5fcf8f;
+  --b-tabellen: #c3a2f5;
+  --b-teilnehmer: #5cc6d0;
+  --b-kasse: #f0b45a;
+  --b-konkurrenzen: #f08cc0;
+  --b-zugaenge: #d9b089;
+  --b-drucken: #aebbcc;
+  --b-pool: #bccf6e;
+  --b-einstellungen: #c3ccd8;
+  --b-live: #a9adff;
 }
+
+:root[data-dichte='kompakt'] { --abstand: 12px; --radius: 10px; font-size: 16px; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--grund); color: var(--text); }
@@ -166,9 +167,7 @@ button, .knopf {
 }
 /* Abdunkeln beim Darüberfahren ohne eigene Farbe je Art (im Dunkelmodus aufhellen) */
 button:hover:not(:disabled), .knopf:hover { box-shadow: inset 0 0 0 100vmax rgb(0 0 0 / 12%); }
-@media (prefers-color-scheme: dark) {
-  button:hover:not(:disabled), .knopf:hover { box-shadow: inset 0 0 0 100vmax rgb(255 255 255 / 14%); }
-}
+:where(:root[data-farbschema='dunkel']) :is(button:hover:not(:disabled), .knopf:hover) { box-shadow: inset 0 0 0 100vmax rgb(255 255 255 / 14%); }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 /* Farbige Knöpfe nach Bedeutung (ab 0.20):
    blau = weiter/öffnen, grün = speichern/anlegen/bestätigen, gelb = Pause/zurücknehmen, rot = löschen/entfernen */

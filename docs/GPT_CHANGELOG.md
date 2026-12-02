@@ -38,3 +38,8 @@
 
 - Der Hauptturnierbaum lässt sich in vier Größen anzeigen. Sein horizontaler Scrollbereich ist per Tastatur fokussierbar.
 - Qualifikationsränge sind deutlicher hervorgehoben. Die Ballwertung bleibt auf schmalen Geräten im horizontalen Tabellenbereich erreichbar.
+
+## In Prüfung · Farbschema und Ansichtsgröße
+
+- Gerätespezifische Darstellung mit Systemvorgabe, hellem und dunklem Farbschema sowie Standard- und Kompaktansicht. Die Auswahl wird im GPT-Browserspeicher gespeichert.
+- Tischdarstellung und Bedienelemente übernehmen das aktive Farbschema. Die Kontrastprüfung berücksichtigt weiterhin beide Farbschemata.
