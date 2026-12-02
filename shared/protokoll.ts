@@ -467,6 +467,24 @@ export interface TurnierZugangAnfrage {
   code: string;
 }
 
+/** Separate Stations-Sitzung, absichtlich keine Rolle und kein gewöhnlicher Turnier-Token. */
+export type StationsModus = 'spielfeld' | 'pausenraum';
+export type StationOeffnenAnfrage = TurnierZugangAnfrage & (
+  { modus: 'spielfeld'; maxPause?: null } | { modus: 'pausenraum'; maxPause: number }
+);
+export interface StationStatus {
+  turnier: string;
+  modus: StationsModus;
+  /** Minuten, bei Spielfeld null. */
+  maxPause: number | null;
+}
+export interface StationOeffnenAntwort extends StationStatus {
+  /** Nur station.*-Routen; niemals in den normalen Sitzungsspeicher übernehmen. */
+  token: string;
+}
+/** POST station.beenden, mit Stationstoken und gültiger Leitungs-/Helferkennung. */
+export type StationBeendenAnfrage = TurnierZugangAnfrage;
+
 /**
  * Sicherung per Mail: Abstand in Minuten. 0 = aus, -1 = nur beim Abschließen des Turniers.
  * Gesendet wird nur, wenn sich seit der letzten Sicherung etwas geändert hat und das Turnier
