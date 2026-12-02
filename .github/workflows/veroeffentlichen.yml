@@ -49,7 +49,10 @@ jobs:
             echo "::error::SETUP_CODE muss mindestens 12 Zeichen haben."
             exit 1
           fi
-          if [[ "$SFTP_ZIEL" != "tt-turnier-gpt-server" || "$SFTP_ZIEL_WEB" != "saschaurban/tt-turnier-app" ]]; then
+          # Die Hauptdomain zeigt bereits auf saschaurban/. Der gewünschte URL-Pfad
+          # braucht darunter ein weiteres saschaurban/. Das bisherige Secret bleibt als
+          # explizit erlaubter Übergangswert gültig; hochgeladen wird ausschließlich ins neue Ziel.
+          if [[ "$SFTP_ZIEL" != "tt-turnier-gpt-server" || ( "$SFTP_ZIEL_WEB" != "saschaurban/tt-turnier-app" && "$SFTP_ZIEL_WEB" != "saschaurban/saschaurban/tt-turnier-app" ) ]]; then
             echo "::error::Nur die beiden GPT-Zielverzeichnisse sind erlaubt. Kein Upload."
             exit 1
           fi
@@ -79,9 +82,27 @@ jobs:
             ];
             file_put_contents("paket/config.php", "<?php\nreturn " . var_export($c, true) . ";\n");
           '
-          printf "<?php\nreturn __DIR__ . '/../../../tt-turnier-gpt-server';\n" > paket/public/api/server.php
+          printf "<?php\nreturn dirname(__DIR__, 4) . '/tt-turnier-gpt-server';\n" > paket/public/api/server.php
           printf 'tt-turnier-gpt-server\n' > paket/gpt-server.marker
           test "$(cat paket/public/.tt-turnier-gpt-app)" = "tt-turnier-gpt"
+      - name: Verschachtelten Webpfad und PHP-Serververknüpfung prüfen
+        run: |
+          set -euo pipefail
+          wurzel=$(mktemp -d)
+          trap 'rm -rf "$wurzel"' EXIT
+          web="$wurzel/saschaurban/saschaurban/tt-turnier-app"
+          server="$wurzel/tt-turnier-gpt-server"
+          mkdir -p "$web/api" "$server/src"
+          cp paket/public/api/server.php "$web/api/server.php"
+          cp paket/src/bootstrap.php "$server/src/bootstrap.php"
+          php -r '
+            $ziel = require $argv[1];
+            if (realpath($ziel) !== realpath($argv[2]) || !is_file($ziel . "/src/bootstrap.php")) {
+              fwrite(STDERR, "Falscher privater PHP-Serverpfad\n");
+              exit(1);
+            }
+            echo "Verschachtelter Webpfad: PHP-Serververknüpfung korrekt\n";
+          ' "$web/api/server.php" "$server"
       - name: Ausschließlich in GPT-Verzeichnisse hochladen
         run: |
           set -euo pipefail
@@ -91,7 +112,7 @@ jobs:
               -e "set cmd:fail-exit yes; set sftp:auto-confirm yes; set net:max-retries 2; set net:timeout 30; $1 bye"
           }
           # Hart kodierte Zielpfade, unabhängig von möglicherweise falschen Secrets.
-          WEB=saschaurban/tt-turnier-app
+          WEB=saschaurban/saschaurban/tt-turnier-app
           SERVER=tt-turnier-gpt-server
           verbinden "mkdir -p -f $WEB; mkdir -p -f $SERVER;"
           pruefen() {

@@ -11,7 +11,7 @@ Die GitHub-Einstellungen gehören ausschließlich zum Repository `sasurb/tt-turn
 | Repository-Secret | Erwarteter Wert |
 | --- | --- |
 | `SFTP_HOST`, `SFTP_USER`, `SFTP_PASSWORT` | GPT-Veröffentlichungszugang auf Strato |
-| `SFTP_ZIEL_WEB` | `saschaurban/tt-turnier-app` |
+| `SFTP_ZIEL_WEB` | `saschaurban/saschaurban/tt-turnier-app` (bisheriger Wert `saschaurban/tt-turnier-app` bleibt ausdrücklich zugelassen; der tatsächliche Uploadpfad ist fest) |
 | `SFTP_ZIEL` | `tt-turnier-gpt-server` außerhalb des Webroots |
 | `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORT` | Server, Datenbankname, Benutzer und Passwort der vorhandenen Strato-Datenbank |
 | `SETUP_CODE` | Eigenständiger GPT-Einrichtungscode mit mindestens 12 Zeichen |
@@ -42,4 +42,8 @@ Konfiguration, Tokens, Einrichtungscode, vollständige PHP-Fehler und personenbe
 
 ## Umstellung des öffentlichen Pfades
 
-Der Betreiber hat SFTP_ZIEL_WEB bereits auf `saschaurban/tt-turnier-app` gesetzt. Repository in den GitHub-Einstellungen unter General in `tt-turnier-App` umbenennen. Keine neue Repository-ID erzeugen: der Deploy prüft sowohl die unveränderliche ID 1479525671 als auch den neuen Namen. Alle übrigen Secrets beibehalten. Keine Weiterleitung oder Migration alter Links nötig (reiner Testbetrieb). Der bisherige öffentliche Ordner `saschaurban/tt-turnier_gpt` wird vom neuen Workflow weder benötigt noch verändert; nach bestätigtem neuen Deployment kann der Betreiber genau diesen alten Ordner auf Strato löschen. Den Originalpfad `saschaurban/tt-turnier` und den privaten GPT-Serverordner nicht löschen. Datenbankpräfix und Browser-Speichernamensräume bleiben bestehen; kein automatisches Löschen von Testdaten.
+Die Hauptdomain zeigt auf das Webspace-Verzeichnis `saschaurban`. Der erste Upload (Lauf 46924698305, Commit 4088a523) war erfolgreich in `saschaurban/tt-turnier-app`, die gewünschte URL mit zusätzlichem /saschaurban/ lieferte jedoch HTTP 404. Der Betreiber bestätigte, dass die kürzere URL funktioniert.
+
+Verbindlicher tatsächlicher SFTP-Uploadpfad ist daher `saschaurban/saschaurban/tt-turnier-app`. Der Workflow legt nur dieses GPT-Ziel und gegebenenfalls sein Elternverzeichnis an. Beide bisherigen und neuen Secret-Werte sind ausschließlich als explizite, feste Zulassung erlaubt; der Uploadpfad wird nicht aus dem Secret berechnet. Die PHP-Verknüpfung aus api/server.php steigt vier Verzeichnisse bis zum privaten Serverordner auf. Ein lokaler Strukturtest muss vor Upload erfolgreich sein. APP_URL, Online-API und sichtbarer App-/Repository-Name bleiben unverändert.
+
+Der bereits hochgeladene kurze Pfad `saschaurban/tt-turnier-app` bleibt zunächst unverändert. Kein Eingriff in die Domainzuordnung, den Originalpfad `saschaurban/tt-turnier`, Originaldaten oder DB-Präfix. Nach bestätigtem neuen Deployment kann der Betreiber die überholten GPT-Webordner gezielt entfernen. Kein automatisches Löschen. Veröffentlichung an der gewünschten Adresse erst nach Versions- und API-Prüfung bestätigt.
