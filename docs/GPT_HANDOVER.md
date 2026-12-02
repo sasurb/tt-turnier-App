@@ -36,3 +36,11 @@ Bei Erstellung war keine Mitwirkung erforderlich. Eine Änderung von Strato- ode
 ## Folgepaket auf dem Arbeitsbranch
 
 Die Quellcodeprüfung hat eine Lücke in der Erstmigration festgestellt. Bleibt nach dem Anlegen der ersten Tabellen oder Indizes der Eintrag für die Schema-Version aus, scheiterte die nächste Anfrage an bereits vorhandenen Objekten. Der Folgecommit macht den ersten Schritt wiederholbar und serialisiert parallele Anläufe. Außerdem trennt er die Namen der MySQL-Sperren für die Anfragenbegrenzung. Geändert werden `server-php/src/Datenbank.php`, `server-php/src/Api.php` und `server-php/tests/ApiTest.php` sowie diese Dokumentation. Ein Zusammenhang mit dem Strato-Fehler ist erst nach der geschützten Diagnose feststellbar.
+
+## Lokale Browser-Prüfung
+
+Die Startseite von `0de9d5c` bestand in Chromium die Layoutprüfung bei allen elf vorgegebenen Fenstergrößen. Für den Online-Zustand wurde `GET info` simuliert. Ein zusätzlicher Test unter `/tt-turnier_gpt/` belegte die dortige Service-Worker-Scope, einen eigenen Cache, den Offline-Neustart und den Erhalt lokaler Attrappen der Originalspeicher auf derselben Origin. Die produktive Datenbanktrennung bleibt zu prüfen.
+
+## Folgepaket auf `gpt/p0-serverstatus`
+
+Die Startseite unterschied eine API-Störung bisher nicht vom Demo-Modus. Der Folgecommit zeigt die Störung mit Wiederholaktion und erhält das schnelle Einzelspiel. Er enthält einen Browser-Regressionsfall für HTTP 500, Wiederholung und Demo sowie die GPT-eigene Strato-Anleitung. Geändert werden `app/src/App.svelte`, `app/src/lib/dienste.ts`, `app/src/lib/texte.ts`, `app/src/lib/ui/Start.svelte`, `app/src/lib/ui/VereinslistePflege.svelte`, `e2e/playwright.config.ts`, `e2e/tests/gpt-start.spec.ts` und `docs/strato-einrichtung.md`.
