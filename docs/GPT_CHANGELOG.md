@@ -14,3 +14,8 @@
 
 - Eine HTTP-5xx-Antwort zeigt eine Serverstörung mit Wiederholaktion. Das schnelle Einzelspiel bleibt erreichbar. Der Demo-Modus mit lokalen Turnieren behält seinen eigenen Einstieg.
 - Offline-Betrieb und Zentrale werden im Startbildschirm als solche angezeigt. Bei deaktiviertem Mailversand entfällt der Einstieg zur Selbstregistrierung auf der Startseite. Die GPT-Strato-Dokumentation verwendet ausschließlich GPT-Ziele.
+
+## In Prüfung · Konto und Turnierübersicht
+
+- Anmeldung mit responsivem Formular, direktem Einstieg für Spieler, Helfer und Zuschauer sowie einem sichtbaren Ladezustand. Die Einrichtung nutzt das gemeinsame Passwortfeld.
+- „Meine Turniere“ zeigt adaptive Karten. Die Suche nimmt Turniernamen oder Kennungen an und bietet bei einer leeren Trefferliste einen Rücksetzknopf.

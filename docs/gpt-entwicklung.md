@@ -20,3 +20,5 @@ Erfolgskriterien: nachvollziehbar vom Original abweichendes Design auf Start- un
 ## Fortschritt am 02.12.2026
 
 PR Nr. 2 mit der ersten responsiven Startseite und der Strato-Diagnose ist geprüft und integriert. P0 bleibt bis zum Nachweis des Online-Betriebs offen. Die Startseite ist ein Baustein von P1. Der aktuelle Stand und die nächsten konkreten Prüfungen stehen in [GPT_HANDOVER.md](GPT_HANDOVER.md), Versionsänderungen in [GPT_CHANGELOG.md](GPT_CHANGELOG.md).
+
+Ein P1-Teilpaket für Anmeldung, Einrichtung und die adaptive Ansicht „Meine Turniere“ liegt zur Prüfung bereit. Die P1-Gesamtabnahme bleibt offen.

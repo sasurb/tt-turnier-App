@@ -44,3 +44,7 @@ Die Startseite von `0de9d5c` bestand in Chromium die Layoutprüfung bei allen el
 ## Folgepaket auf `gpt/p0-serverstatus`
 
 Die Startseite unterschied eine API-Störung bisher nicht vom Demo-Modus. Der Folgecommit zeigt die Störung mit Wiederholaktion und erhält das schnelle Einzelspiel. Er enthält einen Browser-Regressionsfall für HTTP 500, Wiederholung und Demo sowie die GPT-eigene Strato-Anleitung. Geändert werden `app/src/App.svelte`, `app/src/lib/dienste.ts`, `app/src/lib/texte.ts`, `app/src/lib/ui/Start.svelte`, `app/src/lib/ui/VereinslistePflege.svelte`, `e2e/playwright.config.ts`, `e2e/tests/gpt-start.spec.ts` und `docs/strato-einrichtung.md`.
+
+## P1-Teilpaket `gpt/p1-konto-turniere`
+
+Während der Strato-Prüfung wurde ein eigenständiges P1-Teilpaket für Anmeldung, Einrichtung und „Meine Turniere“ vorbereitet. Geändert werden `app/src/App.svelte`, `app/src/app.css`, `app/src/lib/texte.ts` sowie `Anmelden.svelte`, `Einrichtung.svelte` und `MeineTurniere.svelte` unter `app/src/lib/ui/`. Lokaler Svelte-Typtest, Produktionsbuild und 333 App-Tests sind grün. In Chromium wurden Anmeldung, Passwortanzeige, Turnierkarten, Kennungssuche und Rücksetzen der Suche bei 320, 820 und 1440 Pixeln Breite mit simulierten API-Antworten geprüft. P1 bleibt offen, insbesondere die weitere Überarbeitung der Navigation, Dialoge und übergreifenden Komponenten. P2 bis P7 sind noch nicht abgenommen.

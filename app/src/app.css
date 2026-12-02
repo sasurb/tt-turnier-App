@@ -324,3 +324,13 @@ label.haken input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; f
 
 /* GPT-Startseite: gemeinsame responsive Arbeitsfläche. */
 .inhalt.startseite { max-width: 82rem; }
+
+
+.konto-kopf { margin: 8px 0 20px; }
+.konto-kopf h1 { font-size: clamp(1.75rem, 3vw, 2.5rem); letter-spacing: -.025em; }
+.konto-kopf :last-child { margin-bottom: 0; }
+.konto-formular { padding: clamp(16px, 3vw, 30px); }
+@media (min-width: 760px) {
+  .inhalt.anmeldeseite { max-width: 60rem; }
+  .konto-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); gap: var(--abstand); align-items: start; }
+}

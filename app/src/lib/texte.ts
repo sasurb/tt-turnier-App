@@ -158,6 +158,9 @@ export const T = {
     hallo: (name: string) => `Hallo ${name}!`,
     neuesTurnier: 'Neues Turnier',
     meineTurniere: 'Meine Turniere',
+    turnierSuche: 'Turniername oder Kennung',
+    sucheLeeren: 'Suche zurücksetzen',
+    sucheLeer: 'Für diese Suche gibt es keine Turniere.',
     aufDiesemGeraet: 'Auf diesem Gerät',
     keineTurniere: 'Noch keine Turniere. Lege oben mit „Neues Turnier“ das erste an.',
     keineTurniereGast: 'Noch keine Turniere auf diesem Gerät.',
@@ -306,7 +309,7 @@ export const T = {
   },
   anmelden: {
     titel: 'Anmelden',
-    einleitung: 'Für die Turnierleitung. Spieler, Helfer und Zuschauer brauchen kein Konto – sie treten mit einer Kennung bei.',
+    einleitung: 'Melde dich mit dem Konto deiner Turnierleitung an.',
     email: 'E-Mail',
     passwort: 'Passwort',
     knopf: 'Anmelden',
@@ -314,7 +317,8 @@ export const T = {
     keinKonto: 'Noch kein Konto?',
     kontoAnlegen: 'Konto anlegen',
     hinweisGeraet: 'Die Anmeldung gilt auf diesem Gerät, bis du dich abmeldest.',
-    beitreten: 'Nur mitspielen oder zuschauen?',
+    beitreten: 'Für Spieler, Helfer und Zuschauer genügt eine Turnierkennung.',
+    mailAus: 'Konto und Passwort können in dieser Testphase über die Administration verwaltet werden.',
     beitretenLink: 'Turnier beitreten',
   },
   registrieren: {
