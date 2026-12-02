@@ -2510,6 +2510,18 @@ export const T = {
     anpassen: 'Stufen und Grenzen anpassen',
   },
   leitstand: {
+    fortschritt: 'Fortschritt der angelegten Spiele',
+    teilnehmerZahl: 'Teilnehmer',
+    spieleOffen: 'Offen',
+    spieleLaufend: 'Laufende Spiele',
+    spieleAufgerufen: 'Aufgerufene Spiele',
+    tischeFrei: 'Freie Tische',
+    ergebnisseFehlen: 'Fehlende Ergebnisse',
+    ergebnisKonflikte: 'Ergebniskonflikte',
+    ergebnisStrittig: 'Ergebnis strittig',
+    satzstand: 'Satzstand',
+    teilspielstand: 'Teilspielstand',
+
     titel: 'Leitstand',
     kurz: 'Alles auf einen Blick: Tische, offene Spiele, Spieler und fehlende Ergebnisse.',
     hilfe:

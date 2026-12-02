@@ -4,6 +4,7 @@
   import { ART, PAUSE_MAX_SPIELER, PAUSE_WAHL } from '@shared/protokoll';
   import { T } from '../../texte';
   import {
+    alleSpiele,
     anstehendeSpiele,
     beendeteSpiele,
     ergebnisFehlt,
@@ -21,6 +22,7 @@
   import { gruppenName, kuerzelVon, spielerName, uhrzeitText, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
   import { alleOffenenAufgerufenen, inPause, spielerVon, TISCHPLAN_MAX_FELDER, TISCHPLAN_MAX_SPALTEN, tischplanLesen, type TurnierZustand } from '../../engine/zustand';
   import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
+  import { tischAnzeige } from '../../engine/tischanzeige';
   import { automatik, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { alsEineAktion } from '../../aktion';
   import { dauerText, filtern, kategorienVon, kontext, kurzNamenVon, mindestpauseWahl, seitenWartezeit, spaltenVerteilen, vereinVon, wartezeitBei, zeilenVon, type Sortierung } from '../../spielerliste';
@@ -490,6 +492,27 @@
   /* ---------- Ergebnisse ---------- */
   const fehlt = $derived(ergebnisFehlt(z));
   const beendet = $derived(beendeteSpiele(z));
+  const fortschritt = $derived.by(() => {
+    let gesamt = 0;
+    let abgeschlossen = 0;
+    let konflikte = 0;
+    for (const spiel of alleSpiele(z)) {
+      if (spiel.gestrichen || spiel.status === 'entfallen' || spiel.status === 'freilos') continue;
+      gesamt++;
+      if (spiel.stand === 'konflikt' || spiel.stand === 'angefochten') konflikte++;
+      else if (spiel.status === 'gespielt') abgeschlossen++;
+    }
+    return { gesamt, abgeschlossen, konflikte };
+  });
+  const kennzahlen = $derived([
+    { label: T.leitstand.teilnehmerZahl, wert: listeSpieler.length },
+    { label: T.leitstand.spieleAufgerufen, wert: laufend.filter((s) => !s.gestartet).length },
+    { label: T.leitstand.spieleLaufend, wert: laufend.filter((s) => !!s.gestartet).length },
+    { label: T.leitstand.tischeFrei, wert: zaehlung.frei },
+    { label: T.leitstand.spieleOffen, wert: fortschritt.gesamt - fortschritt.abgeschlossen },
+    { label: T.leitstand.ergebnisseFehlen, wert: fehlt.length },
+    { label: T.leitstand.ergebnisKonflikte, wert: fortschritt.konflikte },
+  ]);
   const MAX_BEENDETE = 40;
   function beendetKopf(s: Spiel): string {
     const k = z.konkurrenzen[s.konkurrenz]!;
@@ -583,6 +606,21 @@
       <button class="zu" aria-label={T.leitstand.meldungSchliessen} onclick={() => melden('')}>×</button>
     </div>
   {/if}
+
+  <section class="fortschritt" aria-label={T.leitstand.fortschritt} data-testid="ls-kennzahlen">
+    {#if fortschritt.gesamt}
+      <div class="fortschrittsbalken">
+        <span>{T.leitstand.fortschritt}</span>
+        <strong>{fortschritt.abgeschlossen} / {fortschritt.gesamt}</strong>
+        <progress value={fortschritt.abgeschlossen} max={fortschritt.gesamt} aria-label={T.leitstand.fortschritt}></progress>
+      </div>
+    {/if}
+    <dl class="kennzahlen">
+      {#each kennzahlen as k (k.label)}
+        <div><dt>{k.label}</dt><dd>{k.wert}</dd></div>
+      {/each}
+    </dl>
+  </section>
 
   <div class="flaeche" class:rechts={ansicht.seite === 'rechts'}>
     {#if ansicht.liste}
@@ -749,10 +787,12 @@
             {@const eigen = tischKonkurrenzVon(z, t.nr)}
             {@const eigenK = eigen ? z.konkurrenzen[eigen]! : null}
             {@const seit = s ? minutenSeit(s.gestartet ?? s.aufgerufen) : 0}
+            {@const anzeige = s ? tischAnzeige(z, t, jetzt) : null}
             <li
               class="kachel {zst}"
               class:ziel={ziehen?.ziel === t.nr && zst !== 'lauf' && zst !== 'gesperrt'}
               class:entfaellt={t.entfaellt}
+              class:strittig={anzeige?.hinweis === 'strittig'}
               data-ls-tisch={t.nr}
               data-testid="ls-tisch-{t.nr}"
               aria-label={T.leitstand.tischAria(t.nr, zst === 'frei' ? T.leitstand.zustandFrei : zst === 'auf' ? T.leitstand.zustandAufgerufen(dauerText(seit)) : zst === 'lauf' ? T.leitstand.zustandLaeuft(dauerText(seit)) : T.leitstand.zustandGesperrt, s ? paarText(s) : '', eigenK?.einst.name ?? null)}
@@ -786,6 +826,12 @@
                         <span class="seite" title={x.titel}><i style="background:{x.farbe}"></i><span class="nm">{x.name}</span>{#if mitVerein && x.verein}<small>{x.verein}</small>{/if}</span>
                       {/each}
                       <span class="konk" title={ortLang(s)}>{ortLang(s)}</span>
+                      {#if anzeige?.hinweis === 'strittig'}
+                        <span class="konflikt">{T.leitstand.ergebnisStrittig}</span>
+                      {:else if anzeige?.a?.zahl != null && anzeige?.b?.zahl != null}
+                        <span class="satzstand">{z.konkurrenzen[s.konkurrenz]!.einst.art === 'mannschaft' ? T.leitstand.teilspielstand : T.leitstand.satzstand} <strong>{anzeige.a.zahl} : {anzeige.b.zahl}</strong></span>
+                      {/if}
+                      {#if s.schiri}<span class="klein-hinweis">{T.spiele.schiri(s.schiri.name)}</span>{/if}
                       {#if s.tisch2}<span class="klein-hinweis">{T.tische.mitTisch(s.tisch === t.nr ? s.tisch2 : s.tisch!)}</span>{/if}
                     </div>
                     {#if s.tisch === t.nr}
@@ -930,6 +976,18 @@
 {/if}
 
 <style>
+  .fortschritt { padding: clamp(12px, 2vw, 22px); background: var(--grund); border-bottom: 1px solid var(--linie); }
+  .fortschrittsbalken { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; margin-bottom: 14px; align-items: center; }
+  .fortschrittsbalken progress { grid-column: span 2; width: 100%; height: 9px; accent-color: var(--k-ok); }
+  .fortschrittsbalken strong { font-variant-numeric: tabular-nums; }
+  .kennzahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 8px; margin: 0; }
+  .kennzahlen > div { min-width: 0; display: flex; flex-direction: column-reverse; gap: 4px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 10px; padding: 10px; }
+  .kennzahlen dt { color: var(--leise); font-size: .79rem; overflow-wrap: anywhere; }
+  .kennzahlen dd { margin: 0; font-size: 1.4rem; line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .kachel.strittig { outline: 2px solid var(--rot); outline-offset: -2px; }
+  .konflikt { color: var(--t-gefahr); font-size: .76rem; font-weight: 700; }
+  .satzstand { font-size: .78rem; font-variant-numeric: tabular-nums; }
+
   /* Feste Farben (auch im dunklen Modus): Status muss auf jedem Bildschirm und bei Sonnenlicht eindeutig sein */
   .ls { --ls-text: #0f172a; --ls-leise: #334155; --ls-linie: #cbd5e1; --ls-akzent: #1d4ed8; color: var(--ls-text); background: #f1f5f9; border-radius: var(--radius); margin-bottom: var(--abstand); }
   .ls :global(.hilfe-knopf) { color: inherit; }

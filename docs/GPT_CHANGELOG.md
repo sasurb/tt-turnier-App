@@ -19,3 +19,8 @@
 
 - Anmeldung mit responsivem Formular, direktem Einstieg für Spieler, Helfer und Zuschauer sowie einem sichtbaren Ladezustand. Die Einrichtung nutzt das gemeinsame Passwortfeld.
 - „Meine Turniere“ zeigt adaptive Karten. Die Suche nimmt Turniernamen oder Kennungen an und bietet bei einer leeren Trefferliste einen Rücksetzknopf.
+
+## In Prüfung · Leitstand-Kennzahlen
+
+- Der Leitstand zeigt den Fortschritt der angelegten Spiele und zählt Teilnehmer, offene, aufgerufene und laufende Spiele, freie Tische, fehlende Ergebnisse und Konflikte aus dem aktuellen Turnierzustand.
+- Die Tischkarten zeigen vorhandene Satz- oder Teilspielstände, Schiedsrichter und einen sichtbaren Konflikthinweis. Ein Regressionstest prüft Fortschritt und freie Tische vor und nach einem Ergebnis.

@@ -48,3 +48,7 @@ Die Startseite unterschied eine API-Störung bisher nicht vom Demo-Modus. Der Fo
 ## P1-Teilpaket `gpt/p1-konto-turniere`
 
 Während der Strato-Prüfung wurde ein eigenständiges P1-Teilpaket für Anmeldung, Einrichtung und „Meine Turniere“ vorbereitet. Geändert werden `app/src/App.svelte`, `app/src/app.css`, `app/src/lib/texte.ts` sowie `Anmelden.svelte`, `Einrichtung.svelte` und `MeineTurniere.svelte` unter `app/src/lib/ui/`. Lokaler Svelte-Typtest, Produktionsbuild und 333 App-Tests sind grün. In Chromium wurden Anmeldung, Passwortanzeige, Turnierkarten, Kennungssuche und Rücksetzen der Suche bei 320, 820 und 1440 Pixeln Breite mit simulierten API-Antworten geprüft. P1 bleibt offen, insbesondere die weitere Überarbeitung der Navigation, Dialoge und übergreifenden Komponenten. P2 bis P7 sind noch nicht abgenommen.
+
+## P2-Teilpaket `gpt/p2-leitstand`
+
+Kennzahlen und Fortschrittsanzeige im Leitstand sowie verfügbare Satz-/Teilspielstände, Konflikthinweise und Schiedsrichter an laufenden Tischen. Geändert werden `app/src/lib/texte.ts`, `app/src/lib/ui/turnier/Leitstand.svelte` und `e2e/tests/leitstand.spec.ts`. Der gezielte Chromium-Test mit lokalem Turnier bestand auf Handy, Tablet und PC. Typprüfung, Build und 333 App-Tests sind grün. P2 bleibt für die weitere Überarbeitung der Tischdarstellung und die Online-Abnahme offen.
