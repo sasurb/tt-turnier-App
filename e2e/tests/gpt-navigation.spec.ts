@@ -42,3 +42,38 @@ test('GPT-Navigation und erreichbare Bereiche auf jedem Gerät', async ({ page }
   await expect(page.locator('html')).toHaveAttribute('data-farbschema', 'dunkel');
   await expect(nav).toHaveCSS('background-color', 'rgb(20, 36, 58)');
 });
+
+test('GPT-Formulare: Assistent auf kleinen und großen Geräten in beiden Farbschemata', async ({ page }, info) => {
+  await page.route(/api\/index\.php/, (r) => r.fulfill({ status: 404, json: { fehler: 'nicht_gefunden' } }));
+  await page.goto('./');
+  await page.getByTestId('neues-turnier').click();
+  const ass = page.getByTestId('assistent');
+  await expect(ass.getByTestId('assistent-schritt')).toContainText('Schritt 1 von 8');
+  if (info.project.name === 'handy') await page.setViewportSize({ width: 320, height: 640 });
+  await expect(ass.locator('.assistent-kopf')).toHaveCSS('background-color', 'rgb(20, 36, 58)');
+  await expect(ass.locator('.etappen .aktuell')).toHaveCount(1);
+  await expect(ass.locator('.etappen .erreicht')).toHaveCount(1);
+  await ass.getByTestId('assistent-weiter').click();
+  await expect(ass.getByRole('alert')).toBeVisible();
+  await page.getByLabel('Name des Turniers').fill('GPT Designprüfung Formular');
+  const ordner = 'bilder/' + info.project.name;
+  mkdirSync(ordner, { recursive: true });
+  for (const schema of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: schema });
+    await expect(page.locator('html')).toHaveAttribute('data-farbschema', schema === 'dark' ? 'dunkel' : 'hell');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    const zuKlein = await ass.locator('button:visible:not(.knopf-hilfe)').evaluateAll(els => els.filter(e => e.getBoundingClientRect().height < 44).length);
+    expect(zuKlein).toBe(0);
+    await page.screenshot({path: ordner + '/gpt-assistent-' + schema + '.png', fullPage:true});
+  }
+  await ass.getByTestId('assistent-weiter').click();
+  await expect(ass.locator('.etappen .erreicht')).toHaveCount(2);
+  await expect(ass.getByTestId('art-einzel')).toBeChecked();
+  await ass.getByTestId('art-doppel').check();
+  await expect(ass.getByTestId('art-doppel')).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({path: ordner + '/gpt-assistent-auswahl.png', fullPage:true});
+  await ass.getByRole('button', { name: 'Zurück', exact: true }).click();
+  await expect(page.getByLabel('Name des Turniers')).toHaveValue('GPT Designprüfung Formular');
+  await expect(ass.locator('.etappen .erreicht')).toHaveCount(1);
+});

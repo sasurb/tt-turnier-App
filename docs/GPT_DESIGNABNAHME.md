@@ -32,3 +32,9 @@ Legende: Teilpaket = bereits integrierte Einzelverbesserungen, noch keine vollst
 
 Die öffentliche GPT-Startseite (0200dab, API HTTP 200, eingerichtet=false, mail=false) bestand 14 tatsächliche Browserformate in [46850006925](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46850006925): 11 Chromium, 3 WebKit, Screenshots. Nur GET/HEAD im GPT-Pfad. Keine vollständige Rollen-/Turnierprüfung, keine Ersteinrichtung vorgenommen. Neues Design gpt.2 separat im Deployment 46849793260 prüfen. Die Ersteinrichtung muss mit dem separaten GPT-Einrichtungscode und einem geeigneten GPT-Administratorkonto erfolgen; keine Original-Zugangsdaten verwenden.
 
+
+## Folgepaket P1 – Formularaufbereitung (02.12.2026)
+
+- Turnierassistent: dunkler Fortschrittskopf im gemeinsamen Sport-Look, acht sichtbare Fortschrittssegmente, einspaltige Aktionszone auf kleinen Bildschirmen, zweispaltige Konkurrenz- und Spielsystemauswahl ab Tabletbreite. Schritte, Eingaben, Validierung und Weiter-/Zurück-/Schnellanlegen-Funktionen bleiben erhalten.
+- Turnierbeitritt: zusammengehörige Karten, hervorgehobene Turnierdaten, bei gefundenem Turnier zweispaltige Ansicht ab Tabletbreite; mobile Aktionen in voller Breite. Kennungsblöcke können innerhalb schmaler Container schrumpfen, unveränderte Eingabelogik.
+- Regression: bestehende Assistenten-Ablauftests bleiben erhalten; zusätzlicher Test für Fortschritt, Fehler, Auswahl, Rücknavigation, beide Farbschemata und 320px auf Chromium-Handy, plus Tablet, PC und WebKit. CI und Screenshot-Abnahme noch ausstehend; Beitritts- und übrige Formularvarianten weiterhin praktisch zu prüfen.
