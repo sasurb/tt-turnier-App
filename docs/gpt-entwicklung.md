@@ -30,3 +30,7 @@ Wiederaufnahme: PR 13 (privater GPT-Konfigurationspfad) geprüft und in main int
 ## Aktueller Fortschritt 02.12.2026
 
 P0: API erstmals auf Strato mit HTTP 200 nachgewiesen (0200dab, 46842340920 Versuch 3); DB_HOST und DB_NAME korrigiert. Ersteinrichtung und reale Rollen-/Isolationsabnahme bleiben offen. P1–P6: gemeinsame Integrationsprüfung zweimal 178/178 Browsertests erfolgreich, PR 12 in main fac3ace0 integriert, Veröffentlichung 46849793260 läuft. PR 14 ergänzt MySQL-Isolation mit 26 temporären Originalattrappen, auf vorherigem Stand vollständig geprüft, neue CI der Kombination erforderlich. P7: Online-Startseitenprüfung mit 14 Browserformaten vorbereitet und ausgelöst, noch nicht ausgewertet. Keine Meilensteine vor vollständiger Abnahme abhaken.
+
+## Ergänzung: durchgängige Modernisierung
+
+[GPT_DESIGNABNAHME.md](GPT_DESIGNABNAHME.md) ist die verbindliche Vollständigkeitsmatrix für alle bestehenden Komponenten und Unterbereiche. Mobile und Tablet gleichwertig gestalten; bereits integrierte Teilpakete nicht als vollständige Designabnahme werten. Gemeinsame responsive Navigation und Grundgestaltung werden auf gpt/p1-design-durchgaengig geprüft. Die Online-Startseitenprüfung für 0200dab war mit 14/14 erfolgreich, die GPT-Ersteinrichtung steht noch aus.

@@ -1,0 +1,34 @@
+# GPT-Designabnahme – alle Bereiche, alle Geräte
+
+Verbindliche Ergänzung zum Master-Entwicklungsauftrag vom 02.12.2026: Die GPT-Version erhält in **allen** vorhandenen Ansichten und Unterabschnitten eine zusammengehörige visuelle Sprache. Handy, Tablet und PC sind gleichwertige Ziele. Ein globaler Farbwechsel oder die Übernahme der bisherigen Desktop-Anordnung genügt nicht. Je Ansicht: tatsächlichen Bildschirm prüfen, Bedienabläufe erhalten, sinnvoll adaptieren, auf hellem und dunklem Schema prüfen. Keine künstlichen Kennzahlen und keine Veränderungen des Originals.
+
+Legende: Teilpaket = bereits integrierte Einzelverbesserungen, noch keine vollständige Abnahme. Prüfauftrag = visuell/funktional pro Unteransicht zu prüfen und erforderlichenfalls weiter zu gestalten. Die folgende Übersicht ist anhand der vorhandenen Svelte-Komponenten erstellt; versteckte, bedingte und rollenabhängige Ansichten sind ebenfalls einzubeziehen.
+
+| Paket | Ansichten / Unterbereiche | Stand / nächster Prüfauftrag |
+| --- | --- | --- |
+| P1 | Start, Kopf, Fuß, Login, Einrichtung, Meine Turniere | Teilpaket; gemeinsame Navigation und Designsystem in PR dieses Branches erweitert |
+| P1 | Neues Turnier, Beitreten, Registrieren, Aktivieren, Passwort vergessen/zurücksetzen, Einladung, Partner, BedingungenDialog, KennungFeld, PasswortFeld | Formulare, Zustände, Touch, Fokus, Dialoge |
+| P1 | Konto, Verwaltung, Sparte, Ausschuss, SparteVerteiler, Verteiler, VereinslistePflege, Pool, PoolVerwaltung | Übersicht, Tabellen/Karten, Filter, Aktionen, Rollen, Dialoge |
+| P1 | Hilfe, Handbuch, Kontakt, Impressum, Datenschutz, Bedingungen, Über, Spenden | Einheitliche Überschriften, Lesebreite, mobile Navigation, Urheberhinweise unverändert |
+| P1 | TurnierAnsicht, StatusAnzeige, Symbol, Hilfe, Meldung, GruppenMeldung, Mitmachen | Teilpaket für gemeinsame Navigation; sämtliche Meldungs- und Rollenvarianten prüfen |
+| P2 | Leitstand, Tische, TischFlaeche, PlanenDialog, Postfach, MitteilungKarte | Teilpaket; vollständige mobile/Tablet-Hallenübersicht, reale Daten, Bedienung und sämtliche Status prüfen |
+| P3 | SpieleListe, SpielKarte, ErgebnisDialog, BegegnungDialog, SchnellesSpiel | Teilpaket; alle Modi, Mannschaft, Sonderfälle, mobile Ergebnisdialoge und Fehlerzustände |
+| P4 | SpielerTab, SpielerForm, SpielerFilter, TeilnehmerJeKonkurrenz, AnmeldungTab, CheckinKonkurrenz, KasseTab, PraemieKarte | Teilpaket; vollständige Teilnehmer- und Kassenabläufe, Filter, kompakte Listen, mobile Formulare |
+| P4 | KonkurrenzenTab, KonkurrenzDetail, KonkurrenzForm, KonkurrenzMeldungen, KonkurrenzAuswahlWahl, MannschaftenMeldung, TeamKlassen, TtrGrenzenWahl, AuslosungVorschau, Stufenwechsel | Alle Konkurrenzformen, Phasenfortschritt, Start-/Übergangsaktionen, Optionen und Dialoge |
+| P4 | Zugaenge, KontoZugaenge, QrCode, TurnierEinstellungen, TurnierAngaben, Rundmail, Textbaustein | Verwaltung, Zugangsrechte, QR, Optionen, E-Mail deaktiviert belassen |
+| P5 | Tabellen, RundenTabelle, Turnierbaum, KoBaum, AppWertung, WertungAbgleich, WertungInfo, Einstufung, SkalaEinstellung | Teilpaket; komplette Tabellen-/Wertungsansichten und mobile Scrollbereiche |
+| P5 | LiveAnsicht, DruckAnsicht, DruckExport, ErgebnisVersand, SicherungLink, Wiederherstellen | Live groß/klein, Druckformat unverändert funktionsfähig, Export/Sicherung |
+| P6 | Zentrale, Geräteeinstellungen, Offline-/Synchronisationszustände | Teilpaket; alle Designvarianten, Verbindung, lokaler Betrieb, echte Mehrgeräteprüfung |
+
+## Vorgehen
+
+1. Gemeinsame Gestaltung (Navigation, Karten, Typografie, Dialograhmen, Meldungen, Touch) auf allen drei Geräteklassen. Nicht einheitlich vergrößern oder verkleinern, sondern Layout gezielt anpassen. Neue gemeinsame Navigation: PC Seitenleiste, Tablet adaptives 3-/4-Spalten-Raster, Smartphone 2-Spalten-Raster mit weiterhin erreichbarem Mehr-Menü; keine überlappende Sticky-Navigation.
+2. Pro Paket fehlende Unteransichten anhand dieser Matrix bearbeiten. Unnötige Umbauten vermeiden, wenn eine Komponente bereits dem Design entspricht, aber Abnahme anhand Screenshots und realer Bedienung dokumentieren.
+3. Je relevanter Ansicht alle berechtigten Rollen, schmale 320px-Ansicht, gängige Handy-/Tablet-Hoch- und Querformate, Desktop, hell/dunkel, Touch-Ziele, Tastatur/Fokus, Formularfehler, leere und gefüllte Zustände prüfen. Sonderregeln für Druck und Live erhalten.
+4. Bestehende Tests und Rechte nicht abschwächen. Screenshots in CI-Artefakten dokumentieren; tatsächlichen getesteten Commit, Gerät und Datenzustand nennen. Ein grüner Funktionscheck ist nicht automatisch eine visuelle Abnahme.
+5. Erst nach bestandener CI und veröffentlichter praktischer Gesamtprüfung pro Zeile den Abnahmestand ändern. Kein Meilenstein vollständig erledigt, solange Unteransichten fehlen.
+
+## Online-Stand
+
+Die öffentliche GPT-Startseite (0200dab, API HTTP 200, eingerichtet=false, mail=false) bestand 14 tatsächliche Browserformate in [46850006925](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46850006925): 11 Chromium, 3 WebKit, Screenshots. Nur GET/HEAD im GPT-Pfad. Keine vollständige Rollen-/Turnierprüfung, keine Ersteinrichtung vorgenommen. Neues Design gpt.2 separat im Deployment 46849793260 prüfen. Die Ersteinrichtung muss mit dem separaten GPT-Einrichtungscode und einem geeigneten GPT-Administratorkonto erfolgen; keine Original-Zugangsdaten verwenden.
+

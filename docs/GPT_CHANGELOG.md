@@ -60,3 +60,9 @@
 - 70b4763: beide vollständigen CI-Läufe grün, je 178/178 Browserprüfungen. PR 12 in main fac3ace0 integriert; neuer Main-Workflow läuft, noch kein Nachweis der Veröffentlichung von gpt.2.
 - DB_HOST und DB_NAME vom Betreiber korrigiert. Strato-Upload 46842340920 Versuch 3: API HTTP 200, Webseite und Version bestätigt. Letzter bestätigter Online-Code 0200dab.
 - PR 14: zusätzlicher MySQL-Isolationstest mit 26 temporären Originalattrappen im lokalen CI-Schema. PHP 8.1 und 8.3 jeweils 629 SQLite- und 664 MySQL-Prüfungen ohne Fehler; keine produktiven Originaldaten verwendet. Kombination mit aktuellem main erneut in CI.
+
+## Nächstes Designpaket · gemeinsame Gestaltung auf allen Geräten (in Prüfung)
+
+- Einheitliche dunkelblaue Navigation mit aktivem blauem Reiter: PC-Seitenleiste, Tablet-3-/4-Spalten-Raster, Smartphone-2-Spalten-Raster mit Mehr-Menü; unveränderte Berechtigungen und Navigationsziele.
+- Konsistente Turnierkopf-/Teilnehmerreiter, gemeinsame Überschriften, Karten, Dialograhmen, Meldungen, Tablet-Kacheln und Fußleiste. Neue Kontrast- und Browser-Navigationstests, CI noch nicht bestätigt.
+- Vollständigkeitsmatrix für sämtliche UI-Bereiche in GPT_DESIGNABNAHME.md. Öffentliche Startseite 0200dab in 14 realen Browserformaten geprüft, keine Ersteinrichtung.
