@@ -13,6 +13,7 @@
     label,
     aktion = null,
     leerText = null,
+    details = [],
   }: {
     anzeige: TischAnzeige;
     /** Vorlesetext (und Knopfname, wenn antippbar) */
@@ -20,6 +21,8 @@
     aktion?: (() => void) | null;
     /** Text auf einem freien Tisch ohne letztes Spiel, z. B. „Spiel aufrufen“ für Leitung/Helfer */
     leerText?: string | null;
+    /** Optionale Kurzform- und Vereinsinformationen im Leitstand. */
+    details?: { verein: string; farbe: string; titel: string }[];
   } = $props();
 
   const zeitText = $derived(
@@ -37,7 +40,8 @@
   {#if seiten}
     {#each seiten as s, i (i)}
       <span class="seite" class:rechts={i === 1}>
-        <span class="nm">{s.name}</span>
+        <span class="nm" title={details[i]?.titel ?? s.name}>{s.name}</span>
+        {#if details[i]?.verein}<span class="verein"><i style="background:{details[i]?.farbe}" aria-hidden="true"></i>{details[i]?.verein}</span>{/if}
         <span class="zahl">{s.zahl ?? ''}</span>
         <span class="saetze">{unten ? unten[i] : s.saetze.join(' · ')}</span>
       </span>
@@ -69,12 +73,13 @@
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
     align-items: stretch;
     justify-content: stretch;
     gap: 0;
     width: 100%;
     aspect-ratio: 12 / 5;
-    min-height: 6.6em;
+    min-height: 8em;
     margin: 0.35em 0;
     padding: 0;
     border: 0.18em solid var(--tt-kante);
@@ -87,7 +92,7 @@
     text-align: left;
     overflow: hidden;
   }
-  button.tt { cursor: pointer; min-height: 6.6em; }
+  button.tt { cursor: pointer; min-height: 8em; }
   button.tt:hover { background: var(--tt-flaeche); filter: brightness(1.08); }
   button.tt:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
   /* Mittellinie (längs) */
@@ -98,11 +103,13 @@
   .seite { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 0.1em; min-width: 0; padding: 0.4em 0.75em 0.45em 0.55em; }
   .seite.rechts { align-items: flex-end; text-align: right; padding: 0.4em 0.55em 0.45em 0.75em; }
   .nm { font-weight: 700; font-size: 0.92em; line-height: 1.2; max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .seite:first-child .nm { padding-right: 0.9em; }
+  .seite:not(.rechts) .nm { padding-right: 0.9em; }
+  .verein { font-size: .66em; color: var(--tt-schrift-leise); display: flex; align-items: center; gap: .28em; max-width: 100%; overflow-wrap: anywhere; }
+  .verein i { width: .68em; height: .68em; border: 1px solid currentColor; border-radius: 2px; flex: none; }
   .seite.rechts .nm { padding-left: 0.9em; }
   .zahl { font-size: 1.9em; font-weight: 800; line-height: 1; min-height: 1em; }
   .saetze { font-size: 0.74em; line-height: 1.25; color: var(--tt-schrift-leise); max-width: 100%; overflow-wrap: anywhere; min-height: 1.25em; }
-  .zeit { position: absolute; bottom: 0.3em; left: 50%; transform: translateX(-50%); z-index: 2; background: var(--tt-flaeche); color: var(--tt-schrift-leise); padding: 0 0.4em; border-radius: 0.3em; font-size: 0.72em; white-space: nowrap; }
+  .zeit { grid-column: 1 / -1; grid-row: 2; justify-self: center; z-index: 2; background: var(--tt-flaeche); color: var(--tt-schrift-leise); padding: .18em .4em; border-radius: .3em; font-size: .72em; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
   .mitte { grid-column: span 2; align-self: end; justify-self: center; z-index: 2; margin-bottom: 0.45em; background: var(--tt-flaeche); padding: 0 0.5em; border-radius: 0.3em; font-weight: 600; }
 
   .tt.frei { --tt-flaeche: var(--flaeche); --tt-linie: var(--blau); --tt-linie-halb: color-mix(in srgb, var(--blau) 35%, transparent); --tt-schrift: var(--text); --tt-schrift-leise: var(--leise); border-style: dashed; }

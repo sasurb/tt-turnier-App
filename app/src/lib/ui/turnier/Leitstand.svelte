@@ -22,7 +22,8 @@
   import { gruppenName, kuerzelVon, spielerName, uhrzeitText, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
   import { alleOffenenAufgerufenen, inPause, spielerVon, TISCHPLAN_MAX_FELDER, TISCHPLAN_MAX_SPALTEN, tischplanLesen, type TurnierZustand } from '../../engine/zustand';
   import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
-  import { tischAnzeige } from '../../engine/tischanzeige';
+  import { tischAnzeigen, type TischAnzeige } from '../../engine/tischanzeige';
+  import TischFlaeche from './TischFlaeche.svelte';
   import { automatik, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { alsEineAktion } from '../../aktion';
   import { dauerText, filtern, kategorienVon, kontext, kurzNamenVon, mindestpauseWahl, seitenWartezeit, spaltenVerteilen, vereinVon, wartezeitBei, zeilenVon, type Sortierung } from '../../spielerliste';
@@ -215,6 +216,13 @@
 
   /* ---------- Tische ---------- */
   const tischListe = $derived(tische(z));
+  const tischBilder = $derived(new Map(tischAnzeigen(z, tischListe, jetzt).map(a => [a.nr, a])));
+  function grafik(a: TischAnzeige): TischAnzeige {
+    // Die gewählte Namensform des Leitstands bleibt auch auf der Spielfläche erhalten.
+    const s = a.spiel ?? a.zuletzt;
+    if (!s || !a.a || !a.b) return a;
+    return { ...a, a: { ...a.a, name: seiteText(s, 'a').name }, b: { ...a.b, name: seiteText(s, 'b').name } };
+  }
   /** Ab 0.23: Anordnung wie in der Halle (Hallenplan der Leitung) oder der Reihe nach in `reihen` Reihen */
   const anordnung = $derived(tischAnordnung(z.tischplan, tischListe, Math.ceil(tischListe.length / ansicht.reihen)));
   const spalten = $derived(anordnung.spalten);
@@ -787,12 +795,16 @@
             {@const eigen = tischKonkurrenzVon(z, t.nr)}
             {@const eigenK = eigen ? z.konkurrenzen[eigen]! : null}
             {@const seit = s ? minutenSeit(s.gestartet ?? s.aufgerufen) : 0}
-            {@const anzeige = s ? tischAnzeige(z, t, jetzt) : null}
+            {@const anzeige = tischBilder.get(t.nr)!}
+            {@const bild = grafik(anzeige)}
+            {@const sichtbar = s ?? anzeige.zuletzt}
+            {@const details = sichtbar ? SEITEN.map(seite => ({ ...seiteText(sichtbar, seite), verein: mitVerein ? seiteText(sichtbar, seite).verein : '' })) : []}
+            {@const prognose = s ? plan.spiele.get(`${s.konkurrenz}/${s.id}`) : null}
             <li
               class="kachel {zst}"
               class:ziel={ziehen?.ziel === t.nr && zst !== 'lauf' && zst !== 'gesperrt'}
               class:entfaellt={t.entfaellt}
-              class:strittig={anzeige?.hinweis === 'strittig'}
+              class:strittig={anzeige.hinweis === 'strittig'}
               data-ls-tisch={t.nr}
               data-testid="ls-tisch-{t.nr}"
               aria-label={T.leitstand.tischAria(t.nr, zst === 'frei' ? T.leitstand.zustandFrei : zst === 'auf' ? T.leitstand.zustandAufgerufen(dauerText(seit)) : zst === 'lauf' ? T.leitstand.zustandLaeuft(dauerText(seit)) : T.leitstand.zustandGesperrt, s ? paarText(s) : '', eigenK?.einst.name ?? null)}
@@ -818,19 +830,17 @@
                   <span>{zst === 'frei' ? T.leitstand.frei : zst === 'auf' ? T.leitstand.aufgerufen : zst === 'lauf' ? T.leitstand.laeuft : T.leitstand.gesperrt}</span>
                   {#if s}<span class="seit" data-testid="ls-seit-{t.nr}">{T.leitstand.seit(dauerText(seit))}</span>{/if}
                 </div>
+                <TischFlaeche anzeige={bild} {details} label={sichtbar ? `${T.tische.tisch(t.nr)}: ${anzeige.zuletzt ? T.tische.zuletzt + ' ' : ''}${paarText(sichtbar)}${anzeige.a?.zahl != null && anzeige.b?.zahl != null ? ', ' + anzeige.a.zahl + ' : ' + anzeige.b.zahl : ''}` : T.tische.tisch(t.nr)} />
+                {#if anzeige.hinweis === 'strittig'}
+                  <span class="konflikt">{T.leitstand.ergebnisStrittig}</span>
+                {:else if anzeige.hinweis === 'zu_bestaetigen'}
+                  <span class="satzstand">{T.tische.zuBestaetigen}</span>
+                {/if}
                 {#if s}
                   <div class="k-inhalt">
                     <div class="namen">
-                      {#each SEITEN as seite (seite)}
-                        {@const x = seiteText(s, seite)}
-                        <span class="seite" title={x.titel}><i style="background:{x.farbe}"></i><span class="nm">{x.name}</span>{#if mitVerein && x.verein}<small>{x.verein}</small>{/if}</span>
-                      {/each}
                       <span class="konk" title={ortLang(s)}>{ortLang(s)}</span>
-                      {#if anzeige?.hinweis === 'strittig'}
-                        <span class="konflikt">{T.leitstand.ergebnisStrittig}</span>
-                      {:else if anzeige?.a?.zahl != null && anzeige?.b?.zahl != null}
-                        <span class="satzstand">{z.konkurrenzen[s.konkurrenz]!.einst.art === 'mannschaft' ? T.leitstand.teilspielstand : T.leitstand.satzstand} <strong>{anzeige.a.zahl} : {anzeige.b.zahl}</strong></span>
-                      {/if}
+                      {#if prognose?.laeuft}<span class="prognose" data-testid="ls-tisch-prognose-{t.nr}">{T.leitstand.tischFreiAb(uhrzeitText(prognose.ende))}</span>{/if}
                       {#if s.schiri}<span class="klein-hinweis">{T.spiele.schiri(s.schiri.name)}</span>{/if}
                       {#if s.tisch2}<span class="klein-hinweis">{T.tische.mitTisch(s.tisch === t.nr ? s.tisch2 : s.tisch!)}</span>{/if}
                     </div>
@@ -847,6 +857,7 @@
                   </div>
                   {#if t.entfaellt}<span class="klein-hinweis fett">{T.leitstand.entfaelltNachSpiel}</span>{/if}
                 {:else if zst === 'frei'}
+                  {#if anzeige.zuletzt}<span class="konk">{T.tische.zuletzt}: {ortLang(anzeige.zuletzt)}</span>{/if}
                   <span class="frei-text">{T.leitstand.wartetAuf(eigenK?.einst.name ?? null)}</span>
                   <span class="klein-hinweis">{T.leitstand.hierherZiehen}</span>
                 {:else if leitung}
@@ -1109,7 +1120,7 @@
   /* Tische */
   .tische-karte, .spiele-karte { background: #fff; border: 2px solid var(--ls-linie); border-radius: 14px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .kacheln { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--spalten), minmax(0, 1fr)); gap: 10px; }
-  .kachel { min-width: 0; border: 3px solid; border-radius: 12px; overflow: hidden; display: flex; outline: 4px solid transparent; outline-offset: 3px; }
+  .kachel { min-width: 0; border: 3px solid; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; outline: 4px solid transparent; outline-offset: 3px; }
   .kachel.ziel { outline: 4px dashed #1d4ed8; }
   .luecke { min-height: 2rem; border: 2px dashed #e2e8f0; border-radius: 12px; }
   /* Hallenplan bearbeiten */
@@ -1126,7 +1137,9 @@
   .kachel.auf { border-color: #ca8a04; background: #fefce8; --band: #facc15; --band-text: #1c1917; --status: #713f12; }
   .kachel.lauf { border-color: #b91c1c; background: #fef2f2; --band: #b91c1c; --band-text: #fff; --status: #991b1b; }
   .kachel.gesperrt { border-color: #64748b; background: #f1f5f9; --band: #64748b; --band-text: #fff; --status: #334155; }
-  .band { flex: none; width: 64px; box-sizing: border-box; background: var(--band); color: var(--band-text); display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 5px; }
+  .band { flex: none; box-sizing: border-box; background: var(--band); color: var(--band-text); display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px; }
+  .band .kwahl { width: auto; min-width: 4rem; max-width: 70%; padding: 0 8px; }
+  .prognose { font-size: .79rem; color: #1d4ed8; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .nr { font-size: 2rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; padding-top: 2px; }
   .kwahl { position: relative; display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; min-height: 44px; margin: 0; border-radius: 8px; background: #fff; color: #0f172a; font-weight: 800; font-size: 0.82rem; cursor: pointer; overflow: hidden; }
   .kwahl:focus-within { outline: 3px solid #1d4ed8; outline-offset: 2px; }
@@ -1216,7 +1229,6 @@
     .zahnrad-ort { position: static; }
     .menue { left: 10px; right: 10px; width: auto; top: calc(100% - 4px); }
     .kacheln { grid-template-columns: repeat(min(var(--spalten), 2), minmax(0, 1fr)); gap: 8px; }
-    .band { width: 54px; }
     .nr { font-size: 1.6rem; }
     .liste { flex-direction: column; }
     .schiene { order: -1; width: auto; max-height: none; flex-direction: row; flex-wrap: wrap; border-left: 0; border-bottom: 2px solid #e2e8f0; }
@@ -1226,6 +1238,9 @@
     .seg-reihe.tabs .seg:first-child { border-radius: 10px 10px 0 0; margin-top: 0; }
     .seg-reihe.tabs .seg:last-child { border-radius: 0 0 10px 10px; }
     .schiene button { min-width: 48px; flex: 0 0 auto; padding: 4px 8px; }
+  }
+  @media (max-width: 480px) {
+    .kacheln:not(.plan-raster) { grid-template-columns: minmax(0, 1fr); }
   }
   .gpt-kennzahlen { background: #fff; border: 1px solid var(--ls-linie); border-radius: 12px; padding: 10px 12px; }
   .gpt-kennzahlen summary { cursor: pointer; font-weight: 700; color: #334155; min-height: 44px; padding-top: 8px; }

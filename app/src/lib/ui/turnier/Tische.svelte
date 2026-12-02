@@ -8,7 +8,7 @@
   import { gelernteSatzMinuten, zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
   import { spielerVon, type TurnierZustand } from '../../engine/zustand';
   import { Ansager, ansageText, aufrufeVon, neueAufrufe, type AufrufGeraet } from '../../ansage';
-  import { tischAnzeige, zuletztText, type TischAnzeige } from '../../engine/tischanzeige';
+  import { tischAnzeigen, zuletztText, type TischAnzeige } from '../../engine/tischanzeige';
   import Hilfe from '../Hilfe.svelte';
   import { mindestpauseWahl } from '../../spielerliste';
   import TischFlaeche from './TischFlaeche.svelte';
@@ -62,7 +62,7 @@
   let fehler = $state('');
 
   /* ---------- Grafische Tischübersicht (V-010) ---------- */
-  const anzeigen = $derived(liste.map((t) => tischAnzeige(z, t, jetzt)));
+  const anzeigen = $derived(tischAnzeigen(z, liste, jetzt));
   /** Tisch, dessen Funktionsauswahl offen ist */
   let auswahl = $state<number | null>(null);
   let auswahlDialog: HTMLDialogElement | undefined = $state();

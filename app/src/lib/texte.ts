@@ -2532,6 +2532,7 @@ export const T = {
     ergebnisStrittig: 'Ergebnis strittig',
     satzstand: 'Satzstand',
     teilspielstand: 'Teilspielstand',
+    tischFreiAb: (uhr: string) => `Voraussichtlich frei ab ${uhr} Uhr`,
 
     titel: 'Leitstand',
     kurz: 'Alles auf einen Blick: Tische, offene Spiele, Spieler und fehlende Ergebnisse.',

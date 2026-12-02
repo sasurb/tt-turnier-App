@@ -140,6 +140,8 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   const t1 = ls.getByTestId('ls-tisch-1');
   await expect(t1).toHaveClass(/\bauf\b/);
   await expect(t1).toContainText('Aufgerufen');
+  await expect(t1.getByTestId('tischflaeche')).toHaveClass(/aufgerufen/);
+  await expect(t1.getByTestId('ls-tisch-prognose-1')).toContainText('Voraussichtlich frei ab');
   // Kacheln zeigen „Vorname N.“ (ab 0.21)
   for (const n of namen) await expect(t1).toContainText(n.replace(/^(\S+) (\S).*$/, '$1 $2.'));
   await expect(page.getByTestId('ls-meldung')).toContainText('Tisch 1:');
@@ -152,6 +154,7 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   // Start (Spielzettel ausgegeben) → rot; Spielende → Tisch frei, Ergebnis fehlt
   await t1.getByTestId('ls-start-1').click();
   await expect(t1).toHaveClass(/\blauf\b/);
+  await expect(t1.getByTestId('tischflaeche')).toContainText(/läuft/);
   await expect(liste.getByText('Spielt an Tisch 1').first()).toBeVisible();
   await t1.getByTestId('ls-ende-1').click();
   await expect(t1).toHaveClass(/\bfrei\b/);
@@ -172,6 +175,15 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await expect(page.getByTestId('ls-tab-ergebnisse')).toHaveText('Ergebnisse eintragen (0 fehlen)');
   await expect(ls.getByTestId('ls-ergebnisse')).toContainText('Eingetragen');
   await expect(kennzahlen.locator('progress')).toHaveAttribute('value', '1');
+  const letzteFlaeche = t1.getByTestId('tischflaeche');
+  await expect(letzteFlaeche).toHaveClass(/frei/);
+  await expect(letzteFlaeche.locator('.zahl').first()).toHaveText('3');
+  await expect(letzteFlaeche.locator('.zahl').last()).toHaveText('0');
+  await expect(letzteFlaeche.locator('.saetze').first()).toHaveText('11 · 11 · 11');
+  await expect(letzteFlaeche.locator('.saetze').last()).toHaveText('8 · 8 · 8');
+  await expect(letzteFlaeche).toContainText(/beendet/);
+  await layoutPruefen(page,ls);
+  await bild(page,'72a-leitstand-letztes-ergebnis');
   await page.getByTestId('ls-tab-offen').click();
 
   // Pause: Eva für 10 Minuten → ihre Spiele rot, nicht aufrufbar; × beendet die Pause

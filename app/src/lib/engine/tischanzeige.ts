@@ -90,7 +90,23 @@ function minutenSeit(iso: string | null | undefined, jetzt: number): number | nu
   return Number.isNaN(t) ? null : Math.max(0, Math.floor((jetzt - t) / 60_000));
 }
 
-export function tischAnzeige(z: TurnierZustand, t: TischStand, jetzt: number): TischAnzeige {
+/** Alle Tischflächen in einem Durchgang: letzte Ergebnisse einmal statt je freiem Tisch suchen. */
+export function tischAnzeigen(z: TurnierZustand, liste: readonly TischStand[], jetzt: number): TischAnzeige[] {
+  const freie = new Set(liste.filter(t => !t.spiel && !t.gesperrt).map(t => t.nr));
+  const letzte = new Map<number, Spiel>();
+  if (freie.size) for (const s of alleSpiele(z)) {
+    if (s.status !== 'gespielt' || !s.eintrag || s.ergebnis?.art === 'kampflos') continue;
+    if (!(jetzt - Date.parse(s.eintrag.zeit) <= ZULETZT_MINUTEN * 60_000)) continue;
+    for (const nr of [tischVon(s), s.tisch2, s.ende?.tisch2]) {
+      if (nr == null || !freie.has(nr)) continue;
+      const vorher = letzte.get(nr);
+      if (!vorher || vorher.eintrag!.zeit < s.eintrag.zeit) letzte.set(nr, s);
+    }
+  }
+  return liste.map(t => tischAnzeige(z, t, jetzt, letzte.get(t.nr) ?? null));
+}
+
+export function tischAnzeige(z: TurnierZustand, t: TischStand, jetzt: number, letztes?: Spiel | null): TischAnzeige {
   const leer: TischAnzeige = {
     nr: t.nr, zustand: t.gesperrt ? 'gesperrt' : 'frei', hinweis: null, spiel: null, aufgerufen: false, ort: null, a: null, b: null,
     teilspiel: null, aufstellungFehlt: false, minuten: null, zuletzt: null, andererTisch: null,
@@ -98,7 +114,7 @@ export function tischAnzeige(z: TurnierZustand, t: TischStand, jetzt: number): T
   const s = t.spiel;
   if (!s) {
     if (t.gesperrt) return leer;
-    const zuletzt = zuletztAmTisch(z, t.nr, jetzt);
+    const zuletzt = letztes === undefined ? zuletztAmTisch(z, t.nr, jetzt) : letztes;
     if (!zuletzt) return leer;
     const [a, b] = seitenAusErgebnis(z, zuletzt);
     return { ...leer, zuletzt, a, b, hinweis: hinweisVon(zuletzt.stand, zuletzt.eintrag), minuten: minutenSeit(zuletzt.eintrag?.zeit, jetzt) };

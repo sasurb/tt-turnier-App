@@ -56,3 +56,7 @@ Die öffentliche GPT-Startseite (0200dab, API HTTP 200, eingerichtet=false, mail
 ## CI-Folgeprüfung 02.12.2026
 
 PR 18: Windows-Paket 46879452776 und Android 46879452656 erfolgreich; vollständiger Testlauf 46879452576: fünf Fach-/Server-/App-Jobs grün, Browser 193/194. Alle vier Feldkoordinaten-Tests bestanden. Ein verbleibender 320px-Überlauf in Konto (6px). Im Folgepaket Kopf, Kontokarten und mehrteilige Zusammenfassungen flexibler gemacht, Diagnose mit überstehenden Elementen ergänzt; Ursache noch nicht anhand Trace bewiesen, erneute CI erforderlich. Keine Sichtabnahme oder Veröffentlichung.
+
+## Hallenübersicht – gemeinsames Tischmodell (Folgepaket nach Umbenennung)
+
+Leitstand verwendet die bereits vorhandene grafische Tischfläche mit der gewählten Namensform und optionalen Vereinsinformationen, Zeit und Ergebnissen. Freie Tische zeigen das letzte Ergebnis wie in der Tischübersicht (30 Minuten), ohne die Aufrufmöglichkeit zu blockieren; strittige/vorläufige Ergebnisse bleiben gekennzeichnet. Aktive Tische zeigen die voraussichtliche Freigabezeit aus der phasenabhängigen Zeitplanung. Tischkopf oben, schmale Smartphone-Ansicht einspaltig, übrige Hallenplan-Reihenfolge und Bedienaktionen unverändert. Letzte Ergebnisse werden je Zustand in einem Durchgang gesammelt statt je freiem Tisch. Regression vergleicht Einzel-/Sammelabfrage und prüft auf allen Browserprofilen Aufruf, Start, Prognose, Satzpunkte und Spielende. Neue CI und visuelle Abnahme ausstehend; keine Live-Punktestandseingabe, keine Stationsimplementierung.
