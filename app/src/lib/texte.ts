@@ -92,7 +92,7 @@ export const T = {
     onlineEmail: 'E-Mail des Online-Kontos',
     onlinePasswort: 'Passwort',
     onlineAdresse: 'Adresse des Online-Servers',
-    onlineAdresseHilfe: 'Nur ändern, wenn du einen eigenen Server betreibst.',
+    onlineAdresseHilfe: 'Diese GPT-Zentrale verbindet sich ausschließlich mit dem GPT-Online-Server.',
     onlineVerbinden: 'Verbinden',
     onlineVerbindenHinweis: 'Dafür braucht dieses Gerät gerade Internet (z. B. mobile Daten).',
     onlineVerbunden: (name: string, mail: string) => `Verbunden mit ${name} (${mail}).`,

@@ -27,3 +27,7 @@ Vorhanden: Android-Hülle mit Hotspot/LocalOnlyHotspot, Vordergrunddienst und Ja
 ## D – Abnahmekriterien
 
 PHP- und Java-API-Tests, parallele Eingaben und atomare Bestätigung, falsche/fremde Kennungen, Rechteumgehung, Reload/Navigation, Verbindungsabbruch und Wiederanlauf, Dauergrenzen, Ablauf/Spielaufruf, Mannschaftsführer/Begleiter-Zuordnung, keine Geheimnisse in URLs/Logs/Screenshots. Geräte 320px, Smartphone/Tablet Hoch-/Querformat, PC, hell/dunkel; realer Android-Hotspot und Reiserouter ohne Internet mit mindestens zwei Clientgeräten. Stationen erst nach vollständiger fachlicher und technischer Abnahme freigeben.
+
+## Erstes technisches Offline-Teilpaket
+
+Eigene Android-Paketkennung, Teilen-Provider, Name und Beenden-Aktion; Java-Kern standardmäßig ausschließlich GPT-API, Original-/Fremd-URL und HTTP-Weiterleitungen werden abgelehnt. Nur der explizite lokale PHP-Kerntest darf seine Loopback-Testadresse verwenden. Windows-CI baut ein portables ZIP mit Java-Laufzeit (Windows x64), lokalem Server, Web-App und Startskript; Smoke-Test mit lokalem HTTP. Noch kein veröffentlichtes Release, kein realer Hotspot-/Reiserouter-Test. Signatur und Mehrgeräteabnahme bleiben offen.

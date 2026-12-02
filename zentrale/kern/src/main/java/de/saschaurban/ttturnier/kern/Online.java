@@ -39,6 +39,7 @@ public class Online {
      * Antwort ist das JSON-Objekt; bei HTTP ≥ 400 wird {@link Fehler} geworfen.
      */
     public Map<String, Object> rufe(String basis, String route, Map<String, String> query, Object rumpf, String token) throws Fehler {
+        if (!Zentrale.onlineAdresseErlaubt(basis)) throw new Fehler("ungueltig", "Nur die GPT-Online-API ist erlaubt.", 400);
         StringBuilder u = new StringBuilder(basis).append(basis.contains("?") ? '&' : '?').append("r=").append(kodieren(route));
         if (query != null) for (Map.Entry<String, String> e : query.entrySet()) {
             u.append('&').append(kodieren(e.getKey())).append('=').append(kodieren(e.getValue()));
@@ -46,6 +47,7 @@ public class Online {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(u.toString()).openConnection();
+            c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(zeitlimitMs);
             c.setReadTimeout(zeitlimitMs * 3);
             c.setUseCaches(false);
@@ -63,6 +65,7 @@ public class Online {
                 c.setRequestMethod("GET");
             }
             int status = c.getResponseCode();
+            if (status >= 300 && status < 400) throw new Fehler("ungueltig", "Weiterleitung der GPT-API wurde abgelehnt.", status);
             InputStream ein = status >= 400 ? c.getErrorStream() : c.getInputStream();
             String text = ein == null ? "" : lesen(ein);
             Map<String, Object> daten;
