@@ -113,3 +113,7 @@ Nutzer hat nochmals ausdrücklich alle Bereiche und Abschnitte sowie eine gleich
 Betreiber meldet SFTP_ZIEL_WEB auf saschaurban/tt-turnier-app geändert. Neuer Repository-Name sasurb/tt-turnier-App; keine alte URL-Weiterleitung nötig. PR 20 enthält die aktualisierte Deployment-Sperre anhand Repository-ID und Name. Historische Prüfstände beziehen sich auf die damaligen Adressen. Veröffentlichung erst nach CI; keine Originaldaten verändern.
 
 Aktualisierung der Zieladresse: Betreiber hat `SFTP_ZIEL_WEB` auf `saschaurban/tt-turnier-app` geändert. Öffentliche URL lautet `https://www.saschaurban.de/saschaurban/tt-turnier-app/`. Die Zieladresse ist in Workflow und Zentrale angepasst. Neue CI erforderlich; noch keine Veröffentlichung.
+
+## Veröffentlichungsdiagnose – zusätzliche Verzeichnisebene
+
+PR 21 integriert: main 4088a523, vollständige Tests erfolgreich, Stationen weiterhin separat in PR 22. Deployment 46924698305: Dateien per SFTP hochgeladen, aber gewünschte URL HTTP 404. Betreiber bestätigt die kurze URL /tt-turnier-app/ als erreichbar. Domain-Root ist saschaurban; korrigierter physischer Zielpfad `saschaurban/saschaurban/tt-turnier-app`, bisheriges Secret bleibt als fest zugelassener Übergangswert gültig. PHP-Serververknüpfung vier Ebenen und lokaler Strukturtest vor Upload. Keine Änderung an Original, Domainzuordnung oder alten öffentlichen Ordnern. Erneute Veröffentlichung und HTTP-Prüfung ausstehend.
