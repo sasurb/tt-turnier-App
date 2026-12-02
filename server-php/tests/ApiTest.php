@@ -117,6 +117,22 @@ function ereignis(string $id, string $art = 'test.notiz', array|object $daten = 
     return ['id' => $id, 'art' => $art, 'daten' => (object)$daten, 'zeit' => '2026-11-13T10:00:00.000Z', 'geraet' => 'geraet-a'];
 }
 
+echo "GPT-Konfigurationspfad\n";
+$konfigVorher = getenv('TT_CONFIG');
+$konfigGpt = tempnam(sys_get_temp_dir(), 'ttgpt-cfg-');
+$konfigEntwicklung = tempnam(sys_get_temp_dir(), 'ttgpt-test-');
+try {
+    file_put_contents($konfigGpt, "<?php return ['db' => ['dsn' => 'sqlite:gpt-test']];");
+    file_put_contents($konfigEntwicklung, "<?php return ['db' => ['dsn' => 'sqlite:entwicklung-test']];");
+    putenv('TT_CONFIG=' . $konfigEntwicklung);
+    pruefe(TtTurnier\konfiguration($konfigGpt)['db']['dsn'] === 'sqlite:gpt-test', 'installiertes Paket nutzt seinen privaten GPT-Konfigurationspfad');
+    pruefe(TtTurnier\konfiguration()['db']['dsn'] === 'sqlite:entwicklung-test', 'lokale Entwicklung kann TT_CONFIG verwenden');
+} finally {
+    putenv($konfigVorher === false ? 'TT_CONFIG' : 'TT_CONFIG=' . $konfigVorher);
+    unlink($konfigGpt);
+    unlink($konfigEntwicklung);
+}
+
 echo "Geschützte GPT-Verbindungsdiagnose\n";
 $serverVorher = $_SERVER;
 $queryVorher = $_GET;
