@@ -1,14 +1,14 @@
 # GPT-Übergabe
 
-Stand 02.12.2026 · P0: Strato-Diagnose und technische Stabilität
+Stand 02.12.2026 · P0 und P7: Wiederaufnahme im normalen Chat
 
 | Stand | Wert |
 | --- | --- |
 | Arbeitsbranch | `gpt/p7-pruefstand`, gemeinsamer Prüfstand für P1–P7 |
-| Letzter vollständig geprüfter Anwendungsstand in CI | `b154941` auf `main`, einschließlich PR 7 zur MySQL-Diagnose |
-| Letzte bestätigte Strato-Version | `7b70202`, SFTP und statische Inhalte vorhanden. API liefert HTTP 500. |
-| Pull Requests | Nr. 2, 3 und 7 integriert. Die Änderungen aus Nr. 4–6 und 8–11 liegen außerdem im gemeinsamen Prüfstand. |
-| Veröffentlichungen | [`7b70202`: Upload erfolgreich, API-Prüfung fehlgeschlagen](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46834914319). Der Main-Workflow für `b154941` prüft die genauere Verbindungsdiagnose. |
+| Letzter vollständig geprüfter Anwendungsstand in CI | `0200dab` auf `main` (PR 13: zwei vollständige erfolgreiche PR-Tests für `9953a94`; Main-Deployment läuft) |
+| Letzte bestätigte Strato-Version | `b154941`, statische Inhalte und SFTP bestätigt; API HTTP 500, DNS-/Hostnamenauflösung. |
+| Pull Requests | Nr. 2, 3, 7 und 13 integriert. Nr. 12 ist der gemeinsame Integrations-PR; Nr. 4–6 und 8–11 bleiben als Teilpaket-PRs offen, nicht einzeln mergen. |
+| Veröffentlichungen | [`7b70202`: Upload erfolgreich, API-Prüfung fehlgeschlagen](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46834914319). [Main 46837874150](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46837874150): CI und Upload grün, API 500 (`hostname_aufloesung`). [Main 46842340920](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46842340920) für `0200dab` läuft. |
 
 ## Abgeschlossen und geprüft
 
@@ -26,11 +26,11 @@ Stand 02.12.2026 · P0: Strato-Diagnose und technische Stabilität
 
 ## Nächste Schritte und Mitwirkung
 
-1. Den Main-Workflow für `b154941` auswerten. Bei HTTP 500 den geschützten Verbindungsgrund auslesen. Strato-Details und GPT-Repository-Secrets gezielt entsprechend dem Befund kontrollieren.
+1. Main-Workflow 46842340920 für `0200dab` auswerten. Bei weiterem DNS-Fehler gezielt die GPT-Konfiguration und den Strato-Datenbankserver prüfen; DB_HOST wurde bereits aktualisiert, keine Original-Secrets ändern.
 2. Strato-Startseite, `version.txt` und öffentliche GPT-API anhand der veröffentlichten Revision praktisch prüfen. Erst nach HTTP 200 prüfen, ob eine Ersteinrichtung erforderlich ist und mit eindeutig gekennzeichneten Testdaten Rollen und Trennung verifizieren.
 3. Nach P0 die noch offenen Arbeiten P1 bis P7 nach `docs/gpt-entwicklung.md` umsetzen und anhand der Geräte- und Rollentests abnehmen.
 
-Der Betreiber hat `DB_HOST` bereits aktualisiert. Aktuell läuft die genauere Diagnose. Zugangsdaten gehören ausschließlich in die dafür vorgesehene Konfiguration.
+Der Betreiber hat `DB_HOST` bereits aktualisiert. Die genauere Diagnose ergab `hostname_aufloesung`; PR 13 bindet die installierte API an ihre eigene private Konfiguration. Zugangsdaten gehören ausschließlich in die dafür vorgesehene Konfiguration.
 
 ## Folgepaket auf dem Arbeitsbranch
 
@@ -73,3 +73,11 @@ Gerätebezogene Auswahl für Farbschema und Standard-/Kompaktansicht. Geändert 
 Der Integrationsbranch enthält alle gesicherten UI-Teilpakete, den überarbeiteten WebKit-Test aus PR 4 sowie die neue geschützte Datenbankdiagnose. Die App-Version für dieses Paket ist `0.29.1-gpt.2`. [GPT_PRUEFSTAND.md](GPT_PRUEFSTAND.md) enthält die Ergebnisse nach Umgebung sowie die offene Strato-Gesamtabnahme. Der zusätzliche Browser-Test prüft das Cache-Update und den Offline-Neustart mit lokalen Original-Markern.
 
 Bei Wiederaufnahme zuerst `main`, offene PR-Heads, Actions und `version.txt` prüfen. Zwischenzeitliche Änderungen anderer Arbeitsumgebungen berücksichtigen. Nach erfolgreicher CI des gemeinsamen Prüfstands und geklärter P0-Verbindung die GPT-Version zusammenführen, ausliefern und auf Strato mit GPT-Testkonten praktisch abnehmen.
+
+## Wiederaufnahme im normalen Chat am 02.12.2026
+
+- PR 13 nach Prüfung des Diffs und der erfolgreichen Läufe 46838868391 und 46838885196 in main integriert (0200dab). Kein Nachweis, dass dadurch der DNS-Fehler behoben ist. Der neue testgesicherte Main-Workflow 46842340920 läuft.
+- PR 12 war auf ec4745d: CI 46838400141: fünf Jobs erfolgreich, Browser 171/178 bestanden. Sieben Fehler in etappe12.spec.ts (vier Geräte) und wertung.spec.ts (drei Geräte), weil die alten Selektoren auf li statt auf die neue responsive Teilnehmerzeile zielten. Die vorhandenen Text-, Wertungs-, Layout- und Ablaufassertionen bleiben erhalten. Nur die beiden Selektoren verwenden nun die bestehende stabile Kennung teilnehmer-eintrag.
+- Dieser Integrationscommit übernimmt zusätzlich die drei geprüften PR-13-Dateien aus main. Vor Übernahme wurde bestätigt, dass die drei Dateien im bisherigen Integrationsbranch identisch mit dem alten main waren. Keine Originaldateien oder -daten bearbeitet.
+- Aktueller Arbeitsbranch: gpt/p7-pruefstand; aktueller Commit ist der Commit, der diese Dokumentation enthält. Vor weiterer Arbeit Branch-Head und Actions erneut prüfen. Neue CI ist zwingend vor Merge; die alten Läufe gelten nur für ec4745d. Nach P0-Erfolg und grünem PR 12 integrieren; keine parallelen Teil-PRs mergen. P0–P7 weiterhin nicht vollständig abgenommen.
+- Die stündliche Automatisierung bleibt pausiert, um konkurrierende Schreibzugriffe zu verhindern. Kein verlässlicher Zugriff auf ein exaktes Nutzungsbudget; Arbeitsstand ist in GitHub gesichert.

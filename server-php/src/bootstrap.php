@@ -13,14 +13,15 @@ require_once __DIR__ . '/Nachrichten.php';
 
 /**
  * Lädt die Konfiguration. Reihenfolge:
- *  1. Umgebungsvariable TT_CONFIG (Pfad), für Tests und Entwicklung
- *  2. config.php eine Ebene über dem öffentlichen Ordner (außerhalb des Webroots)
+ *  1. Bei installiertem GPT-Paket der explizite Pfad aus dem privaten GPT-Serververzeichnis
+ *  2. TT_CONFIG für lokale Entwicklung und Tests ohne server.php
+ *  3. config.php eine Ebene über dem öffentlichen Ordner (außerhalb des Webroots)
  *
  * @return array{db:array{dsn:string,user?:string,pass?:string},setup_code?:string,app_url?:string,mail?:array{absender?:string,admin?:string,datei?:string}}
  */
-function konfiguration(): array
+function konfiguration(?string $installierterPfad = null): array
 {
-    $pfad = getenv('TT_CONFIG') ?: dirname(__DIR__) . '/config.php';
+    $pfad = $installierterPfad ?? (getenv('TT_CONFIG') ?: dirname(__DIR__) . '/config.php');
     if (!is_file($pfad)) {
         throw new ApiFehler('nicht_eingerichtet', 'config.php fehlt auf dem Server. Siehe docs/strato-einrichtung.md.');
     }
@@ -80,13 +81,13 @@ function gptDiagnose(array $cfg, string $phase, \Throwable $t): array
     return ['gpt_diagnose' => $daten];
 }
 
-function ausfuehren(): void
+function ausfuehren(?string $installierterPfad = null): void
 {
     $api = null;
     $cfg = [];
     $phase = 'konfiguration';
     try {
-        $cfg = konfiguration();
+        $cfg = konfiguration($installierterPfad);
         $phase = 'datenbankverbindung';
         $db = Datenbank::verbinden($cfg['db']);
         $phase = 'initialisierung';

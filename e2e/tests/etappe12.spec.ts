@@ -151,7 +151,7 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
   await expect(doppel.getByText('Anton Arm / Bernd Bach')).toBeVisible();
   // Gesamtliste zeigt, wer wo mitspielt
   await teilnehmerTab(page, /Alle Teilnehmer/);
-  const zeile = (name: string) => page.getByTestId('abschnitt-spieler').locator('li', { hasText: name });
+  const zeile = (name: string) => page.getByTestId('abschnitt-spieler').getByTestId('teilnehmer-eintrag').filter({ hasText: name });
   await expect(zeile('Anton Arm').getByTestId('teilnahmen')).toHaveText('Spielt in: Herren, Doppel');
   await expect(zeile('Eva Ems').getByTestId('teilnahmen')).toHaveText('Spielt in: Damen');
   await expect(zeile('Carl Cord').getByTestId('teilnahmen')).toHaveText('In noch keiner Konkurrenz gemeldet');

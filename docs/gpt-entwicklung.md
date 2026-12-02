@@ -24,3 +24,5 @@ PR Nr. 2 mit der ersten responsiven Startseite und der Strato-Diagnose ist gepr�
 Ein P1-Teilpaket für Anmeldung, Einrichtung und die adaptive Ansicht „Meine Turniere“ liegt zur Prüfung bereit. Die P1-Gesamtabnahme bleibt offen.
 
 Die P1–P6-Teilpakete wurden im gemeinsamen Prüfstand `gpt/p7-pruefstand` zusammengeführt. [GPT_PRUEFSTAND.md](GPT_PRUEFSTAND.md) dokumentiert die Ergebnisse und die offene Strato-Abnahme. P0 bleibt beim Datenbank-Verbindungsaufbau offen. P7 bleibt bis zur Gesamtprüfung offen.
+
+Wiederaufnahme: PR 13 (privater GPT-Konfigurationspfad) geprüft und in main integriert. Aktuelle Strato-Prüfung 46842340920; zuletzt DNS-/Hostnamenauflösung mit Treibercode 2002. PR 12 bleibt offen; zwei veraltete Teilnehmer-Testselektoren nach dem Umbau zur responsiven Tabelle korrigiert, alle bisherigen fachlichen Prüfungen bleiben bestehen. Keine Meilensteine vor Gesamtprüfung als abgeschlossen markieren.

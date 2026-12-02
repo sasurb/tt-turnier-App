@@ -49,3 +49,8 @@
 ## Geschützte MySQL-Diagnose · PR 7
 
 - Bei MySQL-Code `2002` unterscheidet der geschützte Health-Check zwischen Hostnamen-Auflösung, fehlendem Socket, abgelehnter Verbindung und Zeitüberschreitung. Die Antwort verwendet feste Kategorien. Der öffentliche Fehlertext bleibt allgemein.
+
+## Wiederaufnahme · P0 und P7
+
+- PR 13 bindet installierte GPT-API an ihre private config.php statt einer gegebenenfalls geerbten TT_CONFIG-Variablen. Beide vollständigen PR-Testläufe erfolgreich, in main mit 0200dab übernommen. Strato-Ergebnis noch offen; letzter belegter Fehler: Hostnamenauflösung (2002).
+- Integrationsprüfung: zwei alte Listen-Selektoren in etappe12.spec.ts und wertung.spec.ts auf die stabile Kennung der responsiven Teilnehmerzeile umgestellt. Alle Ergebnis-, Text- und Layoutprüfungen bleiben erhalten. Integration übernimmt PR 13; erneute vollständige CI erforderlich.
