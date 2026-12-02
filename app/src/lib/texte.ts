@@ -1401,6 +1401,7 @@ export const T = {
   },
   /** Ab 0.28: Turnierbaum wie auf dem Papier (Setzplätze, Linien, Kopf, Sieger-Zeile) */
   baum: {
+    groesse: 'Baumgröße',
     veranstaltung: 'Veranstaltung',
     datum: 'Datum',
     konkurrenz: 'Konkurrenz',

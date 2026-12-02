@@ -61,6 +61,11 @@ test('Turnierbaum: Setzplätze 1–8, Kopf, Linien und leere Sieger-Zeile', asyn
   const baum = page.getByTestId('turnierbaum');
   await expect(baum).toBeVisible();
   await expect(baum.getByTestId('tb-spiel')).toHaveCount(7);
+  const ersterKnoten = baum.getByTestId('tb-spiel').first();
+  const normalBreite = (await ersterKnoten.boundingBox())!.width;
+  await baum.getByTestId('baum-groesse').selectOption({ label: '125 %' });
+  expect((await ersterKnoten.boundingBox())!.width).toBeGreaterThan(normalBreite);
+  await baum.getByTestId('baum-groesse').selectOption({ label: '100 %' });
   await expect(baum).toHaveAttribute('data-plaetze', '8');
   // Kopf wie auf dem Papier
   await expect(baum).toContainText('Veranstaltung');

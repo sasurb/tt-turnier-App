@@ -60,3 +60,7 @@ Spielkarten mit zeilenweisem Spielstand und überarbeitete Satzgewinner-Auswahl.
 ## P4-Teilpaket `gpt/p4-teilnehmer`
 
 Teilnehmertabelle und mobile Karten aus derselben Liste. Geändert werden `app/src/lib/texte.ts`, `app/src/lib/ui/turnier/SpielerTab.svelte` und `e2e/tests/etappe21.spec.ts`. Der Chromium-Ablauf mit Teilnehmerfilter, Spielerpool, Ersatz und Kasse bestand auf Handy, Tablet und PC. Typprüfung, Build und 333 App-Tests sind grün. Die Phasenübergänge verwenden weiter die vorhandene Komponente in „Spiele“ und im Leitstand. P4 bleibt für die übrigen Organisationsansichten und Online-Abnahme offen.
+
+## P5-Teilpaket `gpt/p5-tabellen-turnierbaum`
+
+Zoom für den Hauptturnierbaum, Top-Ränge und mobile Ballwertung in den Gruppentabellen. Geändert werden `app/src/lib/texte.ts`, `app/src/lib/ui/turnier/Tabellen.svelte`, `app/src/lib/ui/turnier/Turnierbaum.svelte` und `e2e/tests/paket28.spec.ts`. Zwölf Chromium-Prüfungen auf Handy, Tablet und PC bestanden, einschließlich Zoom, Sieger, Vorschau und Start der Platzierungsrunde im Leitstand. Typprüfung, Build und 333 App-Tests sind grün. Weitere Tabellen, Live-Ansichten, Druck und Export bleiben Teil der Gesamtabnahme.
