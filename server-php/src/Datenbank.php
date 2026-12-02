@@ -85,21 +85,60 @@ final class Datenbank
         return new self($pdo);
     }
 
+    private function schemaVersion(): int
+    {
+        try {
+            return (int)$this->pdo->query("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")->fetchColumn();
+        } catch (\PDOException $e) {
+            $fehlendeTabelle = ($e->errorInfo[0] ?? '') === '42S02'
+                || ($this->treiber === 'sqlite' && ($e->errorInfo[2] ?? '') === 'no such table: gpt_meta');
+            if (!$fehlendeTabelle) {
+                throw $e;
+            }
+            return 0;
+        }
+    }
+
     public function migrieren(): void
     {
-        $version = 0;
-        try {
-            $wert = $this->pdo->query("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")->fetchColumn();
-            $version = (int)$wert;
-        } catch (\PDOException) {
-            $version = 0;
-        }
-        if ($version >= self::SCHEMA_VERSION) {
+        if ($this->schemaVersion() >= self::SCHEMA_VERSION) {
             return;
         }
+        if ($this->treiber === 'mysql') {
+            // MySQL-DDL schreibt implizit fest. Eine namensgetrennte Sperre schützt auch über DDL hinweg.
+            $sperre = "SHA2(CONCAT(DATABASE(), '|ttgpt-schema'), 256)";
+            if ((int)$this->pdo->query("SELECT GET_LOCK($sperre, 5)")->fetchColumn() !== 1) {
+                throw new \RuntimeException('GPT-Schemasperre konnte nicht erworben werden.');
+            }
+            try {
+                $this->schemaAktualisieren($this->schemaVersion());
+            } finally {
+                $this->pdo->query("SELECT RELEASE_LOCK($sperre)");
+            }
+            return;
+        }
+        $this->anfangen();
+        try {
+            $this->schemaAktualisieren($this->schemaVersion());
+            $this->festschreiben();
+        } catch (\Throwable $e) {
+            $this->zurueckrollen();
+            throw $e;
+        }
+    }
+
+    private function schemaAktualisieren(int $version): void
+    {
         if ($version < 1) {
             foreach ($this->schemaV1() as $sql) {
-                $this->pdo->exec($sql);
+                try {
+                    $this->pdo->exec($sql);
+                } catch (\PDOException $e) {
+                    // Ein früherer Anlauf kann die MySQL-Indizes vor dem Schreiben der Version angelegt haben.
+                    if (!str_starts_with($sql, 'CREATE INDEX ') || ($e->errorInfo[1] ?? null) !== 1061) {
+                        throw $e;
+                    }
+                }
             }
             $this->pdo->prepare('INSERT INTO gpt_meta (schluessel, wert) VALUES (?, ?)')->execute(['schema', '1']);
         }
@@ -520,12 +559,14 @@ final class Datenbank
         $langtext = $mysql ? 'MEDIUMTEXT' : 'TEXT';
         $nach = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
 
+        $index = $mysql ? 'CREATE INDEX' : 'CREATE INDEX IF NOT EXISTS';
+
         return [
-            "CREATE TABLE gpt_meta (
+            "CREATE TABLE IF NOT EXISTS gpt_meta (
                 schluessel VARCHAR(64) NOT NULL PRIMARY KEY,
                 wert VARCHAR(255) NOT NULL
             )$nach",
-            "CREATE TABLE gpt_konten (
+            "CREATE TABLE IF NOT EXISTS gpt_konten (
                 id $pk,
                 name VARCHAR(120) NOT NULL,
                 email VARCHAR(190) NOT NULL UNIQUE,
@@ -535,7 +576,7 @@ final class Datenbank
                 angelegt BIGINT NOT NULL,
                 letzte_anmeldung BIGINT NULL
             )$nach",
-            "CREATE TABLE gpt_turniere (
+            "CREATE TABLE IF NOT EXISTS gpt_turniere (
                 id VARCHAR(16) NOT NULL PRIMARY KEY,
                 konto_id BIGINT NOT NULL,
                 name VARCHAR(160) NOT NULL,
@@ -543,7 +584,7 @@ final class Datenbank
                 leitung_hash VARCHAR(255) NOT NULL,
                 angelegt BIGINT NOT NULL
             )$nach",
-            "CREATE TABLE gpt_sitzungen (
+            "CREATE TABLE IF NOT EXISTS gpt_sitzungen (
                 token_hash CHAR(64) NOT NULL PRIMARY KEY,
                 konto_id BIGINT NULL,
                 turnier_id VARCHAR(16) NULL,
@@ -551,7 +592,7 @@ final class Datenbank
                 name VARCHAR(120) NOT NULL,
                 ablauf BIGINT NOT NULL
             )$nach",
-            "CREATE TABLE gpt_ereignisse (
+            "CREATE TABLE IF NOT EXISTS gpt_ereignisse (
                 seq $pk,
                 turnier_id VARCHAR(16) NOT NULL,
                 event_id VARCHAR(64) NOT NULL,
@@ -564,13 +605,13 @@ final class Datenbank
                 empfangen BIGINT NOT NULL,
                 UNIQUE (turnier_id, event_id)
             )$nach",
-            'CREATE INDEX gpt_idx_ereignisse_turnier ON gpt_ereignisse (turnier_id, seq)',
-            "CREATE TABLE gpt_versuche (
+            "$index gpt_idx_ereignisse_turnier ON gpt_ereignisse (turnier_id, seq)",
+            "CREATE TABLE IF NOT EXISTS gpt_versuche (
                 id $pk,
                 schluessel VARCHAR(190) NOT NULL,
                 zeit BIGINT NOT NULL
             )$nach",
-            'CREATE INDEX gpt_idx_versuche ON gpt_versuche (schluessel, zeit)',
+            "$index gpt_idx_versuche ON gpt_versuche (schluessel, zeit)",
         ];
     }
 

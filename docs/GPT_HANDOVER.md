@@ -32,3 +32,7 @@ Stand 02.12.2026 · P0: Strato-Diagnose und technische Stabilität
 3. Nach P0 die noch offenen Arbeiten P1 bis P7 nach `docs/gpt-entwicklung.md` umsetzen und anhand der Geräte- und Rollentests abnehmen.
 
 Bei Erstellung war keine Mitwirkung erforderlich. Eine Änderung von Strato- oder GitHub-Zugangsdaten ist nur bei entsprechender Diagnose nötig. Zugangsdaten gehören ausschließlich in die dafür vorgesehene Konfiguration.
+
+## Folgepaket auf dem Arbeitsbranch
+
+Die Quellcodeprüfung hat eine Lücke in der Erstmigration festgestellt. Bleibt nach dem Anlegen der ersten Tabellen oder Indizes der Eintrag für die Schema-Version aus, scheiterte die nächste Anfrage an bereits vorhandenen Objekten. Der Folgecommit macht den ersten Schritt wiederholbar und serialisiert parallele Anläufe. Außerdem trennt er die Namen der MySQL-Sperren für die Anfragenbegrenzung. Geändert werden `server-php/src/Datenbank.php`, `server-php/src/Api.php` und `server-php/tests/ApiTest.php` sowie diese Dokumentation. Ein Zusammenhang mit dem Strato-Fehler ist erst nach der geschützten Diagnose feststellbar.
