@@ -400,3 +400,35 @@ label.haken input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; f
     .verwaltungs-raster :where(.marke) { white-space: normal; }
   }
 }
+
+/* Gemeinsame Feldraster: Beschriftung, Eingabe und optionaler Hinweis teilen
+   sich je Zeile dieselben Höhen. Mehrzeilige Labels / Hilfe verschieben
+   nicht mehr nur eine der Eingaben. Nur ausdrücklich markierte Formraster. */
+@media screen {
+  .feldraster > div { min-width: 0; }
+  .feldraster > div:has(> input, > select) > :is(label, .label-zeile) {
+    margin: 12px 0 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .feldraster > div:has(> input, > select) > .label-zeile > label { margin: 0; min-width: 0; }
+  .feldraster > div:has(> input, > select) > :is(input, select) { min-width: 0; max-width: 100%; }
+  @supports (grid-template-rows: subgrid) {
+    .feldraster > div:has(> input, > select) {
+      display: grid;
+      grid-template-rows: subgrid;
+      grid-row: span 3;
+      row-gap: 0;
+      align-items: end;
+    }
+    .feldraster > div:has(> input, > select) > :is(label, .label-zeile) { grid-row: 1; }
+    .feldraster > div:has(> input, > select) > :is(input, select) { grid-row: 2; align-self: stretch; }
+    .feldraster > div:has(> input, > select) > .stufe { grid-row: 3; margin-top: 4px; }
+  }
+  /* Ältere Browser: gemeinsames Mindestmaß für Labels, mit Reserve für Umbrüche. */
+  @supports not (grid-template-rows: subgrid) {
+    .feldraster > div:has(> input, > select) > :is(label, .label-zeile) {
+      min-height: 3em; display: flex; align-items: end;
+    }
+  }
+}

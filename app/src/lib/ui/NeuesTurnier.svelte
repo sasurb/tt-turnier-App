@@ -230,13 +230,13 @@
       <p class="leise">{T.assistent.angabenText}</p>
       <label for="n">{T.neu.name}</label>
       <input id="n" bind:value={name} placeholder={T.neu.namePlatzhalter} autocomplete="off" required />
-      <div class="raster">
+      <div class="raster feldraster">
         <div><label for="d">{T.turnierDatum.start}</label><input id="d" type="date" bind:value={datum} /></div>
         <div><div class="label-zeile"><label for="ed">{T.turnierDatum.ende}</label><Hilfe text={T.turnierDatum.endeHilfe} /></div>
         <input id="ed" type="date" min={datum} bind:value={enddatum} /></div>
       </div>
       {#if !enddatum}<p class="leise">{T.turnierDatum.offen}</p>{/if}
-      <div class="raster">
+      <div class="raster feldraster">
         <div><label for="ort">{T.assistent.ort}</label><input id="ort" bind:value={ort} maxlength="120" /></div>
         <div>
           <div class="label-zeile"><label for="ti">{T.assistent.tische}</label><Hilfe text={T.assistent.tischeHilfe} /></div>
@@ -452,7 +452,7 @@
   @media (min-width: 760px) {
     .auswahlraster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  .raster { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 12px; margin-top: 10px; }
+  .raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; margin-top: 10px; }
   .raster > div { min-width: 0; }
   .raster input { min-width: 0; }
   @media (max-width: 420px) {

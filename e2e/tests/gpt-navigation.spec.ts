@@ -85,7 +85,7 @@ test('GPT-Konto und Verwaltung: echtes lokales Admin-Konto, responsive Ansichten
   await page.getByLabel('Passwort', { exact: true }).fill(ADMIN.passwort);
   await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
   await page.getByRole('button', { name: 'Konto-Menü' }).click();
-  await page.getByRole('menuitem', { name: 'Konto', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Mein Konto', exact: true }).click();
   const profil = page.getByTestId('konto-profil');
   await expect(profil).toContainText(ADMIN.email);
   await expect(profil).toHaveCSS('background-color', 'rgb(20, 36, 58)');
@@ -113,4 +113,32 @@ test('GPT-Konto und Verwaltung: echtes lokales Admin-Konto, responsive Ansichten
   await expect(profil).toContainText(ADMIN.email);
   await layout();
   await page.screenshot({path: ordner + '/gpt-konto-dunkel.png', fullPage:true});
+});
+
+test('GPT-Formularraster: Datum und Hallenangaben exakt ausgerichtet', async ({ page }, info) => {
+  await page.route(/api\/index\.php/, (r) => r.fulfill({ status: 404, json: { fehler: 'nicht_gefunden' } }));
+  await page.goto('./');
+  await page.getByTestId('neues-turnier').click();
+  const ass = page.getByTestId('assistent');
+  await expect(ass.locator('#d')).toBeVisible();
+  const ordner = 'bilder/' + info.project.name;
+  mkdirSync(ordner, { recursive: true });
+  for (const width of [320, 597, 820, 1280]) {
+    await page.setViewportSize({width, height: 900});
+    for (const [a,b] of [['#d','#ed'],['#ort','#ti']]) {
+      const first = await ass.locator(a).boundingBox();
+      const second = await ass.locator(b).boundingBox();
+      expect(first).not.toBeNull();
+      expect(second).not.toBeNull();
+      if (width <= 420) {
+        expect(second!.y).toBeGreaterThan(first!.y);
+      } else {
+        expect(Math.abs(first!.y - second!.y), a + ' und ' + b + ' bei ' + width).toBeLessThanOrEqual(1);
+        expect(Math.abs(first!.height - second!.height)).toBeLessThanOrEqual(1);
+        expect(second!.x).toBeGreaterThan(first!.x);
+      }
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({path: ordner + '/gpt-feldraster-' + width + '.png', fullPage:true});
+  }
 });
