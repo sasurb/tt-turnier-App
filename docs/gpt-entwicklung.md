@@ -34,3 +34,7 @@ P0: API erstmals auf Strato mit HTTP 200 nachgewiesen (0200dab, 46842340920 Vers
 ## Ergänzung: durchgängige Modernisierung
 
 [GPT_DESIGNABNAHME.md](GPT_DESIGNABNAHME.md) ist die verbindliche Vollständigkeitsmatrix für alle bestehenden Komponenten und Unterbereiche. Mobile und Tablet gleichwertig gestalten; bereits integrierte Teilpakete nicht als vollständige Designabnahme werten. Gemeinsame responsive Navigation und Grundgestaltung werden auf gpt/p1-design-durchgaengig geprüft. Die Online-Startseitenprüfung für 0200dab war mit 14/14 erfolgreich, die GPT-Ersteinrichtung steht noch aus.
+
+## Nutzerergänzung – phasenabhängige Spielzeitprognose
+
+Je Spiel die tatsächlich für seine Konkurrenz und Phase geltende Gewinnsatzzahl bzw. feste Satzzahl berücksichtigen. Auch noch nicht ausgeloste Endrunden/Platzierungsgruppen müssen von Beginn an mit ihren eigenen Einstellungen prognostiziert werden. Keine Ableitung der Dauer aus Sortierrang/Anzeigetitel. Erwartete Sätze wie bisher (Best-of 3/5/7 = 2,5/4/5,5), Satzminuten gelernt oder manuell, zwei Minuten Einspielzeit nur vor tatsächlichem Start. Neue Tests für beide Phasenformen, höhere/niedrigere/gleiche Gewinnsatzzahl, laufendes Spiel und mehrere Konkurrenzen mit fester Satzzahl. CI und Praxisabnahme ausstehend.

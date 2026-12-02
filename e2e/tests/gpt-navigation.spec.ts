@@ -93,7 +93,15 @@ test('GPT-Konto und Verwaltung: echtes lokales Admin-Konto, responsive Ansichten
   const ordner = 'bilder/' + info.project.name;
   mkdirSync(ordner, { recursive: true });
   const layout = async () => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    const ueber = await page.evaluate(() => {
+      const w = document.documentElement.clientWidth;
+      const elemente = Array.from(document.querySelectorAll('body *')).filter(e => {
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.right > w + 1 && getComputedStyle(e).position !== 'fixed';
+      }).slice(0,12).map(e => ({ tag:e.tagName, klasse:e.getAttribute('class'), rechts:Math.round(e.getBoundingClientRect().right) }));
+      return {px:document.documentElement.scrollWidth-w, elemente};
+    });
+    expect(ueber.px, JSON.stringify(ueber.elemente)).toBeLessThanOrEqual(1);
   };
   await layout();
   await page.screenshot({path: ordner + '/gpt-konto-hell.png', fullPage:true});

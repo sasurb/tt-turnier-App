@@ -31,3 +31,7 @@ PHP- und Java-API-Tests, parallele Eingaben und atomare Bestätigung, falsche/fr
 ## Erstes technisches Offline-Teilpaket
 
 Eigene Android-Paketkennung, Teilen-Provider, Name und Beenden-Aktion; Java-Kern standardmäßig ausschließlich GPT-API, Original-/Fremd-URL und HTTP-Weiterleitungen werden abgelehnt. Nur der explizite lokale PHP-Kerntest darf seine Loopback-Testadresse verwenden. Windows-CI baut ein portables ZIP mit Java-Laufzeit (Windows x64), lokalem Server, Web-App und Startskript; Smoke-Test mit lokalem HTTP. Noch kein veröffentlichtes Release, kein realer Hotspot-/Reiserouter-Test. Signatur und Mehrgeräteabnahme bleiben offen.
+
+## Build-Nachweis 02.12.2026
+
+Commit 24d1ccd: Windows-x64-Paket [46879452776](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46879452776) einschließlich lokalem HTTP-Smoke-Test erfolgreich; Android-APK [46879452656](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46879452656) erfolgreich. Java-Kern/Integration in 46879452576 erfolgreich. Browser 193/194, verbleibende Kontoseite 320px. Keine Veröffentlichung, kein realer Netzwerktest. Eingabestationen weiterhin spezifiziert, nicht implementiert.

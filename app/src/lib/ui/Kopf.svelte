@@ -203,5 +203,14 @@
     .marke-app { min-width: 0; gap: 8px; }
     .marke-app img { flex: none; }
     .konto { min-width: 0; }
+    .konto-knopf { max-width: 100%; min-width: 0; }
+    .konto-knopf .kreis { flex: 0 0 34px; }
+    .konto-knopf .name { min-width: 0; }
+    .marke-app .kurz { overflow-wrap: anywhere; }
+  }
+  @media (max-width: 360px) {
+    header { gap: 8px; padding-inline: 10px; }
+    .konto-knopf .name { display: none; }
+    .menue { min-width: min(15rem, calc(100vw - 20px)); }
   }
 </style>
