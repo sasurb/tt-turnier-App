@@ -82,17 +82,19 @@
   }
 </script>
 
-<h1>{T.admin.titel}</h1>
+<header class="verwaltungs-kopf" data-testid="verwaltung-kopf">
+  <h1>{T.admin.titel}</h1>
+  {#if sitzung?.konto.rolle === 'admin'}<p class="leise">{T.admin.hinweis}</p>{/if}
+</header>
 {#if !sitzung || sitzung.konto.rolle !== 'admin'}
   <div class="meldung info">{T.admin.nurAdmin}</div>
 {:else}
-  <p class="leise">{T.admin.hinweis}</p>
   {#if meldung}<div class="meldung" class:ok={meldung.ok} class:fehler={!meldung.ok}>{meldung.text}</div>{/if}
 
-  <div class="kacheln-pc">
-  <section class="karte voll">
+  <div class="verwaltungs-raster">
+  <section class="karte voll" data-testid="admin-konten">
     <h2>{T.admin.konten} <span class="leise">({konten.length})</span></h2>
-    <ul class="liste">
+    <ul class="liste konto-liste">
       {#each konten as k (k.id)}
         <li class="reihe">
           <div class="wachsen">
@@ -172,6 +174,19 @@
 {/if}
 
 <style>
+  .konto-liste { display: grid; gap: 10px; }
+  .konto-liste > li, .konto-liste > li:first-child {
+    border: 1px solid var(--linie); border-radius: var(--radius);
+    background: var(--grund); padding: 12px; align-items: start;
+  }
+  .konto-liste .wachsen { min-width: 0; overflow-wrap: anywhere; }
+  .konto-liste strong { font-size: 1.05rem; }
+  @media (min-width: 760px) {
+    .konto-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1300px) {
+    .konto-liste { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
   .marke.gesperrt { color: var(--rot); border-color: var(--rot); }
   .anmeldung { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; }
   .anmeldung label { font-size: 0.95rem; }
