@@ -1,0 +1,31 @@
+name: GPT – öffentliche Online-Prüfung
+on:
+  push:
+    branches: [gpt/p0-hostcheck]
+    paths: ['e2e/gpt-online-smoke.mjs', '.github/workflows/gpt-online-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.repository == 'sasurb/tt-turnier-gpt' && github.ref == 'refs/heads/gpt/p0-hostcheck'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm ci
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium webkit
+        working-directory: e2e
+      - run: node gpt-online-smoke.mjs
+        working-directory: e2e
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gpt-online-startseite
+          path: e2e/gpt-online-bilder/
+          if-no-files-found: ignore
+          retention-days: 7
