@@ -4,19 +4,18 @@ Stand 02.12.2026 · P0: Strato-Diagnose und technische Stabilität
 
 | Stand | Wert |
 | --- | --- |
-| Arbeitsbranch | `gpt/p0-stabilitaet` |
-| Letzter geprüfter Entwicklungscommit | `da9450ed78385036f3d658fc3855865a9124c28b` |
-| Letzter stabiler Code-Stand in CI | `da9450e`, übernommen in `main` mit `0de9d5c` |
-| Letzte bestätigte Strato-Version | `195baea`; Startseite und `version.txt` mit HTTP 200, API mit HTTP 500 |
-| Pull Requests | Nr. 2 geprüft und zusammengeführt. Folgearbeiten auf `gpt/p0-stabilitaet`. |
-| Laufende Veröffentlichung bei Erstellung | [GitHub Actions 46831531783](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46831531783) für `0de9d5c` |
+| Arbeitsbranch | `gpt/p7-pruefstand`, gemeinsamer Prüfstand für P1–P7 |
+| Letzter vollständig geprüfter Anwendungsstand in CI | `b154941` auf `main`, einschließlich PR 7 zur MySQL-Diagnose |
+| Letzte bestätigte Strato-Version | `7b70202`, SFTP und statische Inhalte vorhanden. API liefert HTTP 500. |
+| Pull Requests | Nr. 2, 3 und 7 integriert. Die Änderungen aus Nr. 4–6 und 8–11 liegen außerdem im gemeinsamen Prüfstand. |
+| Veröffentlichungen | [`7b70202`: Upload erfolgreich, API-Prüfung fehlgeschlagen](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46834914319). Der Main-Workflow für `b154941` prüft die genauere Verbindungsdiagnose. |
 
 ## Abgeschlossen und geprüft
 
 - Beide bisherigen CI-Läufe zu [PR Nr. 2](https://github.com/sasurb/tt-turnier-gpt/pull/2) mit jeweils sechs erfolgreichen Jobs geprüft. Der jüngste Lauf gilt für `da9450e`. Er umfasst die App, PHP 8.1 und 8.3 mit MySQL und SQLite, Zwei-Geräte-Abgleich, die Oberfläche und die Zentrale.
 - Lokaler App-Typtest, Produktionsbuild und Vitest erfolgreich. 333 Tests bestanden, zwei Integrationsprüfungen in der lokalen Standardkonfiguration übersprungen.
 - Die geänderten Dateien des integrierten Pakets sind im Pull Request dokumentiert. Dieses Arbeitspaket führt zusätzlich `docs/GPT_HANDOVER.md` und `docs/GPT_CHANGELOG.md` ein und pflegt `docs/gpt-entwicklung.md`.
-- Der alte SFTP-Lauf hat hochgeladen und scheiterte bei der abschließenden API-Prüfung. Der öffentliche JSON-Fehler belegt, dass die Anfrage den PHP-Startcode erreicht. Die genaue Ursache wird über die geschützte Diagnose des neuen Deployments ermittelt.
+- Der alte SFTP-Lauf hat hochgeladen und scheiterte bei der abschließenden API-Prüfung. Der öffentliche JSON-Fehler belegt, dass die Anfrage den PHP-Startcode erreicht. Der geschützte Check liefert weiterhin `datenbankverbindung`, `PDOException`, `HY000`, Treibercode `2002`. Der Betreiber aktualisierte `DB_HOST`. Ein danach neu gestarteter Workflow bestätigte den Verbindungsfehler vor der Migration. Das Diagnosepaket für DNS, fehlenden Socket, Verbindungsablehnung und Zeitüberschreitung ist in `main` und wird beim nächsten geprüften Upload aktiv.
 
 ## Entscheidungen und Grenzen
 
@@ -27,15 +26,15 @@ Stand 02.12.2026 · P0: Strato-Diagnose und technische Stabilität
 
 ## Nächste Schritte und Mitwirkung
 
-1. Deploymentlauf und geschützte Diagnose prüfen. Bei Verbindungsfehlern zuerst SQLSTATE und Treibercode auswerten, bei Migrationsfehlern den konkreten GPT-Migrationsschritt ermitteln.
+1. Den Main-Workflow für `b154941` auswerten. Bei HTTP 500 den geschützten Verbindungsgrund auslesen. Strato-Details und GPT-Repository-Secrets gezielt entsprechend dem Befund kontrollieren.
 2. Strato-Startseite, `version.txt` und öffentliche GPT-API anhand der veröffentlichten Revision praktisch prüfen. Erst nach HTTP 200 prüfen, ob eine Ersteinrichtung erforderlich ist und mit eindeutig gekennzeichneten Testdaten Rollen und Trennung verifizieren.
 3. Nach P0 die noch offenen Arbeiten P1 bis P7 nach `docs/gpt-entwicklung.md` umsetzen und anhand der Geräte- und Rollentests abnehmen.
 
-Bei Erstellung war keine Mitwirkung erforderlich. Eine Änderung von Strato- oder GitHub-Zugangsdaten ist nur bei entsprechender Diagnose nötig. Zugangsdaten gehören ausschließlich in die dafür vorgesehene Konfiguration.
+Der Betreiber hat `DB_HOST` bereits aktualisiert. Aktuell läuft die genauere Diagnose. Zugangsdaten gehören ausschließlich in die dafür vorgesehene Konfiguration.
 
 ## Folgepaket auf dem Arbeitsbranch
 
-Die Quellcodeprüfung hat eine Lücke in der Erstmigration festgestellt. Bleibt nach dem Anlegen der ersten Tabellen oder Indizes der Eintrag für die Schema-Version aus, scheiterte die nächste Anfrage an bereits vorhandenen Objekten. Der Folgecommit macht den ersten Schritt wiederholbar und serialisiert parallele Anläufe. Außerdem trennt er die Namen der MySQL-Sperren für die Anfragenbegrenzung. Geändert werden `server-php/src/Datenbank.php`, `server-php/src/Api.php` und `server-php/tests/ApiTest.php` sowie diese Dokumentation. Ein Zusammenhang mit dem Strato-Fehler ist erst nach der geschützten Diagnose feststellbar.
+Die Quellcodeprüfung hat eine Lücke in der Erstmigration festgestellt. Bleibt nach dem Anlegen der ersten Tabellen oder Indizes der Eintrag für die Schema-Version aus, scheiterte die nächste Anfrage an bereits vorhandenen Objekten. Der Folgecommit macht den ersten Schritt wiederholbar und serialisiert parallele Anläufe. Außerdem trennt er die Namen der MySQL-Sperren für die Anfragenbegrenzung. Geändert werden `server-php/src/Datenbank.php`, `server-php/src/Api.php` und `server-php/tests/ApiTest.php` sowie diese Dokumentation. Diese CI-geprüfte Korrektur ist auf `main`. Die Strato-Diagnose belegt, dass MySQL-Code `2002` vor der Migration entsteht.
 
 ## Lokale Browser-Prüfung
 
@@ -68,3 +67,9 @@ Zoom für den Hauptturnierbaum, Top-Ränge und mobile Ballwertung in den Gruppen
 ## P6-Teilpaket `gpt/p6-darstellung`
 
 Gerätebezogene Auswahl für Farbschema und Standard-/Kompaktansicht. Geändert werden zentrale CSS-Werte, `main.ts`, `darstellung.svelte.ts`, Texte, Fußzeile, Tische und die Tests für Kontrast und Darstellung. Die lokale Chromium-Prüfung bestand auf Handy, Tablet und PC. Sie kontrolliert Systemvorgabe, manuelle Wahl, Speicherung und Wechsel der Systemvorgabe. Typprüfung, Build und 333 App-Tests sind grün. Die Großanzeige hat einen eigenen Ansichtsweg ohne Eingabeformular. Ihre Strato-Praxisprüfung und die vollständige Barrierefreiheitsprüfung stehen aus.
+
+## Gemeinsame Prüfung P7
+
+Der Integrationsbranch enthält alle gesicherten UI-Teilpakete, den überarbeiteten WebKit-Test aus PR 4 sowie die neue geschützte Datenbankdiagnose. Die App-Version für dieses Paket ist `0.29.1-gpt.2`. [GPT_PRUEFSTAND.md](GPT_PRUEFSTAND.md) enthält die Ergebnisse nach Umgebung sowie die offene Strato-Gesamtabnahme. Der zusätzliche Browser-Test prüft das Cache-Update und den Offline-Neustart mit lokalen Original-Markern.
+
+Bei Wiederaufnahme zuerst `main`, offene PR-Heads, Actions und `version.txt` prüfen. Zwischenzeitliche Änderungen anderer Arbeitsumgebungen berücksichtigen. Nach erfolgreicher CI des gemeinsamen Prüfstands und geklärter P0-Verbindung die GPT-Version zusammenführen, ausliefern und auf Strato mit GPT-Testkonten praktisch abnehmen.

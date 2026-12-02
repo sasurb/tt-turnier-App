@@ -10,36 +10,42 @@
 - Eine unterbrochene Erstmigration kann Tabellen und Indizes wiederverwenden. Gleichzeitige Migrationen werden serialisiert. Der SQL-Fehler beim Lesen der Schema-Version bleibt bei Verbindungs- oder Berechtigungsproblemen sichtbar.
 - Beide MySQL-Sperren für die Anfragenbegrenzung verwenden einen GPT-eigenen Namen. Ein Regressionstest prüft die Wiederaufnahme einschließlich Erhalt vorhandener GPT-Daten unter SQLite und MySQL.
 
-## In Prüfung · Serverstatus auf der Startseite
+## 0.29.1-gpt.2 · Integrationsprüfung
+
+### Serverstatus auf der Startseite
 
 - Eine HTTP-5xx-Antwort zeigt eine Serverstörung mit Wiederholaktion. Das schnelle Einzelspiel bleibt erreichbar. Der Demo-Modus mit lokalen Turnieren behält seinen eigenen Einstieg.
 - Offline-Betrieb und Zentrale werden im Startbildschirm als solche angezeigt. Bei deaktiviertem Mailversand entfällt der Einstieg zur Selbstregistrierung auf der Startseite. Die GPT-Strato-Dokumentation verwendet ausschließlich GPT-Ziele.
 
-## In Prüfung · Konto und Turnierübersicht
+### Konto und Turnierübersicht
 
 - Anmeldung mit responsivem Formular, direktem Einstieg für Spieler, Helfer und Zuschauer sowie einem sichtbaren Ladezustand. Die Einrichtung nutzt das gemeinsame Passwortfeld.
 - „Meine Turniere“ zeigt adaptive Karten. Die Suche nimmt Turniernamen oder Kennungen an und bietet bei einer leeren Trefferliste einen Rücksetzknopf.
 
-## In Prüfung · Leitstand-Kennzahlen
+### Leitstand-Kennzahlen
 
 - Der Leitstand zeigt den Fortschritt der angelegten Spiele und zählt Teilnehmer, offene, aufgerufene und laufende Spiele, freie Tische, fehlende Ergebnisse und Konflikte aus dem aktuellen Turnierzustand.
 - Die Tischkarten zeigen vorhandene Satz- oder Teilspielstände, Schiedsrichter und einen sichtbaren Konflikthinweis. Ein Regressionstest prüft Fortschritt und freie Tische vor und nach einem Ergebnis.
 
-## In Prüfung · Spiele und Ergebniseingabe
+### Spiele und Ergebniseingabe
 
 - Spielkarten zeigen die Teilnehmer untereinander und die vorhandenen Satz- oder Teilspielstände rechts. Strittige Ergebnisse behalten ihre Kennzeichnung im Ergebnisbereich.
 - Der Ergebnisdialog zeigt die Gewinnerauswahl mit Text, Haken und eigener Hervorhebung. Auf schmalen Bildschirmen erhält die Auswahl eine ganze Zeile. Eingabe und Wertungsregeln verwenden weiterhin die bestehenden Abläufe.
 
-## In Prüfung · Teilnehmeransicht
+### Teilnehmeransicht
 
 - „Alle Teilnehmer“ verwendet auf größeren Bildschirmen eine Tabelle und auf schmaleren Geräten kompakte Karten. Name, Vereinsangaben, Konkurrenzmeldungen und Aktionen bleiben in beiden Ansichten zugänglich. Suche, Sortierung und Filter werden gemeinsam verwendet.
 
-## In Prüfung · Turnierbaum und Gruppentabellen
+### Turnierbaum und Gruppentabellen
 
 - Der Hauptturnierbaum lässt sich in vier Größen anzeigen. Sein horizontaler Scrollbereich ist per Tastatur fokussierbar.
 - Qualifikationsränge sind deutlicher hervorgehoben. Die Ballwertung bleibt auf schmalen Geräten im horizontalen Tabellenbereich erreichbar.
 
-## In Prüfung · Farbschema und Ansichtsgröße
+### Farbschema und Ansichtsgröße
 
 - Gerätespezifische Darstellung mit Systemvorgabe, hellem und dunklem Farbschema sowie Standard- und Kompaktansicht. Die Auswahl wird im GPT-Browserspeicher gespeichert.
 - Tischdarstellung und Bedienelemente übernehmen das aktive Farbschema. Die Kontrastprüfung berücksichtigt weiterhin beide Farbschemata.
+
+## Geschützte MySQL-Diagnose · PR 7
+
+- Bei MySQL-Code `2002` unterscheidet der geschützte Health-Check zwischen Hostnamen-Auflösung, fehlendem Socket, abgelehnter Verbindung und Zeitüberschreitung. Die Antwort verwendet feste Kategorien. Der öffentliche Fehlertext bleibt allgemein.

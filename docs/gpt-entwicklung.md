@@ -22,3 +22,5 @@ Erfolgskriterien: nachvollziehbar vom Original abweichendes Design auf Start- un
 PR Nr. 2 mit der ersten responsiven Startseite und der Strato-Diagnose ist geprüft und integriert. P0 bleibt bis zum Nachweis des Online-Betriebs offen. Die Startseite ist ein Baustein von P1. Der aktuelle Stand und die nächsten konkreten Prüfungen stehen in [GPT_HANDOVER.md](GPT_HANDOVER.md), Versionsänderungen in [GPT_CHANGELOG.md](GPT_CHANGELOG.md).
 
 Ein P1-Teilpaket für Anmeldung, Einrichtung und die adaptive Ansicht „Meine Turniere“ liegt zur Prüfung bereit. Die P1-Gesamtabnahme bleibt offen.
+
+Die P1–P6-Teilpakete wurden im gemeinsamen Prüfstand `gpt/p7-pruefstand` zusammengeführt. [GPT_PRUEFSTAND.md](GPT_PRUEFSTAND.md) dokumentiert die Ergebnisse und die offene Strato-Abnahme. P0 bleibt beim Datenbank-Verbindungsaufbau offen. P7 bleibt bis zur Gesamtprüfung offen.
