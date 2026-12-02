@@ -1,0 +1,50 @@
+name: GPT – DB-Host Formatprüfung
+on:
+  push:
+    branches: [gpt/p0-hostcheck]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-format:
+    if: github.repository == 'sasurb/tt-turnier-gpt' && github.ref == 'refs/heads/gpt/p0-hostcheck'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Nur Format des GPT-Host-Secrets prüfen (keine Netzwerkabfrage)
+        env:
+          GPT_DB_HOST: ${{ secrets.DB_HOST }}
+        run: |
+          python3 - <<'PY'
+          import os, re, ipaddress
+          raw = os.environ.get("GPT_DB_HOST", "")
+          host = raw.strip()
+          # Ausschließlich feste Kategorien ausgeben, niemals den Secret-Wert.
+          if not host:
+              print("FORMAT: fehlt")
+          elif raw != host:
+              print("FORMAT: Rand-Leerzeichen oder Zeilenumbruch vorhanden")
+          elif not host.isascii() or any(ord(c) < 33 or ord(c) == 127 for c in host):
+              print("FORMAT: unzulässige oder unsichtbare Zeichen")
+          elif "://" in host or "=" in host or ";" in host or "/" in host or '"' in host or "'" in host:
+              print("FORMAT: URL, DSN, Pfad oder Anführungszeichen statt reinem Hostnamen")
+          elif host.lower() == "localhost":
+              print("FORMAT: localhost (für STRATO-Webhosting laut Anbieter ungeeignet)")
+          else:
+              try:
+                  ipaddress.ip_address(host)
+              except ValueError:
+                  labels = host.rstrip(".").split(".")
+                  if len(host.rstrip(".")) > 253 or not all(re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label) for label in labels):
+                      print("FORMAT: ungültiger DNS-Hostname")
+                  elif re.fullmatch(r"database-[0-9]+\.webspace-host\.com\.?", host, re.I):
+                      print("FORMAT: aktuelles dokumentiertes STRATO-Hostmuster")
+                  elif host.rstrip(".").lower() == "rdbms.strato.de":
+                      print("FORMAT: älteres dokumentiertes STRATO-Hostmuster")
+                  elif len(labels) == 1:
+                      print("FORMAT: einzelner DNS-Name, kein vollqualifizierter Hostname")
+                  else:
+                      print("FORMAT: syntaktisch gültiger anderer DNS-Hostname")
+              else:
+                  print("FORMAT: IP-Adresse statt Hostname")
+          print("Keine DNS- oder Datenbankabfrage ausgeführt.")
+          PY
