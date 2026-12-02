@@ -29,3 +29,7 @@
 
 - Spielkarten zeigen die Teilnehmer untereinander und die vorhandenen Satz- oder Teilspielstände rechts. Strittige Ergebnisse behalten ihre Kennzeichnung im Ergebnisbereich.
 - Der Ergebnisdialog zeigt die Gewinnerauswahl mit Text, Haken und eigener Hervorhebung. Auf schmalen Bildschirmen erhält die Auswahl eine ganze Zeile. Eingabe und Wertungsregeln verwenden weiterhin die bestehenden Abläufe.
+
+## In Prüfung · Teilnehmeransicht
+
+- „Alle Teilnehmer“ verwendet auf größeren Bildschirmen eine Tabelle und auf schmaleren Geräten kompakte Karten. Name, Vereinsangaben, Konkurrenzmeldungen und Aktionen bleiben in beiden Ansichten zugänglich. Suche, Sortierung und Filter werden gemeinsam verwendet.

@@ -56,3 +56,7 @@ Kennzahlen und Fortschrittsanzeige im Leitstand sowie verfügbare Satz-/Teilspie
 ## P3-Teilpaket `gpt/p3-spiele-ergebnisse`
 
 Spielkarten mit zeilenweisem Spielstand und überarbeitete Satzgewinner-Auswahl. Geändert werden `app/src/lib/ui/turnier/SpielKarte.svelte`, `app/src/lib/ui/turnier/ErgebnisDialog.svelte` und `e2e/tests/paket29.spec.ts`. Neun lokale Chromium-Prüfungen auf Handy, Tablet und PC bestanden, einschließlich Tastatur, Antippen und der F-006-Matrix für Hoch- und Querformat. App-Typprüfung, Build und 333 Tests sind grün. Die Online-Prüfung mit Rollen und gleichzeitiger Ergebniseingabe steht aus.
+
+## P4-Teilpaket `gpt/p4-teilnehmer`
+
+Teilnehmertabelle und mobile Karten aus derselben Liste. Geändert werden `app/src/lib/texte.ts`, `app/src/lib/ui/turnier/SpielerTab.svelte` und `e2e/tests/etappe21.spec.ts`. Der Chromium-Ablauf mit Teilnehmerfilter, Spielerpool, Ersatz und Kasse bestand auf Handy, Tablet und PC. Typprüfung, Build und 333 App-Tests sind grün. Die Phasenübergänge verwenden weiter die vorhandene Komponente in „Spiele“ und im Leitstand. P4 bleibt für die übrigen Organisationsansichten und Online-Abnahme offen.
