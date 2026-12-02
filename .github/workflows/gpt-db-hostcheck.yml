@@ -13,6 +13,8 @@ jobs:
       - name: Nur Format des GPT-Host-Secrets prüfen (keine Netzwerkabfrage)
         env:
           GPT_DB_HOST: ${{ secrets.DB_HOST }}
+          GPT_DB_NAME: ${{ secrets.DB_NAME }}
+          GPT_DB_USER: ${{ secrets.DB_USER }}
         run: |
           python3 - <<'PY'
           import os, re, ipaddress
@@ -46,5 +48,26 @@ jobs:
                       print("FORMAT: syntaktisch gültiger anderer DNS-Hostname")
               else:
                   print("FORMAT: IP-Adresse statt Hostname")
+          def check(key, value):
+              if not value:
+                  result = "fehlt"
+              elif value != value.strip() or not value.isascii() or any(ord(c) < 33 or ord(c) == 127 for c in value):
+                  result = "Rand-Leerzeichen oder unzulässige Zeichen"
+              elif re.fullmatch(r"dbs[0-9]+", value, re.I):
+                  result = "STRATO-Datenbanknamen-Muster dbs..."
+              elif re.fullmatch(r"dbu[0-9]+", value, re.I):
+                  result = "STRATO-Benutzernamen-Muster dbu..."
+              elif re.fullmatch(r"DB[0-9]+", value, re.I):
+                  result = "älteres DB-Namensmuster"
+              elif re.fullmatch(r"U[0-9]+", value, re.I):
+                  result = "älteres Benutzer-Muster"
+              elif re.fullmatch(r"[a-zA-Z0-9_]+", value):
+                  result = "anderer einfacher Bezeichner"
+              else:
+                  result = "kein einfacher Bezeichner"
+              print(key + ": " + result)
+          check("DB_NAME", os.environ.get("GPT_DB_NAME", ""))
+          check("DB_USER", os.environ.get("GPT_DB_USER", ""))
+          print("NAME_USER_GLEICH: " + ("ja" if os.environ.get("GPT_DB_NAME", "") == os.environ.get("GPT_DB_USER", "") else "nein"))
           print("Keine DNS- oder Datenbankabfrage ausgeführt.")
           PY
