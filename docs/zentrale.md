@@ -25,7 +25,7 @@ Android installiert ein Update nur, wenn es mit demselben Schlüssel signiert is
 Installation. Dafür gibt es einen festen Schlüssel, der nur als GitHub-Secret gespeichert wird.
 
 1. Die Datei `zentrale-signatur.txt` aus dem Chat öffnen. Darin stehen vier Werte.
-2. Auf GitHub: Repository **tt-turnier** → **Settings** → **Secrets and variables** → **Actions** →
+2. Auf GitHub: Repository **tt-turnier-gpt** → **Settings** → **Secrets and variables** → **Actions** →
    **New repository secret**. Vier Secrets anlegen (Name genau so, Wert aus der Datei):
 
    | Name | Wert |
@@ -47,12 +47,12 @@ wechselnden Test-Schlüssel; sie wird dann nicht als Release veröffentlicht.
 ## B. App auf dem Pixel installieren
 
 1. Auf dem Pixel im Browser öffnen:
-   **https://github.com/Sasurb/tt-turnier/releases/download/zentrale/tt-zentrale.apk**
+   **https://github.com/sasurb/tt-turnier-gpt/releases**
 2. Download antippen → „Öffnen“. Android fragt: *„Aus dieser Quelle installieren?“* →
    **Einstellungen** → „Dieser Quelle vertrauen“ einschalten → zurück → **Installieren**.
    Play Protect warnt ggf. vor einer „unbekannten App“ → **Trotzdem installieren** (Details: die App
    kommt aus deinem eigenen GitHub, nicht aus dem Play Store).
-3. App **TT-Zentrale** öffnen. Benachrichtigungen **erlauben** (daran erkennt man, dass die Zentrale
+3. App **TT-GPT-Zentrale** öffnen. Benachrichtigungen **erlauben** (daran erkennt man, dass die Zentrale
    läuft).
 4. Oben auf die Karte **„Diese Zentrale“** → Abschnitt *Dauerbetrieb* →
    **Akku-Optimierung ausschalten** → „Zulassen“. Sonst bremst Android die Zentrale bei ausgeschaltetem
@@ -146,3 +146,7 @@ im Turnier *Einstellungen* → **Sicherung teilen** (Android-Teilen-Menü, z. B.
   Gebaut wird in GitHub Actions (`.github/workflows/android.yml`) mit Gradle 8.10, AGP 8.7, JDK 17.
 - Oberflächentests: `cd e2e && npx playwright test -c zentrale.config.ts` (Gerät der Zentrale über
   127.0.0.1, zweites Gerät über die Netzwerkadresse).
+
+## GPT-Abgrenzung
+
+Die GPT-Android-App verwendet die eigene Paketkennung `de.saschaurban.ttturnier.gpt.zentrale`. Online-Anmeldungen sind auf `https://saschaurban.de/tt-turnier_gpt/api/index.php` beschränkt. Bis zur Freigabe eines signierten GPT-Releases nur ausdrücklich gekennzeichnete Test-Builds verwenden; nicht die Original-APK installieren. Windows-Paket: siehe [GPT_OFFLINE_STATIONEN.md](GPT_OFFLINE_STATIONEN.md).

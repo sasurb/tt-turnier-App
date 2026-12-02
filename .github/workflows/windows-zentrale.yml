@@ -1,0 +1,79 @@
+name: GPT – Windows-Zentrale Paket
+
+on:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'shared/**'
+      - 'zentrale/kern/**'
+      - 'scripts/windows-zentrale-*'
+      - '.github/workflows/windows-zentrale.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  paket:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          architecture: x64
+      - name: Web-App bauen
+        working-directory: app
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Windows-Paket mit eigener Java-Laufzeit erstellen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $paket = Join-Path $PWD 'TT-GPT-Zentrale-Windows'
+          $klassen = Join-Path $env:RUNNER_TEMP 'gpt-klassen'
+          New-Item -ItemType Directory -Force $paket, $klassen | Out-Null
+          $quellen = @(Get-ChildItem zentrale/kern/src/main -Recurse -Filter *.java | ForEach-Object FullName)
+          & javac --release 11 -encoding UTF-8 -d $klassen @quellen
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & jar --create --file "$paket/kern.jar" --main-class de.saschaurban.ttturnier.kern.Start -C $klassen .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & jlink --add-modules java.base,jdk.crypto.ec --strip-debug --no-header-files --no-man-pages --output "$paket/runtime"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item app/dist "$paket/www" -Recurse
+          Copy-Item scripts/windows-zentrale-start.cmd "$paket/Starten.cmd"
+          Copy-Item scripts/windows-zentrale-README.txt "$paket/Anleitung.txt"
+          Copy-Item LICENSE "$paket/LICENSE"
+          $env:PACKAGE = $paket
+          $p = Start-Process -FilePath "$paket/runtime/bin/java.exe" -ArgumentList @('-jar','kern.jar','--app','www','--daten','smoke-daten','--bind','127.0.0.1','--port','18080') -WorkingDirectory $paket -PassThru
+          try {
+            $ok = $false
+            for ($i=0; $i -lt 30; $i++) {
+              try {
+                $info = Invoke-RestMethod 'http://127.0.0.1:18080/api/index.php?r=info' -TimeoutSec 2
+                $seite = Invoke-WebRequest 'http://127.0.0.1:18080/' -TimeoutSec 2
+                if ($info.app -eq 'tt-turnier' -and $seite.StatusCode -eq 200) { $ok = $true; break }
+              } catch {}
+              Start-Sleep -Seconds 1
+            }
+            if (-not $ok) { throw 'Lokaler GPT-Server nicht erreichbar' }
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit() }
+            Remove-Item "$paket/smoke-daten" -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Compress-Archive -Path $paket -DestinationPath 'TT-GPT-Zentrale-Windows-x64.zip'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TT-GPT-Zentrale-Windows-x64
+          path: TT-GPT-Zentrale-Windows-x64.zip
+          retention-days: 30

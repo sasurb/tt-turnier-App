@@ -40,7 +40,14 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     /** Platzhalter für Begleitpersonen in der Sicht der Zuschauer (wie PHP Api::BEGLEITUNG_NAME) */
     static final String BEGLEITUNG_NAME = "Begleitperson";
     public static final int PROTOKOLL = 1;
-    public static final String ONLINE_STANDARD = "https://saschaurban.de/tt-turnier/api/index.php";
+    public static final String ONLINE_STANDARD = "https://saschaurban.de/tt-turnier_gpt/api/index.php";
+
+    /** Produktion ausschließlich GPT. Abweichende URL nur im ausdrücklich gestarteten PHP-Kerntest. */
+    static boolean onlineAdresseErlaubt(String url) {
+        if (ONLINE_STANDARD.equals(url)) return true;
+        String test = ohneWarten ? System.getenv("TT_ONLINE") : null;
+        return test != null && test.matches("^http://127\\.0\\.0\\.1:[0-9]+/api/index\\.php$") && test.equals(url);
+    }
 
     private static final int MAX_EREIGNISSE = 200;
     private static final int MAX_JE_TURNIER = 50000;
@@ -618,12 +625,13 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     }
 
     private synchronized String onlineToken() {
-        return Json.alsText(einst.get("onlineToken"));
+        String u = Json.alsText(einst.get("onlineUrl"));
+        return onlineAdresseErlaubt(u) ? Json.alsText(einst.get("onlineToken")) : null;
     }
 
     private synchronized String onlineUrl() {
         String u = Json.alsText(einst.get("onlineUrl"));
-        return u == null || u.isEmpty() ? ONLINE_STANDARD : u;
+        return onlineAdresseErlaubt(u) ? u : ONLINE_STANDARD;
     }
 
     private synchronized boolean verbunden() {
@@ -2314,6 +2322,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         url = url == null || url.trim().isEmpty() ? onlineUrl() : url.trim();
         if (!url.matches("^https?://[^\\s]+$")) throw new ApiFehler("ungueltig", "Die Adresse des Online-Servers ist ungültig.");
         if (!url.contains("index.php")) url = url.replaceAll("/+$", "") + (url.endsWith("/api") ? "/index.php" : "/api/index.php");
+        if (!onlineAdresseErlaubt(url)) throw new ApiFehler("ungueltig", "Die GPT-Zentrale darf nur den GPT-Online-Server verwenden.");
         Map<String, Object> info;
         Map<String, Object> login;
         try {
