@@ -117,6 +117,23 @@ function ereignis(string $id, string $art = 'test.notiz', array|object $daten = 
     return ['id' => $id, 'art' => $art, 'daten' => (object)$daten, 'zeit' => '2026-11-13T10:00:00.000Z', 'geraet' => 'geraet-a'];
 }
 
+echo "Wiederaufnahme der GPT-Erstmigration\n";
+neueApi(); // MySQL-Testtabellen für einen wiederholbaren Lauf zurücksetzen.
+$dsn = getenv('TT_TEST_DSN') ?: 'sqlite::memory:';
+$teilSchema = Datenbank::verbinden(['dsn' => $dsn, 'user' => getenv('TT_TEST_USER') ?: null, 'pass' => getenv('TT_TEST_PASS') ?: null]);
+$v1 = new ReflectionMethod(Datenbank::class, 'schemaV1');
+// Abbruch nach den ersten Tabellen und Indizes, aber vor dem Eintrag der Schema-Version.
+foreach ($v1->invoke($teilSchema) as $sql) {
+    $teilSchema->pdo->exec($sql);
+}
+$teilSchema->ausfuehren('INSERT INTO gpt_meta (schluessel, wert) VALUES (?, ?)', ['test-eintrag', 'vorhanden']);
+$teilSchema->migrieren();
+$teilSchema->migrieren();
+pruefe((int)$teilSchema->eine('SELECT wert FROM gpt_meta WHERE schluessel = ?', ['schema'])['wert'] === Datenbank::SCHEMA_VERSION,
+    'unterbrochene Erstmigration wird wiederaufgenommen');
+pruefe($teilSchema->eine('SELECT wert FROM gpt_meta WHERE schluessel = ?', ['test-eintrag'])['wert'] === 'vorhanden',
+    'vorhandene GPT-Daten bleiben bei der Wiederaufnahme erhalten');
+
 echo "Einrichtung\n";
 $api = neueApi();
 [$s, $d] = rufe($api, 'GET', 'info');

@@ -16,3 +16,7 @@ Je Paket: isolierter Branch, Codeänderung, Regressionstests und mobile/Tablet/D
 - [ ] P7: Endabnahme aller Rollen und Formfaktoren, dokumentierte Änderungen, Online-Praxistest mit ausschließlich Testdaten.
 
 Erfolgskriterien: nachvollziehbar vom Original abweichendes Design auf Start- und Turnierseiten, funktionelle Gleichwertigkeit und keine Beeinträchtigung des Originals. Keine Veröffentlichung ungeprüfter Änderungen. Keine künstlich erzeugten Live-Kennzahlen.
+
+## Fortschritt am 02.12.2026
+
+PR Nr. 2 mit der ersten responsiven Startseite und der Strato-Diagnose ist geprüft und integriert. P0 bleibt bis zum Nachweis des Online-Betriebs offen. Die Startseite ist ein Baustein von P1. Der aktuelle Stand und die nächsten konkreten Prüfungen stehen in [GPT_HANDOVER.md](GPT_HANDOVER.md), Versionsänderungen in [GPT_CHANGELOG.md](GPT_CHANGELOG.md).

@@ -367,7 +367,7 @@ final class Api
         // Sonst erst den einzelnen Schlüssel sperren und dann die Transaktion beginnen, damit
         // MySQL für die Zählung die letzten bestätigten Versuche sieht.
         $mitSperre = $eigene && $this->db->treiber === 'mysql';
-        $name = "SHA2(CONCAT(DATABASE(), '|tt-versuch|', ?), 256)";
+        $name = "SHA2(CONCAT(DATABASE(), '|ttgpt-versuch|', ?), 256)";
         if ($mitSperre && (int)($this->db->eine("SELECT GET_LOCK($name, 5) AS gesperrt", [$schluessel])['gesperrt'] ?? 0) !== 1) {
             throw new ApiFehler('zu_viele_versuche', $meldung);
         }
@@ -2088,7 +2088,7 @@ final class Api
         $max = max(1, (int)($this->config['registrieren_je_stunde'] ?? 5));
         // Auch parallele Registrierungen desselben Anschlusses sehen den zuletzt
         // bestätigten Zählerstand. SQLite serialisiert die Schreibtransaktion selbst.
-        $sperre = "SHA2(CONCAT(DATABASE(), '|tt-versuch|', ?), 256)";
+        $sperre = "SHA2(CONCAT(DATABASE(), '|ttgpt-versuch|', ?), 256)";
         $mysql = $this->db->treiber === 'mysql';
         if ($mysql && (int)($this->db->eine("SELECT GET_LOCK($sperre, 5) AS ok", [$schluessel])['ok'] ?? 0) !== 1) {
             throw new ApiFehler('zu_viele_versuche', 'Bitte die Registrierung später erneut versuchen.');

@@ -1,0 +1,38 @@
+# GPT-Übergabe
+
+Stand 02.12.2026 · P0: Strato-Diagnose und technische Stabilität
+
+| Stand | Wert |
+| --- | --- |
+| Arbeitsbranch | `gpt/p0-stabilitaet` |
+| Letzter geprüfter Entwicklungscommit | `da9450ed78385036f3d658fc3855865a9124c28b` |
+| Letzter stabiler Code-Stand in CI | `da9450e`, übernommen in `main` mit `0de9d5c` |
+| Letzte bestätigte Strato-Version | `195baea`; Startseite und `version.txt` mit HTTP 200, API mit HTTP 500 |
+| Pull Requests | Nr. 2 geprüft und zusammengeführt. Folgearbeiten auf `gpt/p0-stabilitaet`. |
+| Laufende Veröffentlichung bei Erstellung | [GitHub Actions 46831531783](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46831531783) für `0de9d5c` |
+
+## Abgeschlossen und geprüft
+
+- Beide bisherigen CI-Läufe zu [PR Nr. 2](https://github.com/sasurb/tt-turnier-gpt/pull/2) mit jeweils sechs erfolgreichen Jobs geprüft. Der jüngste Lauf gilt für `da9450e`. Er umfasst die App, PHP 8.1 und 8.3 mit MySQL und SQLite, Zwei-Geräte-Abgleich, die Oberfläche und die Zentrale.
+- Lokaler App-Typtest, Produktionsbuild und Vitest erfolgreich. 333 Tests bestanden, zwei Integrationsprüfungen in der lokalen Standardkonfiguration übersprungen.
+- Die geänderten Dateien des integrierten Pakets sind im Pull Request dokumentiert. Dieses Arbeitspaket führt zusätzlich `docs/GPT_HANDOVER.md` und `docs/GPT_CHANGELOG.md` ein und pflegt `docs/gpt-entwicklung.md`.
+- Der alte SFTP-Lauf hat hochgeladen und scheiterte bei der abschließenden API-Prüfung. Der öffentliche JSON-Fehler belegt, dass die Anfrage den PHP-Startcode erreicht. Die genaue Ursache wird über die geschützte Diagnose des neuen Deployments ermittelt.
+
+## Entscheidungen und Grenzen
+
+- Der Merge von Nr. 2 übernimmt das geprüfte Design und ermöglicht den geschützten Strato-Check mit vorhandenem Setup-Secret. Migrations- oder Konfigurationsänderungen sind anhand des Ergebnisses zu begründen.
+- SFTP-Zielschutz für die beiden GPT-Verzeichnisse und feste `gpt_`-Tabellennamen bleiben verbindlich. Die Browser-Namensräume `ttgpt-turnier`, `ttgpt:` und `ttgpt-offline-` sind im Code vorhanden. Der Nachweis der parallelen Nutzung auf Strato und der vollständigen Datenbanktrennung steht noch aus. Datenbank und Browser-Origin sind mit dem Original gemeinsam.
+- Die Strato-Konfiguration setzt `mail` auf ein leeres Array. Der Code schaltet dadurch E-Mail-gestützte Selbstregistrierung, Passwort-zurücksetzen, öffentliche Online-Anmeldung und den Versand von Einladungen, Bestätigungen, Ergebnisnachrichten, Rundmails und Sicherungsmails ab. Vorhandene Konten und vom Administrator angelegte Testkonten sind für die Erstabnahme vorgesehen. Funktionstests zum Mailversand nutzen den vorhandenen Test-Mailer.
+- Der Ausführungsumgebung steht keine verlässliche Anzeige für das verbleibende ChatGPT-Nutzungsguthaben zur Verfügung.
+
+## Nächste Schritte und Mitwirkung
+
+1. Deploymentlauf und geschützte Diagnose prüfen. Bei Verbindungsfehlern zuerst SQLSTATE und Treibercode auswerten, bei Migrationsfehlern den konkreten GPT-Migrationsschritt ermitteln.
+2. Strato-Startseite, `version.txt` und öffentliche GPT-API anhand der veröffentlichten Revision praktisch prüfen. Erst nach HTTP 200 prüfen, ob eine Ersteinrichtung erforderlich ist und mit eindeutig gekennzeichneten Testdaten Rollen und Trennung verifizieren.
+3. Nach P0 die noch offenen Arbeiten P1 bis P7 nach `docs/gpt-entwicklung.md` umsetzen und anhand der Geräte- und Rollentests abnehmen.
+
+Bei Erstellung war keine Mitwirkung erforderlich. Eine Änderung von Strato- oder GitHub-Zugangsdaten ist nur bei entsprechender Diagnose nötig. Zugangsdaten gehören ausschließlich in die dafür vorgesehene Konfiguration.
+
+## Folgepaket auf dem Arbeitsbranch
+
+Die Quellcodeprüfung hat eine Lücke in der Erstmigration festgestellt. Bleibt nach dem Anlegen der ersten Tabellen oder Indizes der Eintrag für die Schema-Version aus, scheiterte die nächste Anfrage an bereits vorhandenen Objekten. Der Folgecommit macht den ersten Schritt wiederholbar und serialisiert parallele Anläufe. Außerdem trennt er die Namen der MySQL-Sperren für die Anfragenbegrenzung. Geändert werden `server-php/src/Datenbank.php`, `server-php/src/Api.php` und `server-php/tests/ApiTest.php` sowie diese Dokumentation. Ein Zusammenhang mit dem Strato-Fehler ist erst nach der geschützten Diagnose feststellbar.
