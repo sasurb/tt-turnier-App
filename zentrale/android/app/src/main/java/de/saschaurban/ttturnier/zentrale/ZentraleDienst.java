@@ -29,7 +29,7 @@ import de.saschaurban.ttturnier.kern.Zentrale;
  * oder die App im Hintergrund liegt. Erkennbar an der Benachrichtigung „Zentrale läuft“.
  */
 public final class ZentraleDienst extends Service {
-    static final String AKTION_BEENDEN = "de.saschaurban.ttturnier.zentrale.BEENDEN";
+    static final String AKTION_BEENDEN = "de.saschaurban.ttturnier.gpt.zentrale.BEENDEN";
     private static final String KANAL = "zentrale";
     private static final int NR = 1;
     /** Bevorzugter Port; ist er belegt, nimmt der Server den nächsten freien. */

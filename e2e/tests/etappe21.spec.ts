@@ -169,7 +169,7 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   const t1 = ls.getByTestId('ls-tisch-1');
   await expect(t1).toHaveClass(/\bauf\b/);
   await expect(t1.locator('.status')).toContainText('Aufgerufen');
-  await expect(t1.getByTestId('ls-seit-1')).toHaveText(/^seit (gerade eben|\d+ Min\.)$/);
+  await expect(t1.getByTestId('ls-seit-1')).toHaveText(/^(gerade aufgerufen|aufgerufen seit \d+ Min\.)$/);
   await expect(t1.locator('.nm').first()).toHaveText(/^[A-Z][a-z]+ [A-Z]\.$/);
   await expect(t1.locator('.konk')).toHaveText('Herren');
   if (pc) {

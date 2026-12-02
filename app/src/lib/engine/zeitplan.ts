@@ -113,7 +113,7 @@ export function spielDauerMin(k: KonkurrenzZustand, satzMinuten: number, spielOd
   const einst: KonkurrenzEinstellungen =
     typeof spielOderStufe2 !== 'boolean'
       ? einstFuer(k, spielOderStufe2)
-      : spielOderStufe2 && er
+      : spielOderStufe2 && er && (k.einst.modus === 'gruppen_ko' || k.einst.modus === 'gruppen_platz')
         ? { ...k.einst, bestOf: er.bestOf ?? k.einst.bestOf, mannschaft: k.einst.art === 'mannschaft' ? (er.mannschaft ?? k.einst.mannschaft) : null }
         : k.einst;
   const satz = erwarteteSaetze(einst.bestOf as BestOf, festeSaetzeVon(einst)) * satzMinuten;
@@ -146,6 +146,13 @@ function koRundenGroessen(q: number): number[] {
   return l.filter((n) => n > 0);
 }
 
+/** Gleiche Prognose für den Zeitplan und die kompakte Live-Tischanzeige. */
+export function laufendesSpielEnde(k: KonkurrenzZustand, s: Spiel, satzMinuten: number, jetzt: number): number {
+  const dauer = (spielDauerMin(k, satzMinuten, s) - (s.gestartet ? EINSPIELEN_MIN : 0)) * MIN;
+  const beginn = Date.parse(s.gestartet ?? s.aufgerufen ?? '');
+  return Math.max(beginn + dauer || jetzt + dauer, jetzt + MIN);
+}
+
 export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitplan {
   const gelernt = z.satzMinuten === null ? gelernteSatzMinuten(z) : null;
   const satzMinuten = z.satzMinuten ?? gelernt ?? STANDARD_SATZ_MIN;
@@ -163,9 +170,9 @@ export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitpla
     const s = t.spiel;
     if (!s) continue;
     const k = z.konkurrenzen[s.konkurrenz]!;
-    const dauer = spielDauerMin(k, satzMinuten, s) * MIN;
+    // Bei erfasstem tatsächlichem Spielstart ist das Einspielen bereits vorbei.
     const beginn = Date.parse(s.gestartet ?? s.aufgerufen ?? '');
-    const ende = Math.max(beginn + dauer || jetzt + dauer, jetzt + MIN);
+    const ende = laufendesSpielEnde(k, s, satzMinuten, jetzt);
     const e: PlanEintrag = { schluessel: `${k.id}/${s.id}`, konkurrenz: k.id, spiel: s.id, tisch: t.nr, start: beginn || jetzt, ende, laeuft: true, titel: '' };
     ergebnis.set(e.schluessel, e);
     proTisch.get(t.nr)!.push(e);
@@ -220,7 +227,7 @@ export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitpla
       neu({
         schluessel: schl,
         spiel: sid,
-        dauer: inEndrunde(k, s) ? dauer2 : dauer,
+        dauer: spielDauerMin(k, satzMinuten, s) * MIN,
         titel: '',
         spieler: [...spielerVon(k, s.a), ...spielerVon(k, s.b)],
         vor,
@@ -237,11 +244,13 @@ export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitpla
     // noch nicht angelegte Stufen
     const raus = new Set(zurueckgezogen(k));
     const aktiv = k.meldungen.filter((id) => !raus.has(id)).length;
-    const stufen: { titel: string; spiele: number; gruppen?: number[][]; platz?: boolean }[] = [];
+    // Fachliche Stufe getrennt von Anzeige, Sortierrang und Turnierbaum:
+    // Nur echte zweite Stufen dürfen die abweichenden Endrunden-Gewinnsätze verwenden.
+    const stufen: { titel: string; spiele: number; gruppen?: number[][]; platz?: boolean; endrunde?: boolean }[] = [];
     /** Platzierungsgruppen (Gruppen + Platzierungsgruppen) als eigene Stufe nach der Vorrunde */
     const platzStufe = (groessen: number[]) => {
       const pg = platzGruppenGroessen(groessen, Math.max(1, k.einst.aufsteiger));
-      if (pg.some((n) => n >= 2)) stufen.push({ titel: 'Platzierungsrunde', spiele: 0, gruppen: pg.map((n) => Array.from({ length: n }, (_, i) => i)), platz: true });
+      if (pg.some((n) => n >= 2)) stufen.push({ titel: 'Platzierungsrunde', spiele: 0, gruppen: pg.map((n) => Array.from({ length: n }, (_, i) => i)), platz: true, endrunde: true });
     };
     if (!k.gestartet.gruppen && !k.gestartet.ko) {
       if (aktiv < 2) return;
@@ -252,7 +261,7 @@ export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitpla
         const g = k.einst.modus === 'jgj' ? 1 : Math.max(1, Math.min(anzahlGruppen(aktiv, k.einst.gruppenGroesse), Math.floor(aktiv / 2) || 1));
         const groessen = gruppenGroessen(aktiv, g);
         stufen.push({ titel: 'Gruppen', spiele: 0, gruppen: groessen.map((n) => Array.from({ length: n }, (_, i) => i)) });
-        if (k.einst.modus === 'gruppen_ko') koRundenGroessen(groessen.reduce((s, n) => s + Math.min(n, k.einst.aufsteiger), 0)).forEach((n, i) => stufen.push({ titel: `Endrunde ${i + 1}`, spiele: n }));
+        if (k.einst.modus === 'gruppen_ko') koRundenGroessen(groessen.reduce((s, n) => s + Math.min(n, k.einst.aufsteiger), 0)).forEach((n, i) => stufen.push({ titel: `Endrunde ${i + 1}`, spiele: n, endrunde: true }));
         if (k.einst.modus === 'gruppen_platz') platzStufe(groessen);
       } else {
         const r = koRundenGroessen(aktiv);
@@ -267,7 +276,7 @@ export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitpla
       for (let r = letzteRunde(k) + 1; r <= R; r++) stufen.push({ titel: `Runde ${r}`, spiele: Math.floor(aktiv / 2) });
     } else if (k.einst.modus === 'gruppen_ko' && k.gestartet.gruppen && !k.gestartet.ko) {
       const q = k.gruppen.reduce((s, g) => s + Math.min(g.mitglieder.length, k.einst.aufsteiger), 0);
-      koRundenGroessen(q).forEach((n, i) => stufen.push({ titel: `Endrunde ${i + 1}`, spiele: n }));
+      koRundenGroessen(q).forEach((n, i) => stufen.push({ titel: `Endrunde ${i + 1}`, spiele: n, endrunde: true }));
     } else if (k.einst.modus === 'gruppen_platz' && k.gestartet.gruppen && !k.gestartet.ko) {
       platzStufe(k.gruppen.map((g) => g.mitglieder.filter((id) => !raus.has(id)).length));
     }
@@ -290,7 +299,7 @@ export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitpla
                 stufe: vorige,
                 inStufe: name,
                 tisch: null,
-                dauer: st.platz ? dauer2 : dauer,
+                dauer: st.endrunde ? dauer2 : dauer,
                 rang: [rangPhase, st.platz ? 100 + si + r : r + 1, kIndex, nr++],
               });
             }
@@ -298,7 +307,7 @@ export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitpla
         });
       } else {
         for (let i = 0; i < st.spiele; i++) {
-          neu({ schluessel: `${kid}/~${si}-${i}`, spiel: null, titel: st.titel, spieler: [], vor: [], stufe: vorige, inStufe: name, tisch: null, dauer: rangPhase === 1 ? dauer2 : dauer, rang: [rangPhase, 100 + si, kIndex, i] });
+          neu({ schluessel: `${kid}/~${si}-${i}`, spiel: null, titel: st.titel, spieler: [], vor: [], stufe: vorige, inStufe: name, tisch: null, dauer: st.endrunde ? dauer2 : dauer, rang: [rangPhase, 100 + si, kIndex, i] });
         }
       }
       vorige = name;

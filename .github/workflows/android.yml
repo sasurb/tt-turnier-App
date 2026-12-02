@@ -2,7 +2,7 @@ name: Zentrale (Android)
 
 # Baut die Android-App der Zentrale (APK). Auf main mit Signatur-Secrets: als Release
 # „zentrale“ veröffentlichen – feste Download-Adresse:
-#   https://github.com/Sasurb/tt-turnier/releases/download/zentrale/tt-zentrale.apk
+#   https://github.com/sasurb/tt-turnier-App/releases/download/zentrale/tt-turnier-App-Android.apk
 on:
   push:
     branches: [main]
@@ -38,7 +38,7 @@ jobs:
           VITE_SPENDEN_PAYPAL: ${{ vars.SPENDEN_PAYPAL }}
           VITE_SPENDEN_GITHUB: ${{ vars.SPENDEN_GITHUB }}
           VITE_SPENDEN_KOFI: ${{ vars.SPENDEN_KOFI }}
-          VITE_KONTAKT_URL: ${{ vars.WEBSPACE_URL }}
+          VITE_KONTAKT_URL: https://www.saschaurban.de/saschaurban/tt-turnier-app/
         run: |
           (cd app && npm ci && npm run build)
           rm -rf zentrale/android/app/src/main/assets/www
@@ -68,11 +68,11 @@ jobs:
           export TT_VERSION_NAME="$(node -p "require('../../app/package.json').version") (${{ github.run_number }})"
           [ -z "${TT_KEYSTORE:-}" ] && echo "::warning::Keine Signatur-Secrets – APK mit Test-Schlüssel (Updates müssen dann neu installiert werden). Siehe docs/zentrale.md."
           gradle --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk ../../tt-zentrale.apk
+          cp app/build/outputs/apk/release/app-release.apk ../../tt-turnier-App-Android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: tt-zentrale-apk
-          path: tt-zentrale.apk
+          path: tt-turnier-App-Android.apk
           retention-days: 30
       - name: Als Release „zentrale“ veröffentlichen
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.KEYSTORE_B64 != ''
@@ -80,6 +80,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete zentrale --yes --cleanup-tag 2>/dev/null || true
-          gh release create zentrale tt-zentrale.apk --target "$GITHUB_SHA" \
+          gh release create zentrale tt-turnier-App-Android.apk --target "$GITHUB_SHA" \
             --title "Zentrale (Android) – Stand ${GITHUB_SHA::7}" \
             --notes "Android-App der Zentrale, gebaut aus ${GITHUB_SHA::7} (Lauf ${{ github.run_number }}). Installation: docs/zentrale.md"

@@ -91,13 +91,13 @@
 </div>
 
 <style>
-  .kennung { display: flex; align-items: center; gap: 8px; }
+  .kennung { display: grid; grid-template-columns: minmax(0, 6.2rem) auto minmax(0, 6.2rem); align-items: center; gap: 8px; max-width: 100%; }
   .kennung input {
-    width: 6.2rem;
+    width: 100%;
     min-width: 0;
     text-align: center;
     font-family: ui-monospace, monospace;
-    font-size: 1.5rem;
+    font-size: clamp(1.1rem, 5vw, 1.5rem);
     letter-spacing: 0.15em;
     padding: 8px 4px;
   }

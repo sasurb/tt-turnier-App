@@ -50,7 +50,7 @@
 
         <provider
             android:name=".TeilenProvider"
-            android:authorities="de.saschaurban.ttturnier.zentrale.teilen"
+            android:authorities="de.saschaurban.ttturnier.gpt.zentrale.teilen"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>

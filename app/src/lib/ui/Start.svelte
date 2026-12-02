@@ -84,7 +84,7 @@
   }
 </script>
 
-<section class="gpt-hero" aria-label="GPT-Turnier Übersicht">
+<section class="gpt-hero" aria-label="tt-turnier-App Übersicht">
   <div class="hero-text">
     <h1>{T.app.titel}</h1>
     <p>{T.start.aufgaben}</p>

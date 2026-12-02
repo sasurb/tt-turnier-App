@@ -96,6 +96,7 @@ public final class KernTest {
     public static void main(String[] args) throws Exception {
         Zentrale.ohneWarten = true;
         json();
+        gptOnlineAdresse();
         protokoll();
         ergebnisfrist();
         etappe9();
@@ -108,6 +109,18 @@ public final class KernTest {
         System.out.println();
         System.out.println(anzahl + " Prüfungen, " + fehler + " Fehler");
         System.exit(fehler == 0 ? 0 : 1);
+    }
+
+    static void gptOnlineAdresse() throws Exception {
+        pruefe(Zentrale.onlineAdresseErlaubt("https://www.saschaurban.de/saschaurban/tt-turnier-app/api/index.php"), "GPT-API erlaubt");
+        pruefe(!Zentrale.onlineAdresseErlaubt("https://saschaurban.de/tt-turnier/api/index.php"), "Original-API gesperrt");
+        pruefe(!Zentrale.onlineAdresseErlaubt("https://saschaurban.de/tt-turnier_gpt/api/index.php"), "Alter API-Pfad ist kein direktes Ziel mehr");
+        pruefe(!Zentrale.onlineAdresseErlaubt("https://saschaurban.de/tt-turnier-App/api/index.php"), "Überholte Zieladresse abgelehnt");
+        pruefe(!Zentrale.onlineAdresseErlaubt("https://www.saschaurban.de/saschaurban/tt-turnier-App/api/index.php"), "Falsche Großschreibung abgelehnt");
+        pruefe(!Zentrale.onlineAdresseErlaubt("https://www.saschaurban.de/saschaurban/tt-turnier-app/api/index.php?ziel=original"), "abweichende API-Adresse gesperrt");
+        Zentrale z = new Zentrale(new Speicher(neuerOrdner()), new PlattformJvm(null));
+        A a = rufe(z, "POST", "zentrale.online.anmelden", Json.obj("email", "test@example.org", "passwort", "test", "url", "https://saschaurban.de/tt-turnier/api/index.php"), null, null, true);
+        pruefe(a.s >= 400 && "ungueltig".equals(a.g("fehler")), "Original-Anmeldung vor Netzwerkzugriff abgewiesen");
     }
 
     static void json() {

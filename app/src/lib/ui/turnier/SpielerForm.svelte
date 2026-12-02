@@ -96,7 +96,7 @@
 </script>
 
 <form class="spielerform" onsubmit={absenden}>
-  <div class="raster">
+  <div class="raster feldraster">
     <div><label for="vn-{id}">{T.tspieler.vorname}</label><input id="vn-{id}" bind:this={erstesFeld} bind:value={d.vorname} autocomplete="off" required={!d.nachname} /></div>
     <div><label for="nn-{id}">{T.tspieler.nachname}</label><input id="nn-{id}" bind:value={d.nachname} autocomplete="off" /></div>
     <div class="ganz"><label for="ve-{id}">{T.tspieler.verein}</label><input id="ve-{id}" bind:value={d.verein} autocomplete="off" list="vereine-{id}" /></div>
@@ -154,7 +154,7 @@
 <style>
   .spielerform { margin: 8px 0 12px; }
   .haken-zeile { display: flex; align-items: center; gap: 6px; }
-  .raster { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
   .raster .ganz { grid-column: 1 / -1; }
   @media (max-width: 420px) {
     .raster { grid-template-columns: 1fr; }

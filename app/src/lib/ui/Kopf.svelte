@@ -29,8 +29,8 @@
 <header>
   <a class="marke-app" href={linkZu('')}>
     <img src="./favicon.svg" alt="" width="28" height="28" />
-    <span class="lang">{T.app.titel}</span><span class="gpt-marke" aria-label="GPT-Version">GPT</span>
-    <span class="kurz">TT / GPT</span>
+    <span class="lang">{T.app.titel}</span>
+    <span class="kurz">{T.app.kurz}</span>
   </a>
 
   {#if app.sitzung}
@@ -195,13 +195,19 @@
   }
   .menue a:hover, .menue button:hover { background: var(--grund); }
   .menue .abmelden { color: var(--rot); }
-  .gpt-marke { font-size: .68rem; font-weight: 800; letter-spacing: .06em; color: #fff; padding: 3px 6px; border: 1px solid #ffffff66; border-radius: 5px; background: #ffffff16; }
-  /* Die GPT-Kennung darf die Kopfzeile auf schmalen Geräten nicht verbreitern. */
   @media (max-width: 600px) {
     header { position: relative; }
-    .gpt-marke { display: none; }
     .marke-app { min-width: 0; gap: 8px; }
     .marke-app img { flex: none; }
     .konto { min-width: 0; }
+    .konto-knopf { max-width: 100%; min-width: 0; }
+    .konto-knopf .kreis { flex: 0 0 34px; }
+    .konto-knopf .name { min-width: 0; }
+    .marke-app .kurz { overflow-wrap: anywhere; }
+  }
+  @media (max-width: 360px) {
+    header { gap: 8px; padding-inline: 10px; }
+    .konto-knopf .name { display: none; }
+    .menue { min-width: min(15rem, calc(100vw - 20px)); }
   }
 </style>

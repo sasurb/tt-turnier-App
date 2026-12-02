@@ -6,8 +6,8 @@ import type { Autor } from '@shared/protokoll';
  */
 export const T = {
   app: {
-    titel: 'Tischtennis-Turnier',
-    kurz: 'TT-Turnier',
+    titel: 'tt-turnier-App',
+    kurz: 'TT-App',
     zurueck: 'Zurück',
     abbrechen: 'Abbrechen',
     bearbeiten: 'Bearbeiten',
@@ -92,7 +92,7 @@ export const T = {
     onlineEmail: 'E-Mail des Online-Kontos',
     onlinePasswort: 'Passwort',
     onlineAdresse: 'Adresse des Online-Servers',
-    onlineAdresseHilfe: 'Nur ändern, wenn du einen eigenen Server betreibst.',
+    onlineAdresseHilfe: 'Diese Zentrale der tt-turnier-App verbindet sich ausschließlich mit dem zugehörigen Online-Server.',
     onlineVerbinden: 'Verbinden',
     onlineVerbindenHinweis: 'Dafür braucht dieses Gerät gerade Internet (z. B. mobile Daten).',
     onlineVerbunden: (name: string, mail: string) => `Verbunden mit ${name} (${mail}).`,
@@ -1143,8 +1143,10 @@ export const T = {
     text: 'Hier ruft die Turnierleitung (oder ein Helfer) die nächsten Spiele an die Tische. Tisch antippen: Ergebnis eintragen, Tisch wechseln, Aufruf zurücknehmen. Spieler sehen unter „Meine Spiele“, an welchem Tisch sie dran sind – und wer pfeift.',
     tippenSpieler: 'Tisch antippen: Spielinformationen – beim eigenen Spiel auch das Ergebnis eintragen oder bestätigen.',
     tischHilfe:
-      'Jeder Tisch zeigt links und rechts die beiden Seiten mit den gewonnenen Sätzen (bei Mannschaften: Teilspielen) und darunter die Satzergebnisse, am Netz die Tischnummer und die Spielzeit. Nach dem Ergebnis zeigt ein freier Tisch noch 30 Minuten das letzte Spiel. Orangefarbene Kante: Ergebnis wartet auf Bestätigung. Rote Kante: Ergebnis ist strittig, die Turnierleitung entscheidet.',
+      'Die kompakte Tischfläche zeigt nur die aktuelle Paarung, die Zeit seit Aufruf oder Start und das voraussichtliche Ende. Freie Tische zeigen keine alten Ergebnisse. Ergebnisse stehen im Spiel-/Ergebnisbereich; das letzte Spiel kann bei Bedarf im Tischdialog geöffnet werden.',
     minuten: (n: number) => (n < 1 ? 'gerade aufgerufen' : `${n} Min.`),
+    aufgerufenSeit: (n: number) => (n < 1 ? 'gerade aufgerufen' : `aufgerufen seit ${n} Min.`),
+    endeKurz: (uhr: string) => `Ende ca. ${uhr}`,
     vorMinuten: (n: number) => (n < 1 ? 'gerade beendet' : `vor ${n} Min. beendet`),
     zuBestaetigen: 'zu bestätigen',
     strittig: 'strittig',
@@ -2267,7 +2269,7 @@ export const T = {
   },
   ueber: {
     titel: 'Über diese App',
-    text: 'Tischtennis-Turnier ist eine kostenlose, offene App für Turniere in Vereinen – am Handy, am Tablet und am PC, online oder in der Halle ohne Internet.',
+    text: 'Die tt-turnier-App ist eine kostenlose, offene App für Turniere in Vereinen – am Handy, am Tablet und am PC, online oder in der Halle ohne Internet.',
     urheber: 'Entwickelt von Sascha Urban.',
     lizenz:
       'Der Quellcode steht unter der GNU Affero General Public License, Version 3 (AGPL-3.0) mit einem Zusatz nach § 7 b: Der Hinweis auf den Urheber in der Oberfläche muss in veränderten Fassungen erhalten bleiben. Wer die App verändert und anderen über ein Netzwerk anbietet, muss ihnen den Quellcode der veränderten Fassung zugänglich machen (§ 13 AGPL).',
@@ -2532,6 +2534,7 @@ export const T = {
     ergebnisStrittig: 'Ergebnis strittig',
     satzstand: 'Satzstand',
     teilspielstand: 'Teilspielstand',
+    tischFreiAb: (uhr: string) => `Voraussichtlich frei ab ${uhr} Uhr`,
 
     titel: 'Leitstand',
     kurz: 'Alles auf einen Blick: Tische, offene Spiele, Spieler und fehlende Ergebnisse.',

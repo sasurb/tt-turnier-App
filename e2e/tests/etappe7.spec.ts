@@ -86,7 +86,7 @@ test('Online: automatischer Aufruf, Live-Anzeige für Zuschauer, Kurzform, Druck
   const tische = page.getByTestId('tische').locator('li');
   await expect(tische.nth(0).getByRole('button', { name: /^Tisch 1: .+ gegen .+/ })).toBeVisible();
   await expect(tische.nth(1).getByRole('button', { name: /^Tisch 2: .+ gegen .+/ })).toBeVisible();
-  await expect(page.getByTestId('tische').getByText('frei')).toHaveCount(0);
+  await expect(page.getByTestId('tische').getByText('frei', { exact: true })).toHaveCount(0);
   await layoutPruefen(page, einst);
   await bild(page, '40-tische-automatisch');
 

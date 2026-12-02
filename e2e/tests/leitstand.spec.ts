@@ -140,6 +140,23 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   const t1 = ls.getByTestId('ls-tisch-1');
   await expect(t1).toHaveClass(/\bauf\b/);
   await expect(t1).toContainText('Aufgerufen');
+  await expect(t1.getByTestId('tischflaeche')).toHaveClass(/aufgerufen/);
+  const beginn = t1.getByTestId('ls-seit-1');
+  const ende = t1.getByTestId('ls-tisch-prognose-1');
+  await expect(ende).toHaveText(/^Ende ca\. \d{2}:\d{2}$/);
+  await expect(ende).toHaveAttribute('title', /^Voraussichtlich frei ab/);
+  await expect(beginn).toHaveCSS('font-weight', '700');
+  await expect(ende).toHaveCSS('font-weight', '400');
+  await expect(beginn).toHaveCSS('text-align', 'left');
+  await expect(ende).toHaveCSS('text-align', 'right');
+  expect(await t1.getByTestId('tischflaeche').locator('.zeit').count()).toBe(1);
+  const position = await t1.getByTestId('tischflaeche').locator('.zeit').evaluate(el => {
+    const b = el.querySelector('.beginn')!.getBoundingClientRect();
+    const e = el.querySelector('.ende')!.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return { links: b.left < e.left, ohneUeberlappung: b.right <= e.left + 1, rechts: e.right <= r.right + 1 };
+  });
+  expect(position).toEqual({links:true, ohneUeberlappung:true, rechts:true});
   // Kacheln zeigen „Vorname N.“ (ab 0.21)
   for (const n of namen) await expect(t1).toContainText(n.replace(/^(\S+) (\S).*$/, '$1 $2.'));
   await expect(page.getByTestId('ls-meldung')).toContainText('Tisch 1:');
@@ -152,6 +169,7 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   // Start (Spielzettel ausgegeben) → rot; Spielende → Tisch frei, Ergebnis fehlt
   await t1.getByTestId('ls-start-1').click();
   await expect(t1).toHaveClass(/\blauf\b/);
+  await expect(t1.getByTestId('tischflaeche')).toContainText(/läuft/);
   await expect(liste.getByText('Spielt an Tisch 1').first()).toBeVisible();
   await t1.getByTestId('ls-ende-1').click();
   await expect(t1).toHaveClass(/\bfrei\b/);
@@ -172,6 +190,13 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await expect(page.getByTestId('ls-tab-ergebnisse')).toHaveText('Ergebnisse eintragen (0 fehlen)');
   await expect(ls.getByTestId('ls-ergebnisse')).toContainText('Eingetragen');
   await expect(kennzahlen.locator('progress')).toHaveAttribute('value', '1');
+  const freieFlaeche = t1.getByTestId('tischflaeche');
+  await expect(freieFlaeche).toHaveClass(/frei/);
+  await expect(freieFlaeche.locator('.nm, .zahl, .saetze, .zeit')).toHaveCount(0);
+  await expect(t1.getByTestId('ls-tisch-prognose-1')).toHaveCount(0);
+  expect((await freieFlaeche.boundingBox())!.height).toBeLessThan(80);
+  await layoutPruefen(page,ls);
+  await bild(page,'72a-leitstand-freier-tisch');
   await page.getByTestId('ls-tab-offen').click();
 
   // Pause: Eva für 10 Minuten → ihre Spiele rot, nicht aufrufbar; × beendet die Pause
@@ -213,14 +238,19 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
     const zielNr = await ls.locator('.kachel.frei').first().getAttribute('data-ls-tisch');
     const kandidat = damen.getByTestId('ls-spiel').filter({ has: page.getByTestId('ls-griff') }).first();
     const griff = kandidat.getByTestId('ls-griff');
-    // Zieltisch knapp unter die klebende Kopf- und Reiterleiste rollen, damit Griff und Tisch zugleich sichtbar sind
-    const vorher = (await ls.getByTestId(`ls-tisch-${zielNr}`).boundingBox())!;
-    await page.evaluate((dy) => scrollBy(0, dy), vorher.y - 220);
+    // Griff muss tatsächlich sichtbar sein. Während des Ziehens darf zum Ziel gescrollt werden.
+    await griff.scrollIntoViewIfNeeded();
     const g = (await griff.boundingBox())!;
-    const zb = (await ls.getByTestId(`ls-tisch-${zielNr}`).boundingBox())!;
-    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    const gx = g.x + g.width / 2, gy = g.y + g.height / 2;
+    expect(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('[data-testid="ls-griff"]'),{x:gx,y:gy})).toBe(true);
+    await page.mouse.move(gx,gy);
     await page.mouse.down();
-    await page.mouse.move(zb.x + zb.width / 2, zb.y + zb.height / 2, { steps: 8 });
+    const ziel = ls.getByTestId(`ls-tisch-${zielNr}`);
+    await ziel.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+    const zb = (await ziel.boundingBox())!;
+    const zx = zb.x + zb.width / 2, zy = zb.y + zb.height / 2;
+    expect(await page.evaluate(({x,y,nr})=>document.elementFromPoint(x,y)?.closest('[data-ls-tisch]')?.getAttribute('data-ls-tisch')===nr,{x:zx,y:zy,nr:zielNr})).toBe(true);
+    await page.mouse.move(zx,zy,{steps:8});
     await page.mouse.up();
     await expect(ls.getByTestId(`ls-tisch-${zielNr}`)).toHaveClass(/\bauf\b/);
   }

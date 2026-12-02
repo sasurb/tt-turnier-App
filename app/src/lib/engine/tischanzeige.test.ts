@@ -3,7 +3,7 @@ import { ART, type Autor } from '@shared/protokoll';
 import { Baukasten, LEITUNG, saetze } from './test/baukasten';
 import { tische } from './abfragen';
 import { standardMannschaft, teilId } from './mannschaft';
-import { tischAnzeige, ZULETZT_MINUTEN } from './tischanzeige';
+import { tischAnzeige, tischAnzeigen, ZULETZT_MINUTEN } from './tischanzeige';
 
 const START = Date.UTC(2026, 10, 14, 9, 0, 0);
 const MIN = 60_000;
@@ -93,5 +93,23 @@ describe('V-010: Tischanzeige – Uhrzeit', () => {
     const a = anzeige(t, 1, START + 40 * MIN - 10_000);
     expect(a.zuletzt?.id).toBe(s.id);
     expect(a.minuten).toBe(0);
+  });
+});
+
+describe('Tischflächen im Leitstand', () => {
+  it('gemeinsamer Abruf entspricht der Einzelabfrage: aufgerufen, laufend, Ergebnis, gesperrt, Ablauf', () => {
+    const { t, s } = einzel();
+    t.e(ART.tischGesperrt, { nr:4, gesperrt:true });
+    const pruefen = (zeit: number) => {
+      const liste = tische(t.z);
+      expect(tischAnzeigen(t.z,liste,zeit)).toEqual(liste.map(tisch=>tischAnzeige(t.z,tisch,zeit)));
+    };
+    pruefen(START+11*MIN);
+    t.e(ART.spielGestartet,{konkurrenz:'k',spiel:s.id},LEITUNG,START+12*MIN);
+    pruefen(START+13*MIN);
+    t.ergebnis('k',s.id,saetze(5,5,5),LEITUNG,START+30*MIN);
+    pruefen(START+30*MIN-1000);
+    pruefen(START+31*MIN);
+    pruefen(START+61*MIN);
   });
 });

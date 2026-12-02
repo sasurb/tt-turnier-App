@@ -62,11 +62,12 @@ test('V-010: Tische als Tischtennistisch, Funktionen per Antippen, letztes Ergeb
   const t3 = page.getByTestId('tisch-3');
   for (const t of [t1, t2, t3]) await expect(t.getByText('frei', { exact: true })).toBeVisible();
 
-  // Tisch als Tischtennistisch: Querformat in etwa wie ein echter Tisch, mit Netz und Nummer
+  // Freie Tischfläche: kompakt, ohne für Ergebnisstände reservierte Höhe.
   const flaeche = t1.getByTestId('tischflaeche');
   const box = (await flaeche.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeLessThan(80);
   expect(box.width / box.height).toBeGreaterThan(1.8);
-  expect(box.width / box.height).toBeLessThan(2.7);
   await expect(flaeche.locator('.netz')).toHaveCount(1);
   await expect(flaeche.locator('.nr')).toHaveText('1');
 
@@ -86,6 +87,10 @@ test('V-010: Tische als Tischtennistisch, Funktionen per Antippen, letztes Ergeb
   await expect(lauf1).toBeVisible();
   await expect(t1.getByText('aufgerufen', { exact: true })).toBeVisible();
   await expect(lauf1).toContainText('gerade aufgerufen');
+  await expect(lauf1.locator('.beginn')).toHaveCSS('font-weight','700');
+  await expect(lauf1.locator('.ende')).toHaveCSS('font-weight','400');
+  await expect(lauf1.locator('.ende')).toHaveCSS('text-align','right');
+  await expect(lauf1.locator('.ende')).toHaveText(/^Ende ca\. \d{2}:\d{2}$/);
   const paar = (await lauf1.getAttribute('aria-label'))!.replace(/^Tisch 1: /, '');
 
   // Tisch wechseln: Spiel geht an Tisch 2, Tisch 1 wird frei
@@ -98,7 +103,7 @@ test('V-010: Tische als Tischtennistisch, Funktionen per Antippen, letztes Ergeb
   await expect(t2.getByRole('button', { name: `Tisch 2: ${paar}` })).toBeVisible();
   await expect(t1.getByText('frei', { exact: true })).toBeVisible();
 
-  // Ergebnis eintragen vom Tisch aus → Tisch frei, zeigt das letzte Spiel mit Sätzen je Seite
+  // Ergebnis eintragen vom Tisch aus → Tisch frei; letztes Spiel bleibt im Dialog zugänglich
   await t2.getByRole('button', { name: `Tisch 2: ${paar}` }).click();
   await auswahl.getByRole('button', { name: 'Ergebnis eintragen' }).click();
   const dlg = page.getByRole('dialog');
@@ -108,11 +113,13 @@ test('V-010: Tische als Tischtennistisch, Funktionen per Antippen, letztes Ergeb
   }
   await dlg.getByRole('button', { name: 'Ergebnis speichern' }).click();
   await expect(t2.getByText('frei', { exact: true })).toBeVisible();
-  const zuletzt = t2.getByTestId('tischflaeche');
-  await expect(zuletzt).toContainText('11 · 11 · 11');
-  await expect(zuletzt).toContainText('7 · 7 · 7');
-  await expect(zuletzt).toContainText(/gerade beendet|vor \d+ Min\. beendet/);
-  await expect(t2).toContainText('zuletzt: Herren');
+  const freiFlaeche = t2.getByTestId('tischflaeche');
+  await expect(freiFlaeche.locator('.nm, .zahl, .saetze, .zeit')).toHaveCount(0);
+  await expect(t2).not.toContainText('zuletzt: Herren');
+  await t2.getByRole('button', {name:'Tisch 2: frei'}).click();
+  await expect(auswahl.getByRole('button',{name:'Letztes Spiel ansehen'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(auswahl).not.toBeVisible();
   await layoutPruefen(page, page.getByTestId('tische'));
   await bild(page, '61-tische');
 

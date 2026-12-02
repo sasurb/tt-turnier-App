@@ -1,7 +1,7 @@
-# Tischtennis-Turnier – GPT-Version
+# tt-turnier-App
 
 Eigenständige Weiterentwicklung von [sasurb/tt-turnier](https://github.com/sasurb/tt-turnier), Basis 0.29.1.
-Die Anwendung wird ausschließlich unter https://saschaurban.de/tt-turnier_gpt/ veröffentlicht.
+Ziel der neuen Veröffentlichung ist https://www.saschaurban.de/saschaurban/tt-turnier-app/.
 Die MySQL-Tabellen tragen fest das Präfix `gpt_`. Alle Konten und Turniere starten unabhängig vom Original.
 Browser-Speicher und Service-Worker-Cache besitzen einen eigenen Namensraum.
 Dies ist eine softwareseitige Isolation, keine separate MySQL-Berechtigung oder Browser-Origin.
@@ -52,7 +52,7 @@ Arten und Systeme später ändern – mit Vorschau, was mit bestehenden Konkurre
 Gesamtplatzierung), eigene Gewinnsätze bzw. eigenes Mannschafts-Spielsystem für die zweite Stufe, Braunschweiger
 System, Zweier-System, Begegnungen an zwei Tischen, Rückzug zurücknehmen.
 
-- Demo (nur Einzelgerät-Modus): https://sasurb.github.io/tt-turnier/
+- Webanwendung: https://www.saschaurban.de/saschaurban/tt-turnier-app/
 - Eigene Installation: [docs/strato-einrichtung.md](docs/strato-einrichtung.md) (funktioniert auf jedem PHP-Webspace)
 
 ## Betriebsarten
@@ -60,7 +60,7 @@ System, Zweier-System, Begegnungen an zwei Tischen, Rückzug zurücknehmen.
 | Betriebsart | Wofür | Technik |
 |---|---|---|
 | **Online** | mehrere Geräte, Internet vorhanden | PHP 8.1+ und MySQL/MariaDB auf einem Webspace |
-| **Zentrale** | Halle ohne Internet | Android-App der Leitung als lokaler Server mit eigenem WLAN ([Download](https://github.com/Sasurb/tt-turnier/releases/download/zentrale/tt-zentrale.apk)) |
+| **Zentrale** | Halle ohne Internet | Android-App der Leitung als lokaler Server mit eigenem WLAN (GPT-Builds: [Actions](https://github.com/sasurb/tt-turnier-App/actions), signiertes Release erst nach Freigabe) |
 | **Einzelgerät** | ein Gerät, kein Server | nur der Browser (IndexedDB) |
 
 ## Aufbau
@@ -131,3 +131,7 @@ Fassungen bis einschließlich 0.16 wurden unter der MIT-Lizenz veröffentlicht u
 Vereine, die die App selbst betreiben, tragen ihre eigenen Angaben für Impressum, Datenschutzhinweis und
 Nutzungsbedingungen über die GitHub-Variablen `BETREIBER_NAME`, `BETREIBER_ANSCHRIFT`, `BETREIBER_MAIL`
 (optional `BETREIBER_TELEFON`) ein und prüfen die Texte in `app/src/lib/rechtliches.ts`.
+
+## GPT-Offline-Downloads
+
+Android und Windows: [Entwicklungsauftrag und Prüfstand](docs/GPT_OFFLINE_STATIONEN.md). Keine APK aus dem Original-Repository für die GPT-Version verwenden. Der Windows-Paketworkflow erzeugt ein ZIP mit eingebetteter Java-Laufzeit und Web-App als CI-Artefakt, erst nach realer LAN-Prüfung freigeben.

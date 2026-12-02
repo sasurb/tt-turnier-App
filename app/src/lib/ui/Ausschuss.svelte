@@ -110,16 +110,19 @@
   }
 </script>
 
-{#if daten}
-  <h1>{daten.ausschuss.name}</h1>
-  <p class="leise">{T.ausschuss.titel} · {daten.ausschuss.sparteName}</p>
-{:else}
-  <h1>{T.ausschuss.titel}</h1>
-{/if}
+<header class="verwaltungs-kopf">
+  {#if daten}
+    <h1>{daten.ausschuss.name}</h1>
+    <p class="leise">{T.ausschuss.titel} · {daten.ausschuss.sparteName}</p>
+  {:else}
+    <h1>{T.ausschuss.titel}</h1>
+  {/if}
+</header>
 {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
 {#if meldung}<div class="meldung ok" role="status">{meldung}</div>{/if}
 
 {#if daten}
+  <div class="verwaltungs-raster links-breit">
   <section class="karte" data-testid="nachrichten">
     <div class="label-zeile"><h2>{T.ausschuss.nachrichten}</h2><Hilfe text={T.ausschuss.nachrichtenHilfe} /></div>
     {#if daten.nachrichten.length === 0}
@@ -176,17 +179,20 @@
     </details>
   </section>
 
-  <section class="karte reihe">
+  <section class="karte reihe voll">
     {#if daten.leitung}<a class="knopf zweit" href={linkZu(`sparte/${daten.ausschuss.sparte}`)}>{T.ausschuss.zurSparte}</a>{/if}
     <button class="gefahr" onclick={verlassen}>{T.ausschuss.verlassen}</button>
     {#if daten.leitung}<button class="gefahr" onclick={loeschen}>{T.ausschuss.loeschen}</button>{/if}
   </section>
+  </div>
 {/if}
 
 <style>
   .nachrichten { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; }
   .nachrichten li { padding: 8px 12px; border-radius: 10px; background: var(--grund); }
-  .nachrichten li.ich { background: rgb(0 120 60 / 0.08); }
+  .nachrichten li.ich { background: color-mix(in srgb, var(--t-ok) 10%, var(--flaeche)); border-inline-start: 3px solid var(--t-ok); }
+  .nachrichten li { overflow-wrap: anywhere; }
+  .liste li > span { min-width: 0; overflow-wrap: anywhere; }
   .nachrichten p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .liste { list-style: none; padding: 0; margin: 0 0 12px; }
   .liste li { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--linie); }

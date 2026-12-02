@@ -16,7 +16,7 @@ import java.io.FileNotFoundException;
  * nur lesend und nur mit ausdrücklicher Freigabe im Teilen-Intent.
  */
 public final class TeilenProvider extends ContentProvider {
-    static final String AUTORITAET = "de.saschaurban.ttturnier.zentrale.teilen";
+    static final String AUTORITAET = "de.saschaurban.ttturnier.gpt.zentrale.teilen";
 
     static Uri uri(String name) {
         return new Uri.Builder().scheme("content").authority(AUTORITAET).appendPath(name).build();

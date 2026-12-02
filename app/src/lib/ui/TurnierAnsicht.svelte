@@ -1179,12 +1179,12 @@
 {/if}
 
 <style>
-  .kopf { margin-bottom: 12px; }
+  .kopf { margin-bottom: 16px; padding: clamp(14px, 2vw, 22px); background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--radius); box-shadow: var(--schatten); }
   .kopf h1 { margin: 0; overflow-wrap: anywhere; }
   /* Karteireiter im Reiter „Teilnehmer“ (ab 0.21) */
-  .karteireiter { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; border-bottom: 3px solid var(--bereich, var(--blau)); }
-  .karteireiter a { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; padding: 0 16px; border: 2px solid var(--linie); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--flaeche); color: var(--text); font-weight: 700; text-decoration: none; }
-  .karteireiter a:hover { background: var(--hinter, #f1f5f9); }
+  .karteireiter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 6px; border: 1px solid var(--linie); background: var(--flaeche); border-radius: var(--radius); }
+  .karteireiter a { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; background: var(--grund); color: var(--text); font-weight: 700; text-decoration: none; }
+  .karteireiter a:hover { background: color-mix(in srgb, var(--bereich, var(--blau)) 10%, var(--flaeche)); }
   .karteireiter a[aria-current='page'] { background: var(--bereich, var(--blau)); border-color: var(--bereich, var(--blau)); color: var(--auf-bereich, #fff); }
   .karteireiter .zahl { font-weight: 600; }
   .karteireiter .zahl.neu { font-weight: 800; }
@@ -1199,58 +1199,46 @@
   .zuschauer .titelzeile { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .zuschauer h1 { margin: 0; overflow-wrap: anywhere; }
   .mitmachen > :global(form) { border: 0; box-shadow: none; padding: 0; margin: 8px 0 0; }
-  /* Reiter: am Handy/Tablet Leiste oben, am PC Seitenleiste links (ab 0.20 mit Bereichsfarbe und Symbol) */
+  /* GPT-Navigation: dieselbe visuelle Sprache auf allen Geräten. */
   .reiter {
-    position: sticky;
-    top: calc(env(safe-area-inset-top) + 60px);
-    z-index: 5;
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    margin: 0 calc(-1 * var(--abstand)) 14px;
-    padding: 6px var(--abstand);
-    background: var(--grund);
-    border-bottom: 1px solid var(--linie);
-    scrollbar-width: none;
-  }
-  /* Schatten am Rand, solange es in diese Richtung weitergeht (wandert mit dem Rollen, ohne Skript) */
-  .reiter {
-    background:
-      linear-gradient(to right, var(--grund) 30%, transparent) left / 40px 100% no-repeat local,
-      linear-gradient(to left, var(--grund) 30%, transparent) right / 40px 100% no-repeat local,
-      radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.22), transparent) left / 16px 100% no-repeat scroll,
-      radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.22), transparent) right / 16px 100% no-repeat scroll,
-      var(--grund);
-  }
-  /* Ab Tablet-Breite alle Reiter sichtbar (umbrechen statt waagerecht rollen) */
-  @media (min-width: 700px) {
-    .reiter { flex-wrap: wrap; overflow-x: visible; background: var(--grund); }
-  }
-  /* Tablet: kompakt, damit die klebende Leiste höchstens zwei Zeilen braucht */
-  @media (min-width: 601px) and (max-width: 1099.98px) {
-    .reiter { gap: 4px; padding-top: 4px; padding-bottom: 4px; }
-    .reiter a { gap: 4px; padding: 0 9px 0 6px; font-size: 0.9rem; }
-    .reiter a .sym :global(svg) { width: 17px; height: 17px; }
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0 0 16px;
+    padding: 8px;
+    background: var(--gpt-nav);
+    color: var(--gpt-nav-text);
+    border: 1px solid var(--gpt-nav-border);
+    border-radius: var(--radius);
   }
   .reiter a {
     position: relative;
-    flex: none;
-    display: inline-flex;
+    min-width: 0;
+    display: flex;
     align-items: center;
     gap: 8px;
     min-height: 44px;
-    padding: 0 14px 0 10px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--bereich) 30%, var(--linie));
-    background: var(--flaeche);
+    padding: 6px 9px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
     text-decoration: none;
     font-weight: 600;
-    color: var(--text);
+    color: var(--gpt-nav-text);
+    line-height: 1.25;
   }
-  .reiter a .sym { color: var(--bereich); display: inline-flex; }
-  .reiter a:hover { background: color-mix(in srgb, var(--bereich) 10%, var(--flaeche)); }
-  .reiter a.aktiv { background: var(--bereich); border-color: var(--bereich); color: var(--auf-bereich); }
-  .reiter a.aktiv .sym { color: var(--auf-bereich); }
+  .reiter a .text { min-width: 0; overflow-wrap: anywhere; }
+  .reiter a .sym { color: var(--gpt-nav-icon); display: inline-flex; flex: none; }
+  .reiter a:hover { background: var(--gpt-nav-hover); color: #fff; }
+  .reiter a.aktiv { background: var(--gpt-nav-active); border-color: var(--gpt-nav-active); color: #fff; font-weight: 700; }
+  .reiter a.aktiv .sym { color: #fff; }
+  @media (min-width: 601px) and (max-width: 899.98px) {
+    .reiter { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (min-width: 900px) and (max-width: 1099.98px) {
+    .reiter { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
   .einklappen { display: none; }
   /* Bereichsfarbe oben an den Karten: zeigt auch beim Rollen, wo man ist */
   .hauptteil :global(.karte) { border-top: 1px solid var(--linie); }
@@ -1270,6 +1258,8 @@
     .hauptteil { grid-area: haupt; min-width: 0; }
     .reiter {
       grid-area: leiste;
+      position: sticky;
+      display: flex;
       top: calc(env(safe-area-inset-top) + 76px);
       flex-direction: column;
       flex-wrap: nowrap;
@@ -1277,10 +1267,10 @@
       max-height: calc(100dvh - 92px);
       margin: 0;
       padding: 8px;
-      background: var(--flaeche);
-      border: 1px solid var(--linie);
+      background: var(--gpt-nav);
+      border: 1px solid var(--gpt-nav-border);
       border-radius: var(--radius);
-      box-shadow: var(--schatten);
+      box-shadow: none;
     }
     .reiter a { border-radius: 10px; border-color: transparent; background: transparent; min-height: 46px; padding: 0 12px; gap: 12px; }
     .reiter a .sym { width: 30px; height: 30px; border-radius: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--bereich) 14%, var(--flaeche)); }
@@ -1353,23 +1343,24 @@
   .live-link a, .live-zeile a { display: inline-flex; align-items: center; min-height: 44px; }
   .reiter .mehr { display: none; }
   @media (max-width: 600px) {
-    /* Kein klebender, überlappender Menübereich auf sehr schmalen Geräten. */
-    .reiter { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; overflow: visible; margin: 0 0 14px; padding: 6px 0; background: var(--grund); }
-    .reiter a { min-width: 0; max-width: 100%; padding: 0 8px; gap: 6px; border-radius: 9px; }
-    .reiter a .text { min-width: 0; overflow-wrap: anywhere; }
-    /* „Mehr“ nie verdeckt oder gestaucht (CI: aktiver Nebenreiter lag darüber) */
-    .reiter .mehr { display: block; grid-column: 1 / -1; width: 100%; min-width: 44px; min-height: 44px; border-radius: 9px; }
+    .reiter { gap: 4px; padding: 6px; }
+    .reiter a { padding-inline: 7px; gap: 6px; font-size: .92rem; }
+    /* Mehr bleibt am Anfang, erreichbar und ohne überlagernde Sticky-Leiste. */
+    .reiter .mehr {
+      display: flex; grid-column: 1 / -1; width: 100%; min-width: 44px;
+      min-height: 44px; border-radius: 9px; color: var(--gpt-nav-text);
+      background: var(--gpt-nav-hover); border: 1px solid var(--gpt-nav-border);
+    }
+    .reiter .mehr[aria-expanded='true'] { background: var(--gpt-nav-active); color: #fff; }
     .reiter:not(.mehrOffen) .nebenbereich:not(.aktiv) { display: none; }
   }
   @media (min-width: 1100px) {
-    .reiter { background: #14243a; border-color: #24364e; padding: 10px 8px; box-shadow: none; }
-    .reiter a { color: #e2e8f0; font-weight: 500; border-radius: 8px; }
-    .reiter a .sym { color: #b6c8df; background: transparent; }
-    .reiter a:hover { background: #233750; color: #fff; }
-    .reiter a.aktiv { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 700; }
-    .reiter a.aktiv .sym { color: #fff; }
-    .nav-gruppe { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; color: #b2c2d7; padding: 12px 10px 3px; }
-    .einklappen { color: #cbd5e1; border-top-color: #40536b; }
-    .einklappen:hover { background: #233750; }
+    .reiter { padding: 10px 8px; }
+    .reiter a { font-weight: 500; border-radius: 8px; }
+    .reiter a .sym { background: transparent; }
+    .reiter a.aktiv { font-weight: 700; }
+    .nav-gruppe { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; color: var(--gpt-nav-icon); padding: 12px 10px 3px; }
+    .einklappen { color: var(--gpt-nav-text); border-top-color: var(--gpt-nav-border); }
+    .einklappen:hover { background: var(--gpt-nav-hover); }
   }
 </style>

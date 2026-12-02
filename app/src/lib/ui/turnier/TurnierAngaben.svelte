@@ -37,7 +37,7 @@
         <label class="haken"><input type="checkbox" value={a} bind:group={angaben} /> {angabenText[a]}</label>
       {/each}
     </div>
-    <div class="raster">
+    <div class="raster feldraster">
       <div><label for="ort">{T.tspieler.ort}</label><input id="ort" bind:value={ort} /></div>
       <div><label for="tische">{T.tspieler.tische}</label><input id="tische" bind:value={tische} inputmode="numeric" maxlength="3" /></div>
     </div>
@@ -54,5 +54,6 @@
   .angaben { display: flex; flex-wrap: wrap; gap: 4px 18px; }
   .haken { display: flex; gap: 10px; align-items: center; font-weight: 400; min-height: 44px; }
   .haken input { width: 22px; height: 22px; min-height: 0; flex: none; }
-  .raster { display: grid; grid-template-columns: 2fr 1fr; gap: 0 12px; }
+  .raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+  @media (max-width: 420px) { .raster { grid-template-columns: 1fr; } }
 </style>

@@ -247,7 +247,7 @@
     {/each}
   </fieldset>
 
-  <div class="raster">
+  <div class="raster feldraster">
     <div>
       <label for="bo-{id}">{T.konk.bestOf}</label>
       <select id="bo-{id}" bind:value={e.bestOf} disabled={gestartet}>
@@ -297,7 +297,7 @@
   {#if mitVorrunde}
     <fieldset class="endrunde" disabled={endrundeGestartet} data-testid="endrunde">
       <legend>{e.modus === 'gruppen_platz' ? T.konk.endrundeTitelPlatz : T.konk.endrundeTitel}<Hilfe text={T.konk.endrundeHilfe} /></legend>
-      <div class="raster">
+      <div class="raster feldraster">
         <div>
           <label for="eb-{id}">{T.konk.endrundeBestOf}</label>
           <select id="eb-{id}" bind:value={erBestOf} data-testid="endrunde-bestof">
@@ -334,7 +334,7 @@
   {/if}
   <div class="haken-zeile"><label class="haken"><input type="checkbox" bind:checked={mitVorgabe} /> {T.konk.vorgabe}</label><Hilfe text={T.konk.vorgabeHilfe} /></div>
   {#if mitVorgabe}
-    <div class="raster">
+    <div class="raster feldraster">
       <div>
         <label for="vj-{id}">{T.konk.vorgabeJe}</label>
         <select id="vj-{id}" bind:value={vorgabeJe}>
@@ -368,7 +368,7 @@
     {/if}
   {/if}
 
-  <div class="raster">
+  <div class="raster feldraster">
     <div>
       <div class="label-zeile"><label for="sg-{id}">{T.konk.startgeld}</label><Hilfe text={T.konk.startgeldHilfe} /></div>
       <input id="sg-{id}" bind:value={startgeld} inputmode="decimal" placeholder="0,00" data-testid="startgeld" />
@@ -380,7 +380,7 @@
   </div>
   <details class="weitere">
     <summary>{T.konk.weitere}</summary>
-    <div class="raster">
+    <div class="raster feldraster">
       <div>
         <label for="se-{id}">{T.konk.setzung}</label>
         <select id="se-{id}" bind:value={e.setzung} disabled={gestartet}>
@@ -398,7 +398,7 @@
 
     <h3>{T.konk.zulassung}</h3>
     <p class="leise">{T.konk.zulassungText}</p>
-    <div class="raster">
+    <div class="raster feldraster">
       <div><label for="t1-{id}">{T.konk.ttrMin}</label><input id="t1-{id}" bind:value={zl.ttrMin} inputmode="numeric" /></div>
       <div><label for="t2-{id}">{T.konk.ttrMax}</label><input id="t2-{id}" bind:value={zl.ttrMax} inputmode="numeric" /></div>
       <div><label for="j1-{id}">{T.konk.jahrgangVon}</label><input id="j1-{id}" bind:value={zl.jahrgangVon} inputmode="numeric" /></div>
@@ -434,7 +434,7 @@
 
 <style>
   input.kuerzel { max-width: 9rem; text-transform: uppercase; }
-  .raster { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
   @media (max-width: 480px) {
     .raster { grid-template-columns: 1fr; }
   }

@@ -8,7 +8,7 @@
   import { gelernteSatzMinuten, zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
   import { spielerVon, type TurnierZustand } from '../../engine/zustand';
   import { Ansager, ansageText, aufrufeVon, neueAufrufe, type AufrufGeraet } from '../../ansage';
-  import { tischAnzeige, zuletztText, type TischAnzeige } from '../../engine/tischanzeige';
+  import { tischAnzeigen, type TischAnzeige } from '../../engine/tischanzeige';
   import Hilfe from '../Hilfe.svelte';
   import { mindestpauseWahl } from '../../spielerliste';
   import TischFlaeche from './TischFlaeche.svelte';
@@ -62,7 +62,7 @@
   let fehler = $state('');
 
   /* ---------- Grafische Tischübersicht (V-010) ---------- */
-  const anzeigen = $derived(liste.map((t) => tischAnzeige(z, t, jetzt)));
+  const anzeigen = $derived(tischAnzeigen(z, liste, jetzt));
   /** Tisch, dessen Funktionsauswahl offen ist */
   let auswahl = $state<number | null>(null);
   let auswahlDialog: HTMLDialogElement | undefined = $state();
@@ -77,7 +77,7 @@
   function tischLabel(a: TischAnzeige): string {
     if (a.spiel) return T.tische.tischLabel(a.nr, name(z, a.spiel.a), name(z, a.spiel.b));
     if (a.zustand === 'gesperrt') return T.tische.tischGesperrtLabel(a.nr);
-    if (a.zuletzt) return T.tische.tischZuletztLabel(a.nr, zuletztText(z, a.zuletzt));
+    if (a.zuletzt && !darfAufrufen) return `${T.tische.tischFreiLabel(a.nr)} · ${T.tische.letztesAnsehen}`;
     return T.tische.tischFreiLabel(a.nr);
   }
   /**
@@ -93,7 +93,7 @@
   }
   function leerText(a: TischAnzeige): string | null {
     if (a.zustand === 'gesperrt') return null;
-    return darfAufrufen && naechste.length ? T.tische.aufrufTitel : '';
+    return darfAufrufen && naechste.length ? T.tische.aufrufTitel : a.zuletzt && !darfAufrufen ? T.tische.letztesAnsehen : '';
   }
 
   let autoFrage = $state<Spiel[]>([]);
@@ -323,19 +323,20 @@
     {#each anzeigen as a (a.nr)}
       {@const s = a.spiel}
       {@const g = geplantFuer(a.nr)}
+      {@const prognose = s ? plan.spiele.get(`${s.konkurrenz}/${s.id}`) : null}
       <li class="tisch" class:frei={a.zustand === 'frei'} class:gesperrt={a.zustand === 'gesperrt'} class:ziel={ziehen?.ziel === a.nr && a.zustand !== 'gesperrt'} data-tisch={a.nr} data-testid="tisch-{a.nr}">
         <div class="kopf">
-          <span class="ort">{a.ort ?? (a.zuletzt ? `${T.tische.zuletzt}: ${ort(a.zuletzt)}` : T.tische.tisch(a.nr))}</span>
+          <span class="ort">{a.ort ?? T.tische.tisch(a.nr)}</span>
           <span class="zustaende">
-            {#if a.hinweis === 'strittig'}<span class="marke strittig">{T.tische.strittig}</span>
-            {:else if a.hinweis === 'zu_bestaetigen'}<span class="marke offen">{T.tische.zuBestaetigen}</span>{/if}
+            {#if s && a.hinweis === 'strittig'}<span class="marke strittig">{T.tische.strittig}</span>
+            {:else if s && a.hinweis === 'zu_bestaetigen'}<span class="marke offen">{T.tische.zuBestaetigen}</span>{/if}
             {#if a.zustand === 'gesperrt'}<span class="marke">{T.tische.gesperrt}</span>
             {:else if a.zustand === 'frei'}<span class="marke frei">{T.tische.frei}</span>
             {:else if a.aufgerufen}<span class="marke aufgerufen">{T.tische.aufgerufen}</span>
             {:else}<span class="marke laeuft">{T.tische.laeuft}</span>{/if}
           </span>
         </div>
-        <TischFlaeche anzeige={a} label={tischLabel(a)} aktion={aktionFuer(a)} leerText={leerText(a)} />
+        <TischFlaeche anzeige={a} label={tischLabel(a)} aktion={aktionFuer(a)} leerText={leerText(a)} ende={prognose?.laeuft ? prognose.ende : null} />
         {#if s && a.teilspiel}<div class="klein">{T.tische.teilspiel(a.teilspiel.nr, a.teilspiel.art === 'doppel')}</div>{/if}
         {#if a.andererTisch}<div class="leise klein">{T.tische.mitTisch(a.andererTisch)}</div>{/if}
         {#if s && mitSchiri && s.schiri}<div class="leise klein">{T.spiele.schiri(s.schiri.name)}</div>{/if}
@@ -627,7 +628,7 @@
   .haken span { display: inline-flex; align-items: center; }
   .eingerueckt { margin-left: 32px; }
   .tische { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 10px; }
-  .tisch { border: 1px solid var(--linie); border-radius: 10px; padding: 8px 10px; background: var(--flaeche); min-width: 0; }
+  .tisch { border: 1px solid var(--linie); border-radius: 10px; padding: 6px 8px; background: var(--flaeche); min-width: 0; align-self: start; }
   .kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .marke.frei { color: var(--blau); border-color: var(--blau); }
   .ort { min-width: 0; font-size: 0.85rem; color: var(--leise); overflow-wrap: anywhere; }

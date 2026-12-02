@@ -64,7 +64,7 @@
     <h2 id="planen-titel">{T.tische.planenTitel}</h2>
     <p><strong>{name(z, spiel.a)} – {name(z, spiel.b)}</strong><br /><span class="leise">{k.einst.name} · {rundeVon(k, spiel)}</span></p>
     <p class="leise">{T.tische.planenText}</p>
-    <div class="raster">
+    <div class="raster feldraster">
       <div>
         <label for="lp-tisch">{T.tische.planenTisch}</label>
         <select id="lp-tisch" bind:value={tisch}>
@@ -90,7 +90,7 @@
   dialog { width: min(30rem, calc(100vw - 24px)); max-height: 100dvh; border: 0; border-radius: var(--radius); padding: var(--abstand); background: var(--flaeche); color: var(--text); box-shadow: 0 10px 40px rgb(0 0 0 / 30%); }
   dialog::backdrop { background: rgb(0 0 0 / 45%); }
   h2 { margin-top: 0; }
-  .raster { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
   .knoepfe { margin-top: 12px; }
   @media (max-width: 480px) {
     .raster { grid-template-columns: 1fr; }
