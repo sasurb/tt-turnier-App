@@ -46,6 +46,12 @@ describe('Farben (Lesbarkeit auch bei Sonnenlicht)', () => {
       it('Kopfzeile: weiße Schrift auf Kopf-Blau', () => {
         expect(kontrast(v['--kopf']!, '#ffffff')).toBeGreaterThanOrEqual(7);
       });
+      it('GPT-Navigation auf allen Geräten: Schrift und aktiver Reiter lesbar', () => {
+        expect(kontrast(v['--gpt-nav']!, v['--gpt-nav-text']!)).toBeGreaterThanOrEqual(4.5);
+        expect(kontrast(v['--gpt-nav']!, v['--gpt-nav-icon']!)).toBeGreaterThanOrEqual(4.5);
+        expect(kontrast(v['--gpt-nav-hover']!, v['--gpt-nav-text']!)).toBeGreaterThanOrEqual(4.5);
+        expect(kontrast(v['--gpt-nav-active']!, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+      });
       it('Normale Schrift und leise Schrift lesbar', () => {
         expect(kontrast(v['--text']!, v['--flaeche']!)).toBeGreaterThanOrEqual(7);
         expect(kontrast(v['--leise']!, v['--grund']!)).toBeGreaterThanOrEqual(4.5);

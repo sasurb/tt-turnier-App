@@ -41,8 +41,11 @@
     gap: 4px 20px;
     padding: 8px 16px calc(env(safe-area-inset-bottom) + 20px);
     font-size: 0.9rem;
+    background: var(--flaeche);
+    border-top: 1px solid var(--linie);
   }
   footer a { color: var(--leise); min-height: 44px; display: inline-flex; align-items: center; }
+  @media (max-width: 600px) { footer { gap: 2px 14px; padding-inline: 12px; } }
   .darstellung { color: var(--leise); }
   .darstellung[open] { flex-basis: 100%; text-align: center; }
   .darstellung summary { cursor: pointer; min-height: 44px; padding: 11px 3px; }

@@ -46,6 +46,12 @@
   --b-live: #3b3fb5;
   /* Kopfzeile: in beiden Modi dunkles Blau mit weißer Schrift */
   --kopf: #14243a;
+  --gpt-nav: #14243a;
+  --gpt-nav-text: #e2e8f0;
+  --gpt-nav-icon: #b6c8df;
+  --gpt-nav-border: #40536b;
+  --gpt-nav-hover: #233750;
+  --gpt-nav-active: #2563eb;
   color-scheme: light;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 17px;
@@ -332,4 +338,33 @@ label.haken input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; f
 @media (min-width: 760px) {
   .inhalt.anmeldeseite { max-width: 60rem; }
   .konto-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); gap: var(--abstand); align-items: start; }
+}
+
+/* GPT-Designsystem: gemeinsame Lesbarkeit und Oberflächen auf allen Gerätetypen.
+   Druck- und eigenständige Live-Ansichten bleiben von diesen Arbeitsflächenregeln unberührt. */
+@media screen {
+  .inhalt { min-width: 0; }
+  .inhalt :where(h1, h2, h3) { overflow-wrap: anywhere; }
+  .inhalt h1 { letter-spacing: -.025em; }
+  .inhalt h2 { letter-spacing: -.015em; }
+  .inhalt :where(.karte) { min-width: 0; }
+  .inhalt :where(.karte, .meldung, .wahl, input, select, textarea) { border-radius: var(--radius); }
+  .inhalt :where(.meldung.info) { background: color-mix(in srgb, var(--blau) 5%, var(--flaeche)); }
+  .inhalt :where(.karte > summary):focus-visible,
+  .inhalt :where(textarea):focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+  .inhalt dialog[open] { outline: 1px solid var(--linie); }
+  @media (max-width: 600px) {
+    .inhalt { padding-inline: clamp(10px, 3vw, 16px); }
+    .inhalt h1 { font-size: clamp(1.4rem, 5vw, 1.75rem); }
+    .inhalt :where(.reihe) { min-width: 0; }
+    .inhalt :where(.reihe > .wachsen) { min-width: 0; }
+  }
+  @media (min-width: 760px) and (max-width: 1099.98px) {
+    .inhalt.weit:not(.turnierseite) { max-width: 60rem; }
+    .inhalt.weit :where(.kacheln-pc) {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 var(--abstand); align-items: start;
+    }
+    .inhalt.weit :where(.kacheln-pc > .voll) { grid-column: 1 / -1; }
+  }
 }
