@@ -45,6 +45,11 @@
   );
   /** Mannschaften: Zwischenstand der laufenden Begegnung */
   const zwischen = $derived(k.einst.art === 'mannschaft' && !spiel.ergebnis && (spiel.status === 'offen') ? zwischenstand(teileVon(k, spiel)) : null);
+  const stand = $derived(spiel.stand === 'konflikt' || spiel.stand === 'angefochten'
+    ? null
+    : spiel.ergebnis
+      ? (spiel.ergebnis.spiele ?? [spiel.ergebnis.satzA, spiel.ergebnis.satzB])
+      : zwischen && zwischen.gespielt > 0 ? [zwischen.siegeA, zwischen.siegeB] : null);
   const unentschieden = $derived(spiel.status === 'gespielt' && !!spiel.ergebnis && spiel.ergebnis.gewinner === null);
   /** Ab 0.21: nach einer Ersetzung, wer dieses Spiel gespielt hat */
   const vorherText = $derived(
@@ -59,9 +64,14 @@
     {mitKonkurrenz ? `${k.einst.name} · ` : ''}{ort}{#if amTisch && mitSchiri && spiel.schiri} · {T.spiele.schiri(spiel.schiri.name)}{/if}{#if vorgabe}{' · '}<strong>{T.spiele.vorgabeKurz(nameLang(z, vorgabe.seite === 'a' ? spiel.a : spiel.b), vorgabe.punkte)}</strong>{/if}
   </span>
   <span class="namen">
-    <span class:sieger={spiel.gewinner === 'a'} class:ich={seiteIch === 'a'}>{spiel.aFrei ? frei : nameLang(z, spiel.a)}</span>
-    <span class="leise">–</span>
-    <span class:sieger={spiel.gewinner === 'b'} class:ich={seiteIch === 'b'}>{spiel.bFrei ? frei : nameLang(z, spiel.b)}</span>
+    {#each (['a', 'b'] as const) as seite, i (seite)}
+      <span class="spielseite" class:sieger={spiel.gewinner === seite && stand !== null}>
+        <span class="spielername" class:ich={seiteIch === seite}>
+          {spiel[seite === 'a' ? 'aFrei' : 'bFrei'] ? frei : nameLang(z, spiel[seite], k)}
+        </span>
+        {#if stand}<strong class="spielstand" aria-hidden="true">{stand[i]}</strong>{/if}
+      </span>
+    {/each}
   </span>
   {#if vorherText}<span class="ort leise vorher" data-testid="gespielt-von">{T.konk.gespieltVon(vorherText)}</span>{/if}
   <span class="erg">
@@ -90,6 +100,7 @@
     width: 100%;
     text-align: left;
     justify-content: stretch;
+    grid-template-columns: minmax(0, 1fr);
     background: var(--flaeche);
     color: var(--text);
     border: 1px solid var(--linie);
@@ -104,7 +115,12 @@
   .spiel.hinweis { border-left-color: var(--orange); }
   .spiel.amtisch { border-left-color: var(--gruen); background: color-mix(in srgb, var(--gruen) 6%, var(--flaeche)); }
   .tisch { color: var(--gruen); }
-  .namen { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 1.05rem; font-weight: 600; }
+  .namen { display: grid; gap: 2px; font-size: 1.05rem; font-weight: 600; }
+  .spielseite { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 34px; }
+  .spielseite + .spielseite { border-top: 1px solid var(--linie); }
+  .spielername { overflow-wrap: anywhere; }
+  .spielstand { color: var(--text); font-size: 1.45rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .sieger .spielstand { color: var(--gruen); }
   .sieger { color: var(--gruen); font-weight: 750; }
   .ich { text-decoration: underline; text-underline-offset: 3px; }
   .erg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }

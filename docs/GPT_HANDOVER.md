@@ -52,3 +52,7 @@ Während der Strato-Prüfung wurde ein eigenständiges P1-Teilpaket für Anmeldu
 ## P2-Teilpaket `gpt/p2-leitstand`
 
 Kennzahlen und Fortschrittsanzeige im Leitstand sowie verfügbare Satz-/Teilspielstände, Konflikthinweise und Schiedsrichter an laufenden Tischen. Geändert werden `app/src/lib/texte.ts`, `app/src/lib/ui/turnier/Leitstand.svelte` und `e2e/tests/leitstand.spec.ts`. Der gezielte Chromium-Test mit lokalem Turnier bestand auf Handy, Tablet und PC. Typprüfung, Build und 333 App-Tests sind grün. P2 bleibt für die weitere Überarbeitung der Tischdarstellung und die Online-Abnahme offen.
+
+## P3-Teilpaket `gpt/p3-spiele-ergebnisse`
+
+Spielkarten mit zeilenweisem Spielstand und überarbeitete Satzgewinner-Auswahl. Geändert werden `app/src/lib/ui/turnier/SpielKarte.svelte`, `app/src/lib/ui/turnier/ErgebnisDialog.svelte` und `e2e/tests/paket29.spec.ts`. Neun lokale Chromium-Prüfungen auf Handy, Tablet und PC bestanden, einschließlich Tastatur, Antippen und der F-006-Matrix für Hoch- und Querformat. App-Typprüfung, Build und 333 Tests sind grün. Die Online-Prüfung mit Rollen und gleichzeitiger Ergebniseingabe steht aus.

@@ -323,6 +323,20 @@
             </div>
           {/snippet}
 
+          {#snippet satzgewinner(zeile: Zeile, i: number)}
+            <div class="gewinnerwahl">
+              <span class="gewinner-label">{T.erg.satzGewinner}</span>
+              <div class="seiten" role="radiogroup" aria-label="{T.erg.satzGewinner} {i + 1}">
+                {#each (['a', 'b'] as const) as seite (seite)}
+                  <button type="button" role="radio" class="chip" class:aktiv={zeile.gewinner === seite} aria-checked={zeile.gewinner === seite} onclick={() => (zeile.gewinner = seite)}>
+                    {#if zeile.gewinner === seite}<span class="gewinner-haken" aria-hidden="true">✓</span>{/if}
+                    <span>{seite === 'a' ? nameA : nameB}</span>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/snippet}
+
           {#each zeilen as zeile, i (i)}
             {#if antippen && zeileFertig(zeile) && !berichtigen[i]}
               {@const p = zeilenPunkte(zeile)}
@@ -357,10 +371,7 @@
                     {@render zahlwahl(zeile.b ?? '', (n) => (zeile.b = String(n)), T.erg.punkteWaehlen(nameB))}
                   </div>
                 {:else}
-                  <div class="seiten" role="radiogroup" aria-label="{T.erg.satzGewinner} {i + 1}">
-                    <button type="button" role="radio" class="chip" class:aktiv={zeile.gewinner === 'a'} aria-checked={zeile.gewinner === 'a'} onclick={() => (zeile.gewinner = 'a')}>{nameA}</button>
-                    <button type="button" role="radio" class="chip" class:aktiv={zeile.gewinner === 'b'} aria-checked={zeile.gewinner === 'b'} onclick={() => (zeile.gewinner = 'b')}>{nameB}</button>
-                  </div>
+                  {@render satzgewinner(zeile, i)}
                   <div class="seite-wahl">
                     <span class="seite-name">{T.erg.verliererPunkte}</span>
                     {@render zahlwahl(zeile.verlierer, (n) => (zeile.verlierer = String(n)), T.erg.verliererPunkte)}
@@ -374,10 +385,7 @@
                   <label>{nameA}<input class="punkte" inputmode="numeric" pattern="[0-9]*" bind:value={zeile.a} /></label>
                   <label>{nameB}<input class="punkte" inputmode="numeric" pattern="[0-9]*" bind:value={zeile.b} /></label>
                 {:else}
-                <div class="seiten" role="radiogroup" aria-label="{T.erg.satzGewinner} {i + 1}">
-                  <button type="button" role="radio" class="chip" class:aktiv={zeile.gewinner === 'a'} aria-checked={zeile.gewinner === 'a'} onclick={() => (zeile.gewinner = 'a')}>{nameA}</button>
-                  <button type="button" role="radio" class="chip" class:aktiv={zeile.gewinner === 'b'} aria-checked={zeile.gewinner === 'b'} onclick={() => (zeile.gewinner = 'b')}>{nameB}</button>
-                </div>
+                {@render satzgewinner(zeile, i)}
                 <input
                   class="punkte"
                   type="text"
@@ -466,6 +474,16 @@
     .satz { grid-template-columns: 1fr 4.5rem auto auto; }
     .satz-nr { grid-column: 1 / -1; font-weight: 600; }
     .satz .seiten { grid-column: 1 / 2; }
+  }
+  .gewinnerwahl { min-width: 0; }
+  .gewinner-label { display: block; color: var(--leise); margin-bottom: 4px; font-size: .79rem; }
+  .gewinnerwahl .chip { justify-content: flex-start; text-align: left; white-space: normal; }
+  .gewinnerwahl .chip span { min-width: 0; overflow-wrap: anywhere; }
+  .gewinnerwahl .chip.aktiv { color: var(--t-ok); border-color: var(--t-ok); background: color-mix(in srgb, var(--t-ok) 11%, var(--flaeche)); }
+  .gewinner-haken { flex: none; font-weight: 800; }
+  @media (max-width: 480px) {
+    .satz:not(.antippen):not(.zu) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .satz .gewinnerwahl { grid-column: 1 / -1; }
   }
   .satz-erg { font-variant-numeric: tabular-nums; color: var(--leise); }
   input.punkte { text-align: center; font-size: 1.2rem; padding: 8px; max-width: 6rem; }
