@@ -25,7 +25,7 @@ Android installiert ein Update nur, wenn es mit demselben Schlüssel signiert is
 Installation. Dafür gibt es einen festen Schlüssel, der nur als GitHub-Secret gespeichert wird.
 
 1. Die Datei `zentrale-signatur.txt` aus dem Chat öffnen. Darin stehen vier Werte.
-2. Auf GitHub: Repository **tt-turnier-gpt** → **Settings** → **Secrets and variables** → **Actions** →
+2. Auf GitHub: Repository **tt-turnier-App** → **Settings** → **Secrets and variables** → **Actions** →
    **New repository secret**. Vier Secrets anlegen (Name genau so, Wert aus der Datei):
 
    | Name | Wert |
@@ -47,7 +47,7 @@ wechselnden Test-Schlüssel; sie wird dann nicht als Release veröffentlicht.
 ## B. App auf dem Pixel installieren
 
 1. Auf dem Pixel im Browser öffnen:
-   **https://github.com/sasurb/tt-turnier-gpt/releases**
+   **https://github.com/sasurb/tt-turnier-App/releases**
 2. Download antippen → „Öffnen“. Android fragt: *„Aus dieser Quelle installieren?“* →
    **Einstellungen** → „Dieser Quelle vertrauen“ einschalten → zurück → **Installieren**.
    Play Protect warnt ggf. vor einer „unbekannten App“ → **Trotzdem installieren** (Details: die App

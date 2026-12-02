@@ -2,7 +2,7 @@ name: Zentrale (Android)
 
 # Baut die Android-App der Zentrale (APK). Auf main mit Signatur-Secrets: als Release
 # „zentrale“ veröffentlichen – feste Download-Adresse:
-#   https://github.com/sasurb/tt-turnier-gpt/releases/download/zentrale/tt-turnier-App-Android.apk
+#   https://github.com/sasurb/tt-turnier-App/releases/download/zentrale/tt-turnier-App-Android.apk
 on:
   push:
     branches: [main]

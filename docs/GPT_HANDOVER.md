@@ -8,9 +8,9 @@ Stand 02.12.2026 · P0: API erstmals nachgewiesen erreichbar; P1–P6 integriert
 | Main | `fac3ace0a23dc0b2cdbe269e6cafcfa67d157aba`, PR 12 integriert |
 | Letzter vollständig geprüfter Anwendungsstand | `70b4763`, beide vollständigen CI-Läufe mit je 178/178 Browsertests |
 | Letzte bestätigte Strato-Version | `0200dab`, Upload, Version und API HTTP 200 bestätigt in Lauf 46842340920 Versuch 3 |
-| Aktuelles Deployment | [46849793260](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46849793260), `fac3ace0`, läuft |
+| Aktuelles Deployment | [46849793260](https://github.com/sasurb/tt-turnier-App/actions/runs/46849793260), `fac3ace0`, läuft |
 | Offene PRs | Nr. 14: MySQL-Isolation und Übergabe. Nr. 4–6 und 8–11: durch Nr. 12 integrierte Teilpakete; nicht einzeln mergen. |
-| Online-Prüfung | [46850006925](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46850006925), rein lesende 14 Browserformate auf Diagnosebranch `gpt/p0-hostcheck`, läuft; tatsächliche geprüfte Version im Log prüfen. |
+| Online-Prüfung | [46850006925](https://github.com/sasurb/tt-turnier-App/actions/runs/46850006925), rein lesende 14 Browserformate auf Diagnosebranch `gpt/p0-hostcheck`, läuft; tatsächliche geprüfte Version im Log prüfen. |
 
 ## Aktuell maßgebliche nächste Schritte
 
@@ -25,7 +25,7 @@ Stand 02.12.2026 · P0: API erstmals nachgewiesen erreichbar; P1–P6 integriert
 
 - MySQL 2002 / hostname_aufloesung: Betreiber korrigierte DB_HOST. Geschützte Formatprüfung bestätigte vollständiges Strato-Hostmuster.
 - MySQL 1044: DB_NAME war kein einfacher Bezeichner. Betreiber korrigierte DB_NAME, danach bestätigte Formatprüfung dbs... und DB_USER dbu.... Keine Secret-Werte offengelegt.
-- [Main 46842340920](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46842340920) Versuch 3, Job 143350186090: 02.12.2026 09:18:32 UTC API HTTP 200, Diagnose leer, Webseite/API erreichbar.
+- [Main 46842340920](https://github.com/sasurb/tt-turnier-App/actions/runs/46842340920) Versuch 3, Job 143350186090: 02.12.2026 09:18:32 UTC API HTTP 200, Diagnose leer, Webseite/API erreichbar.
 - PR 12 mit exakt geprüftem Head 70b4763 und Basis 0200dab regulär gemergt (fac3ace0). Der Main-Workflow prüft das Gesamtpaket erneut vor Upload.
 - PR 14 enthält die zusätzliche MySQL-Isolationsregression mit temporären Tabellen ausschließlich im lokalen CI-Schema tt_test. Für die Kombination mit aktuellem main wurde der Test unverändert übernommen. CI wird erneut ausgeführt.
 - Der direkte Webseitenabruf aus dem Chat ist nicht möglich; die GitHub-Health-Checks und der separate echte Playwright-Browserlauf liefern die Nachweise. Nutzungsguthaben nicht exakt einsehbar. Automation aktiv, bei Work/Codex-Wechsel pausieren.
@@ -34,7 +34,7 @@ Stand 02.12.2026 · P0: API erstmals nachgewiesen erreichbar; P1–P6 integriert
 
 ## Abgeschlossen und geprüft
 
-- Beide bisherigen CI-Läufe zu [PR Nr. 2](https://github.com/sasurb/tt-turnier-gpt/pull/2) mit jeweils sechs erfolgreichen Jobs geprüft. Der jüngste Lauf gilt für `da9450e`. Er umfasst die App, PHP 8.1 und 8.3 mit MySQL und SQLite, Zwei-Geräte-Abgleich, die Oberfläche und die Zentrale.
+- Beide bisherigen CI-Läufe zu [PR Nr. 2](https://github.com/sasurb/tt-turnier-App/pull/2) mit jeweils sechs erfolgreichen Jobs geprüft. Der jüngste Lauf gilt für `da9450e`. Er umfasst die App, PHP 8.1 und 8.3 mit MySQL und SQLite, Zwei-Geräte-Abgleich, die Oberfläche und die Zentrale.
 - Lokaler App-Typtest, Produktionsbuild und Vitest erfolgreich. 333 Tests bestanden, zwei Integrationsprüfungen in der lokalen Standardkonfiguration übersprungen.
 - Die geänderten Dateien des integrierten Pakets sind im Pull Request dokumentiert. Dieses Arbeitspaket führt zusätzlich `docs/GPT_HANDOVER.md` und `docs/GPT_CHANGELOG.md` ein und pflegt `docs/gpt-entwicklung.md`.
 - Der alte SFTP-Lauf hat hochgeladen und scheiterte bei der abschließenden API-Prüfung. Der öffentliche JSON-Fehler belegt, dass die Anfrage den PHP-Startcode erreicht. Der geschützte Check liefert weiterhin `datenbankverbindung`, `PDOException`, `HY000`, Treibercode `2002`. Der Betreiber aktualisierte `DB_HOST`. Ein danach neu gestarteter Workflow bestätigte den Verbindungsfehler vor der Migration. Das Diagnosepaket für DNS, fehlenden Socket, Verbindungsablehnung und Zeitüberschreitung ist in `main` und wird beim nächsten geprüften Upload aktiv.
@@ -107,3 +107,7 @@ Bei Wiederaufnahme zuerst `main`, offene PR-Heads, Actions und `version.txt` pr�
 ## Ergänzung: vollständige Designabnahme (02.12.2026)
 
 Nutzer hat nochmals ausdrücklich alle Bereiche und Abschnitte sowie eine gleichwertige Modernisierung auf Handy und Tablet verlangt. Der Arbeitsbranch gpt/p1-design-durchgaengig baut auf PR 14 aaffc4c auf; gemeinsames UI-Paket 22619c7. [GPT_DESIGNABNAHME.md](GPT_DESIGNABNAHME.md) listet die vorhandenen UI-Komponenten nach Prüf-/Entwicklungspaket. Navigation nun gleicher dunkler Sport-Look für PC, Tablet und Smartphone, angepasste Raster und aktive Kennzeichnung; gemeinsame Karten, Überschriften, Dialograhmen, Meldungen, Fußleiste; neue Navigations- und Kontrasttests. Noch keine CI-Bestätigung dieses Pakets. PR 14 und Main-Deployment zuerst auswerten, danach diesen Branch koordiniert integrieren. Online-Startseite 0200dab hat 14/14 reale Browserprüfungen in 46850006925 bestanden, API eingerichtet=false, mail=false. Ersteinrichtung und praktische Gesamtprüfung noch offen. Keine administrativen Konten angelegt. 
+
+## Aktualisierung: neuer Repository-Name
+
+Betreiber meldet SFTP_ZIEL_WEB auf saschaurban/tt-turnier-App geändert. Neuer Repository-Name sasurb/tt-turnier-App; keine alte URL-Weiterleitung nötig. PR 20 enthält die aktualisierte Deployment-Sperre anhand Repository-ID und Name. Historische Prüfstände beziehen sich auf die damaligen Adressen. Veröffentlichung erst nach CI; keine Originaldaten verändern.

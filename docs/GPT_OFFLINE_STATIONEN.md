@@ -34,4 +34,4 @@ Eigene Android-Paketkennung, Teilen-Provider, Name und Beenden-Aktion; Java-Kern
 
 ## Build-Nachweis 02.12.2026
 
-Commit 24d1ccd: Windows-x64-Paket [46879452776](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46879452776) einschließlich lokalem HTTP-Smoke-Test erfolgreich; Android-APK [46879452656](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46879452656) erfolgreich. Java-Kern/Integration in 46879452576 erfolgreich. Browser 193/194, verbleibende Kontoseite 320px. Keine Veröffentlichung, kein realer Netzwerktest. Eingabestationen weiterhin spezifiziert, nicht implementiert.
+Commit 24d1ccd: Windows-x64-Paket [46879452776](https://github.com/sasurb/tt-turnier-App/actions/runs/46879452776) einschließlich lokalem HTTP-Smoke-Test erfolgreich; Android-APK [46879452656](https://github.com/sasurb/tt-turnier-App/actions/runs/46879452656) erfolgreich. Java-Kern/Integration in 46879452576 erfolgreich. Browser 193/194, verbleibende Kontoseite 320px. Keine Veröffentlichung, kein realer Netzwerktest. Eingabestationen weiterhin spezifiziert, nicht implementiert.

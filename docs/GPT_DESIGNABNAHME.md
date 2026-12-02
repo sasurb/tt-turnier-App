@@ -30,7 +30,7 @@ Legende: Teilpaket = bereits integrierte Einzelverbesserungen, noch keine vollst
 
 ## Online-Stand
 
-Die öffentliche GPT-Startseite (0200dab, API HTTP 200, eingerichtet=false, mail=false) bestand 14 tatsächliche Browserformate in [46850006925](https://github.com/sasurb/tt-turnier-gpt/actions/runs/46850006925): 11 Chromium, 3 WebKit, Screenshots. Nur GET/HEAD im GPT-Pfad. Keine vollständige Rollen-/Turnierprüfung, keine Ersteinrichtung vorgenommen. Neues Design gpt.2 separat im Deployment 46849793260 prüfen. Die Ersteinrichtung muss mit dem separaten GPT-Einrichtungscode und einem geeigneten GPT-Administratorkonto erfolgen; keine Original-Zugangsdaten verwenden.
+Die öffentliche GPT-Startseite (0200dab, API HTTP 200, eingerichtet=false, mail=false) bestand 14 tatsächliche Browserformate in [46850006925](https://github.com/sasurb/tt-turnier-App/actions/runs/46850006925): 11 Chromium, 3 WebKit, Screenshots. Nur GET/HEAD im GPT-Pfad. Keine vollständige Rollen-/Turnierprüfung, keine Ersteinrichtung vorgenommen. Neues Design gpt.2 separat im Deployment 46849793260 prüfen. Die Ersteinrichtung muss mit dem separaten GPT-Einrichtungscode und einem geeigneten GPT-Administratorkonto erfolgen; keine Original-Zugangsdaten verwenden.
 
 
 ## Folgepaket P1 – Formularaufbereitung (02.12.2026)

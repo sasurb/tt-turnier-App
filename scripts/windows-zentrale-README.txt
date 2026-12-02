@@ -19,4 +19,4 @@ Online-Verbindung ist optional und nur zur GPT-API erlaubt.
 Dies ist ein CI-Testpaket; der reale Mehrgerätebetrieb muss vor
 einem Turnier getestet werden. Kein Original-Server verwenden.
 
-Quellcode und Lizenz: https://github.com/sasurb/tt-turnier-gpt
+Quellcode und Lizenz: https://github.com/sasurb/tt-turnier-App

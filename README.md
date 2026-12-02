@@ -60,7 +60,7 @@ System, Zweier-System, Begegnungen an zwei Tischen, Rückzug zurücknehmen.
 | Betriebsart | Wofür | Technik |
 |---|---|---|
 | **Online** | mehrere Geräte, Internet vorhanden | PHP 8.1+ und MySQL/MariaDB auf einem Webspace |
-| **Zentrale** | Halle ohne Internet | Android-App der Leitung als lokaler Server mit eigenem WLAN (GPT-Builds: [Actions](https://github.com/sasurb/tt-turnier-gpt/actions), signiertes Release erst nach Freigabe) |
+| **Zentrale** | Halle ohne Internet | Android-App der Leitung als lokaler Server mit eigenem WLAN (GPT-Builds: [Actions](https://github.com/sasurb/tt-turnier-App/actions), signiertes Release erst nach Freigabe) |
 | **Einzelgerät** | ein Gerät, kein Server | nur der Browser (IndexedDB) |
 
 ## Aufbau

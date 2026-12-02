@@ -1,12 +1,12 @@
 # tt-turnier-App auf Strato
 
-Die neue Zieladresse der tt-turnier-App ist [saschaurban.de/tt-turnier-App/](https://saschaurban.de/tt-turnier-App/) und wird aus [sasurb/tt-turnier-gpt](https://github.com/sasurb/tt-turnier-gpt) veröffentlicht. Das GPT-Paket verwendet die vorhandene MySQL-Datenbank mit dem festen Tabellenpräfix `gpt_`.
+Die neue Zieladresse der tt-turnier-App ist [saschaurban.de/tt-turnier-App/](https://saschaurban.de/tt-turnier-App/) und wird aus [sasurb/tt-turnier-App](https://github.com/sasurb/tt-turnier-App) veröffentlicht. Das GPT-Paket verwendet die vorhandene MySQL-Datenbank mit dem festen Tabellenpräfix `gpt_`.
 
 ## Konfiguration
 
 Die Hauptdomain zeigt auf `saschaurban`. Die Webspace-Konfiguration nutzt PHP ab 8.1 mit `pdo_mysql` und `mbstring`. GitHub Actions prüft PHP 8.1 und 8.3. Prüfe bei einer Störung zuerst die aktive PHP-Umgebung für den GPT-Pfad. Domainweite PHP-Änderungen können beide Anwendungen betreffen.
 
-Die GitHub-Einstellungen gehören ausschließlich zum Repository `sasurb/tt-turnier-gpt` unter **Settings → Secrets and variables → Actions**. Die vorhandenen Werte bleiben hinterlegt, bis eine Diagnose eine konkrete Korrektur erfordert.
+Die GitHub-Einstellungen gehören ausschließlich zum Repository `sasurb/tt-turnier-App` unter **Settings → Secrets and variables → Actions**. Die vorhandenen Werte bleiben hinterlegt, bis eine Diagnose eine konkrete Korrektur erfordert.
 
 | Repository-Secret | Erwarteter Wert |
 | --- | --- |
@@ -42,4 +42,4 @@ Konfiguration, Tokens, Einrichtungscode, vollständige PHP-Fehler und personenbe
 
 ## Umstellung des öffentlichen Pfades
 
-`SFTP_ZIEL_WEB` im Repository `sasurb/tt-turnier-gpt` unmittelbar vor der freigegebenen Veröffentlichung auf `saschaurban/tt-turnier-App` ändern (Groß-/Kleinschreibung beachten). Der bisherige Pfad `saschaurban/tt-turnier_gpt` bleibt zunächst erhalten. Der Workflow prüft dessen Eigentumsmarkierung, veröffentlicht ausschließlich im neuen Ziel, prüft Versionsdatei und API und richtet erst danach eine temporäre 307-Weiterleitung des Altpfads ein. Die alte Service-Worker-Registrierung wird beim Update abgemeldet, ohne lokale Turniere oder Caches zu löschen. Alte Test-APKs müssen für die neue API-Adresse aktualisiert werden. Datenbankpräfix `gpt_`, interner Serverordner, Paket-ID und Browser-Speichernamensräume bleiben bestehen. Die Original-App `tt-turnier/` ist kein Ziel. Altbestand nicht löschen, bis die neue Adresse, alte Links, Rollen, Offline-Neustart und Synchronisation tatsächlich geprüft wurden. Falls eine Rückkehr erforderlich ist, vorherige Veröffentlichungskonfiguration, alte öffentliche .htaccess und Service Worker aus dem alten Build wiederherstellen und die private GPT-Serverkonfiguration auf die alte APP_URL zurückstellen.
+Der Betreiber hat SFTP_ZIEL_WEB bereits auf `saschaurban/tt-turnier-App` gesetzt. Repository in den GitHub-Einstellungen unter General in `tt-turnier-App` umbenennen. Keine neue Repository-ID erzeugen: der Deploy prüft sowohl die unveränderliche ID 1479525671 als auch den neuen Namen. Alle übrigen Secrets beibehalten. Keine Weiterleitung oder Migration alter Links nötig (reiner Testbetrieb). Der bisherige öffentliche Ordner `saschaurban/tt-turnier_gpt` wird vom neuen Workflow weder benötigt noch verändert; nach bestätigtem neuen Deployment kann der Betreiber genau diesen alten Ordner auf Strato löschen. Den Originalpfad `saschaurban/tt-turnier` und den privaten GPT-Serverordner nicht löschen. Datenbankpräfix und Browser-Speichernamensräume bleiben bestehen; kein automatisches Löschen von Testdaten.
