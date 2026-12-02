@@ -213,11 +213,17 @@
 <h1>{schritt === 0 ? T.neu.titel : T.assistent.titel}</h1>
 
 <div class="karte assistent" data-testid="assistent">
+  <header class="assistent-kopf">
   <div class="kopf">
-    <span class="leise" data-testid="assistent-schritt">{T.assistent.schritt(schritt + 1, SCHRITTE)} · <strong>{T.assistent.schritte[schritt]}</strong></span>
-    <a class="leise" href={linkZu('hilfe/turnier')} target="_blank" rel="noopener">{T.assistent.hilfeLink}</a>
+    <span class="schritt" data-testid="assistent-schritt">{T.assistent.schritt(schritt + 1, SCHRITTE)} · <strong>{T.assistent.schritte[schritt]}</strong></span>
+    <a href={linkZu('hilfe/turnier')} target="_blank" rel="noopener">{T.assistent.hilfeLink}</a>
   </div>
-  <div class="balken" aria-hidden="true"><span style="width:{((schritt + 1) / SCHRITTE) * 100}%"></span></div>
+  <div class="etappen" aria-hidden="true">
+    {#each T.assistent.schritte as _, i}
+      <span class:erreicht={i <= schritt} class:aktuell={i === schritt}></span>
+    {/each}
+  </div>
+  </header>
 
   {#if schritt === 0}
     <form onsubmit={(e) => { e.preventDefault(); weiter(); }} novalidate>
@@ -328,14 +334,17 @@
   {:else}
     {#if schritt === 1}
       <p>{T.assistent.artenText}<Hilfe text={T.assistent.artenHilfe} /></p>
+      <div class="auswahlraster">
       {#each ALLE_ARTEN as a (a)}
         <label class="wahl" class:aktiv={arten.includes(a)}>
           <input type="checkbox" value={a} bind:group={arten} data-testid="art-{a}" />
           <span><strong>{T.konk.arten[a]}</strong><span class="leise">{T.assistent.artenText2[a]}</span></span>
         </label>
       {/each}
+      </div>
     {:else if schritt === 2}
       <p>{T.assistent.modiText}<Hilfe text={T.assistent.modiHilfe} /></p>
+      <div class="auswahlraster">
       {#each MODI as m (m)}
         <label class="wahl" class:aktiv={modi.includes(m)}>
           <input type="checkbox" value={m} bind:group={modi} data-testid="modus-{m}" />
@@ -345,6 +354,7 @@
           </span>
         </label>
       {/each}
+      </div>
     {:else if schritt === 3}
       <p>{T.assistent.klassenText}<Hilfe text={T.assistent.klassenHilfe} /></p>
       {#each ['keine', 'klasse', 'ttr'] as const as w (w)}
@@ -428,15 +438,32 @@
 
 <style>
   .hinweis { margin-top: 4px; font-size: 0.92rem; }
-  .kopf { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; }
-  .kopf a { min-height: 44px; display: inline-flex; align-items: center; }
-  .balken { height: 6px; background: var(--linie); border-radius: 3px; overflow: hidden; margin: 4px 0 12px; }
-  .balken span { display: block; height: 100%; background: var(--blau); transition: width 0.2s; }
-  .raster { display: grid; grid-template-columns: 2fr 1fr; gap: 0 12px; margin-top: 10px; }
+  .assistent-kopf { background: var(--gpt-nav); color: var(--gpt-nav-text); border-radius: var(--radius); padding: 12px 16px 16px; margin-bottom: var(--abstand); }
+  .kopf { display: flex; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; align-items: center; }
+  .schritt { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .schritt strong { color: white; }
+  .kopf a { min-height: 44px; display: inline-flex; align-items: center; color: var(--gpt-nav-text); font-size: .92rem; }
+  .etappen { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; margin-top: 8px; }
+  .etappen span { height: 6px; border-radius: 4px; background: var(--gpt-nav-border); }
+  .etappen .erreicht { background: #7fb2f0; }
+  .etappen .aktuell { background: #fff; }
+  .auswahlraster { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); margin-bottom: 10px; }
+  .auswahlraster .wahl { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  @media (min-width: 760px) {
+    .auswahlraster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .raster { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 12px; margin-top: 10px; }
+  .raster > div { min-width: 0; }
+  .raster input { min-width: 0; }
   @media (max-width: 420px) {
     .raster { grid-template-columns: 1fr; }
   }
-  .knoepfe { margin-top: 16px; }
+  .knoepfe { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--linie); }
+  @media (max-width: 600px) {
+    .knoepfe { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .knoepfe button { width: 100%; overflow-wrap: anywhere; white-space: normal; }
+    .assistent-kopf { padding-inline: 12px; }
+  }
   .klein { font-size: 0.9rem; margin: 6px 0 0; }
   .haken { display: flex; gap: 10px; align-items: center; font-weight: 400; min-height: 44px; margin: 4px 0; }
   .haken input { width: 22px; height: 22px; min-height: 0; flex: none; }

@@ -64,7 +64,8 @@
   <div class="meldung info">{T.app.keinServer}</div>
 {/if}
 
-<form class="karte" onsubmit={suchen}>
+<div class="beitritt-layout" class:gefunden-layout={!!turnier}>
+<form class="karte beitritt-karte" onsubmit={suchen}>
   <h2>{T.beitreten.schritt1}</h2>
   {#if turnier}
     <p class="gefunden">
@@ -103,7 +104,7 @@
 </form>
 
 {#if turnier}
-  <form class="karte" onsubmit={mitKennung}>
+  <form class="karte beitritt-karte" onsubmit={mitKennung}>
     <h2>{T.beitreten.schritt2}</h2>
     <p class="leise">{T.beitreten.eigeneHilfe}</p>
     <label for="ek">{T.beitreten.eigene}</label>
@@ -114,8 +115,19 @@
     </div>
   </form>
 {/if}
+</div>
 
 <style>
+  .beitritt-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand); align-items: start; }
+  .beitritt-karte { min-width: 0; margin-bottom: 0; overflow-wrap: anywhere; }
+  .beitritt-karte h2 { border-left: 4px solid var(--blau); padding-left: 12px; margin-bottom: 18px; }
+  @media (min-width: 760px) {
+    .gefunden-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    .beitritt-karte .reihe { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .beitritt-karte .reihe > :is(button, a) { width: 100%; }
+  }
   .turnierkennung {
     font-family: ui-monospace, monospace;
     font-size: 1.5rem;
@@ -123,7 +135,8 @@
     text-transform: uppercase;
     max-width: 16ch;
   }
-  .gefunden { margin: 6px 0 12px; }
+  .gefunden { margin: 6px 0 16px; padding: 14px; border: 1px solid var(--linie); border-radius: var(--radius); background: var(--grund); }
+  .gefunden strong { display: inline-block; font-size: 1.15rem; margin-bottom: 4px; }
   .kennung { font-family: ui-monospace, monospace; letter-spacing: 0.05em; }
   .link { margin-top: 10px; }
   .link summary { font-size: 0.95rem; color: var(--blau); }
