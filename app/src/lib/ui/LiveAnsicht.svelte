@@ -19,7 +19,8 @@
   import { liveEinstellungen, setzeLiveEinstellungen, type LiveEinstellungen } from '../live';
   import QrCode from './turnier/QrCode.svelte';
   import TischFlaeche from './turnier/TischFlaeche.svelte';
-  import { tischAnzeige, zuletztText, type TischAnzeige } from '../engine/tischanzeige';
+  import { tischAnzeige, type TischAnzeige } from '../engine/tischanzeige';
+  import { gelernteSatzMinuten, laufendesSpielEnde, STANDARD_SATZ_MIN } from '../engine/zeitplan';
   import type { TischStand } from '../engine/abfragen';
   import { turnierEnde, zuschauerFenster } from '../engine/zuschauer';
 
@@ -204,15 +205,13 @@
           .slice(0, 8)
       : [],
   );
-  /** Tisch für die Anzeige; bei Konkurrenzfilter kein „zuletzt“ aus einer anderen Konkurrenz (F-029) */
+  // Nur aktuelle Spiele aus dem bereits für Zuschauer bereinigten Zustand.
+  const satzMinuten = $derived(z ? z.satzMinuten ?? gelernteSatzMinuten(z) ?? STANDARD_SATZ_MIN : STANDARD_SATZ_MIN);
   function liveAnzeige(t: TischStand): TischAnzeige {
-    const a = tischAnzeige(z!, t, jetzt);
-    if (a.zuletzt && e.nurKonkurrenz && a.zuletzt.konkurrenz !== e.nurKonkurrenz) return { ...a, zuletzt: null, a: null, b: null, hinweis: null, minuten: null };
-    return a;
+    return tischAnzeige(z!, t, jetzt, null);
   }
   function liveLabel(a: TischAnzeige): string {
     if (a.spiel) return T.tische.tischLabel(a.nr, name(z!, a.spiel.a), name(z!, a.spiel.b));
-    if (a.zuletzt) return T.tische.tischZuletztLabel(a.nr, zuletztText(z!, a.zuletzt));
     return T.tische.tischFreiLabel(a.nr);
   }
   function ort(s: Spiel) {
@@ -343,8 +342,8 @@
                 {#each laufend.filter((t) => t.spiel || !t.gesperrt) as t (t.nr)}
                   {@const a = liveAnzeige(t)}
                   <li class="tisch" class:leer={!t.spiel} class:neu={t.spiel && frischAufgerufen(t.spiel)}>
-                    <TischFlaeche anzeige={a} label={liveLabel(a)} />
-                    {#if a.ort || a.zuletzt}<span class="ort">{a.ort ?? `${T.tische.zuletzt}: ${ort(a.zuletzt!)}`}{#if a.hinweis} · <strong class:strittig={a.hinweis === 'strittig'}>{a.hinweis === 'strittig' ? T.tische.strittig : T.tische.zuBestaetigen}</strong>{/if}{#if a.teilspiel} · {T.tische.teilspiel(a.teilspiel.nr, a.teilspiel.art === 'doppel')}{/if}</span>{/if}
+                    <TischFlaeche anzeige={a} label={liveLabel(a)} ende={a.spiel ? laufendesSpielEnde(z.konkurrenzen[a.spiel.konkurrenz]!, a.spiel, satzMinuten, jetzt) : null} />
+                    {#if a.ort}<span class="ort">{a.ort}{#if a.hinweis} · <strong class:strittig={a.hinweis === 'strittig'}>{a.hinweis === 'strittig' ? T.tische.strittig : T.tische.zuBestaetigen}</strong>{/if}{#if a.teilspiel} · {T.tische.teilspiel(a.teilspiel.nr, a.teilspiel.art === 'doppel')}{/if}</span>{/if}
                   </li>
                 {/each}
               </ul>

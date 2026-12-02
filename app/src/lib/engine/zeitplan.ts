@@ -146,6 +146,13 @@ function koRundenGroessen(q: number): number[] {
   return l.filter((n) => n > 0);
 }
 
+/** Gleiche Prognose für den Zeitplan und die kompakte Live-Tischanzeige. */
+export function laufendesSpielEnde(k: KonkurrenzZustand, s: Spiel, satzMinuten: number, jetzt: number): number {
+  const dauer = (spielDauerMin(k, satzMinuten, s) - (s.gestartet ? EINSPIELEN_MIN : 0)) * MIN;
+  const beginn = Date.parse(s.gestartet ?? s.aufgerufen ?? '');
+  return Math.max(beginn + dauer || jetzt + dauer, jetzt + MIN);
+}
+
 export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitplan {
   const gelernt = z.satzMinuten === null ? gelernteSatzMinuten(z) : null;
   const satzMinuten = z.satzMinuten ?? gelernt ?? STANDARD_SATZ_MIN;
@@ -164,9 +171,8 @@ export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitpla
     if (!s) continue;
     const k = z.konkurrenzen[s.konkurrenz]!;
     // Bei erfasstem tatsächlichem Spielstart ist das Einspielen bereits vorbei.
-    const dauer = (spielDauerMin(k, satzMinuten, s) - (s.gestartet ? EINSPIELEN_MIN : 0)) * MIN;
     const beginn = Date.parse(s.gestartet ?? s.aufgerufen ?? '');
-    const ende = Math.max(beginn + dauer || jetzt + dauer, jetzt + MIN);
+    const ende = laufendesSpielEnde(k, s, satzMinuten, jetzt);
     const e: PlanEintrag = { schluessel: `${k.id}/${s.id}`, konkurrenz: k.id, spiel: s.id, tisch: t.nr, start: beginn || jetzt, ende, laeuft: true, titel: '' };
     ergebnis.set(e.schluessel, e);
     proTisch.get(t.nr)!.push(e);

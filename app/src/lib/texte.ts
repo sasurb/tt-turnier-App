@@ -1143,8 +1143,9 @@ export const T = {
     text: 'Hier ruft die Turnierleitung (oder ein Helfer) die nächsten Spiele an die Tische. Tisch antippen: Ergebnis eintragen, Tisch wechseln, Aufruf zurücknehmen. Spieler sehen unter „Meine Spiele“, an welchem Tisch sie dran sind – und wer pfeift.',
     tippenSpieler: 'Tisch antippen: Spielinformationen – beim eigenen Spiel auch das Ergebnis eintragen oder bestätigen.',
     tischHilfe:
-      'Jeder Tisch zeigt links und rechts die beiden Seiten mit den gewonnenen Sätzen (bei Mannschaften: Teilspielen) und darunter die Satzergebnisse, am Netz die Tischnummer und die Spielzeit. Nach dem Ergebnis zeigt ein freier Tisch noch 30 Minuten das letzte Spiel. Orangefarbene Kante: Ergebnis wartet auf Bestätigung. Rote Kante: Ergebnis ist strittig, die Turnierleitung entscheidet.',
+      'Die kompakte Tischfläche zeigt nur die aktuelle Paarung, die Zeit seit Aufruf oder Start und das voraussichtliche Ende. Freie Tische zeigen keine alten Ergebnisse. Ergebnisse stehen im Spiel-/Ergebnisbereich; das letzte Spiel kann bei Bedarf im Tischdialog geöffnet werden.',
     minuten: (n: number) => (n < 1 ? 'gerade aufgerufen' : `${n} Min.`),
+    aufgerufenSeit: (n: number) => (n < 1 ? 'gerade aufgerufen' : `aufgerufen seit ${n} Min.`),
     vorMinuten: (n: number) => (n < 1 ? 'gerade beendet' : `vor ${n} Min. beendet`),
     zuBestaetigen: 'zu bestätigen',
     strittig: 'strittig',
