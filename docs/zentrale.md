@@ -149,4 +149,4 @@ im Turnier *Einstellungen* → **Sicherung teilen** (Android-Teilen-Menü, z. B.
 
 ## GPT-Abgrenzung
 
-Die GPT-Android-App verwendet die eigene Paketkennung `de.saschaurban.ttturnier.gpt.zentrale`. Online-Anmeldungen sind auf `https://saschaurban.de/tt-turnier-App/api/index.php` beschränkt. Bis zur Freigabe eines signierten GPT-Releases nur ausdrücklich gekennzeichnete Test-Builds verwenden; nicht die Original-APK installieren. Windows-Paket: siehe [GPT_OFFLINE_STATIONEN.md](GPT_OFFLINE_STATIONEN.md).
+Die GPT-Android-App verwendet die eigene Paketkennung `de.saschaurban.ttturnier.gpt.zentrale`. Online-Anmeldungen sind auf `https://www.saschaurban.de/saschaurban/tt-turnier-app/api/index.php` beschränkt. Bis zur Freigabe eines signierten GPT-Releases nur ausdrücklich gekennzeichnete Test-Builds verwenden; nicht die Original-APK installieren. Windows-Paket: siehe [GPT_OFFLINE_STATIONEN.md](GPT_OFFLINE_STATIONEN.md).

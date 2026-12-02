@@ -110,4 +110,6 @@ Nutzer hat nochmals ausdrücklich alle Bereiche und Abschnitte sowie eine gleich
 
 ## Aktualisierung: neuer Repository-Name
 
-Betreiber meldet SFTP_ZIEL_WEB auf saschaurban/tt-turnier-App geändert. Neuer Repository-Name sasurb/tt-turnier-App; keine alte URL-Weiterleitung nötig. PR 20 enthält die aktualisierte Deployment-Sperre anhand Repository-ID und Name. Historische Prüfstände beziehen sich auf die damaligen Adressen. Veröffentlichung erst nach CI; keine Originaldaten verändern.
+Betreiber meldet SFTP_ZIEL_WEB auf saschaurban/tt-turnier-app geändert. Neuer Repository-Name sasurb/tt-turnier-App; keine alte URL-Weiterleitung nötig. PR 20 enthält die aktualisierte Deployment-Sperre anhand Repository-ID und Name. Historische Prüfstände beziehen sich auf die damaligen Adressen. Veröffentlichung erst nach CI; keine Originaldaten verändern.
+
+Aktualisierung der Zieladresse: Betreiber hat `SFTP_ZIEL_WEB` auf `saschaurban/tt-turnier-app` geändert. Öffentliche URL lautet `https://www.saschaurban.de/saschaurban/tt-turnier-app/`. Die Zieladresse ist in Workflow und Zentrale angepasst. Neue CI erforderlich; noch keine Veröffentlichung.
