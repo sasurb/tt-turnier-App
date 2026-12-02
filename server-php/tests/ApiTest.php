@@ -117,6 +117,23 @@ function ereignis(string $id, string $art = 'test.notiz', array|object $daten = 
     return ['id' => $id, 'art' => $art, 'daten' => (object)$daten, 'zeit' => '2026-11-13T10:00:00.000Z', 'geraet' => 'geraet-a'];
 }
 
+echo "Geschützte GPT-Verbindungsdiagnose\n";
+$serverVorher = $_SERVER;
+$queryVorher = $_GET;
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$_GET['r'] = 'info';
+$cfg = ['setup_code' => 'gpt-test-diagnose-123'];
+$dbFehler = new PDOException('php_network_getaddresses: getaddrinfo for nicht-oeffentlicher-host.invalid failed');
+$dbFehler->errorInfo = ['HY000', 2002];
+$_SERVER['HTTP_X_TTGPT_DIAGNOSE'] = 'falscher-token';
+pruefe(TtTurnier\gptDiagnose($cfg, 'datenbankverbindung', $dbFehler) === [], 'Verbindungsdiagnose bleibt ohne Token verborgen');
+$_SERVER['HTTP_X_TTGPT_DIAGNOSE'] = hash('sha256', $cfg['setup_code']);
+$diagnose = TtTurnier\gptDiagnose($cfg, 'datenbankverbindung', $dbFehler)['gpt_diagnose'];
+pruefe($diagnose === ['phase' => 'datenbankverbindung', 'typ' => 'PDOException', 'sqlstate' => 'HY000', 'treibercode' => 2002, 'verbindungsgrund' => 'hostname_aufloesung'],
+    'geschützte Verbindungsdiagnose nennt Kategorie ohne Treibermeldung');
+$_SERVER = $serverVorher;
+$_GET = $queryVorher;
+
 echo "Wiederaufnahme der GPT-Erstmigration\n";
 neueApi(); // MySQL-Testtabellen für einen wiederholbaren Lauf zurücksetzen.
 $dsn = getenv('TT_TEST_DSN') ?: 'sqlite::memory:';

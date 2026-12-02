@@ -65,6 +65,17 @@ function gptDiagnose(array $cfg, string $phase, \Throwable $t): array
         $driver = $t->errorInfo[1] ?? null;
         if (preg_match('/^[A-Z0-9]{5}$/D', $state)) $daten['sqlstate'] = $state;
         if (is_int($driver)) $daten['treibercode'] = $driver;
+        if ($phase === 'datenbankverbindung' && $driver === 2002) {
+            // Nur feste Kategorien ausgeben. Treibermeldungen können Zugangsdaten oder interne Pfade enthalten.
+            $meldung = strtolower($t->getMessage());
+            $daten['verbindungsgrund'] = match (true) {
+                str_contains($meldung, 'getaddrinfo'), str_contains($meldung, 'name resolution') => 'hostname_aufloesung',
+                str_contains($meldung, 'no such file or directory') => 'socket_fehlt',
+                str_contains($meldung, 'connection refused') => 'verbindung_abgelehnt',
+                str_contains($meldung, 'timed out') => 'zeitueberschreitung',
+                default => 'nicht_klassifiziert',
+            };
+        }
     }
     return ['gpt_diagnose' => $daten];
 }
