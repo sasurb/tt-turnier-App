@@ -10,6 +10,53 @@
 - Eine unterbrochene Erstmigration kann Tabellen und Indizes wiederverwenden. Gleichzeitige Migrationen werden serialisiert. Der SQL-Fehler beim Lesen der Schema-Version bleibt bei Verbindungs- oder Berechtigungsproblemen sichtbar.
 - Beide MySQL-Sperren für die Anfragenbegrenzung verwenden einen GPT-eigenen Namen. Ein Regressionstest prüft die Wiederaufnahme einschließlich Erhalt vorhandener GPT-Daten unter SQLite und MySQL.
 
-## In Prüfung · Geschützte MySQL-Diagnose
+## 0.29.1-gpt.2 · Integrationsprüfung
+
+### Serverstatus auf der Startseite
+
+- Eine HTTP-5xx-Antwort zeigt eine Serverstörung mit Wiederholaktion. Das schnelle Einzelspiel bleibt erreichbar. Der Demo-Modus mit lokalen Turnieren behält seinen eigenen Einstieg.
+- Offline-Betrieb und Zentrale werden im Startbildschirm als solche angezeigt. Bei deaktiviertem Mailversand entfällt der Einstieg zur Selbstregistrierung auf der Startseite. Die GPT-Strato-Dokumentation verwendet ausschließlich GPT-Ziele.
+
+### Konto und Turnierübersicht
+
+- Anmeldung mit responsivem Formular, direktem Einstieg für Spieler, Helfer und Zuschauer sowie einem sichtbaren Ladezustand. Die Einrichtung nutzt das gemeinsame Passwortfeld.
+- „Meine Turniere“ zeigt adaptive Karten. Die Suche nimmt Turniernamen oder Kennungen an und bietet bei einer leeren Trefferliste einen Rücksetzknopf.
+
+### Leitstand-Kennzahlen
+
+- Der Leitstand zeigt den Fortschritt der angelegten Spiele und zählt Teilnehmer, offene, aufgerufene und laufende Spiele, freie Tische, fehlende Ergebnisse und Konflikte aus dem aktuellen Turnierzustand.
+- Die Tischkarten zeigen vorhandene Satz- oder Teilspielstände, Schiedsrichter und einen sichtbaren Konflikthinweis. Ein Regressionstest prüft Fortschritt und freie Tische vor und nach einem Ergebnis.
+
+### Spiele und Ergebniseingabe
+
+- Spielkarten zeigen die Teilnehmer untereinander und die vorhandenen Satz- oder Teilspielstände rechts. Strittige Ergebnisse behalten ihre Kennzeichnung im Ergebnisbereich.
+- Der Ergebnisdialog zeigt die Gewinnerauswahl mit Text, Haken und eigener Hervorhebung. Auf schmalen Bildschirmen erhält die Auswahl eine ganze Zeile. Eingabe und Wertungsregeln verwenden weiterhin die bestehenden Abläufe.
+
+### Teilnehmeransicht
+
+- „Alle Teilnehmer“ verwendet auf größeren Bildschirmen eine Tabelle und auf schmaleren Geräten kompakte Karten. Name, Vereinsangaben, Konkurrenzmeldungen und Aktionen bleiben in beiden Ansichten zugänglich. Suche, Sortierung und Filter werden gemeinsam verwendet.
+
+### Turnierbaum und Gruppentabellen
+
+- Der Hauptturnierbaum lässt sich in vier Größen anzeigen. Sein horizontaler Scrollbereich ist per Tastatur fokussierbar.
+- Qualifikationsränge sind deutlicher hervorgehoben. Die Ballwertung bleibt auf schmalen Geräten im horizontalen Tabellenbereich erreichbar.
+
+### Farbschema und Ansichtsgröße
+
+- Gerätespezifische Darstellung mit Systemvorgabe, hellem und dunklem Farbschema sowie Standard- und Kompaktansicht. Die Auswahl wird im GPT-Browserspeicher gespeichert.
+- Tischdarstellung und Bedienelemente übernehmen das aktive Farbschema. Die Kontrastprüfung berücksichtigt weiterhin beide Farbschemata.
+
+## Geschützte MySQL-Diagnose · PR 7
 
 - Bei MySQL-Code `2002` unterscheidet der geschützte Health-Check zwischen Hostnamen-Auflösung, fehlendem Socket, abgelehnter Verbindung und Zeitüberschreitung. Die Antwort verwendet feste Kategorien. Der öffentliche Fehlertext bleibt allgemein.
+
+## Wiederaufnahme · P0 und P7
+
+- PR 13 bindet installierte GPT-API an ihre private config.php statt einer gegebenenfalls geerbten TT_CONFIG-Variablen. Beide vollständigen PR-Testläufe erfolgreich, in main mit 0200dab übernommen. Strato-Ergebnis noch offen; letzter belegter Fehler: Hostnamenauflösung (2002).
+- Integrationsprüfung: zwei alte Listen-Selektoren in etappe12.spec.ts und wertung.spec.ts auf die stabile Kennung der responsiven Teilnehmerzeile umgestellt. Alle Ergebnis-, Text- und Layoutprüfungen bleiben erhalten. Integration übernimmt PR 13; erneute vollständige CI erforderlich.
+
+## 0.29.1-gpt.2 · Integrationsfreigabe und Strato-Zugriff
+
+- 70b4763: beide vollständigen CI-Läufe grün, je 178/178 Browserprüfungen. PR 12 in main fac3ace0 integriert; neuer Main-Workflow läuft, noch kein Nachweis der Veröffentlichung von gpt.2.
+- DB_HOST und DB_NAME vom Betreiber korrigiert. Strato-Upload 46842340920 Versuch 3: API HTTP 200, Webseite und Version bestätigt. Letzter bestätigter Online-Code 0200dab.
+- PR 14: zusätzlicher MySQL-Isolationstest mit 26 temporären Originalattrappen im lokalen CI-Schema. PHP 8.1 und 8.3 jeweils 629 SQLite- und 664 MySQL-Prüfungen ohne Fehler; keine produktiven Originaldaten verwendet. Kombination mit aktuellem main erneut in CI.

@@ -210,15 +210,18 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   await layoutPruefen(page);
   await bild(page, '82-tische');
 
-  // Teilnehmer: Karteireiter, Alle Teilnehmer mit Filter und mehrspaltig
+  // Teilnehmer: Karteireiter und dieselben Einträge als Tabelle oder Karten
   await reiterOeffnen(page, /^Teilnehmer/);
   const tabs = page.getByRole('navigation', { name: 'Karteireiter Teilnehmer' });
   await expect(tabs.getByRole('link', { name: /Alle Teilnehmer/ })).toHaveAttribute('aria-current', 'page');
   const alle = page.getByTestId('abschnitt-spieler');
+  const tabellenkopf = alle.getByTestId('teilnehmer-liste').locator('thead');
+  if (breite >= 900) await expect(tabellenkopf).toBeVisible();
+  else await expect(tabellenkopf).toBeHidden();
   await alle.getByRole('button', { name: 'SV Schleswig – nur diese zeigen' }).click();
-  await expect(alle.locator('ul.spieler > li.eintrag')).toHaveCount(3);
+  await expect(alle.getByTestId('teilnehmer-eintrag')).toHaveCount(3);
   await alle.getByRole('button', { name: 'Alle', exact: true }).click();
-  await expect(alle.locator('ul.spieler > li.eintrag')).toHaveCount(9);
+  await expect(alle.getByTestId('teilnehmer-eintrag')).toHaveCount(9);
   await layoutPruefen(page);
   await bild(page, '83-teilnehmer');
   // Fehler behoben: „Spielerpool verwalten“ bleibt im Turnier

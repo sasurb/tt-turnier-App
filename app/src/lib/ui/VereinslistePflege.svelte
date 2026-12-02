@@ -9,7 +9,7 @@
   import { standAlterTage, TTVSH, VEREINSLISTE_ALT_TAGE, vereinslisteDatei, vereinslisteLesen, vereinslistenVergleich, type ListenVergleich, type TtvshVerein } from '../engine/vereinsliste';
   import Hilfe from './Hilfe.svelte';
 
-  const ANLEITUNG = 'https://github.com/Sasurb/tt-turnier/blob/main/docs/vereinsliste.md';
+  const ANLEITUNG = 'https://github.com/sasurb/tt-turnier-gpt/blob/main/docs/vereinsliste.md';
   const alter = standAlterTage(TTVSH.stand);
   const veraltet = alter >= VEREINSLISTE_ALT_TAGE;
 

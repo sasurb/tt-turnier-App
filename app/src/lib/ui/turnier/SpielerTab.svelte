@@ -70,6 +70,7 @@
   const vereine = $derived([...z.spielerReihe.map((id) => z.spieler[id]!.verein), ...pool.liste.map((p) => p.verein)]);
   /** Paare und Mannschaften entstehen erst in der Konkurrenz – hier nur Einzel, die noch nicht begonnen haben */
   const offeneKonkurrenzen = $derived(meldbareEinzel(z));
+  const mitKonkurrenzen = $derived(z.konkurrenzReihe.length > 0);
   const imTurnier = $derived(new Set(z.spielerReihe.map((id) => z.spieler[id]!.pool).filter(Boolean)));
   const treffer = $derived(
     pool.liste.filter((p) => {
@@ -259,38 +260,46 @@
         filterSetzen={(f) => (filter = f)}
       />
     </div>
-    <ul class="spieler" data-testid="teilnehmer-liste">
+    <table class="spieler" aria-label={T.tspieler.titel} data-testid="teilnehmer-liste">
+      <thead><tr>
+        <th scope="col">{T.tspieler.spalteName}</th>
+        <th scope="col">{T.tspieler.spalteVerein}</th>
+        {#if mitKonkurrenzen}<th scope="col">{T.konk.titel}</th>{/if}
+        <th scope="col" class="aktionen-kopf">{T.tspieler.spalteAktionen}</th>
+      </tr></thead>
       {#each zeilen as zeile (zeile.k.schluessel)}
-        <li class="kopfzeile"><i style="background:{zeile.k.farbe}" aria-hidden="true"></i>{zeile.k.titel} <span class="leise">({zeile.ids.length})</span></li>
-        {#each zeile.ids as id (id)}
-          {@const s = z.spieler[id]!}
-          <li class="eintrag" class:aktiv={bearbeite === id} style="border-left-color:{zeile.k.farbe}">
-            <span class="wachsen">
-              <strong>{anzeigeName(s, liste.nachVorname)}</strong>
-              <span class="leise meta">
+        <tbody>
+          <tr class="kopfzeile"><th scope="rowgroup" colspan={mitKonkurrenzen ? 4 : 3}>
+            <span class="gruppenkopf"><i style="background:{zeile.k.farbe}" aria-hidden="true"></i>{zeile.k.titel} <span class="leise">({zeile.ids.length})</span></span>
+          </th></tr>
+          {#each zeile.ids as id (id)}
+            {@const s = z.spieler[id]!}
+            <tr class="eintrag" class:aktiv={bearbeite === id} style="--gruppe:{zeile.k.farbe}" data-testid="teilnehmer-eintrag">
+              <th class="name" scope="row">{anzeigeName(s, liste.nachVorname)}</th>
+              <td class="leise meta">
                 {s.verein}{#each z.angaben as a (a)}{#if s[a] != null && s[a] !== ''}{' · '}{a === 'geschlecht' ? T.tspieler.geschlechter[String(s[a])] : a === 'ttr' && s.ttrGeschaetzt ? T.einstufung.stufe(s.ttr!, hobbyStufe(s.ttr!)?.id ?? null) : s[a]}{/if}{/each}
-              </span>
-              {#if z.konkurrenzReihe.length}
+              </td>
+              {#if mitKonkurrenzen}
                 {@const t = teilnahmen(z, id)}
-                {#if s.begleitung}
-                  <span class="leise teilnahmen" data-testid="teilnahmen">{T.tspieler.begleitungMarke}</span>
-                {:else}
-                  <span class="leise teilnahmen" class:keine={!t.length} data-testid="teilnahmen">{t.length ? T.tspieler.spieltIn(t.map((k) => z.konkurrenzen[k]!.einst.name).join(', ')) : T.tspieler.spieltNirgends}</span>
-                {/if}
+                <td class="leise teilnahmen" class:keine={!s.begleitung && !t.length} data-testid="teilnahmen">
+                  {s.begleitung ? T.tspieler.begleitungMarke : t.length ? T.tspieler.spieltIn(t.map((k) => z.konkurrenzen[k]!.einst.name).join(', ')) : T.tspieler.spieltNirgends}
+                </td>
               {/if}
-            </span>
-            <span class="aktionen">
-              <button class="zweit klein" onclick={() => (bearbeite = id)} aria-label="{T.tspieler.bearbeiten}: {spielerName(s)}">{T.tspieler.bearbeiten}</button>
-              {#if !spieltSchon(id)}
-                <button class="gefahr klein" aria-label="{T.tspieler.entfernen}: {spielerName(s)}" onclick={() => entfernen(id)}>✕</button>
-              {/if}
-            </span>
-          </li>
-        {/each}
+              <td class="aktionen-zelle">
+                <div class="aktionen">
+                  <button class="zweit klein" onclick={() => (bearbeite = id)} aria-label="{T.tspieler.bearbeiten}: {spielerName(s)}">{T.tspieler.bearbeiten}</button>
+                  {#if !spieltSchon(id)}
+                    <button class="gefahr klein" aria-label="{T.tspieler.entfernen}: {spielerName(s)}" onclick={() => entfernen(id)}>✕</button>
+                  {/if}
+                </div>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
       {:else}
-        <li class="leise leer">{T.leitstand.keineSpieler}</li>
+        <tbody><tr><td class="leise leer" colspan={mitKonkurrenzen ? 4 : 3}>{T.leitstand.keineSpieler}</td></tr></tbody>
       {/each}
-    </ul>
+    </table>
   {/if}
   <p class="leise">{T.tspieler.angabenTitel}: Name, Verein{#each z.angaben as a (a)}, {angabenText[a]}{/each}<Hilfe text={T.tspieler.angabenOrt} /></p>
 </section>
@@ -308,19 +317,32 @@
   .filter-ort { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--linie); }
   .bearbeiten { margin-top: 14px; padding: 12px; border: 2px solid var(--blau); border-radius: 12px; }
   .bearbeiten h3 { margin: 0 0 6px; font-size: 1.05rem; }
-  /* Mehrspaltig je nach Breite (ab 0.21), Gruppenköpfe über die ganze Breite */
-  .spieler { list-style: none; padding: 0; margin: 10px 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 6px 10px; }
-  .kopfzeile { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.85rem; font-weight: 800; }
-  .kopfzeile i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
-  .eintrag { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 6px 4px 10px; border: 1px solid var(--linie); border-left: 6px solid; border-radius: 8px; background: var(--flaeche); }
-  .eintrag.aktiv { outline: 2px solid var(--blau); }
-  .eintrag .wachsen { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-  .eintrag strong, .eintrag .meta { overflow-wrap: anywhere; }
-  .meta { font-size: 0.9rem; }
-  .aktionen { display: flex; gap: 4px; flex: none; }
-  .leer { grid-column: 1 / -1; }
-  .teilnahmen { font-size: 0.9rem; }
+  .spieler { width: 100%; margin: 10px 0 12px; border-collapse: separate; border-spacing: 0; text-align: left; }
+  .spieler :is(th, td) { padding: 8px 10px; }
+  .spieler thead th { background: var(--grund); color: var(--leise); font-size: .86rem; }
+  .gruppenkopf { display: flex; align-items: center; gap: 8px; font-size: .85rem; }
+  .gruppenkopf i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .eintrag > * { border-bottom: 1px solid var(--linie); }
+  .eintrag .name { border-left: 4px solid var(--gruppe); overflow-wrap: anywhere; }
+  .eintrag.aktiv > * { background: color-mix(in srgb, var(--blau) 7%, var(--flaeche)); }
+  .meta, .teilnahmen { font-size: .9rem; overflow-wrap: anywhere; }
   .teilnahmen.keine { color: var(--orange-text); font-weight: 600; }
+  .aktionen-kopf { text-align: right; }
+  .aktionen { display: flex; justify-content: flex-end; gap: 4px; }
+  @media (max-width: 899.98px) {
+    .spieler, .spieler tbody, .spieler .kopfzeile, .spieler .kopfzeile th { display: block; }
+    .spieler thead { display: none; }
+    .spieler .kopfzeile th { padding-inline: 0; }
+    .eintrag { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 8px; margin-bottom: 7px; border: 1px solid var(--linie); border-left: 4px solid var(--gruppe); border-radius: 9px; }
+    .spieler .eintrag > * { padding: 0; border: 0; }
+    .eintrag.aktiv { outline: 2px solid var(--blau); }
+    .eintrag .name, .meta, .teilnahmen { grid-column: 1; }
+    .aktionen-zelle { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+  }
+  @media (max-width: 380px) {
+    .aktionen-zelle { grid-column: 1 / -1; grid-row: auto; }
+    .aktionen { justify-content: flex-start; }
+  }
   .ohne { margin-top: 12px; }
   .ohne p { margin: 4px 0; }
   .ohne .reihe { align-items: center; }

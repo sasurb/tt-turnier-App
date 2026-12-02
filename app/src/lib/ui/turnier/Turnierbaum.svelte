@@ -14,6 +14,8 @@
 
   const m = $derived<BaumModell | null>(vorlage ?? baumModell(z, k));
   const letzte = $derived(m ? m.runden.length - 1 : 0);
+  const GROESSEN = [80, 100, 125, 150];
+  let groesse = $state(100);
 
   function datumText(d: string | null): string {
     return d ? new Date(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
@@ -33,7 +35,7 @@
     {#if s.nr !== null}
       <span class="nr" class:gesetzt={s.gesetzt} title={T.baum.platzNr(s.nr) + (s.gesetzt ? ` · ${T.baum.gesetzt}` : '')}>{s.nr}</span>
     {/if}
-    <span class="n">{seiteText(s)}</span>
+    <span class="n" title={seiteText(s)}>{seiteText(s)}</span>
     <span class="s">{s.satz}</span>
   </span>
 {/snippet}
@@ -64,7 +66,7 @@
 {#if !m}
   <p class="leise" data-testid="tb-leer">{T.baum.leer}</p>
 {:else}
-  <div class="tb" data-testid="turnierbaum" data-plaetze={m.plaetze}>
+  <div class="tb" data-testid="turnierbaum" data-plaetze={m.plaetze} style:--baum-faktor={groesse / 100}>
     <dl class="kopf">
       <div><dt>{T.baum.veranstaltung}</dt><dd>{z.name}</dd></div>
       <div><dt>{T.baum.datum}</dt><dd>{zeitraum}</dd></div>
@@ -72,8 +74,16 @@
       <Hilfe text={T.baum.hilfe} />
     </dl>
     {#if m.vorlage}<p class="leise">{T.baum.vorlageHinweis}</p>{/if}
-    {#if m.runden.length >= 3}<p class="leise wisch">{T.baum.wischen}</p>{/if}
-    <div class="rahmen" role="region" aria-label={T.baum.region(k.einst.name)} tabindex="-1">
+    <div class="baum-werkzeuge">
+      <label>{T.baum.groesse}
+        <select bind:value={groesse} data-testid="baum-groesse">
+          {#each GROESSEN as wert (wert)}<option value={wert}>{wert} %</option>{/each}
+        </select>
+      </label>
+      {#if m.runden.length >= 3}<p class="leise wisch">{T.baum.wischen}</p>{/if}
+    </div>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Der überbreite Turnierbaum muss per Tastatur scrollbar sein.) -->
+    <div class="rahmen" role="region" aria-label={T.baum.region(k.einst.name)} tabindex="0">
       <div class="baum">
         {#each m.runden as r, ri (ri)}
           <div class="runde">
@@ -106,19 +116,23 @@
 {/if}
 
 <style>
-  .tb { --gap: 30px; --box: 13.5rem; --strich: var(--leise); }
+  .tb { --gap: calc(30px * var(--baum-faktor)); --box: calc(13.5rem * var(--baum-faktor)); --strich: var(--leise); min-width: 0; }
   .kopf { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 22px; margin: 4px 0 12px; }
   .kopf > div { flex: 1 1 14rem; display: flex; align-items: baseline; gap: 8px; border-bottom: 2px solid var(--strich); min-height: 2rem; min-width: 0; }
   .kopf dt { font-size: 0.8rem; color: var(--leise); white-space: nowrap; }
   .kopf dd { margin: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
-  .wisch { display: none; margin: 0 0 6px; font-size: 0.85rem; }
+  .baum-werkzeuge { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 10px; }
+  .baum-werkzeuge label { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+  .baum-werkzeuge select { width: auto; min-height: 44px; padding: 6px 10px; }
+  .wisch { display: none; margin: 0; font-size: 0.85rem; }
   @media (max-width: 760px) { .wisch { display: block; } }
-  .rahmen { overflow-x: auto; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
+  .rahmen { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; padding: 3px 4px 8px; -webkit-overflow-scrolling: touch; }
+  .rahmen:focus-visible { outline: 3px solid var(--fokus); outline-offset: -3px; }
   .baum { display: flex; gap: var(--gap); min-width: max-content; align-items: stretch; padding-right: 4px; }
   .runde { display: flex; flex-direction: column; flex: 0 0 var(--box); width: var(--box); }
   .runde h3 { font-size: 0.85rem; color: var(--leise); margin: 0 0 6px; min-height: 1.4rem; white-space: nowrap; }
   .slots { display: flex; flex-direction: column; flex: 1; }
-  .slot { position: relative; flex: 1 1 0; min-height: 4.6rem; display: flex; align-items: center; }
+  .slot { position: relative; flex: 1 1 0; min-height: max(52px, calc(4.6rem * var(--baum-faktor))); display: flex; align-items: center; }
   /* Linie von links in das Spiel hinein (ab der zweiten Runde und zum Sieger) */
   .slot.ein::before { content: ''; position: absolute; left: calc(var(--gap) / -2); width: calc(var(--gap) / 2); top: 50%; border-top: 2px solid var(--strich); }
   /* Linie nach rechts und senkrecht zum Nachbarspiel (nicht in der letzten Runde: dort nur geradeaus zum Sieger) */
@@ -132,7 +146,7 @@
     align-items: stretch;
     gap: 0;
     width: 100%;
-    min-height: 3rem;
+    min-height: max(44px, calc(3rem * var(--baum-faktor)));
     padding: 0;
     text-align: left;
     background: var(--flaeche);
@@ -147,7 +161,7 @@
   .box.strittig { border-color: var(--orange); }
   .box.still { opacity: 0.6; }
   .tisch { font-size: 0.75rem; color: var(--blau); padding: 2px 8px 0; font-weight: 600; }
-  .zeile { display: flex; align-items: center; gap: 6px; min-height: 1.6rem; padding: 3px 8px 3px 4px; font-size: 0.9rem; }
+  .zeile { display: flex; align-items: center; gap: 6px; min-height: calc(1.6rem * var(--baum-faktor)); padding: 3px 8px 3px 4px; font-size: max(.76rem, calc(.9rem * var(--baum-faktor))); }
   .zeile + .zeile { border-top: 1px solid var(--linie); }
   .zeile.sieger { font-weight: 700; color: var(--gruen); }
   .zeile.frei { color: var(--leise); font-style: italic; }

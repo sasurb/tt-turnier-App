@@ -13,7 +13,10 @@ for (const modus of ['Tastatur', 'Antippen'] as const) {
     const wechsel = dlg.getByTestId('eingabe-methode');
     // Der Knopf zeigt die NICHT gewählte Methode
     if (modus === 'Antippen') await wechsel.click();
-    await dlg.getByTestId('satz-1').getByRole('radio').first().click();
+    const sieger = dlg.getByTestId('satz-1').getByRole('radio').first();
+    await sieger.click();
+    await expect(sieger).toHaveAttribute('aria-checked', 'true');
+    await expect(sieger).toContainText('✓');
     if (modus === 'Tastatur') await dlg.getByLabel('Punkte des Verlierers Satz 1').fill('6');
     else await dlg.getByTestId('satz-1').getByRole('button', { name: /: 6$/ }).click();
     await expect(dlg.getByTestId('satz-2')).toBeVisible();

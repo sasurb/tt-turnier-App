@@ -88,7 +88,7 @@ test('Einstufung, Hobby-Turnier, App-Wertung und Klassen-Vorlagen', async ({ pag
   await page.getByRole('button', { name: 'Hinzufügen' }).click();
   await expect(page.getByText('Kai Klub ✓')).toBeVisible();
   await page.getByRole('button', { name: 'Abbrechen' }).click();
-  const zeile = (n: string) => page.getByTestId('abschnitt-spieler').locator('li', { hasText: n });
+  const zeile = (n: string) => page.getByTestId('abschnitt-spieler').getByTestId('teilnehmer-eintrag').filter({ hasText: n });
   await expect(zeile('Hanna Hobby')).toContainText('≈1025 · H2');
   await expect(zeile('Kai Klub')).toContainText('1200');
   await expect(zeile('Kai Klub')).not.toContainText('≈');

@@ -91,6 +91,10 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   const ls = page.getByTestId('leitstand');
   await expect(ls).toBeVisible();
   await expect(page.getByTestId('ls-tischzahlen')).toHaveText('4 frei · 0 aufgerufen · 0 laufen');
+  const kennzahlen = ls.getByTestId('ls-kennzahlen');
+  await expect(kennzahlen.locator('progress')).toHaveAttribute('value', '0');
+  await expect(kennzahlen.locator('progress')).toHaveAttribute('max', '9');
+  await expect(kennzahlen.locator('dl > div').filter({ hasText: 'Freie Tische' }).locator('dd')).toHaveText('4');
   // Spalten je Konkurrenz mit offenen Spielen, Kürzel vorgeschlagen bzw. eingestellt
   const herren = ls.getByTestId(/^ls-spalte-/).filter({ hasText: 'Herren A' });
   const damen = ls.getByTestId(/^ls-spalte-/).filter({ hasText: 'Damen' });
@@ -167,6 +171,7 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await dlg.getByRole('button', { name: 'Ergebnis speichern' }).click();
   await expect(page.getByTestId('ls-tab-ergebnisse')).toHaveText('Ergebnisse eintragen (0 fehlen)');
   await expect(ls.getByTestId('ls-ergebnisse')).toContainText('Eingetragen');
+  await expect(kennzahlen.locator('progress')).toHaveAttribute('value', '1');
   await page.getByTestId('ls-tab-offen').click();
 
   // Pause: Eva für 10 Minuten → ihre Spiele rot, nicht aufrufbar; × beendet die Pause

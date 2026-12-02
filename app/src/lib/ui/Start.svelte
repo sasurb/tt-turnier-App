@@ -25,11 +25,22 @@
   const angemeldet = $derived(app.sitzung);
   const bereit = $derived(app.server.art === 'bereit');
   const demo = $derived(app.server.art === 'keiner');
+  const offline = $derived(app.server.art === 'bereit' && !!app.server.offline);
+  const mailVerfuegbar = $derived(app.server.art === 'bereit' && app.server.info.mail !== false);
   const zentrale = $derived(istZentrale());
   const zentralGeraet = $derived(amGeraetDerZentrale());
   /** Neue Turniere: angemeldete Leitung (auch Zentrale) oder Demo ohne Server */
   // ab 0.17: angemeldet und in einer Sparte mit Recht „Turniere anlegen“ (Zentrale wie bisher)
-  const darfAnlegen = $derived((!!angemeldet && kannAnlegen()) || demo);
+  const darfAnlegen = $derived((bereit && !!angemeldet && kannAnlegen()) || demo);
+  const serverStatus = $derived.by(() => {
+    switch (app.server.art) {
+      case 'bereit': return offline ? 'Offline' : zentrale ? 'Zentrale im WLAN' : 'Online-Betrieb';
+      case 'keiner': return 'Lokaler Betrieb';
+      case 'nicht_eingerichtet': return 'Einrichtung erforderlich';
+      case 'gestoert': return ''; // Die Anwendung zeigt den Fehler und die Wiederholaktion über der Startseite.
+      case 'pruefe': return 'Serververbindung wird geprüft';
+    }
+  });
   let zStatus = $state<ZentraleStatus | null>(null);
   $effect(() => {
     if (!zentralGeraet) return;
@@ -75,10 +86,11 @@
 
 <section class="gpt-hero" aria-label="GPT-Turnier Übersicht">
   <div class="hero-text">
-    <span class="hero-kicker">TT / GPT · TURNIERZENTRALE</span>
-    <h1>Dein Turnier.<br />Dein Spiel.</h1>
-    <p>Planen, organisieren und spielen – alles an einem Ort.</p>
-    <span class="hero-status"><i aria-hidden="true" class:bereit></i>{bereit ? 'Online-Betrieb' : app.server.art === 'nicht_eingerichtet' ? 'Einrichtung erforderlich' : demo ? 'Lokaler Betrieb' : 'Serververbindung wird geprüft'}</span>
+    <h1>{T.app.titel}</h1>
+    <p>{T.start.aufgaben}</p>
+    {#if serverStatus}
+      <span class="hero-status"><i aria-hidden="true" class:bereit={bereit && !offline}></i>{serverStatus}</span>
+    {/if}
   </div>
   <div class="hero-grafik" aria-hidden="true">
     <svg viewBox="0 0 240 154" fill="none">
@@ -88,7 +100,6 @@
       <path d="M62 105C96 70 145 38 183 49" stroke="#f8fafc" stroke-opacity=".6" stroke-dasharray="5 6" stroke-width="2"/>
       <circle cx="183" cy="49" r="7" fill="#fbbf24"/>
     </svg>
-    <span>TURNIER MANAGEMENT</span>
   </div>
 </section>
 
@@ -103,8 +114,6 @@
   </a>
 {:else if angemeldet}
   <p class="gruss">{T.start.hallo(angemeldet.konto.name)}</p>
-{:else}
-  <p class="leise willkommen">{T.start.willkommen}</p>
 {/if}
 
 {#if app.server.art === 'nicht_eingerichtet'}
@@ -138,7 +147,9 @@
     <p class="leise">{T.start.leitungText}</p>
     <div class="reihe">
       <a class="knopf" href={linkZu('anmelden')} data-testid="anmelden">{T.start.anmelden}</a>
-      <a class="knopf zweit" href={linkZu('registrieren')}>{T.start.kontoAnlegen}</a>
+      {#if mailVerfuegbar}
+        <a class="knopf zweit" href={linkZu('registrieren')}>{T.start.kontoAnlegen}</a>
+      {/if}
     </div>
   </section>
 {/if}
@@ -215,7 +226,6 @@
     ul.turnierliste > li, ul.turnierliste > li:first-child { border-top: 1px solid var(--linie); padding: 8px 0; }
   }
   .gruss { font-size: 1.15rem; font-weight: 600; margin-bottom: 14px; }
-  .willkommen { margin-bottom: 14px; }
   .zentrale { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--text); border-left: 4px solid var(--blau); }
   .zentrale:hover strong { color: var(--blau); }
   .knopf.gross {
@@ -254,7 +264,6 @@
   .hilfe-link a { display: inline-flex; align-items: center; min-height: 44px; }
   .gpt-hero { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, .75fr); align-items: center; gap: 24px; padding: clamp(20px, 4vw, 44px); border-radius: 20px; margin-bottom: 22px; background: linear-gradient(120deg, #14243a, #174b73); color: #fff; }
   .hero-text { min-width: 0; }
-  .hero-kicker { color: #bfdbfe; font-size: .73rem; font-weight: 750; letter-spacing: .13em; }
   .gpt-hero h1 { font-size: clamp(2rem, 4.5vw, 3.4rem); line-height: 1.07; letter-spacing: -.05em; margin: 16px 0 12px; color: #fff; }
   .gpt-hero p { color: #dbeafe; max-width: 30rem; margin-bottom: 20px; }
   .hero-status { display: inline-flex; gap: 8px; align-items: center; color: #e2e8f0; font-size: .82rem; padding: 8px 12px; background: #ffffff16; border: 1px solid #ffffff38; border-radius: 99px; }
