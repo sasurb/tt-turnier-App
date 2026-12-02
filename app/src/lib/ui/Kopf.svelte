@@ -30,7 +30,7 @@
   <a class="marke-app" href={linkZu('')}>
     <img src="./favicon.svg" alt="" width="28" height="28" />
     <span class="lang">{T.app.titel}</span><span class="gpt-marke" aria-label="GPT-Version">GPT</span>
-    <span class="kurz">{T.app.kurz}</span>
+    <span class="kurz">TT / GPT</span>
   </a>
 
   {#if app.sitzung}

@@ -196,8 +196,11 @@ final class Api
         try {
             $this->ip = $a->ip;
             $this->sparten->cacheLeeren();
+            $phase = 'migration';
             $this->db->migrieren();
+            $phase = 'wartung';
             $this->wartung();
+            $phase = 'anfrage';
             if (is_array($a->rumpf) && isset($a->rumpf['__ungueltig'])) {
                 throw new ApiFehler('ungueltig', 'Der Inhalt der Anfrage ist kein gültiges JSON.');
             }
@@ -303,7 +306,7 @@ final class Api
             return new Antwort($f->status(), ['fehler' => $f->code_, 'meldung' => $f->getMessage()]);
         } catch (\Throwable $t) {
             error_log('tt-turnier: ' . $t);
-            return new Antwort(500, ['fehler' => 'serverfehler', 'meldung' => 'Interner Fehler auf dem Server.']);
+            return new Antwort(500, ['fehler' => 'serverfehler', 'meldung' => 'Interner Fehler auf dem Server.'] + (function_exists(__NAMESPACE__ . '\\gptDiagnose') ? gptDiagnose($this->config, $phase ?? 'anfrage', $t) : []));
         }
     }
 

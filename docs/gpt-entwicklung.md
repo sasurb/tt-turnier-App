@@ -1,0 +1,18 @@
+# GPT-Turnier: eigenständige responsive Neugestaltung
+
+Ausschließlich Repository sasurb/tt-turnier-gpt, Webpfad /tt-turnier_gpt/, private Serverdateien tt-turnier-gpt-server. Original-Repository, Originaldateien und Originaltabellen niemals ändern. Gemeinsame Datenbank nur mit festem gpt_-Namensraum; eigener Browser-Speicher, IndexedDB und Cache. Software-Isolation ersetzt keine eigene Origin oder DB-Berechtigungen.
+
+## Arbeitsweise
+Je Paket: isolierter Branch, Codeänderung, Regressionstests und mobile/Tablet/Desktop-Browserprüfungen, Pull Request, testgesicherter Upload und HTTP-/API-Prüfung. Keine Secrets ausgeben, kein Mailversand, keine produktiven Originaldaten übernehmen. Zustände und Entscheidungen hier nachvollziehbar aktualisieren.
+
+## Meilensteine
+- [ ] P0: GPT-API auf Strato zuverlässig erreichbar, Diagnose HTTP 500, neue Einrichtung, Isolationsnachweis.
+- [ ] P1: eigenständige visuelle Identität, Startseite, responsives Layout und Navigation, Barrierefreiheit, gemeinsamer Farb- und Typografiestandard.
+- [ ] P2: Leitstand, Tischflächen (Spieler, echte Ergebnisse und Spielzeit), Kennzahlen und Hallenplan auf allen Geräten; Desktop mehrspaltig, Tablet adaptiv, Handy kompakt.
+- [ ] P3: Spielkarten und Ergebnisdialog als sportliche Anzeige; Gewinnerauswahl und Verliererpunkte, alternativ beide Punkte und Sonderfälle beibehalten.
+- [ ] P4: Teilnehmer, Check-in, Spielerpool, Konkurrenzen und Phasenfortschritt; Desktop-Tabelle, mobile Karten oder adaptive Listen, gleiche Rechte und Funktionen.
+- [ ] P5: Tabellen, Turnierbaum, Live-Anzeige und Druck/Export, sinnvolle Zoom- und Scrollbereiche.
+- [ ] P6: Dark Mode, kompakte Darstellung und Großanzeige; konsistente Bedienung, Kontrast, Touch-Ziele, Offline- und Mehrgerätebetrieb.
+- [ ] P7: Endabnahme aller Rollen und Formfaktoren, dokumentierte Änderungen, Online-Praxistest mit ausschließlich Testdaten.
+
+Erfolgskriterien: nachvollziehbar vom Original abweichendes Design auf Start- und Turnierseiten, funktionelle Gleichwertigkeit und keine Beeinträchtigung des Originals. Keine Veröffentlichung ungeprüfter Änderungen. Keine künstlich erzeugten Live-Kennzahlen.

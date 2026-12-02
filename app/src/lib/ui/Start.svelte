@@ -9,6 +9,7 @@
   import { gemerkteTurniere, turnierVergessen, type GemerktesTurnier } from '../einstellungen';
   import { amGeraetDerZentrale, istZentrale } from '../zentrale.svelte';
   import { codeAnzeige } from '../code';
+  import Symbol from './Symbol.svelte';
 
   /**
    * Startseite. Drei Lagen:
@@ -72,6 +73,25 @@
   }
 </script>
 
+<section class="gpt-hero" aria-label="GPT-Turnier Übersicht">
+  <div class="hero-text">
+    <span class="hero-kicker">TT / GPT · TURNIERZENTRALE</span>
+    <h1>Dein Turnier.<br />Dein Spiel.</h1>
+    <p>Planen, organisieren und spielen – alles an einem Ort.</p>
+    <span class="hero-status"><i aria-hidden="true" class:bereit></i>{bereit ? 'Online-Betrieb' : app.server.art === 'nicht_eingerichtet' ? 'Einrichtung erforderlich' : demo ? 'Lokaler Betrieb' : 'Serververbindung wird geprüft'}</span>
+  </div>
+  <div class="hero-grafik" aria-hidden="true">
+    <svg viewBox="0 0 240 154" fill="none">
+      <path d="M22 18H218V136H22z" fill="#146085" stroke="#bce6ff" stroke-width="2"/>
+      <path d="M22 77H218M120 18V136" stroke="#bce6ff" stroke-width="1.5"/>
+      <path d="M120 10V144" stroke="#e0f2fe" stroke-width="4" stroke-dasharray="3 4"/>
+      <path d="M62 105C96 70 145 38 183 49" stroke="#f8fafc" stroke-opacity=".6" stroke-dasharray="5 6" stroke-width="2"/>
+      <circle cx="183" cy="49" r="7" fill="#fbbf24"/>
+    </svg>
+    <span>TURNIER MANAGEMENT</span>
+  </div>
+</section>
+
 {#if hinweis}
   <div class="meldung ok" role="status">{hinweis}</div>
 {/if}
@@ -105,13 +125,15 @@
 
 <div class="einstiege">
 <section class="karte einstieg">
-  <h2>⚡ {T.schnell.titel}</h2>
+  <div class="einstieg-icon"><Symbol name="spiele" groesse={25} /></div>
+  <h2>{T.schnell.titel}</h2>
   <p class="leise">{T.schnell.startText}</p>
   <a class="knopf zweit" href={linkZu('schnell')} data-testid="schnelles-spiel">{T.schnell.knopf}</a>
 </section>
 
 {#if bereit && !angemeldet && !zentrale}
   <section class="karte einstieg">
+    <div class="einstieg-icon"><Symbol name="leitstand" groesse={25} /></div>
     <h2>{T.start.leitungTitel}</h2>
     <p class="leise">{T.start.leitungText}</p>
     <div class="reihe">
@@ -123,6 +145,7 @@
 
 {#if bereit}
   <section class="karte einstieg">
+    <div class="einstieg-icon"><Symbol name="teilnehmer" groesse={25} /></div>
     <h2>{T.start.beitretenTitel}</h2>
     <p class="leise">{zentrale && !zentralGeraet ? T.start.zentraleBeitreten : T.start.beitretenHinweis}</p>
     <a class="knopf" class:zweit={angemeldet} href={linkZu('beitreten')} data-testid="beitreten">{T.start.beitreten}</a>
@@ -229,4 +252,24 @@
   .pool-link { margin-top: 20px; text-align: center; }
   .hilfe-link { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 24px; }
   .hilfe-link a { display: inline-flex; align-items: center; min-height: 44px; }
+  .gpt-hero { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, .75fr); align-items: center; gap: 24px; padding: clamp(20px, 4vw, 44px); border-radius: 20px; margin-bottom: 22px; background: linear-gradient(120deg, #14243a, #174b73); color: #fff; }
+  .hero-text { min-width: 0; }
+  .hero-kicker { color: #bfdbfe; font-size: .73rem; font-weight: 750; letter-spacing: .13em; }
+  .gpt-hero h1 { font-size: clamp(2rem, 4.5vw, 3.4rem); line-height: 1.07; letter-spacing: -.05em; margin: 16px 0 12px; color: #fff; }
+  .gpt-hero p { color: #dbeafe; max-width: 30rem; margin-bottom: 20px; }
+  .hero-status { display: inline-flex; gap: 8px; align-items: center; color: #e2e8f0; font-size: .82rem; padding: 8px 12px; background: #ffffff16; border: 1px solid #ffffff38; border-radius: 99px; }
+  .hero-status i { width: 9px; height: 9px; border-radius: 50%; background: #fbbf24; flex: none; }
+  .hero-status i.bereit { background: #86efac; }
+  .hero-grafik { text-align: center; color: #bfdbfe; font-size: .65rem; letter-spacing: .18em; font-weight: 700; }
+  .hero-grafik svg { width: 100%; max-width: 320px; display: block; margin: auto auto 12px; }
+  .einstieg { border-radius: 16px; }
+  .einstieg-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; margin-bottom: 14px; color: var(--blau); background: color-mix(in srgb, var(--blau) 12%, var(--flaeche)); }
+  .einstieg h2 { font-size: 1.25rem; letter-spacing: -.015em; }
+  @media (min-width: 650px) and (max-width: 1099.98px) { .einstiege { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0 var(--abstand); } }
+  @media (max-width: 600px) {
+    .gpt-hero { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 24px 20px; border-radius: 16px; }
+    .hero-grafik { display: none; }
+    .gpt-hero p { font-size: .95rem; }
+    .einstieg .knopf { min-height: 52px; }
+  }
 </style>

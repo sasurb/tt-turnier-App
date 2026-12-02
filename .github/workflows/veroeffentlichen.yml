@@ -125,7 +125,11 @@ jobs:
           for n in 1 2 3; do
             if version=$(curl -fsS --max-time 20 "$APP_URL/version.txt") && [ "$version" = "$erwartet" ]; then
               curl -fsS --max-time 20 "$APP_URL/" > /dev/null
-              curl -fsS --max-time 20 "$APP_URL/api/index.php?r=info" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("app")=="tt-turnier", "Unerwartete API-Antwort"; print("GPT-Webseite und API erreichbar")'
+              token=$(printf '%s' "$SETUP_CODE" | sha256sum | cut -d' ' -f1)
+              echo "::add-mask::$token"
+              status=$(curl -sS --max-time 20 -o "$RUNNER_TEMP/gpt-info.json" -w '%{http_code}' -H "X-TTGPT-Diagnose: $token" "$APP_URL/api/index.php?r=info")
+              echo "GPT-API HTTP $status"
+              python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("Diagnose:", {k:d[k] for k in ("fehler","gpt_diagnose") if k in d}); assert d.get("app")=="tt-turnier" and sys.argv[2]=="200", "GPT-API nicht betriebsbereit"; print("GPT-Webseite und API erreichbar")' "$RUNNER_TEMP/gpt-info.json" "$status"
               exit 0
             fi
             sleep 5
