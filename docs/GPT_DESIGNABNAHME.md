@@ -52,3 +52,7 @@ Die öffentliche GPT-Startseite (0200dab, API HTTP 200, eingerichtet=false, mail
 - Browserregression prüft tatsächliche Feldkoordinaten und Höhen bei 320/597/820/1280 px auf allen vier Browserprofilen; 320 px bewusst gestapelt. CI/Screenshot-Abnahme noch ausstehend.
 - PR 17: CI 46870515187 meldete 186 bestandene, vier fehlgeschlagene Browsertests; alle vier an veraltetem exaktem Menütext „Konto“ statt „Mein Konto“. Selektor korrigiert, keine fachliche Assertion entfernt.
 - Neue Offline- und Stationsanforderungen: [GPT_OFFLINE_STATIONEN.md](GPT_OFFLINE_STATIONEN.md). Keine Freigabe ungeprüfter Builds.
+
+## CI-Folgeprüfung 02.12.2026
+
+PR 18: Windows-Paket 46879452776 und Android 46879452656 erfolgreich; vollständiger Testlauf 46879452576: fünf Fach-/Server-/App-Jobs grün, Browser 193/194. Alle vier Feldkoordinaten-Tests bestanden. Ein verbleibender 320px-Überlauf in Konto (6px). Im Folgepaket Kopf, Kontokarten und mehrteilige Zusammenfassungen flexibler gemacht, Diagnose mit überstehenden Elementen ergänzt; Ursache noch nicht anhand Trace bewiesen, erneute CI erforderlich. Keine Sichtabnahme oder Veröffentlichung.

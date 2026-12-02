@@ -432,3 +432,9 @@ label.haken input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; f
     }
   }
 }
+
+@media screen and (max-width: 600px) {
+  .verwaltungs-raster :where(details > summary) { flex-wrap: wrap; overflow-wrap: anywhere; }
+  .verwaltungs-raster :where(details > summary > span) { min-width: 0; max-width: 100%; white-space: normal; }
+  .verwaltungs-raster :where(.reihe > .wachsen) { min-width: 0; max-width: 100%; }
+}
