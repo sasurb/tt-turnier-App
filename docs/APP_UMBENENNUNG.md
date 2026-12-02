@@ -9,3 +9,7 @@ Auftrag vom 02.12.2026: sichtbarer Name `tt-turnier-App`, öffentliche Adresse `
 - Neue Adresse, API, Rollen, Offline-Builds und Gerätebetrieb prüfen. Alte Test-APKs durch neue Builds ersetzen.
 
 Status: Quellcode vorbereitet. Repository-Umbenennung durch Betreiber und geprüfte Veröffentlichung noch ausstehend.
+
+## Verifizierter Stand nach Repository-Umbenennung
+
+Repository-ID 1479525671 und Name sasurb/tt-turnier-App per GitHub bestätigt. PR 20 auf main umgestellt, enthält PRs 15–19. Build Android/Windows erfolgreich; Lauf 46890447102: 191/194 Browsertests bestanden, drei Fehler ausschließlich am veralteten erwarteten Quellcode-Link in etappe17.spec.ts. Erwartung auf tatsächlichen neuen Repository-Pfad korrigiert, keine Prüfung entfernt. Erneute CI erforderlich. Veröffentlichung und Löschung des Altordners noch nicht erfolgt.
