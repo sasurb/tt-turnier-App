@@ -11,7 +11,7 @@ if not exist "www\index.html" (
   pause
   exit /b 1
 )
-echo TT-GPT-Zentrale - lokaler Turnierserver
+echo tt-turnier-App - lokaler Turnierserver
 echo Nur in einem vertrauenswuerdigen privaten WLAN starten.
 echo Die ausgegebene Adresse "Am Geraet selbst oeffnen" am Laptop im Browser aufrufen.
 echo Beenden mit Strg+C. Daten bleiben im Ordner gpt-zentrale-daten.

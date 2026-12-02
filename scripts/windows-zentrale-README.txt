@@ -1,4 +1,4 @@
-TT-GPT-Zentrale – Windows x64, Testpaket
+tt-turnier-App – Windows x64, Testpaket
 
 1. ZIP vollständig in einen beschreibbaren Ordner entpacken.
 2. Laptop und andere Geräte mit einem privaten Reiserouter verbinden.

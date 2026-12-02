@@ -40,7 +40,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     /** Platzhalter für Begleitpersonen in der Sicht der Zuschauer (wie PHP Api::BEGLEITUNG_NAME) */
     static final String BEGLEITUNG_NAME = "Begleitperson";
     public static final int PROTOKOLL = 1;
-    public static final String ONLINE_STANDARD = "https://saschaurban.de/tt-turnier_gpt/api/index.php";
+    public static final String ONLINE_STANDARD = "https://saschaurban.de/tt-turnier-App/api/index.php";
 
     /** Produktion ausschließlich GPT. Abweichende URL nur im ausdrücklich gestarteten PHP-Kerntest. */
     static boolean onlineAdresseErlaubt(String url) {
@@ -2322,7 +2322,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         url = url == null || url.trim().isEmpty() ? onlineUrl() : url.trim();
         if (!url.matches("^https?://[^\\s]+$")) throw new ApiFehler("ungueltig", "Die Adresse des Online-Servers ist ungültig.");
         if (!url.contains("index.php")) url = url.replaceAll("/+$", "") + (url.endsWith("/api") ? "/index.php" : "/api/index.php");
-        if (!onlineAdresseErlaubt(url)) throw new ApiFehler("ungueltig", "Die GPT-Zentrale darf nur den GPT-Online-Server verwenden.");
+        if (!onlineAdresseErlaubt(url)) throw new ApiFehler("ungueltig", "Die tt-turnier-App-Zentrale darf nur den zugehörigen Online-Server verwenden.");
         Map<String, Object> info;
         Map<String, Object> login;
         try {

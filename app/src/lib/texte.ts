@@ -6,8 +6,8 @@ import type { Autor } from '@shared/protokoll';
  */
 export const T = {
   app: {
-    titel: 'Tischtennis-Turnier',
-    kurz: 'TT-Turnier',
+    titel: 'tt-turnier-App',
+    kurz: 'TT-App',
     zurueck: 'Zurück',
     abbrechen: 'Abbrechen',
     bearbeiten: 'Bearbeiten',
@@ -92,7 +92,7 @@ export const T = {
     onlineEmail: 'E-Mail des Online-Kontos',
     onlinePasswort: 'Passwort',
     onlineAdresse: 'Adresse des Online-Servers',
-    onlineAdresseHilfe: 'Diese GPT-Zentrale verbindet sich ausschließlich mit dem GPT-Online-Server.',
+    onlineAdresseHilfe: 'Diese Zentrale der tt-turnier-App verbindet sich ausschließlich mit dem zugehörigen Online-Server.',
     onlineVerbinden: 'Verbinden',
     onlineVerbindenHinweis: 'Dafür braucht dieses Gerät gerade Internet (z. B. mobile Daten).',
     onlineVerbunden: (name: string, mail: string) => `Verbunden mit ${name} (${mail}).`,
@@ -2267,7 +2267,7 @@ export const T = {
   },
   ueber: {
     titel: 'Über diese App',
-    text: 'Tischtennis-Turnier ist eine kostenlose, offene App für Turniere in Vereinen – am Handy, am Tablet und am PC, online oder in der Halle ohne Internet.',
+    text: 'Die tt-turnier-App ist eine kostenlose, offene App für Turniere in Vereinen – am Handy, am Tablet und am PC, online oder in der Halle ohne Internet.',
     urheber: 'Entwickelt von Sascha Urban.',
     lizenz:
       'Der Quellcode steht unter der GNU Affero General Public License, Version 3 (AGPL-3.0) mit einem Zusatz nach § 7 b: Der Hinweis auf den Urheber in der Oberfläche muss in veränderten Fassungen erhalten bleiben. Wer die App verändert und anderen über ein Netzwerk anbietet, muss ihnen den Quellcode der veränderten Fassung zugänglich machen (§ 13 AGPL).',

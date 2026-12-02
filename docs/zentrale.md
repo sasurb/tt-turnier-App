@@ -39,7 +39,7 @@ Installation. Dafür gibt es einen festen Schlüssel, der nur als GitHub-Secret 
    (z. B. Passwort-Manager). Geht der Schlüssel verloren, muss die App einmal deinstalliert und neu
    installiert werden – die Turniere auf dem Handy wären dann weg.
 4. Actions → **Zentrale (Android)** → **Run workflow** (Branch `main`). Nach ca. 5 Minuten gibt es das
-   Release **zentrale** mit der Datei `tt-zentrale.apk`.
+   Release **zentrale** mit der Datei `tt-turnier-App-Android.apk`.
 
 Ohne die Secrets baut GitHub die APK trotzdem (unter Actions → Lauf → *Artifacts*), aber mit einem
 wechselnden Test-Schlüssel; sie wird dann nicht als Release veröffentlicht.
@@ -52,7 +52,7 @@ wechselnden Test-Schlüssel; sie wird dann nicht als Release veröffentlicht.
    **Einstellungen** → „Dieser Quelle vertrauen“ einschalten → zurück → **Installieren**.
    Play Protect warnt ggf. vor einer „unbekannten App“ → **Trotzdem installieren** (Details: die App
    kommt aus deinem eigenen GitHub, nicht aus dem Play Store).
-3. App **TT-GPT-Zentrale** öffnen. Benachrichtigungen **erlauben** (daran erkennt man, dass die Zentrale
+3. App **tt-turnier-App** öffnen. Benachrichtigungen **erlauben** (daran erkennt man, dass die Zentrale
    läuft).
 4. Oben auf die Karte **„Diese Zentrale“** → Abschnitt *Dauerbetrieb* →
    **Akku-Optimierung ausschalten** → „Zulassen“. Sonst bremst Android die Zentrale bei ausgeschaltetem
@@ -149,4 +149,4 @@ im Turnier *Einstellungen* → **Sicherung teilen** (Android-Teilen-Menü, z. B.
 
 ## GPT-Abgrenzung
 
-Die GPT-Android-App verwendet die eigene Paketkennung `de.saschaurban.ttturnier.gpt.zentrale`. Online-Anmeldungen sind auf `https://saschaurban.de/tt-turnier_gpt/api/index.php` beschränkt. Bis zur Freigabe eines signierten GPT-Releases nur ausdrücklich gekennzeichnete Test-Builds verwenden; nicht die Original-APK installieren. Windows-Paket: siehe [GPT_OFFLINE_STATIONEN.md](GPT_OFFLINE_STATIONEN.md).
+Die GPT-Android-App verwendet die eigene Paketkennung `de.saschaurban.ttturnier.gpt.zentrale`. Online-Anmeldungen sind auf `https://saschaurban.de/tt-turnier-App/api/index.php` beschränkt. Bis zur Freigabe eines signierten GPT-Releases nur ausdrücklich gekennzeichnete Test-Builds verwenden; nicht die Original-APK installieren. Windows-Paket: siehe [GPT_OFFLINE_STATIONEN.md](GPT_OFFLINE_STATIONEN.md).

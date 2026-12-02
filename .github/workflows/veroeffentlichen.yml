@@ -1,4 +1,4 @@
-name: GPT – Veröffentlichen
+name: tt-turnier-App – Veröffentlichen
 on:
   push:
     branches: [main]
@@ -29,8 +29,8 @@ jobs:
       DB_USER: ${{ secrets.DB_USER }}
       DB_PASSWORT: ${{ secrets.DB_PASSWORT }}
       SETUP_CODE: ${{ secrets.SETUP_CODE }}
-      APP_URL: https://saschaurban.de/tt-turnier_gpt
-      VITE_KONTAKT_URL: https://saschaurban.de/tt-turnier_gpt/
+      APP_URL: https://saschaurban.de/tt-turnier-App
+      VITE_KONTAKT_URL: https://saschaurban.de/tt-turnier-App/
       VITE_BETREIBER_NAME: ${{ vars.BETREIBER_NAME }}
       VITE_BETREIBER_ANSCHRIFT: ${{ vars.BETREIBER_ANSCHRIFT }}
       VITE_BETREIBER_MAIL: ${{ vars.BETREIBER_MAIL }}
@@ -49,7 +49,7 @@ jobs:
             echo "::error::SETUP_CODE muss mindestens 12 Zeichen haben."
             exit 1
           fi
-          if [[ "$SFTP_ZIEL" != "tt-turnier-gpt-server" || "$SFTP_ZIEL_WEB" != "saschaurban/tt-turnier_gpt" ]]; then
+          if [[ "$SFTP_ZIEL" != "tt-turnier-gpt-server" || "$SFTP_ZIEL_WEB" != "saschaurban/tt-turnier-App" ]]; then
             echo "::error::Nur die beiden GPT-Zielverzeichnisse sind erlaubt. Kein Upload."
             exit 1
           fi
@@ -91,8 +91,15 @@ jobs:
               -e "set cmd:fail-exit yes; set sftp:auto-confirm yes; set net:max-retries 2; set net:timeout 30; $1 bye"
           }
           # Hart kodierte Zielpfade, unabhängig von möglicherweise falschen Secrets.
-          WEB=saschaurban/tt-turnier_gpt
+          WEB=saschaurban/tt-turnier-App
+          ALT=saschaurban/tt-turnier_gpt
           SERVER=tt-turnier-gpt-server
+          # Der Altpfad muss nachweislich zu dieser Anwendung gehören.
+          # Keine Löschung, kein Zugriff auf den Originalpfad.
+          if [ "$(verbinden "cat $ALT/.tt-turnier-gpt-app;")" != "tt-turnier-gpt" ]; then
+            echo "::error::Altes Anwendungsverzeichnis nicht eindeutig identifiziert; kein Upload."
+            exit 1
+          fi
           verbinden "mkdir -p -f $WEB; mkdir -p -f $SERVER;"
           pruefen() {
             local ordner="$1" marker="$2" inhalt
@@ -136,3 +143,42 @@ jobs:
           done
           echo "::error::Upload durchgeführt, aber die GPT-Version konnte nicht bestätigt werden."
           exit 1
+      - name: Alten App-Pfad nach erfolgreicher Prüfung weiterleiten
+        run: |
+          set -euo pipefail
+          ALT=saschaurban/tt-turnier_gpt
+          verbinden() {
+            lftp --env-password "sftp://${SFTP_USER}@${SFTP_HOST}" \
+              -e "set cmd:fail-exit yes; set sftp:auto-confirm yes; set net:max-retries 2; set net:timeout 30; $1 bye"
+          }
+          if [ "$(verbinden "cat $ALT/.tt-turnier-gpt-app;")" != "tt-turnier-gpt" ]; then
+            echo "::error::Altpfad nicht eindeutig identifiziert; keine Weiterleitung."
+            exit 1
+          fi
+          # 307 statt 301: Rückkehr bei Störung bleibt möglich; HTTP-Methode und Query bleiben erhalten.
+          # Der alte Service Worker bleibt für sein einmaliges Update unter der alten Adresse erreichbar.
+          cat > "$RUNNER_TEMP/tt-umzug.htaccess" <<'HT'
+          Options -Indexes
+          RewriteEngine On
+          RewriteRule ^sw\.js$ - [L]
+          RewriteRule ^(.*)$ https://saschaurban.de/tt-turnier-App/$1 [R=307,L]
+          <IfModule mod_headers.c>
+            Header always set Cache-Control "no-store"
+            Header always set X-Content-Type-Options "nosniff"
+          </IfModule>
+          HT
+          cat > "$RUNNER_TEMP/tt-umzug-sw.js" <<'JS'
+          // Nur den Service Worker des Altpfads abmelden. Kein Löschen von Caches,
+          // IndexedDB oder LocalStorage: Die neue App nutzt denselben Datenbestand.
+          self.addEventListener('install', (e) => e.waitUntil(self.skipWaiting()));
+          self.addEventListener('activate', (e) => e.waitUntil(self.registration.unregister()));
+          JS
+          # Alte Dateien bleiben als Rückfallbestand liegen. Nur zwei öffentliche
+          # Dateien im anhand der Markierung geprüften Altverzeichnis ersetzen.
+          verbinden "put $RUNNER_TEMP/tt-umzug-sw.js -o $ALT/sw.js; put $RUNNER_TEMP/tt-umzug.htaccess -o $ALT/.htaccess;"
+          antwort=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' 'https://saschaurban.de/tt-turnier_gpt/version.txt?umzug=1')
+          if [ "$antwort" != "307 https://saschaurban.de/tt-turnier-App/version.txt?umzug=1" ]; then
+            echo "::error::Neue App geprüft, Weiterleitung noch nicht bestätigt."
+            exit 1
+          fi
+          echo "Alter App-Pfad leitet auf den neuen Pfad weiter."
