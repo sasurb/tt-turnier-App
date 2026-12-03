@@ -295,6 +295,46 @@ public final class KernTest {
         a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", codes.get("sp1")), null);
         pruefe(a.s == 200 && "spieler".equals(a.t("rolle")) && "sp1".equals(a.t("spieler")), "Spieler-Code");
         String sp = a.t("token");
+
+        a = rufe(z, "POST", "station.oeffnen", Json.obj("turnier",tid,"code",codes.get("sp1"),"modus","spielfeld"), null);
+        pruefe(a.s == 403 && a.g("token") == null, "Station: Spieler darf nicht freigeben");
+        a = rufe(z, "POST", "station.oeffnen", Json.obj("turnier",tid,"code",codes.get("h1"),"modus","spielfeld"), null);
+        String station = a.t("token");
+        pruefe(a.s == 200 && station != null && station.matches("^st-[a-f0-9]{64}$") && a.g("rolle") == null && a.g("name") == null, "Station: Helfer erhält nur Stationstoken");
+        a = rufe(z, "GET", "station.status", null, station);
+        pruefe(a.s == 200 && tid.equals(a.t("turnier")) && "spielfeld".equals(a.t("modus")) && a.g("maxPause") == null, "Station: gebundener Modus und Turnier");
+        a = rufe(z, "GET", "station.status", null, sp);
+        pruefe(a.s == 401, "Station: gewöhnlicher Token kein Stationstoken");
+        for (String route : Arrays.asList("codes","turnier","ich","events")) {
+            a = rufe(z,"GET",route,null,station,q("turnier",tid),false);
+            pruefe(a.s == 403,"Station: allgemeine Route " + route + " gesperrt");
+        }
+        a = rufe(z,"POST","events",Json.obj("ereignisse",liste()),station,q("turnier",tid),false);
+        pruefe(a.s == 403,"Station: allgemeine Schreibroute gesperrt");
+        a = rufe(z,"POST","logout",Json.obj(),station);
+        pruefe(a.s == 403,"Station: Abmeldung ohne Kennung gesperrt");
+        a = rufe(z,"POST","station.beenden",Json.obj("turnier",tid,"code","00000000"),station);
+        pruefe(a.s == 401,"Station: falsche Kennung beendet nicht");
+        a = rufe(z,"POST","station.beenden",Json.obj("turnier",tid,"code",codes.get("sp1")),station);
+        pruefe(a.s == 403,"Station: Spieler beendet nicht");
+        a = rufe(z,"GET","station.status",null,station);
+        pruefe(a.s == 200,"Station bleibt nach verweigertem Beenden aktiv");
+        a = rufe(z,"POST","station.beenden",Json.obj("turnier",tid,"code",codes.get("h1")),station);
+        pruefe(a.s == 200 && Boolean.TRUE.equals(a.g("ok")) && a.g("token") == null,"Station: Helfer beendet, kein normales Token");
+        a = rufe(z,"GET","station.status",null,station);
+        pruefe(a.s == 401,"Stationstoken widerrufen");
+        a = rufe(z,"POST","station.oeffnen",Json.obj("turnier",tid,"code",codes.get("h1"),"modus","pausenraum","maxPause",15),null);
+        pruefe(a.s == 403,"Pausenstation: maximale Pause zunächst nur Leitung");
+        a = rufe(z,"POST","station.oeffnen",Json.obj("turnier",tid,"code",kontoKennung,"modus","pausenraum","maxPause",0),null);
+        pruefe(a.s == 400,"Pausenstation: ungültige Maximaldauer");
+        a = rufe(z,"POST","station.oeffnen",Json.obj("turnier",tid,"code",kontoKennung,"modus","pausenraum","maxPause",15),null);
+        String stationPause = a.t("token");
+        pruefe(a.s == 200 && Long.valueOf(15).equals(a.g("maxPause")),"Pausenstation: Leitung setzt Maximaldauer");
+        a = rufe(z,"GET","station.status",null,stationPause);
+        pruefe(a.s == 200 && "pausenraum".equals(a.t("modus")) && Long.valueOf(15).equals(a.g("maxPause")),"Pausenstation: Maximaldauer serverseitig gespeichert");
+        a = rufe(z,"POST","station.beenden",Json.obj("turnier",tid,"code",codes.get("h1")),stationPause);
+        pruefe(a.s == 200,"Pausenstation: Helfer kann beenden");
+
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("s-0000001", "test.notiz", Json.obj()))), sp, q("turnier", tid), false);
         pruefe(abgelehnt(a, "keine_berechtigung"), "Spieler: nur Ergebnisse");
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("s-0000002", "spiel.ergebnis", Json.obj("spiel", "g1-a-b")))), sp, q("turnier", tid), false);

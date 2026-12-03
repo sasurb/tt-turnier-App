@@ -312,6 +312,9 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     }
 
     private Object route(String schluessel, Anf a) {
+        if (a.token != null && a.token.startsWith("st-") && !Arrays.asList("GET station.status", "POST station.beenden").contains(schluessel)) {
+            throw new ApiFehler("keine_berechtigung", "Im Stationsmodus ist diese Funktion gesperrt.");
+        }
         switch (schluessel) {
             case "GET info": return info();
             case "GET ich": return ich(a);
@@ -319,7 +322,10 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             case "GET turniere": return turniereListe(a);
             case "POST turnier.anlegen": return turnierAnlegen(a);
             case "GET turnier": return turnier(a);
-            case "POST turnier.zugang": return turnierZugang(a);
+            case "POST turnier.zugang": return turnierZugang(a, null);
+            case "POST station.oeffnen": return turnierZugang(a, "oeffnen");
+            case "GET station.status": return stationStatus(a);
+            case "POST station.beenden": return turnierZugang(a, "beenden");
             case "GET turnier.einstellungen": return einstellungen(turnierLaden(a.q("id"), a), a);
             case "POST turnier.einstellungen": return einstellungenSetzen(a);
             case "POST turnier.sichern": return sichernJetzt(a);
@@ -555,7 +561,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         zufall.nextBytes(b);
         StringBuilder t = new StringBuilder();
         for (byte x : b) t.append(String.format("%02x", x & 0xff));
-        String token = t.toString();
+        String token = (rolle.startsWith("station_") ? "st-" : "") + t.toString();
         synchronized (this) {
             sitzungen.put(sha256(token), Json.obj(
                 "konto", konto, "turnier", turnier, "rolle", rolle, "name", name, "bezug", bezug, "helfer", helfer,
@@ -880,8 +886,42 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         return "kennung:" + code.get("rolle") + ":" + code.get("bezug") + ":" + code.get("identitaet");
     }
 
-    private Map<String, Object> turnierZugang(Anf a) {
+    /** Stationstoken niemals über die normale sitzung() akzeptieren. */
+    private synchronized Map<String, Object> stationSitzung(Anf a) {
+        if (a.token == null || !a.token.matches("^st-[a-f0-9]{64}$")) {
+            throw new ApiFehler("nicht_angemeldet", "Stationszugang fehlt.");
+        }
+        Map<String, Object> s = sitzungen.get(sha256(a.token));
+        if (s == null || zahl(s.get("ablauf"), 0) < jetzt()
+                || !Arrays.asList("station_spielfeld", "station_pausenraum").contains(s.get("rolle"))) {
+            throw new ApiFehler("nicht_angemeldet", "Stationszugang ist nicht mehr gültig.");
+        }
+        return s;
+    }
+
+    private synchronized Map<String, Object> stationStatus(Anf a) {
+        Map<String, Object> s = stationSitzung(a);
+        Speicher.Turnier t = turnierLaden((String) s.get("turnier"), a);
+        String modus = ((String) s.get("rolle")).substring(8);
+        return Json.obj("turnier", t.id, "modus", modus,
+            "maxPause", "pausenraum".equals(modus) ? Long.valueOf((String) s.get("bezug")) : null);
+    }
+
+    private Map<String, Object> turnierZugang(Anf a, String station) {
         Speicher.Turnier t = turnierLaden(Json.alsText(a.rumpf.get("turnier")), a);
+        String modus = Json.alsText(a.rumpf.get("modus"));
+        Object rohMax = a.rumpf.get("maxPause");
+        Long maxPause = Json.alsGanzzahl(rohMax);
+        if ("oeffnen".equals(station)) {
+            if (!Arrays.asList("spielfeld", "pausenraum").contains(modus)
+                || ("spielfeld".equals(modus) && rohMax != null)
+                || ("pausenraum".equals(modus) && (maxPause == null || maxPause < 1 || maxPause > 1440))) {
+                throw new ApiFehler("ungueltig", "Stationsmodus oder maximale Pause ungültig.");
+            }
+        }
+        if ("beenden".equals(station) && !t.id.equals(stationSitzung(a).get("turnier"))) {
+            throw new ApiFehler("keine_berechtigung", "Diese Station gehört zu einem anderen Turnier.");
+        }
         // Bremsen ohne Aussperren richtiger Kennungen (siehe PHP-Server): Verzögerung ab dem 5. Fehlversuch je
         // Anschluss, 429 für falsche Kennungen ab 30 je Anschluss bzw. 200 je Turnier.
         String schluessel = "zugang|" + t.id + "|" + a.http.ip;
@@ -914,6 +954,21 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             versucheLoeschen(schluessel);
             String rolle = (String) c.get("rolle");
             boolean helfer = "spieler".equals(rolle) && wahr(c.get("helfer"));
+            if (station != null) {
+                List<Object> aufgaben = "helfer".equals(rolle) ? aufgabenLesen(c.get("aufgaben")) : Collections.emptyList();
+                boolean darf = "leitung".equals(rolle) || ("helfer".equals(rolle) && ("beenden".equals(station)
+                    || ("spielfeld".equals(modus) && (aufgaben.contains("ergebnisse") || aufgaben.contains("oberschiri")))));
+                if (!darf) throw new ApiFehler("keine_berechtigung", "Diese Kennung darf die Station nicht freigeben oder beenden.");
+                if ("oeffnen".equals(station)) {
+                    String token = neuesToken(false, t.id, "station_" + modus, "Station",
+                        "pausenraum".equals(modus) ? maxPause.toString() : null);
+                    return Json.obj("token", token, "turnier", t.id, "modus", modus, "maxPause", maxPause);
+                }
+                if (!t.id.equals(stationSitzung(a).get("turnier"))) throw new ApiFehler("keine_berechtigung", "Falsches Turnier.");
+                sitzungen.remove(sha256(a.token));
+                sitzungenSpeichern();
+                return Json.obj("ok", true);
+            }
             String token = neuesToken(false, t.id, rolle, (String) c.get("name"), (String) c.get("bezug"), helfer);
             Map<String, Object> aus = Json.obj("token", token, "rolle", rolle, "name", c.get("name"),
                 "identitaet", kennungsIdentitaet(t, c));
