@@ -4,7 +4,7 @@
   import { linkZu } from '../../router.svelte';
   import { alsEineAktion } from '../../aktion';
   import { kurzId } from '../../engine/ids';
-  import { centAus, euro } from '../../engine/modell';
+  import { centAus, euro, spielerName } from '../../engine/modell';
   import { kassenListeAlphabetisch, kassenSumme, kassenZeile, mannschaftAnwesend, ohneCheckin, quittungsNr, spaltenweise, startgeldKassiert, type KassenZeile } from '../../engine/kasse';
   import { giroCode } from '../../engine/girocode';
   import type { Buchung, TurnierZustand } from '../../engine/zustand';
@@ -96,6 +96,29 @@
   }
   function offenFuer(spieler: string[]) {
     return spieler.reduce((s, sid) => s + Math.max(0, kassenZeile(z, sid).offen), 0);
+  }
+  let vorschlag = $state<{ name: string; spieler: string[] } | null>(null);
+  let ausgewaehlt = $state<string[]>([]);
+  let uebernimmt = $state(false);
+  function mannschaftVorschlagen(spieler: string[], name: string, fuehrer?: string | null) {
+    const mitglieder = fuehrer
+      ? [...new Set(mannschaften.filter(({ m }) => m.fuehrer === fuehrer).flatMap(({ m }) => m.spieler))]
+      : spieler;
+    vorschlag = {
+      name: fuehrer && z.spieler[fuehrer] ? spielerName(z.spieler[fuehrer]!) : name,
+      spieler: mitglieder.filter(id => !!z.spieler[id] && !z.spieler[id]!.begleitung),
+    };
+    ausgewaehlt = [...vorschlag.spieler];
+  }
+  async function vorschlagUebernehmen() {
+    if (!vorschlag || !ausgewaehlt.length || uebernimmt) return;
+    uebernimmt = true;
+    try {
+      await mannschaftDa([...ausgewaehlt], vorschlag.name);
+      if (!fehler) vorschlag = null;
+    } finally {
+      uebernimmt = false;
+    }
   }
   async function mannschaftDa(spieler: string[], name: string) {
     fehler = '';
@@ -189,13 +212,28 @@
         <li class="reihe">
           <span class="wachsen"><strong>{m.name}</strong> <span class="leise">· {k.einst.name}</span><br /><span class="leise" class:warn={a.da < a.min}>{T.checkin.mannschaftStand(a.da, m.spieler.length)}{a.da < a.min ? ` – ${T.mannschaft.unterbesetzt(a.da, a.min)}` : ''}</span></span>
           {#if a.da < m.spieler.length || offen > 0}
-            <button class="zweit klein ok" onclick={() => mannschaftDa(m.spieler, m.name)} data-testid="mannschaft-da">{T.checkin.mannschaftDa(mitStartgeld && offen > 0 ? euro(offen) : '')}</button>
+            <button class="zweit klein ok" onclick={() => mannschaftVorschlagen(m.spieler, m.name, m.fuehrer)} data-testid="mannschaft-da">{T.checkin.mannschaftDa(mitStartgeld && offen > 0 ? euro(offen) : '')}</button>
           {:else}
             <span class="marke">✓ {T.kasse.da}</span>
           {/if}
         </li>
       {/each}
     </ul>
+    {#if vorschlag}
+      <fieldset data-testid="mannschaft-checkin-vorschlag">
+        <legend>Anwesenheit für {vorschlag.name}</legend>
+        {#each vorschlag.spieler as id (id)}
+          <label class="haken">
+            <input type="checkbox" value={id} bind:group={ausgewaehlt} disabled={uebernimmt} />
+            {spielerName(z.spieler[id]!)}
+          </label>
+        {/each}
+        <div class="reihe">
+          <button type="button" class="ok" disabled={uebernimmt || !ausgewaehlt.length} onclick={vorschlagUebernehmen}>Check-in übernehmen</button>
+          <button type="button" class="zweit" disabled={uebernimmt} onclick={() => (vorschlag = null)}>Abbrechen</button>
+        </div>
+      </fieldset>
+    {/if}
   </section>
 {/if}
 </div>

@@ -33,10 +33,17 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 - „Zum Turnier anmelden“ steht bei geöffneter Online-Anmeldung oberhalb von „Mitmachen“ in der Zuschaueransicht. Die Links führen im richtigen Turnier direkt zum Einzel- bzw. Gruppenformular. Der Rollenhinweis für Kennungen bleibt bei geschlossenem Abschnitt sichtbar.
 - Die Freigabe je Konkurrenz lässt sich in „Zugänge“ und in der Konkurrenz umschalten. Beide Einstiege verwenden denselben PHP-Datenstand. Die übergeordnete Öffnung des Turniers bleibt unter „Teilnehmer → Online-Anmeldungen“. Diese Entscheidung erhält Meldeschluss, Versandvoraussetzungen und Bestandsanmeldungen. Beim Schließen einer Konkurrenz bleiben bereits bestätigte Meldungen bestehen. Eine noch ausstehende Bestätigung weist dort keinen neuen Startplatz zu.
 - Betroffen sind `TurnierAnsicht.svelte`, die Komponenten für Konkurrenz, Zugang und Anmeldung, `shared/protokoll.ts` sowie PHP `Api.php` und `Anmeldung.php`. Automatisierte Abnahmefälle stehen in `e2e/tests/backlog-paket2.spec.ts` und `server-php/tests/ApiTest.php`.
-- 664 PHP-Prüfungen mit SQLite bestanden. Geprüft sind die Rechte der Leitung, beide Wege zum Speichern der Freigabe auf denselben Datenbestand und die Ablehnung neuer Einzel- und Gruppenmeldungen für eine geschlossene Konkurrenz. Der neue Browserablauf bestand auf dem Smartphone. Die weitergehende Browserabnahme sowie der Modus ohne Mailversand stehen aus.
+- 664 PHP-Prüfungen mit SQLite bestanden. Geprüft sind die Rechte der Leitung, beide Wege zum Speichern der Freigabe auf denselben Datenbestand und die Ablehnung neuer Einzel- und Gruppenmeldungen für eine geschlossene Konkurrenz. Der Browserablauf bestand auf Smartphone, Tablet und PC. Weitere geprüfte Abläufe decken Wertung, Leitstand, Kasse und Mailversand ab. Prüfung ohne Mailversand und WebKit stehen aus.
 - [GitHub Actions](https://github.com/sasurb/tt-turnier-App/actions) zeigen die vollständigen Testläufe je Commit.
 
-## Pakete 3–8
+## Paket 3 – Mannschaftsleitung, Check-in und Helfer
+
+Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
+
+- Der Check-in schlägt die Spieler der ausgewählten Mannschaft vor. Hat eine Mannschaft eine Führung, werden die Spieler aller von dieser Person geführten Mannschaften vorgeschlagen. Doppelungen und Begleitpersonen sind bei der Übernahme ausgeschlossen. Die Laufzettelprüfung in `e2e/tests/etappe18.spec.ts` bestätigt auf Handy, Tablet und PC, dass bei zwei vorgeschlagenen Spielern nach Abwahl zunächst genau einer als anwesend erfasst wird. Danach wird der zweite Spieler eingecheckt.
+- Betroffen ist `app/src/lib/ui/turnier/KasseTab.svelte`. Zum Abschluss gehören weiterhin optionale Mailadressen, Kennungsausgabe, Pausen für Spieler einer betreuten Gruppe, automatische Anwesenheit und Startgeld beim Spielstart sowie die fünf getrennten Helferrechte.
+
+## Pakete 4–8
 
 Offen gemäß ursprünglichem Backlog. Die Anforderungen und ihre Abnahmefälle bleiben maßgeblich.
 
