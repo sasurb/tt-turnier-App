@@ -1099,6 +1099,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             Set<String> offen = Collections.emptySet();
             // Ab 0.24: Zuschauer ohne Kennung nur, solange das Turnier läuft (wie PHP)
             String fenster = ("zuschauer".equals(sicht) || "kurz".equals(sicht)) ? zuschauerFenster(t) : null;
+            if ("station.ereignisse".equals(a.route) && "vor".equals(fenster)) fenster = "offen";
             boolean nurKopf = fenster != null && !"offen".equals(fenster);
             // Kasse-Helfer haben die volle Sicht (Zahlungen), sehen Aufstellungen aber erst nach dem Aufdecken (ab 0.16)
             boolean kasseSicht = "voll".equals(sicht) && !leitungsSicht(a, t);

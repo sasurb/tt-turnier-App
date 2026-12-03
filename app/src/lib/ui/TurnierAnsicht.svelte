@@ -992,6 +992,16 @@
 
 
   {#if zustand}
+    {#if !lokal && (leitung || rolle === 'helfer') && (aktiv === 'leitstand' || aktiv === 'tische' || aktiv === 'spiele')}
+      <section class="karte" data-testid="station-zugaenge">
+        <h3>Geschützte Eingabestationen</h3>
+        <div class="reihe">
+          {#if leitung || darfAufgabe('ergebnisse') || darfAufgabe('oberschiri')}<a class="knopf zweit" href={linkZu(`station/${id}/spielfeld`)}>Spielfeld – Satzpunkte</a>{/if}
+          {#if leitung}<a class="knopf zweit" href={linkZu(`station/${id}/pausenraum`)}>Pausenraum</a>{/if}
+        </div>
+        <p class="leise">Nur auf einem dafür vorgesehenen Gerät öffnen. Nach Freigabe werden die gewöhnlichen Anmeldungen dieses Browsers entfernt.</p>
+      </section>
+    {/if}
     {#if aktiv === 'meine'}
       {#if aufrufIch?.spielt}
         <div class="meldung aufruf" role="status" data-testid="mein-aufruf">{T.spiele.duSpielst(aufrufIch.spielt.tisch!, gegnerVon(aufrufIch.spielt))}</div>

@@ -39,6 +39,8 @@
   import Verteiler from './lib/ui/Verteiler.svelte';
   import SchnellesSpiel from './lib/ui/SchnellesSpiel.svelte';
   import { turnierIdNorm } from './lib/code';
+  import Station from './lib/ui/Station.svelte';
+  import { station } from './lib/station.svelte';
 
   /** Seiten mit Listen und Übersichten: am PC breiter (ab 0.20); Formulare bleiben schmal und gut lesbar */
   const WEITE_SEITEN = new Set(['', 'turniere', 'pool', 'sparte', 'ausschuss', 'verwaltung', 'konto', 'hilfe', 'zentrale']);
@@ -58,15 +60,17 @@
   }
 
   onMount(() => {
-    void serverLaden();
+    if (!station.aktiv) void serverLaden();
     // Wieder Netz: Server neu prüfen (Offline-Hinweis verschwindet, Einträge werden nachgetragen)
-    const online = () => void serverLaden(true);
+    const online = () => { if (!station.aktiv) void serverLaden(true); };
     addEventListener('online', online);
     return () => removeEventListener('online', online);
   });
 </script>
 
-{#if route.seite === 'live' && tid}
+{#if station.aktiv || (route.seite === 'station' && tid)}
+  <Station id={station.aktiv?.turnier ?? tid ?? ''} modus={station.aktiv?.modus ?? (route.rest[0] === 'pausenraum' ? 'pausenraum' : 'spielfeld')} />
+{:else if route.seite === 'live' && tid}
   {#key tid}<LiveAnsicht id={tid} />{/key}
 {:else if route.seite === 'druck' && tid}
   {#key tid}<DruckAnsicht id={tid} art={route.rest[0] ?? ''} param={route.rest[1] ?? null} />{/key}

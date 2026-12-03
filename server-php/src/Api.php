@@ -1311,6 +1311,8 @@ final class Api
         }
         // Ab 0.24: Zuschauer ohne Kennung nur, solange das Turnier läuft (vorher/danach nur Turnier-Angaben)
         $fenster = in_array($sicht, ['zuschauer', 'kurz'], true) ? $this->zuschauerFenster($t) : null;
+        // Freigegebene Stationen können auch vor dem ersten Spiel eine Pause anmelden.
+        if ($a->route === 'station.ereignisse' && $fenster === 'vor') $fenster = 'offen';
         if ($fenster !== null && $fenster !== 'offen') {
             $liste = array_values(array_filter($liste, static fn(array $e): bool => in_array($e['art'], self::FENSTER_ARTEN, true)));
             $filter['fenster:' . $fenster] = true;
