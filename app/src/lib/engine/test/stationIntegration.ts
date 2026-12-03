@@ -12,7 +12,7 @@ export async function stationIntegration(api:Api, konto:string) {
   const b=new Baukasten(Date.now()-120_000);
   b.e(ART.turnierDaten,{tische:2});
   for(const id of ['a','b','c'])b.spieler(id);
-  b.konkurrenz('k',{modus:'jgj',bestOf:3, eingabe:'baelle'},['a','b','c']);
+  b.konkurrenz('k',{modus:'jgj',bestOf:3, eingabe:'punkte'},['a','b','c']);
   b.auslosen('k');b.starten('k','gruppen');
   const spiel=Object.values(b.z.konkurrenzen.k!.spiele).find(s=>[s.a,s.b].sort().join(',')==='a,b')!;
   b.e(ART.spielAufgerufen,{konkurrenz:'k',spiel:spiel.id,tisch:1},LEITUNG);
