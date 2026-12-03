@@ -1,6 +1,6 @@
 # tt-turnier-App auf Strato
 
-Die neue Zieladresse der tt-turnier-App ist [www.saschaurban.de/saschaurban/tt-turnier-app/](https://www.saschaurban.de/saschaurban/tt-turnier-app/) und wird aus [sasurb/tt-turnier-App](https://github.com/sasurb/tt-turnier-App) veröffentlicht. Das GPT-Paket verwendet die vorhandene MySQL-Datenbank mit dem festen Tabellenpräfix `gpt_`.
+Die neue Zieladresse der tt-turnier-App ist [www.saschaurban.de/tt-turnier-app/](https://www.saschaurban.de/tt-turnier-app/) und wird aus [sasurb/tt-turnier-App](https://github.com/sasurb/tt-turnier-App) veröffentlicht. Das GPT-Paket verwendet die vorhandene MySQL-Datenbank mit dem festen Tabellenpräfix `gpt_`.
 
 ## Konfiguration
 
@@ -21,8 +21,8 @@ Die Variablen `BETREIBER_NAME`, `BETREIBER_ANSCHRIFT`, `BETREIBER_MAIL` und opti
 ## Veröffentlichung und Prüfung
 
 1. Geprüfte Änderungen in GPT-`main` übernehmen oder dort **GPT – Veröffentlichen** manuell auslösen. Der Workflow testet vor dem Upload und prüft Zielpfade sowie Eigentumsmarkierungen.
-2. Die [GPT-Startseite](https://www.saschaurban.de/saschaurban/tt-turnier-app/) und [version.txt](https://www.saschaurban.de/saschaurban/tt-turnier-app/version.txt) öffnen. `version.txt` enthält die Kurz-SHA des Veröffentlichungscommits.
-3. Die [GPT-API](https://www.saschaurban.de/saschaurban/tt-turnier-app/api/index.php?r=info) öffnen. Erwartet werden HTTP 200, `app: tt-turnier`, `protokoll: 1` und während der Testphase `mail: false`. Die Erstabfrage führt die GPT-Migration bei Bedarf aus.
+2. Die [GPT-Startseite](https://www.saschaurban.de/tt-turnier-app/) und [version.txt](https://www.saschaurban.de/tt-turnier-app/version.txt) öffnen. `version.txt` enthält die Kurz-SHA des Veröffentlichungscommits.
+3. Die [GPT-API](https://www.saschaurban.de/tt-turnier-app/api/index.php?r=info) öffnen. Erwartet werden HTTP 200, `app: tt-turnier`, `protokoll: 1` und während der Testphase `mail: false`. Die Erstabfrage führt die GPT-Migration bei Bedarf aus.
 4. Falls `eingerichtet` den Wert `false` hat, die Ersteinrichtung über die GPT-Startseite mit dem vorhandenen GPT-Einrichtungscode durchführen. Anschließend die erforderlichen Rollen mit eindeutig gekennzeichneten Testkonten und Testturnieren prüfen. Die Konten für die Testphase verwaltet der GPT-Administrator.
 
 Während der Testphase sind E-Mail-gestützte Selbstregistrierung und Passwortwiederherstellung, öffentliche Online-Anmeldung und die Versandfunktionen eingeschränkt. Die automatisierten Tests können diese Abläufe mit dem Test-Mailer prüfen.
@@ -40,6 +40,8 @@ Während der Testphase sind E-Mail-gestützte Selbstregistrierung und Passwortwi
 
 Konfiguration, Tokens, Einrichtungscode, vollständige PHP-Fehler und personenbezogene Werte bleiben in der geschützten Umgebung. Bei gemeinsamem Webspace und gemeinsamer Datenbank basiert die Trennung auf App-Pfaden, GPT-eigenen Speicher- und Tabellennamen sowie den Workflow-Prüfungen.
 
-## Umstellung des öffentlichen Pfades
+## Verbindliche Pfadzuordnung (03.12.2026)
 
-Der Betreiber hat SFTP_ZIEL_WEB bereits auf `saschaurban/tt-turnier-app` gesetzt. Repository in den GitHub-Einstellungen unter General in `tt-turnier-App` umbenennen. Keine neue Repository-ID erzeugen: der Deploy prüft sowohl die unveränderliche ID 1479525671 als auch den neuen Namen. Alle übrigen Secrets beibehalten. Keine Weiterleitung oder Migration alter Links nötig (reiner Testbetrieb). Der bisherige öffentliche Ordner `saschaurban/tt-turnier_gpt` wird vom neuen Workflow weder benötigt noch verändert; nach bestätigtem neuen Deployment kann der Betreiber genau diesen alten Ordner auf Strato löschen. Den Originalpfad `saschaurban/tt-turnier` und den privaten GPT-Serverordner nicht löschen. Datenbankpräfix und Browser-Speichernamensräume bleiben bestehen; kein automatisches Löschen von Testdaten.
+Die Domain zeigt intern auf das Verzeichnis `saschaurban`. Der Betreiber hat ausdrücklich bestätigt, dass die App physisch in `saschaurban/tt-turnier-app` liegen soll. Öffentliche Adresse: `https://www.saschaurban.de/tt-turnier-app/`. Das Secret muss genau dem physischen Ziel entsprechen. Die PHP-Verknüpfung steigt aus api/server.php drei Ebenen zum privaten Serverordner auf; der Strukturtest prüft dies vor Upload.
+
+Das vorherige Deployment 46934756664 in das verschachtelte Verzeichnis war technisch erfolgreich, entspricht aber nicht mehr der gewünschten Zuordnung. Beide älteren GPT-Webordner bleiben bis zur Bestätigung des korrigierten Deployments unverändert. Kein Eingriff in die Domainumleitung, Original-App, Originaldaten oder Datenbankpräfix. Keine automatische Löschung. Nach erfolgreicher Versions- und API-Prüfung kann der Betreiber die überholten GPT-Webordner gezielt entfernen, nicht das aktuelle Ziel.

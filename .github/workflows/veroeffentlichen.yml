@@ -29,8 +29,8 @@ jobs:
       DB_USER: ${{ secrets.DB_USER }}
       DB_PASSWORT: ${{ secrets.DB_PASSWORT }}
       SETUP_CODE: ${{ secrets.SETUP_CODE }}
-      APP_URL: https://www.saschaurban.de/saschaurban/tt-turnier-app
-      VITE_KONTAKT_URL: https://www.saschaurban.de/saschaurban/tt-turnier-app/
+      APP_URL: https://www.saschaurban.de/tt-turnier-app
+      VITE_KONTAKT_URL: https://www.saschaurban.de/tt-turnier-app/
       VITE_BETREIBER_NAME: ${{ vars.BETREIBER_NAME }}
       VITE_BETREIBER_ANSCHRIFT: ${{ vars.BETREIBER_ANSCHRIFT }}
       VITE_BETREIBER_MAIL: ${{ vars.BETREIBER_MAIL }}
@@ -49,6 +49,8 @@ jobs:
             echo "::error::SETUP_CODE muss mindestens 12 Zeichen haben."
             exit 1
           fi
+          # Domain-Root ist saschaurban/. Physisches SFTP-Ziel enthält diesen Ordner,
+          # die öffentliche URL dagegen nicht. Keine verschachtelten Übergangsziele.
           if [[ "$SFTP_ZIEL" != "tt-turnier-gpt-server" || "$SFTP_ZIEL_WEB" != "saschaurban/tt-turnier-app" ]]; then
             echo "::error::Nur die beiden GPT-Zielverzeichnisse sind erlaubt. Kein Upload."
             exit 1
@@ -79,9 +81,27 @@ jobs:
             ];
             file_put_contents("paket/config.php", "<?php\nreturn " . var_export($c, true) . ";\n");
           '
-          printf "<?php\nreturn __DIR__ . '/../../../tt-turnier-gpt-server';\n" > paket/public/api/server.php
+          printf "<?php\nreturn dirname(__DIR__, 3) . '/tt-turnier-gpt-server';\n" > paket/public/api/server.php
           printf 'tt-turnier-gpt-server\n' > paket/gpt-server.marker
           test "$(cat paket/public/.tt-turnier-gpt-app)" = "tt-turnier-gpt"
+      - name: Webpfad und PHP-Serververknüpfung prüfen
+        run: |
+          set -euo pipefail
+          wurzel=$(mktemp -d)
+          trap 'rm -rf "$wurzel"' EXIT
+          web="$wurzel/saschaurban/tt-turnier-app"
+          server="$wurzel/tt-turnier-gpt-server"
+          mkdir -p "$web/api" "$server/src"
+          cp paket/public/api/server.php "$web/api/server.php"
+          cp paket/src/bootstrap.php "$server/src/bootstrap.php"
+          php -r '
+            $ziel = require $argv[1];
+            if (realpath($ziel) !== realpath($argv[2]) || !is_file($ziel . "/src/bootstrap.php")) {
+              fwrite(STDERR, "Falscher privater PHP-Serverpfad\n");
+              exit(1);
+            }
+            echo "Webpfad: PHP-Serververknüpfung korrekt\n";
+          ' "$web/api/server.php" "$server"
       - name: Ausschließlich in GPT-Verzeichnisse hochladen
         run: |
           set -euo pipefail
