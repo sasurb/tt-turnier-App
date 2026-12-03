@@ -1,14 +1,14 @@
 import { MAX_KLASSEN } from '@shared/protokoll';
 import { app } from './app.svelte';
 import { api } from './dienste';
-import { geraetKlassen, geraetSkala, setzeGeraetKlassen, setzeGeraetSkala } from './einstellungen';
+import { ablageLesen, ablageSchreiben, geraetKlassen, geraetSkala, setzeGeraetKlassen, setzeGeraetSkala } from './einstellungen';
 import { skalaPruefen, skalaSetzen } from './engine/stufen';
 import type { SkalaStufe } from '@shared/protokoll';
 import { aktiveSparteId } from './sparte.svelte';
 
 /**
  * Begriffe für Leistungsklassen (z. B. „Anfänger“, „Fortgeschritten“, „A“, „B“).
- * Mit Konto liegen sie in der Sparte auf dem Server (ab 0.17; auf allen Geräten gleich), sonst nur auf dem Gerät.
+ * Persönliche Vorgaben liegen im Konto auf dem Server, sonst nur auf dem Gerät.
  * Jeder neu eingetippte Begriff wird gemerkt und beim nächsten Tippen vorgeschlagen.
  */
 export const klassen = $state<{ liste: string[]; geladen: boolean; skala: SkalaStufe[] | null }>({
@@ -29,33 +29,54 @@ function onlineKonto() {
   return app.server.art === 'bereit' && app.sitzung && app.server.info.kennungen ? app.sitzung : null;
 }
 
+type KlassenCache = { klassen: string[]; skala: SkalaStufe[] | null };
+const cacheSchluessel = (id: number) => 'tt.klassen.konto.' + id;
+function cacheLesen(id: number): KlassenCache {
+  return ablageLesen<KlassenCache>(cacheSchluessel(id), { klassen: [], skala: null });
+}
+function werteUebernehmen(e: { klassen: string[]; skala?: SkalaStufe[] | null }) {
+  klassen.liste = e.klassen;
+  skalaUebernehmen(e.skala ?? null);
+}
+function cacheSchreiben(id: number) {
+  ablageSchreiben(cacheSchluessel(id), { klassen: klassen.liste, skala: klassen.skala });
+}
+
 export async function klassenLaden(): Promise<void> {
+  const konto = app.sitzung;
   const s = onlineKonto();
+  if (konto) werteUebernehmen(cacheLesen(konto.konto.id));
+  else { klassen.liste = geraetKlassen(); skalaUebernehmen(geraetSkala()); }
   if (!s) {
-    klassen.liste = geraetKlassen();
     klassen.geladen = true;
     return;
   }
   try {
-    const e = await api.kontoEinstellungen(s.token, aktiveSparteId());
-    klassen.liste = e.klassen;
-    setzeGeraetKlassen(klassen.liste); // Kopie für den Betrieb ohne Netz
-    skalaUebernehmen(e.skala ?? null);
-    setzeGeraetSkala(klassen.skala);
+    const e = await api.kontoEinstellungen(s.token, aktiveSparteId(), true);
+    if (app.sitzung?.token !== s.token) return;
+    werteUebernehmen(e);
+    cacheSchreiben(s.konto.id);
   } catch {
-    klassen.liste = geraetKlassen();
+    // Der Cache ist nach Konto getrennt; nie die Vorgaben eines anderen Kontos übernehmen.
   } finally {
     klassen.geladen = true;
   }
 }
 
-/** Liste ersetzen (Bearbeitung in den Konto-Einstellungen) */
+/** Liste ersetzen (persönlich, bei einem Konto erst nach erfolgreicher Serverantwort übernehmen). */
 export async function klassenSpeichern(liste: string[]): Promise<void> {
   const sauber = [...new Set(liste.map((k) => k.trim().slice(0, 40)).filter(Boolean))].slice(0, MAX_KLASSEN);
-  klassen.liste = sauber;
-  setzeGeraetKlassen(sauber);
   const s = onlineKonto();
-  if (s) await api.kontoEinstellungenSetzen(s.token, { klassen: sauber }, aktiveSparteId());
+  if (app.sitzung && !s) throw new Error('Persönliche Kontovorgaben können nur bei bestehender Verbindung gespeichert werden.');
+  if (s) {
+    const e = await api.kontoEinstellungenSetzen(s.token, { klassen: sauber }, aktiveSparteId(), true);
+    if (app.sitzung?.token !== s.token) return;
+    werteUebernehmen(e);
+    cacheSchreiben(s.konto.id);
+  } else {
+    klassen.liste = sauber;
+    setzeGeraetKlassen(sauber);
+  }
 }
 
 /** Begriffe merken, die gerade eingetippt wurden (nur neue; still, Fehler ignoriert) */
@@ -65,12 +86,17 @@ export function klassenMerken(...begriffe: (string | null | undefined)[]): void 
   void klassenSpeichern([...klassen.liste, ...neu]).catch(() => undefined);
 }
 
-/** Ab 0.23: Wertungsskala der Sparte speichern (nur Spartenleitung; null = Standard) */
+/** Persönliche Wertungsskala speichern; null = Standard. */
 export async function skalaSpeichern(skala: SkalaStufe[] | null): Promise<void> {
   const s = onlineKonto();
+  if (app.sitzung && !s) throw new Error('Persönliche Kontovorgaben können nur bei bestehender Verbindung gespeichert werden.');
   if (s) {
-    const e = await api.kontoEinstellungenSetzen(s.token, { skala }, aktiveSparteId());
-    skalaUebernehmen(e.skala ?? null);
-  } else skalaUebernehmen(skala);
-  setzeGeraetSkala(klassen.skala);
+    const e = await api.kontoEinstellungenSetzen(s.token, { skala }, aktiveSparteId(), true);
+    if (app.sitzung?.token !== s.token) return;
+    werteUebernehmen(e);
+    cacheSchreiben(s.konto.id);
+  } else {
+    skalaUebernehmen(skala);
+    setzeGeraetSkala(klassen.skala);
+  }
 }

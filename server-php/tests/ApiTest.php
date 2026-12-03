@@ -1869,6 +1869,22 @@ pruefe($s === 200 && $d['skala'][0]['name'] === 'Anfänger' && $d['skala'][4]['b
 [, $d] = rufe($api, 'GET', 'konto.einstellungen', null, $ole, ['sparte' => $lsp]);
 pruefe(($d['skala'][0]['start'] ?? null) === 950, 'Mitglieder der Sparte bekommen die Skala');
 pruefe(($api->skalaDerSparte($lsp)[0]['name'] ?? null) === 'Anfänger', 'Skala für die Online-Anmeldung abrufbar');
+// Backlog 1: zwei Leitungskonten derselben Sparte, persönliche Werte statt gemeinsamer Änderungen.
+[, $d] = rufe($api, 'GET', 'konto.einstellungen', null, $ole, ['sparte' => $lsp, 'persoenlich' => '1']);
+pruefe(($d['skala'][0]['name'] ?? null) === 'Anfänger', 'Persönliche Vorgaben übernehmen bestehende Spartenwerte');
+$oleSkala = $skala;
+$oleSkala[0]['name'] = 'Ole Einstufung';
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'persoenlich' => true, 'skala' => $oleSkala, 'klassen' => ['Ole Klasse']], $ole);
+pruefe($s === 200 && $d['klassen'] === ['Ole Klasse'] && $d['skala'][0]['name'] === 'Ole Einstufung', 'Turnierleitung darf persönliche Werte speichern');
+$leaSkala = $skala;
+$leaSkala[0]['name'] = 'Lea Einstufung';
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'persoenlich' => true, 'skala' => $leaSkala, 'klassen' => ['Lea Klasse']], $lea);
+pruefe($s === 200 && $d['klassen'] === ['Lea Klasse'], 'Zweites Leitungskonto speichert eigene Vorgaben');
+[, $d] = rufe($api, 'GET', 'konto.einstellungen', null, $ole, ['sparte' => $lsp, 'persoenlich' => '1']);
+pruefe($d['klassen'] === ['Ole Klasse'] && $d['skala'][0]['name'] === 'Ole Einstufung', 'Andere Leitung überschreibt persönliche Vorgaben nicht');
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'persoenlich' => true, 'skala' => null], $ole);
+pruefe($s === 200 && $d['skala'] === null && $d['klassen'] === ['Ole Klasse'], 'Persönlicher Standard setzt nur Skala zurück');
+pruefe(($api->skalaDerSparte($lsp)[0]['name'] ?? null) === 'Anfänger', 'Persönliche Änderung lässt bisherige Spartenwerte unberührt');
 foreach ([
     'H2 unter H1' => fn($x) => array_replace($x, [1 => ['id' => 'H2', 'name' => 'x', 'bis' => 900, 'start' => 900]]),
     'Start über Obergrenze' => fn($x) => array_replace($x, [0 => ['id' => 'H1', 'name' => 'x', 'bis' => 1000, 'start' => 1001]]),

@@ -3609,7 +3609,21 @@ final class Api
         $klassen = is_array($d) && is_array($d['klassen'] ?? null) ? array_values(array_filter($d['klassen'], 'is_string')) : [];
         $kasse = is_array($d) && is_array($d['kasse'] ?? null) ? $d['kasse'] : null;
         $skala = is_array($d) && is_array($d['skala'] ?? null) ? $d['skala'] : null;
+        // Persönliche Vorgaben: vorhandene Spartenwerte als Ausgangspunkt übernehmen,
+        // aber Änderungen ausschließlich am angemeldeten Konto speichern.
+        if (self::persoenlicheVorgaben($a)) {
+            $konto = $this->db->eine('SELECT daten FROM gpt_konten WHERE id = ?', [(int)$s['konto_id']]);
+            $daten = json_decode((string)($konto['daten'] ?? ''), true);
+            $p = is_array($daten) && is_array($daten['turnierVorgaben'] ?? null) ? $daten['turnierVorgaben'] : [];
+            if (is_array($p['klassen'] ?? null)) $klassen = array_values(array_filter($p['klassen'], 'is_string'));
+            if (array_key_exists('skala', $p)) $skala = is_array($p['skala']) ? $p['skala'] : null;
+        }
         return ['klassen' => $klassen, 'kasse' => $kasse, 'skala' => $skala];
+    }
+
+    private static function persoenlicheVorgaben(Anfrage $a): bool
+    {
+        return ($a->query['persoenlich'] ?? null) === '1' || ($a->rumpf['persoenlich'] ?? null) === true;
     }
 
     /** Wertungsskala einer Sparte (ab 0.23; null = Standard), z. B. für die Einstufung in der Online-Anmeldung */
@@ -3738,6 +3752,29 @@ final class Api
                     $klassen[] = $k;
                 }
             }
+        }
+        if (self::persoenlicheVorgaben($a)) {
+            if (array_key_exists('kasse', $r)) {
+                throw new ApiFehler('ungueltig', 'Kassenvorgaben werden getrennt für die Sparte gespeichert.');
+            }
+            $skala = array_key_exists('skala', $r) ? self::skalaLesen($r['skala']) : $alt['skala'];
+            $this->db->anfangen();
+            try {
+                $konto = $this->db->eine('SELECT daten FROM gpt_konten WHERE id = ?', [(int)$s['konto_id']]);
+                $d = json_decode((string)($konto['daten'] ?? ''), true);
+                $d = is_array($d) ? $d : [];
+                $p = is_array($d['turnierVorgaben'] ?? null) ? $d['turnierVorgaben'] : [];
+                // Bei der ersten Änderung beide bisherigen Werte übernehmen. Danach nur gesendete Felder ersetzen.
+                if (array_key_exists('klassen', $r) || !array_key_exists('klassen', $p)) $p['klassen'] = $klassen;
+                if (array_key_exists('skala', $r) || !array_key_exists('skala', $p)) $p['skala'] = $skala;
+                $d['turnierVorgaben'] = $p;
+                $this->db->ausfuehren('UPDATE gpt_konten SET daten = ? WHERE id = ?', [json_encode($d, JSON_UNESCAPED_UNICODE), (int)$s['konto_id']]);
+                $this->db->festschreiben();
+            } catch (\Throwable $x) {
+                $this->db->zurueckrollen();
+                throw $x;
+            }
+            return $this->kontoEinstellungen($a);
         }
         $sp = $this->sparten->sparteFuer($s, $r['sparte'] ?? null);
         // Kasse-Vorgabe (Bankverbindung für neue Turniere) nur die Spartenleitung; Klassen alle Mitglieder

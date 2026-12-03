@@ -476,16 +476,16 @@ export class Api {
     });
   }
   /** Ab 0.17 je Sparte (ohne sparte: erste Sparte des Kontos; die Zentrale kennt keine Sparten) */
-  kontoEinstellungen(token: string, sparte: number | null = null) {
+  kontoEinstellungen(token: string, sparte: number | null = null, persoenlich = false) {
     return this.rufe<KontoEinstellungen>('GET', 'konto.einstellungen', {
       token,
-      ...(sparte ? { query: { sparte: String(sparte) } } : {}),
+      query: { ...(sparte ? { sparte: String(sparte) } : {}), ...(persoenlich ? { persoenlich: '1' } : {}) },
     });
   }
-  kontoEinstellungenSetzen(token: string, a: Partial<KontoEinstellungen>, sparte: number | null = null) {
+  kontoEinstellungenSetzen(token: string, a: Partial<KontoEinstellungen>, sparte: number | null = null, persoenlich = false) {
     return this.rufe<KontoEinstellungen>('POST', 'konto.einstellungen', {
       token,
-      rumpf: { ...a, ...(sparte ? { sparte } : {}) },
+      rumpf: { ...a, ...(sparte ? { sparte } : {}), ...(persoenlich ? { persoenlich: true } : {}) },
     });
   }
   pool(token: string, sparte: number | null = null) {

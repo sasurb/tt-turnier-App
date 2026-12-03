@@ -3,7 +3,6 @@
   import { T } from '../texte';
   import { fehlerText } from '../app.svelte';
   import { klassen, klassenLaden, klassenSpeichern } from '../klassen.svelte';
-  import { aktiveSparte, spartenName } from '../sparte.svelte';
   import SkalaEinstellung from './SkalaEinstellung.svelte';
   onMount(() => { void klassenLaden(); });
   let neueKlasse = $state('');
@@ -30,7 +29,7 @@
 </script>
 
   <details class="karte">
-    <summary>{T.konto.klassenTitel}{#if aktiveSparte()} <span class="leise">· {spartenName(aktiveSparte()!)}</span>{/if}</summary>
+    <summary>Vorgaben der Leistungsklassen</summary>
     <p class="leise">{T.konto.klassenText}</p>
     {#if klassen.liste.length === 0}
       <p class="leise">{T.konto.klassenLeer}</p>
