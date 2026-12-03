@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '../dienste';
+  import { serverLaden } from '../app.svelte';
   import { station, stationAktivieren, stationFreigeben } from '../station.svelte';
   import { ersetze, linkZu } from '../router.svelte';
   import { berechnen, alleOffenenAufgerufenen, spielerVon, inPause } from '../engine/zustand';
@@ -98,7 +99,8 @@
     try{
       await neuLaden();
       const a=await api.stationPruefen(aktiv.token,code);
-      if(!z.spieler[a.spieler]||z.spieler[a.spieler].begleitung)throw new Error('Diese Kennung kann hier noch keine Pause anmelden.');
+      const person=z.spieler[a.spieler];
+      if(!person||person.begleitung)throw new Error('Diese Kennung kann hier noch keine Pause anmelden.');
       if(inPause(z,a.spieler,Date.now()))throw new Error('Du machst bereits Pause.');
       ersteKennung=code;spieler=a.spieler;code='';minuten=undefined;
     }catch(e){fehler=text(e);pauseReset();}finally{beschaeftigt=false;}
@@ -144,6 +146,7 @@
       stationFreigeben();freigabe='';pauseReset();zurListe();
       if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
       ersetze('');
+      void serverLaden(true);
     }catch(e){fehler=text(e);}finally{freigabe='';beschaeftigt=false;}
   }
   onMount(()=>{
@@ -158,7 +161,7 @@
 <main class="station" data-testid="kiosk">
   <header>
     <div><small>tt-turnier-App · geschützte Eingabestation</small><h1>{typ==='spielfeld'?'Spielfeld':'Pausenraum'}</h1></div>
-    {#if aktiv}<button class="zweit" onclick={()=>{endeOffen=!endeOffen;freigabe='';fehler='';}}>Station beenden</button>{/if}
+    {#if aktiv}<button class="zweit" disabled={beschaeftigt} onclick={()=>{endeOffen=!endeOffen;freigabe='';fehler='';}}>Station beenden</button>{/if}
   </header>
   {#if fehler}<p role="alert" class="meldung fehler">{fehler}</p>{/if}
   {#if meldung}<p role="status" class="meldung info">{meldung}</p>{/if}
@@ -167,7 +170,7 @@
       <h2>Station freigeben</h2>
       <p>Nur auf einem dafür vorgesehenen Gerät. Die gewöhnlichen Anmeldungen dieses Browsers werden entfernt.</p>
       {#if typ==='pausenraum'}<label>Maximale Pause in Minuten <input type="number" min="1" max="120" required bind:value={max}/></label>{/if}
-      <label>Leitungs-/Helferkennung <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required bind:value={freigabe}/></label>
+      <label>Leitungs-/Helferkennung <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={freigabe}/></label>
       <button disabled={beschaeftigt}>Station freigeben</button>
       <a href={linkZu('t/'+id+'/leitstand')}>Zurück zum Turnier</a>
     </form>
@@ -176,7 +179,7 @@
     {#if endeOffen}
       <form class="karte" onsubmit={beenden}>
         <h2>Station beenden</h2>
-        <label>Leitungs- oder Helferkennung <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required bind:value={freigabe}/></label>
+        <label>Leitungs- oder Helferkennung <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={freigabe}/></label>
         <button disabled={beschaeftigt}>Beenden bestätigen</button>
         <button type="button" class="zweit" onclick={()=>{endeOffen=false;freigabe='';}}>Abbrechen</button>
       </form>
@@ -197,37 +200,37 @@
         </div>
       {:else if k && s}
         <form class="karte" onsubmit={melden}>
-          <button type="button" class="zweit" onclick={zurListe}>Andere Partie auswählen</button>
+          <button type="button" class="zweit" disabled={beschaeftigt} onclick={zurListe}>Andere Partie auswählen</button>
           <h2>Tisch {s.tisch ?? '–'} · {k.einst.name}</h2>
           <div class="paar"><strong>{nameLang(z,s.a,k)}</strong><strong>{nameLang(z,s.b,k)}</strong></div>
           {#if nurSaetze}
-            <div class="paar"><label>Sätze links <input type="number" min="0" max="9" required bind:value={standA}/></label><label>Sätze rechts <input type="number" min="0" max="9" required bind:value={standB}/></label></div>
+            <div class="paar"><label>Sätze links <input type="number" min="0" max="9" required disabled={beschaeftigt} bind:value={standA}/></label><label>Sätze rechts <input type="number" min="0" max="9" required disabled={beschaeftigt} bind:value={standB}/></label></div>
           {:else}
-            <label class="umschalter"><input type="checkbox" bind:checked={manuell}/> Beide Punktzahlen eingeben</label>
+            <label class="umschalter"><input type="checkbox" disabled={beschaeftigt} bind:checked={manuell}/> Beide Punktzahlen eingeben</label>
             <p>{manuell?'Punkte beider Spieler pro Satz eingeben.':'Pro Satz Gewinner antippen und die Punkte des Verlierers eingeben.'}</p>
             {#each zeilen as x,i}
               <fieldset><legend>Satz {i+1}</legend>
                 {#if manuell}
-                  <div class="paar"><label>Links <input type="number" min="0" max="999" required bind:value={x.a}/></label><label>Rechts <input type="number" min="0" max="999" required bind:value={x.b}/></label></div>
+                  <div class="paar"><label>Links <input type="number" min="0" max="999" required disabled={beschaeftigt} bind:value={x.a}/></label><label>Rechts <input type="number" min="0" max="999" required disabled={beschaeftigt} bind:value={x.b}/></label></div>
                 {:else}
                   <div class="paar">
-                    <button type="button" class="zweit" class:gewinner={x.gewinner==='a'} aria-pressed={x.gewinner==='a'} onclick={()=>x.gewinner='a'}>{nameLang(z,s.a,k)} gewinnt</button>
-                    <button type="button" class="zweit" class:gewinner={x.gewinner==='b'} aria-pressed={x.gewinner==='b'} onclick={()=>x.gewinner='b'}>{nameLang(z,s.b,k)} gewinnt</button>
+                    <button type="button" class="zweit" class:gewinner={x.gewinner==='a'} disabled={beschaeftigt} aria-pressed={x.gewinner==='a'} onclick={()=>x.gewinner='a'}>{nameLang(z,s.a,k)} gewinnt</button>
+                    <button type="button" class="zweit" class:gewinner={x.gewinner==='b'} disabled={beschaeftigt} aria-pressed={x.gewinner==='b'} onclick={()=>x.gewinner='b'}>{nameLang(z,s.b,k)} gewinnt</button>
                   </div>
-                  <label>Verliererpunkte <input type="number" min="0" max="997" required bind:value={x.verlierer}/></label>
+                  <label>Verliererpunkte <input type="number" min="0" max="997" required disabled={beschaeftigt} bind:value={x.verlierer}/></label>
                   {#if x.gewinner && x.verlierer!==undefined && x.verlierer>=0}<strong>{satzAusVerliererpunkten(x.gewinner,x.verlierer).join(' : ')}</strong>{/if}
                 {/if}
               </fieldset>
             {/each}
             <div class="paar">
-              <button type="button" class="zweit" disabled={zeilen.length>=(feste??bestOf)||!!wertung?.ok} onclick={()=>zeilen.push(leer())}>Weiterer Satz</button>
-              <button type="button" class="zweit" disabled={zeilen.length===1} onclick={()=>zeilen.pop()}>Letzten Satz entfernen</button>
+              <button type="button" class="zweit" disabled={beschaeftigt||zeilen.length>=(feste??bestOf)||!!wertung?.ok} onclick={()=>zeilen.push(leer())}>Weiterer Satz</button>
+              <button type="button" class="zweit" disabled={beschaeftigt||zeilen.length===1} onclick={()=>zeilen.pop()}>Letzten Satz entfernen</button>
             </div>
           {/if}
           {#if wertung?.ok}<p class="meldung info">Satzstand: {wertung.ergebnis.satzA} : {wertung.ergebnis.satzB}</p>{:else if wertung}<p class="leise">{wertung.fehler}</p>{/if}
           <div class="paar">
-            <label>Kennung linke Spielseite <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required bind:value={code}/></label>
-            <label>Kennung rechte Spielseite <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required bind:value={code2}/></label>
+            <label>Kennung linke Spielseite <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
+            <label>Kennung rechte Spielseite <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
           </div>
           <button disabled={beschaeftigt||!wertung?.ok||!bereit}>Ergebnis verbindlich bestätigen</button>
         </form>
@@ -236,17 +239,17 @@
       {#if !spieler}
         <form class="karte" onsubmit={pauseIdentifizieren}>
           <h2>Pause anmelden</h2><p>Maximal {begrenzung} Minuten.</p>
-          <label>Spielerkennung <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required bind:value={code}/></label>
+          <label>Spielerkennung <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
           <button disabled={beschaeftigt}>Weiter</button>
         </form>
       {:else}
         <form class="karte" onsubmit={melden}>
           <h2>{spielerName(z.spieler[spieler])} – Pausendauer</h2>
-          <div class="zeiten">{#each [5,10,15,30] as m}<button type="button" class="zweit" class:gewinner={minuten===m} aria-pressed={minuten===m} disabled={m>begrenzung} onclick={()=>minuten=m}>{m} Min.</button>{/each}</div>
-          <label>Minuten <input type="number" min="1" max={begrenzung} required bind:value={minuten}/></label>
-          <label>Spielerkennung erneut eingeben <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required bind:value={code2}/></label>
+          <div class="zeiten">{#each [5,10,15,30] as m}<button type="button" class="zweit" class:gewinner={minuten===m} aria-pressed={minuten===m} disabled={beschaeftigt||m>begrenzung} onclick={()=>minuten=m}>{m} Min.</button>{/each}</div>
+          <label>Minuten <input type="number" min="1" max={begrenzung} required disabled={beschaeftigt} bind:value={minuten}/></label>
+          <label>Spielerkennung erneut eingeben <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
           <button disabled={beschaeftigt}>Pause bestätigen</button>
-          <button type="button" class="zweit" onclick={pauseReset}>Abbrechen</button>
+          <button type="button" class="zweit" disabled={beschaeftigt} onclick={pauseReset}>Abbrechen</button>
         </form>
       {/if}
     {/if}

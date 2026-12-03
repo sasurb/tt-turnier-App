@@ -1797,7 +1797,11 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         warnen('Das Spiel ist nicht mehr offen oder die beiden Kennungen passen nicht zu den Spielseiten.'); break;
       }
       const f = spielEreignis(z,k,s,{ ...e, art: ART.spielErgebnis },d,false,aufgaben);
-      if (f) warnen(f);
+      if (f) { warnen(f); break; }
+      // Erst nach gültiger Doppelbestätigung gilt der Spielzettel als zurückgegeben.
+      s.ende = { zeit: e.zeit, tisch: s.tisch, tisch2: s.tisch2 ?? null };
+      s.tisch = null;
+      s.tisch2 = null;
       statusAktualisieren(k);
       break;
     }

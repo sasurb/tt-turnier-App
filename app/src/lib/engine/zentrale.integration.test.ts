@@ -9,6 +9,7 @@ import { ART } from '@shared/protokoll';
 import { Api } from './api';
 import { SpeicherImArbeitsspeicher } from './speicher';
 import { TurnierSitzung } from './turnier';
+import { stationIntegration } from './test/stationIntegration';
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const basis = env.TT_ZENTRALE;
@@ -81,5 +82,6 @@ describe.skipIf(!basis)('Integration mit der Zentrale', () => {
     expect(st.online.verbunden).toBe(false);
     const liste = await api.turniere(konto.token);
     expect(liste.turniere.some((x) => x.id === t.turnier.id && x.herkunft === 'zentrale')).toBe(true);
+    await stationIntegration(api,konto.token);
   });
 });
