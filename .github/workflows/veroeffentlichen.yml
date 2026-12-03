@@ -29,8 +29,8 @@ jobs:
       DB_USER: ${{ secrets.DB_USER }}
       DB_PASSWORT: ${{ secrets.DB_PASSWORT }}
       SETUP_CODE: ${{ secrets.SETUP_CODE }}
-      APP_URL: https://www.saschaurban.de/saschaurban/tt-turnier-app
-      VITE_KONTAKT_URL: https://www.saschaurban.de/saschaurban/tt-turnier-app/
+      APP_URL: https://www.saschaurban.de/tt-turnier-app
+      VITE_KONTAKT_URL: https://www.saschaurban.de/tt-turnier-app/
       VITE_BETREIBER_NAME: ${{ vars.BETREIBER_NAME }}
       VITE_BETREIBER_ANSCHRIFT: ${{ vars.BETREIBER_ANSCHRIFT }}
       VITE_BETREIBER_MAIL: ${{ vars.BETREIBER_MAIL }}
@@ -49,10 +49,9 @@ jobs:
             echo "::error::SETUP_CODE muss mindestens 12 Zeichen haben."
             exit 1
           fi
-          # Die Hauptdomain zeigt bereits auf saschaurban/. Der gewünschte URL-Pfad
-          # braucht darunter ein weiteres saschaurban/. Das bisherige Secret bleibt als
-          # explizit erlaubter Übergangswert gültig; hochgeladen wird ausschließlich ins neue Ziel.
-          if [[ "$SFTP_ZIEL" != "tt-turnier-gpt-server" || ( "$SFTP_ZIEL_WEB" != "saschaurban/tt-turnier-app" && "$SFTP_ZIEL_WEB" != "saschaurban/saschaurban/tt-turnier-app" ) ]]; then
+          # Domain-Root ist saschaurban/. Physisches SFTP-Ziel enthält diesen Ordner,
+          # die öffentliche URL dagegen nicht. Keine verschachtelten Übergangsziele.
+          if [[ "$SFTP_ZIEL" != "tt-turnier-gpt-server" || "$SFTP_ZIEL_WEB" != "saschaurban/tt-turnier-app" ]]; then
             echo "::error::Nur die beiden GPT-Zielverzeichnisse sind erlaubt. Kein Upload."
             exit 1
           fi
@@ -82,15 +81,15 @@ jobs:
             ];
             file_put_contents("paket/config.php", "<?php\nreturn " . var_export($c, true) . ";\n");
           '
-          printf "<?php\nreturn dirname(__DIR__, 4) . '/tt-turnier-gpt-server';\n" > paket/public/api/server.php
+          printf "<?php\nreturn dirname(__DIR__, 3) . '/tt-turnier-gpt-server';\n" > paket/public/api/server.php
           printf 'tt-turnier-gpt-server\n' > paket/gpt-server.marker
           test "$(cat paket/public/.tt-turnier-gpt-app)" = "tt-turnier-gpt"
-      - name: Verschachtelten Webpfad und PHP-Serververknüpfung prüfen
+      - name: Webpfad und PHP-Serververknüpfung prüfen
         run: |
           set -euo pipefail
           wurzel=$(mktemp -d)
           trap 'rm -rf "$wurzel"' EXIT
-          web="$wurzel/saschaurban/saschaurban/tt-turnier-app"
+          web="$wurzel/saschaurban/tt-turnier-app"
           server="$wurzel/tt-turnier-gpt-server"
           mkdir -p "$web/api" "$server/src"
           cp paket/public/api/server.php "$web/api/server.php"
@@ -101,7 +100,7 @@ jobs:
               fwrite(STDERR, "Falscher privater PHP-Serverpfad\n");
               exit(1);
             }
-            echo "Verschachtelter Webpfad: PHP-Serververknüpfung korrekt\n";
+            echo "Webpfad: PHP-Serververknüpfung korrekt\n";
           ' "$web/api/server.php" "$server"
       - name: Ausschließlich in GPT-Verzeichnisse hochladen
         run: |
@@ -112,7 +111,7 @@ jobs:
               -e "set cmd:fail-exit yes; set sftp:auto-confirm yes; set net:max-retries 2; set net:timeout 30; $1 bye"
           }
           # Hart kodierte Zielpfade, unabhängig von möglicherweise falschen Secrets.
-          WEB=saschaurban/saschaurban/tt-turnier-app
+          WEB=saschaurban/tt-turnier-app
           SERVER=tt-turnier-gpt-server
           verbinden "mkdir -p -f $WEB; mkdir -p -f $SERVER;"
           pruefen() {

@@ -38,7 +38,7 @@ jobs:
           VITE_SPENDEN_PAYPAL: ${{ vars.SPENDEN_PAYPAL }}
           VITE_SPENDEN_GITHUB: ${{ vars.SPENDEN_GITHUB }}
           VITE_SPENDEN_KOFI: ${{ vars.SPENDEN_KOFI }}
-          VITE_KONTAKT_URL: https://www.saschaurban.de/saschaurban/tt-turnier-app/
+          VITE_KONTAKT_URL: https://www.saschaurban.de/tt-turnier-app/
         run: |
           (cd app && npm ci && npm run build)
           rm -rf zentrale/android/app/src/main/assets/www
