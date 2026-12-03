@@ -26,7 +26,7 @@
     /** Weitere Vereine für die Vorschläge (z. B. aus Pool und Turnier) */
     vereine?: (string | null | undefined)[];
     knopf: string;
-    speichern: (d: SpielerDaten, inPool: boolean) => Promise<void>;
+    speichern: (d: SpielerDaten, inPool: boolean, weitererSpieler: boolean) => Promise<void>;
     abbrechen: () => void;
   } = $props();
 
@@ -38,7 +38,7 @@
     return {
       vorname: start.vorname ?? '',
       nachname: start.nachname ?? '',
-      verein: start.verein ?? verein,
+      verein: neu ? verein : (start.verein ?? verein),
       ttr: start.ttr != null ? String(start.ttr) : '',
       geschaetzt: !!start.ttrGeschaetzt,
       klasse: start.klasse ?? '',
@@ -79,7 +79,7 @@
     sendet = true;
     fehler = '';
     try {
-      await speichern(daten, mitPool && inPool);
+      await speichern(daten, mitPool && inPool, neu && gleicherVerein);
       if (angaben.includes('klasse')) klassenMerken(daten.klasse);
       vereinMerken(daten.verein);
       if (neu) {
@@ -105,6 +105,11 @@
         <label for="tt-{id}">{T.tspieler.ttr}</label><input id="tt-{id}" bind:value={d.ttr} inputmode="numeric" maxlength="4" />
         {#if d.geschaetzt && /^\d+$/.test(d.ttr.trim())}<span class="leise stufe">{T.einstufung.stufe(Number(d.ttr), hobbyStufe(Number(d.ttr))?.name ?? null)}</span>{/if}
       </div>
+    {/if}
+    {#if angaben.includes('klasse')}
+      <div><label for="kl-{id}">{T.tspieler.klasse} (optional)</label><input id="kl-{id}" bind:value={d.klasse} list="klassen-vorschlag" title={T.tspieler.klasseHilfe} /></div>
+    {/if}
+    {#if angaben.includes('ttr')}
       <div class="ganz ttr-zusatz">
         <label class="haken"><input type="checkbox" bind:checked={d.geschaetzt} /> {T.einstufung.geschaetzt}</label><Hilfe text={T.einstufung.geschaetztHilfe} />
         <button type="button" class="zweit klein" aria-expanded={einstufen} onclick={() => (einstufen = !einstufen)}>{T.einstufung.knopf}</button>
@@ -114,9 +119,6 @@
           <Einstufung uebernehmen={(wert) => { d.ttr = String(wert); d.geschaetzt = true; einstufen = false; }} />
         </div>
       {/if}
-    {/if}
-    {#if angaben.includes('klasse')}
-      <div><label for="kl-{id}">{T.tspieler.klasse}</label><input id="kl-{id}" bind:value={d.klasse} list="klassen-vorschlag" title={T.tspieler.klasseHilfe} /></div>
     {/if}
     {#if angaben.includes('geschlecht')}
       <div>
