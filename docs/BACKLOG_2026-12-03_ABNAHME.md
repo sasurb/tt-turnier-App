@@ -25,8 +25,20 @@ Status: **Teilweise getestet**. Der Entwurfs-PR [#27](https://github.com/sasurb/
 - GitHub-Ausgangsläufe für `15386eb`: [PR](https://github.com/sasurb/tt-turnier-App/actions/runs/47114048708), [Push](https://github.com/sasurb/tt-turnier-App/actions/runs/47114062848). [Windows](https://github.com/sasurb/tt-turnier-App/actions/runs/47114062847) und [Android](https://github.com/sasurb/tt-turnier-App/actions/runs/47114062979) waren für den Ausgangscommit erfolgreich. Für den Folgecommit die [aktuellen Actions](https://github.com/sasurb/tt-turnier-App/actions) prüfen.
 - Ausstehend sind ein vollständiger CI-Durchlauf auf dem Folgecommit, WebKit und die Abnahme auf den vorgesehenen Plattformen. Der lokale Playwright-Browserdownload war blockiert, Chromium wurde über ein lokales Paket ausgeführt. Die Testdaten lagen ausschließlich auf dem isolierten Testserver.
 
-## Pakete 2–8
-Noch nicht begonnen; gemäß Backlog nacheinander umsetzen und die jeweiligen Abnahmefälle prüfen.
+## Paket 2 – Zugänge, Teilen und öffentliche Anmeldung
+
+Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
+
+- „Zugänge“ bündelt die Hinweise im aufklappbaren Infoblock. Der Reiter erklärt auch bei rein lokalen Turnieren die Einschränkung für öffentliche Links. Ansichts- und Anmeldelinks werden getrennt angezeigt und kopiert. Geräte mit Teilen-Funktion können das jeweilige Ziel teilen. Die Konto-Einladung zeigt die Voraussetzung eines bestehenden Kontos und ist für die lokale Zentrale ausgeblendet.
+- „Zum Turnier anmelden“ steht bei geöffneter Online-Anmeldung oberhalb von „Mitmachen“ in der Zuschaueransicht. Die Links führen im richtigen Turnier direkt zum Einzel- bzw. Gruppenformular. Der Rollenhinweis für Kennungen bleibt bei geschlossenem Abschnitt sichtbar.
+- Die Freigabe je Konkurrenz lässt sich in „Zugänge“ und in der Konkurrenz umschalten. Beide Einstiege verwenden denselben PHP-Datenstand. Die übergeordnete Öffnung des Turniers bleibt unter „Teilnehmer → Online-Anmeldungen“. Diese Entscheidung erhält Meldeschluss, Versandvoraussetzungen und Bestandsanmeldungen. Beim Schließen einer Konkurrenz bleiben bereits bestätigte Meldungen bestehen. Eine noch ausstehende Bestätigung weist dort keinen neuen Startplatz zu.
+- Betroffen sind `TurnierAnsicht.svelte`, die Komponenten für Konkurrenz, Zugang und Anmeldung, `shared/protokoll.ts` sowie PHP `Api.php` und `Anmeldung.php`. Automatisierte Abnahmefälle stehen in `e2e/tests/backlog-paket2.spec.ts` und `server-php/tests/ApiTest.php`.
+- 664 PHP-Prüfungen mit SQLite bestanden. Geprüft sind die Rechte der Leitung, beide Wege zum Speichern der Freigabe auf denselben Datenbestand und die Ablehnung neuer Einzel- und Gruppenmeldungen für eine geschlossene Konkurrenz. Der neue Browserablauf bestand auf dem Smartphone. Die weitergehende Browserabnahme sowie der Modus ohne Mailversand stehen aus.
+- [GitHub Actions](https://github.com/sasurb/tt-turnier-App/actions) zeigen die vollständigen Testläufe je Commit.
+
+## Pakete 3–8
+
+Offen gemäß ursprünglichem Backlog. Die Anforderungen und ihre Abnahmefälle bleiben maßgeblich.
 
 ## Zusatzpaket geschützte Eingabestationen
 - Eigener Menüpunkt unter Turnierbetrieb, bisherigen Block oben im Leitstand entfernen; bestehende Rechte für Spielfeld/Pausenraum beibehalten.

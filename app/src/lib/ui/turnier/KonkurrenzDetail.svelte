@@ -7,7 +7,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import Stufenwechsel from './Stufenwechsel.svelte';
   import KonkurrenzMeldungen from './KonkurrenzMeldungen.svelte';
   import { ART, type PoolSpieler } from '@shared/protokoll';
@@ -42,7 +42,8 @@
     poolListe,
     eintragen,
     ziel = false,
-  }: { z: TurnierZustand; k: KonkurrenzZustand; poolListe: PoolSpieler[]; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: boolean } = $props();
+    onlineFreigabe,
+  }: { z: TurnierZustand; k: KonkurrenzZustand; poolListe: PoolSpieler[]; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: boolean; onlineFreigabe?: Snippet<[string]> } = $props();
 
   /* Ab 0.24: Sprung aus „Spiele“ → „Zur Auslosung“: Karte aufklappen und zur Auslosung scrollen */
   let karte = $state<HTMLDetailsElement | null>(null);
@@ -217,6 +218,7 @@
     <span class="marke">{T.konk.status[istRundenModus(k.einst.modus) && k.status === 'gruppen' ? 'runden' : k.status]}</span>
   </summary>
 
+  {#if onlineFreigabe}{@render onlineFreigabe(k.id)}{/if}
   {#if bearbeiten}
     <KonkurrenzForm start={k.einst} {gestartet} endrundeGestartet={k.gestartet.ko} mitMeldungen={n > 0} auswahl={angeboten(z)} knopf={T.konk.speichern} {speichern} abbrechen={() => (bearbeiten = false)} />
   {:else}

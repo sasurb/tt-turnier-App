@@ -271,15 +271,7 @@
   </li>
 {/snippet}
 
-<p class="leise">{T.codes.text}</p>
-{#if !laedt}
-  {#if mailMoeglich}
-    <p class="leise mail-hinweis">{T.codes.mailHinweis}<Hilfe text={T.codes.mailHilfe} /></p>
-    {#if z.jugend}<p class="meldung info" data-testid="zugang-jugend">{T.codes.mailJugend}</p>{/if}
-  {:else}
-    <p class="leise mail-hinweis">{zentrale ? T.codes.mailZentrale : T.codes.mailAus}</p>
-  {/if}
-{/if}
+{#if mailMoeglich && z.jugend}<p class="meldung info" data-testid="zugang-jugend">{T.codes.mailJugend}</p>{/if}
 {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
 {#if laedt}
   <p class="leise">{T.app.laden}</p>
@@ -388,7 +380,6 @@
   .mail-stand { margin: 4px 0 0; font-size: 0.9rem; font-weight: 600; }
   .mail-stand.ok { color: var(--t-ok); }
   .mail-stand.fehler { color: var(--rot); }
-  .mail-hinweis { display: flex; align-items: center; flex-wrap: wrap; }
   .neu-form input[type='email'] { min-width: 12rem; }
   .aufgaben { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
   .chip { min-height: 44px; border-radius: 999px; padding: 0 12px; background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); font-weight: 600; }

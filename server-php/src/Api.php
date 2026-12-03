@@ -285,6 +285,7 @@ final class Api
                 'POST anmeldung.gruppe_aendern' => $this->anmeldung->gruppeAendern($a),
                 'GET anmeldungen' => $this->anmeldung->liste($a),
                 'POST anmeldung.einstellungen' => $this->anmeldung->einstellungenSetzen($a),
+                'POST anmeldung.freigabe' => $this->anmeldung->freigabeSetzen($a),
                 'POST anmeldung.aendern' => $this->anmeldung->aendern($a),
                 'POST anmeldung.uebernommen' => $this->anmeldung->uebernommen($a),
                 'POST anmeldung.loeschen' => $this->anmeldung->loeschen($a),

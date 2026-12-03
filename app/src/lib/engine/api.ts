@@ -5,6 +5,7 @@ import type {
   Aufgabe,
   AnmeldeStatus,
   AnmeldungEinstellungen,
+  AnmeldungKonkurrenz,
   AnmeldungenAntwort,
   AnmeldungInfo,
   AnmeldungSendenAnfrage,
@@ -418,6 +419,9 @@ export class Api {
   }
   anmeldungen(token: string, turnier: string) {
     return this.rufe<AnmeldungenAntwort>('GET', 'anmeldungen', { token, query: { turnier } });
+  }
+  anmeldungFreigabe(token: string, turnier: string, konkurrenz: AnmeldungKonkurrenz, freigegeben: boolean) {
+    return this.rufe<AnmeldungenAntwort>('POST', 'anmeldung.freigabe', { token, rumpf: { turnier, konkurrenz, freigegeben } });
   }
   anmeldungEinstellungen(token: string, turnier: string, e: AnmeldungEinstellungen) {
     return this.rufe<AnmeldungenAntwort>('POST', 'anmeldung.einstellungen', { token, rumpf: { turnier, ...e } });

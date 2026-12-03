@@ -17,7 +17,7 @@
    * Öffentliche Online-Anmeldung zu einem Turnier (#/meldung/<turnier>) und – mit dem Schlüssel aus
    * der Mail (#/meldung/<turnier>/<schlüssel>) – Bestätigung, Stand, Startgeld mit GiroCode und Abmelden.
    */
-  let { turnier, schluessel = null }: { turnier: string; schluessel?: string | null } = $props();
+  let { turnier, schluessel = null, modus = null }: { turnier: string; schluessel?: string | null; modus?: 'einzel' | 'gruppe' | null } = $props();
 
   let laedt = $state(true);
   let fehler = $state('');
@@ -70,9 +70,10 @@
       // Nur ansehen – bestätigt wird per Knopf (Mail-Scanner öffnen Links, ohne dass jemand zustimmt)
       if (schluessel) stand = await api.anmeldungStand(turnier, schluessel);
       else {
-        info = await api.anmeldungInfo(turnier);
+        const a = await api.anmeldungInfo(turnier);
+        info = { ...a, einstellungen: { ...a.einstellungen, konkurrenzen: a.einstellungen.konkurrenzen.filter(k => k.freigegeben !== false) } };
         wahl = Object.fromEntries(info.einstellungen.konkurrenzen.map((k) => [k.id, { an: info!.einstellungen.konkurrenzen.length === 1, partner: '', partnerEmail: '' }]));
-        if (info.einzel === false && info.gruppe) art = 'gruppe';
+        if (info.gruppe && (info.einzel === false || modus === 'gruppe')) art = 'gruppe';
       }
     } catch (x) {
       fehler = fehlerText(x, T.app.fehlerAllgemein);

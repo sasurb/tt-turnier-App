@@ -72,7 +72,7 @@
     aria-label="{label}, Block 1"
     {disabled}
   />
-  <span aria-hidden="true">–</span>
+  <span aria-hidden="true">-</span>
   <input
     bind:this={feld2}
     id="{id}-2"
@@ -91,7 +91,7 @@
 </div>
 
 <style>
-  .kennung { display: grid; grid-template-columns: minmax(0, 6.2rem) auto minmax(0, 6.2rem); align-items: center; gap: 8px; max-width: 100%; }
+  .kennung { display: grid; grid-template-columns: minmax(0, 6.2rem) auto minmax(0, 6.2rem); align-items: center; justify-content: start; gap: 4px; max-width: 100%; }
   .kennung input {
     width: 100%;
     min-width: 0;

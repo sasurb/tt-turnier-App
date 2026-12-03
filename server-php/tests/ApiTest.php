@@ -1189,6 +1189,23 @@ pruefe($s === 400, 'ohne Datenschutzhinweis abgewiesen');
 pruefe($s === 400, 'Fangfeld');
 [$s] = rufe($api, 'POST', 'anmeldung.senden', $person('Ada', 'ada@example.org', ['konkurrenzen' => [['id' => 'gibtsnicht']]]), null, [], '10.9.1.1');
 pruefe($s === 400, 'unbekannte Konkurrenz abgewiesen');
+$tf = ['turnier' => $tid, 'konkurrenz' => $einst['konkurrenzen'][0], 'freigegeben' => false];
+[$s] = rufe($api, 'POST', 'anmeldung.freigabe', $tf, $spTok);
+pruefe($s === 403, 'Konkurrenzfreigabe nur durch die Turnierleitung');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.freigabe', $tf, $leit);
+pruefe($s === 200 && $d['einstellungen']['konkurrenzen'][0]['freigegeben'] === false && $d['einstellungen']['offen'], 'Schließen einer Konkurrenz lässt Turnier und andere Konkurrenzen offen');
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person('Ada', 'ada@example.org'), null, [], '10.9.1.1');
+pruefe($s === 400, 'Altes Einzelformular kann in geschlossener Konkurrenz nicht melden');
+[$s] = rufe($api, 'POST', 'anmeldung.senden', [
+    'turnier' => $tid, 'typ' => 'gruppe', 'vorname' => 'Test', 'nachname' => 'Leitung', 'email' => 'gruppe@example.org',
+    'volljaehrig' => true, 'datenschutz' => true, 'einverstaendnis' => true,
+    'personen' => [['vorname' => 'Ada', 'nachname' => 'Muster', 'ttr' => 1300]],
+    'meldungen' => [['konkurrenz' => 'herren', 'personen' => [0]]],
+], null, [], '10.9.1.1');
+pruefe($s === 400, 'Altes Gruppenformular kann in geschlossener Konkurrenz nicht melden');
+[$s] = rufe($api, 'POST', 'anmeldung.freigabe', ['freigegeben' => true] + $tf, $leit);
+pruefe($s === 200, 'Turnierleitung kann die Konkurrenz wieder freigeben');
+
 $schluessel = function (string $an) use ($mailer, $tid): string {
     $m = mailAn($mailer, $an);
     preg_match('~#/meldung/' . $tid . '/([a-f0-9]{64})~', $m?->text ?? '', $x);

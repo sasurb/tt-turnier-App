@@ -160,7 +160,8 @@
   {:else if route.seite === 'hilfe'}
     <Handbuch kapitel={route.param} />
   {:else if route.seite === 'meldung' && tid}
-    {#key `${tid}/${route.rest[0] ?? ''}`}<Meldung turnier={tid} schluessel={route.rest[0] ?? null} />{/key}
+    {@const modus = route.rest[0] === 'einzel' || route.rest[0] === 'gruppe' ? route.rest[0] : null}
+    {#key `${tid}/${route.rest[0] ?? ''}`}<Meldung turnier={tid} schluessel={modus ? null : route.rest[0] ?? null} {modus} />{/key}
   {:else if (route.seite === 't' || route.seite === 'c') && tid}
     {#key tid}
       <TurnierAnsicht

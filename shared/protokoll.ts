@@ -950,6 +950,8 @@ export const ART = {
  */
 export type AnmeldeStatus = 'platz' | 'warteliste' | 'abgemeldet';
 export interface AnmeldungKonkurrenz {
+  /** Fehlt bei bisher freigegebenen Konkurrenzen. */
+  freigegeben?: boolean;
   /** Konkurrenz-ID im Turnier */
   id: string;
   name: string;
