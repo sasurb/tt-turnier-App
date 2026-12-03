@@ -1200,6 +1200,16 @@ final class Api
     private static function stationPunkte(mixed $roh): array
     {
         $d = $roh instanceof \stdClass ? get_object_vars($roh) : $roh;
+        if (is_array($d) && array_key_exists('aufgabe', $d)) {
+            $seite = $d['aufgabe'];
+            if (!in_array($seite, ['a', 'b'], true)) throw new ApiFehler('ungueltig', 'Ungültige Spielseite bei Aufgabe.');
+            unset($d['aufgabe']);
+            if (count($d) === 1 && isset($d['stand'])) return ['aufgabe' => $seite] + self::stationPunkte($d);
+            if (count($d) !== 2 || !isset($d['saetze'], $d['laufend'])) throw new ApiFehler('ungueltig', 'Satzpunkte bei Aufgabe fehlen.');
+            $laufend = self::stationPunkte(['stand' => $d['laufend']]);
+            $saetze = $d['saetze'] === [] ? [] : self::stationPunkte(['saetze' => $d['saetze']])['saetze'];
+            return ['aufgabe' => $seite, 'saetze' => $saetze, 'laufend' => $laufend['stand']];
+        }
         if (!is_array($d) || count($d) !== 1) throw new ApiFehler('ungueltig', 'Bitte Satzpunkte oder Satzstand eingeben.');
         $paare = isset($d['saetze']) && is_array($d['saetze']) ? $d['saetze'] : (isset($d['stand']) ? [$d['stand']] : []);
         if (!array_is_list($paare) || count($paare) < 1 || count($paare) > 9) throw new ApiFehler('ungueltig', 'Ungültige Satzzahl.');

@@ -51,13 +51,17 @@ export async function stationIntegration(api:Api, konto:string) {
   expect(stand.z.warnungen.some(w=>w.ereignis===falsch.id)).toBe(true);
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBe(1);
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]!.eintrag).toBeNull();
-  const anfrage={...base,id:id(8),seq:stand.seq,codeA,codeB};
+  const aufgabe = {aufgabe:'a' as const, saetze:[[11,8]] as [number,number][], laufend:[7,3] as [number,number]};
+  const anfrage={...base,ergebnis:aufgabe,id:id(8),seq:stand.seq,codeA,codeB};
   const erg=await api.stationMelden(spielfeld.token,anfrage);
   const wieder=await api.stationMelden(spielfeld.token,anfrage);
   expect(wieder.seq).toBe(erg.seq);
   stand=await lesen(spielfeld.token);
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]).toMatchObject({stand:'bestaetigt',status:'gespielt',tisch:null,ende:{tisch:1}});
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]!.eintrag?.ereignis).toBe(erg.id);
+  expect(stand.z.konkurrenzen.k!.spiele[spiel.id]!.eintrag?.ergebnis).toMatchObject({
+    art:'aufgabe', gewinner:'b', saetze:[[11,8],[7,11],[0,11]], satzA:1, satzB:2
+  });
   for(const c of [codeA,codeB,code('c')])expect(JSON.stringify(stand.raw)).not.toContain(c);
   const normal=await api.senden(tid,turnier.token,[{id:'forged-station-01',art:ART.stationErgebnis,daten:{},geraet:'kiosk-test',zeit:new Date().toISOString()}]);
   expect(normal.abgelehnt?.[0]?.fehler).toBe('keine_berechtigung');

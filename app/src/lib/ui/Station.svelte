@@ -26,6 +26,8 @@
   let spiele = $derived(alleOffenenAufgerufenen(z).filter(x=>!!x.gestartet && !x.eintrag && !!x.a && !!x.b && !istMannschaft(z.konkurrenzen[x.konkurrenz]!)).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
   let spieler = $state<string|null>(null), ersteKennung = '', minuten = $state<number|undefined>(undefined);
   let begrenzung = $derived(Math.min(aktiv?.maxPause ?? 120,120));
+  let aufgabe = $state(false), aufgebendeSeite = $state<Seite | null>(null);
+  let laufendA = $state<number | undefined>(0), laufendB = $state<number | undefined>(0);
   let manuell = $state(false);
   type Satz = { gewinner:Seite|null; verlierer:number|undefined; a:number|undefined; b:number|undefined };
   const leer = ():Satz => ({gewinner:null,verlierer:undefined,a:undefined,b:undefined});
@@ -75,12 +77,19 @@
   let rueckkehr = $derived(minuten !== undefined && Number.isInteger(minuten) && minuten >= 1 && minuten <= begrenzung
     ? new Date(jetzt + minuten * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : null);
   let eingabe = $derived.by(() => {
-    if (nurSaetze) return standA !== undefined && standB !== undefined ? {stand:[standA,standB] as [number,number]} : null;
+    if (aufgabe && !aufgebendeSeite) return null;
+    const zusatz = aufgabe && aufgebendeSeite ? { aufgabe: aufgebendeSeite } : {};
+    if (nurSaetze) return standA !== undefined && standB !== undefined ? {...zusatz, stand:[standA,standB] as [number,number]} : null;
     const saetze:[number,number][] = [];
     for (const x of zeilen) {
+      if (aufgabe && x === zeilen.at(-1) && (manuell ? x.a === undefined && x.b === undefined : !x.gewinner && x.verlierer === undefined)) continue;
       const paar = punkte(x, manuell);
       if (!paar) return null;
       saetze.push(paar);
+    }
+    if (aufgabe) {
+      if (laufendA === undefined || laufendB === undefined) return null;
+      return {...zusatz, saetze, laufend: [laufendA, laufendB] as [number,number]};
     }
     return {saetze};
   });
@@ -132,7 +141,7 @@
     } catch(e) { fehler=text(e); }
     finally{freigabe='';beschaeftigt=false;}
   }
-  function zurListe() { auswahl=null;zeilen=[leer()];standA=undefined;standB=undefined;code='';code2='';manuell=false; }
+  function zurListe() { aufgabe=false;aufgebendeSeite=null;laufendA=0;laufendB=0;auswahl=null;zeilen=[leer()];standA=undefined;standB=undefined;code='';code2='';manuell=false; }
   function pauseReset(){spieler=null;ersteKennung='';code='';code2='';minuten=undefined;}
   function spielWaehlen(kk:string,ss:string){zurListe();fehler='';meldung='';auswahl={k:kk,s:ss};}
   async function pauseIdentifizieren(e:SubmitEvent){
@@ -248,31 +257,45 @@
             <div><small>Satzstand</small><b>{nurSaetze ? standA ?? '–' : zwischenstand[0]} : {nurSaetze ? standB ?? '–' : zwischenstand[1]}</b></div>
             <strong>{nameLang(z,s.b,k)}</strong>
           </div>
+          <label class="umschalter"><input type="checkbox" disabled={beschaeftigt} bind:checked={aufgabe}/> Aufgabe während des Spiels</label>
+          {#if aufgabe}
+            <fieldset><legend>Wer gibt auf?</legend><div class="paar">
+              {#each (['a', 'b'] as const) as seite}
+                <button type="button" class="zweit" class:gewinner={aufgebendeSeite===seite} aria-pressed={aufgebendeSeite===seite} disabled={beschaeftigt} onclick={()=>aufgebendeSeite=seite}>{nameLang(z,s[seite],k)} gibt auf</button>
+              {/each}
+            </div></fieldset>
+          {/if}
           {#if nurSaetze}
             <div class="paar"><label>Sätze links <input type="number" min="0" max="9" required disabled={beschaeftigt} bind:value={standA}/></label><label>Sätze rechts <input type="number" min="0" max="9" required disabled={beschaeftigt} bind:value={standB}/></label></div>
           {:else}
             <label class="umschalter"><input type="checkbox" disabled={beschaeftigt} checked={manuell} onchange={(e) => eingabeartWechseln(e.currentTarget.checked)}/> Beide Punktzahlen eingeben</label>
-            <p>{manuell?'Punkte beider Spieler pro Satz eingeben.':'Pro Satz Gewinner antippen und die Punkte des Verlierers eingeben.'}</p>
+            <p>{aufgabe?'Hier nur beendete Sätze erfassen. Den laufenden Satz unten eintragen.':manuell?'Punkte beider Spieler pro Satz eingeben.':'Pro Satz Gewinner antippen und die Punkte des Verlierers eingeben.'}</p>
             {#each zeilen as x,i}
               <fieldset><legend>Satz {i+1}</legend>
                 {#if manuell}
-                  <div class="paar"><label>Punkte {nameLang(z,s.a,k)} <input type="number" min="0" max="999" required disabled={beschaeftigt} bind:value={x.a}/></label><label>Punkte {nameLang(z,s.b,k)} <input type="number" min="0" max="999" required disabled={beschaeftigt} bind:value={x.b}/></label></div>
+                  <div class="paar"><label>Punkte {nameLang(z,s.a,k)} <input type="number" min="0" max="999" required={!aufgabe} disabled={beschaeftigt} bind:value={x.a}/></label><label>Punkte {nameLang(z,s.b,k)} <input type="number" min="0" max="999" required={!aufgabe} disabled={beschaeftigt} bind:value={x.b}/></label></div>
                 {:else}
                   <div class="paar">
                     <button type="button" class="zweit" class:gewinner={x.gewinner==='a'} disabled={beschaeftigt} aria-pressed={x.gewinner==='a'} onclick={()=>x.gewinner='a'}>{nameLang(z,s.a,k)} gewinnt</button>
                     <button type="button" class="zweit" class:gewinner={x.gewinner==='b'} disabled={beschaeftigt} aria-pressed={x.gewinner==='b'} onclick={()=>x.gewinner='b'}>{nameLang(z,s.b,k)} gewinnt</button>
                   </div>
-                  <label>Verliererpunkte <input type="number" min="0" max="997" required disabled={beschaeftigt} bind:value={x.verlierer}/></label>
+                  <label>Verliererpunkte <input type="number" min="0" max="997" required={!aufgabe} disabled={beschaeftigt} bind:value={x.verlierer}/></label>
                   {#if x.gewinner && x.verlierer!==undefined && x.verlierer>=0}<strong>{satzAusVerliererpunkten(x.gewinner,x.verlierer).join(' : ')}</strong>{/if}
                 {/if}
               </fieldset>
             {/each}
             <div class="paar">
-              <button type="button" class="zweit" disabled={beschaeftigt||zeilen.length>=(feste??bestOf)||!!wertung?.ok} onclick={()=>zeilen.push(leer())}>Weiterer Satz</button>
+              <button type="button" class="zweit" disabled={beschaeftigt||zeilen.length>=(feste??bestOf)||(!aufgabe && !!wertung?.ok)} onclick={()=>zeilen.push(leer())}>Weiterer Satz</button>
               <button type="button" class="zweit" disabled={beschaeftigt||zeilen.length===1} onclick={()=>zeilen.pop()}>Letzten Satz entfernen</button>
             </div>
           {/if}
-          {#if wertung?.ok}<p class="meldung info">Satzstand: {wertung.ergebnis.satzA} : {wertung.ergebnis.satzB}</p>{:else if wertung}<p class="leise">{wertung.fehler}</p>{/if}
+          {#if aufgabe && !nurSaetze}
+            <fieldset><legend>Punkte im laufenden Satz</legend><div class="paar">
+              <label>{nameLang(z,s.a,k)} <input type="number" min="0" max="999" required disabled={beschaeftigt} bind:value={laufendA}/></label>
+              <label>{nameLang(z,s.b,k)} <input type="number" min="0" max="999" required disabled={beschaeftigt} bind:value={laufendB}/></label>
+            </div></fieldset>
+          {/if}
+          {#if wertung?.ok}<p class="meldung info">{aufgabe ? "Wertung nach Aufgabe" : "Satzstand"}: {wertung.ergebnis.satzA} : {wertung.ergebnis.satzB}</p>{:else if wertung}<p class="leise">{wertung.fehler}</p>{/if}
           <div class="paar">
             <label>Kennung linke Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
             <label>Kennung rechte Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>

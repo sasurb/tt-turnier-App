@@ -1001,6 +1001,20 @@ public final class Zentrale implements HttpServer.Bearbeiter {
 
     private static Map<String, Object> stationPunkte(Object roh) {
         Map<String, Object> d = Json.alsObjekt(roh);
+        if (d != null && d.containsKey("aufgabe")) {
+            Object seite = d.get("aufgabe");
+            if (!"a".equals(seite) && !"b".equals(seite)) throw new ApiFehler("ungueltig", "Ungültige Spielseite bei Aufgabe.");
+            if (d.size() == 2 && d.containsKey("stand")) {
+                Map<String, Object> stand = stationPunkte(Json.obj("stand", d.get("stand")));
+                return Json.obj("aufgabe", seite, "stand", stand.get("stand"));
+            }
+            if (d.size() != 3 || !d.containsKey("saetze") || !d.containsKey("laufend"))
+                throw new ApiFehler("ungueltig", "Satzpunkte bei Aufgabe fehlen.");
+            Object laufend = stationPunkte(Json.obj("stand", d.get("laufend"))).get("stand");
+            Object saetze = d.get("saetze");
+            if (!Collections.emptyList().equals(saetze)) saetze = stationPunkte(Json.obj("saetze", saetze)).get("saetze");
+            return Json.obj("aufgabe", seite, "saetze", saetze, "laufend", laufend);
+        }
         if (d == null || d.size() != 1) throw new ApiFehler("ungueltig", "Bitte Satzpunkte oder Satzstand eingeben.");
         boolean stand = d.containsKey("stand");
         List<Object> paare = stand ? Collections.singletonList(d.get("stand")) : Json.alsListe(d.get("saetze"));

@@ -52,6 +52,15 @@ test('Kiosk: Satzpunkte, doppelte Kennung, Pausenlimit und Navigationssperre', a
   await kiosk.getByLabel(/Punkte Ben/).fill('8');
   await kiosk.getByLabel('Beide Punktzahlen eingeben').uncheck();
   await expect(kiosk.getByLabel('Verliererpunkte')).toHaveValue('8');
+  await kiosk.getByLabel('Aufgabe während des Spiels').check();
+  await kiosk.getByRole('button',{name:/Anna.*gibt auf/}).click();
+  const laufend = kiosk.getByRole('group',{name:'Punkte im laufenden Satz'});
+  await laufend.getByLabel(/Anna/).fill('11');
+  await laufend.getByLabel(/Ben/).fill('7');
+  await expect(kiosk.getByRole('button',{name:'Ergebnis verbindlich bestätigen'})).toBeDisabled();
+  await laufend.getByLabel(/Anna/).fill('8');
+  await expect(kiosk.getByText('Wertung nach Aufgabe: 1 : 2')).toBeVisible();
+  await kiosk.getByLabel('Aufgabe während des Spiels').uncheck();
   await kiosk.getByRole('button',{name:'Weiterer Satz'}).click();
   await kiosk.getByRole('button',{name:/Anna.*gewinnt/}).nth(1).click();
   await kiosk.getByLabel('Verliererpunkte').nth(1).fill('10');

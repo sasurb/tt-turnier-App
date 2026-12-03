@@ -484,8 +484,12 @@ export interface StationOeffnenAntwort extends StationStatus {
 }
 /** POST station.beenden, mit Stationstoken und gültiger Leitungs-/Helferkennung. */
 export type StationBeendenAnfrage = TurnierZugangAnfrage;
+type StationsErgebnis =
+  | { saetze: [number, number][] }
+  | { aufgabe: 'a' | 'b'; saetze: [number, number][]; laufend: [number, number] }
+  | { stand: [number, number]; aufgabe?: 'a' | 'b' };
 export type StationMeldung = { id: string; seq: number; codeA: string; codeB: string } & (
-  { minuten: number } | { konkurrenz: string; spiel: string; a: string; b: string; ergebnis: { saetze: [number, number][] } | { stand: [number, number] } }
+  { minuten: number } | { konkurrenz: string; spiel: string; a: string; b: string; ergebnis: StationsErgebnis }
 );
 export interface StationMeldungAntwort { id: string; seq: number; spieler: string }
 
