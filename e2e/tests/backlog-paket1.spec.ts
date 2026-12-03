@@ -47,7 +47,7 @@ test('Backlog 1: drei Spieler desselben Vereins, dann Vereinswechsel im Turnier-
   await speichern.click();
   await expect(vor).toHaveCount(0);
   await page.reload();
-  await expect(liste.locator('li').filter({ hasText: 'Dora Backlogtest' })).toContainText(anderer);
+  await expect(liste.locator('li').filter({ hasText: 'Dora Backlogtest' }).filter({ hasText: anderer })).toHaveCount(1);
   for (const name of ['Anna', 'Ben', 'Cem']) {
     await expect(liste.locator('li').filter({ hasText: name + ' Backlogtest' }).filter({ hasText: verein })).toContainText('TTR 1200');
   }
