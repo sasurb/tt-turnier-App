@@ -47,7 +47,19 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 
 Offen gemäß ursprünglichem Backlog. Die Anforderungen und ihre Abnahmefälle bleiben maßgeblich.
 
-## Zusatzpaket geschützte Eingabestationen
+## Zusatzpaket 9 – Geschützte Eingabestationen
+
+Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung. Die gemeinsamen Zugangsänderungen aus Paket 2 wurden vorgezogen mit den Stationslinks weitergeführt.
+
+- Der Menüpunkt „Eingabestationen“ ersetzt den bisherigen Stationsblock im Leitstand. Freigegebene Personen sehen je Station einen Link und einen QR-Code. Link und QR enthalten die Turnierkennung und den Modus. Kopieren und die verfügbare native Teilen-Aktion verwenden dieselbe Adresse.
+- Spielfeld: kompaktere Ansicht sowie 30 Zahltasten mit Umschalten zwischen 0–29 und 30–59. Für die Eingabe beider Punktzahlen wählt man zuerst die Spielseite. Hohe manuelle Punktwerte lassen sich mit der Plus-Taste ergänzen. Auch Satzstände und der laufende Satz bei Aufgabe lassen sich per Antippen eingeben.
+- Noch nicht spielentscheidende Sätze werden mit gültiger Stationssitzung und Versionsprüfung gespeichert. PHP und Java verlangen dafür keine persönlichen Kennungen. Das Ergebnisformular kann auf einem anderen Gerät mit den gespeicherten Sätzen starten. Die gemeinsame Wertungslogik weist widersprechende Ergebnisse zurück, solange gespeicherte Sätze vorliegen.
+- „Station beenden“ öffnet in beiden Kioskvarianten einen Dialog mit verdeckter Kennung. Helfer benötigen im Spielfeld Ergebnis- oder Oberschiedsrichterrechte und im Pausenraum Spielaufrufrechte. Dies entspricht den derzeit verfügbaren Rechten für Pausen. Nach der serverseitigen Beendigung erscheint bei einem vom Browser nicht schließbaren Tab eine neutrale Abschlussseite. Andere Tabs desselben Browsers übernehmen diesen Zustand ebenfalls.
+- 664 PHP-Prüfungen mit SQLite und 217 Java-Prüfungen mit realem PHP-Abgleich bestanden. Die gezielten Chromium-Prüfungen für den Satz- und Pausenablauf liefen auf Handy, Tablet und PC. Die erweiterte Menü-, QR- und Berechtigungsprüfung wird im Test `e2e/tests/station.spec.ts` fortgeführt.
+- Offen bleiben die vollständige dynamische Bestätigung mit Helfer-, Leitungs- und Spielerrollen, die Reihenfolge der Kennungen, Doppel in allen Rollenfällen sowie die vollständige Abnahme paralleler und nachträglicher Eingaben. Die bisherigen beiden persönlichen Spielerkennungen gelten vorerst für den endgültigen Spielabschluss. Eine Freigabe mit von der Oberfläche vorgegebenen Rollen oder Identitäten aus dem Ergebnisformular wurde bewusst nicht zugelassen.
+- Betroffen sind `Station.svelte`, die Komponenten unter `app/src/lib/ui/turnier`, `station.svelte.ts`, das gemeinsame Protokoll und die Wertungslogik sowie PHP `Api.php` und Java `Zentrale.java`.
+
+### Verbindliche Anforderungen
 - Eigener Menüpunkt unter Turnierbetrieb, bisherigen Block oben im Leitstand entfernen; bestehende Rechte für Spielfeld/Pausenraum beibehalten.
 - Kennungsfeld mit Augen-Schaltfläche und ohne Passwortgenerator; keine Kennung in URL oder QR-Code aufnehmen.
 - Link/QR-Code kopieren/teilen für die gewählte Station.

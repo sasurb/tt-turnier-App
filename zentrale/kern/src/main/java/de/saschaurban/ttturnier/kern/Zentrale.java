@@ -963,8 +963,10 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             }
             if (station != null) {
                 List<Object> aufgaben = "helfer".equals(rolle) ? aufgabenLesen(c.get("aufgaben")) : Collections.emptyList();
-                boolean darf = "leitung".equals(rolle) || ("helfer".equals(rolle) && ("beenden".equals(station)
-                    || ("spielfeld".equals(modus) && (aufgaben.contains("ergebnisse") || aufgaben.contains("oberschiri")))));
+                String stationsModus = "beenden".equals(station) ? ((String) stationSitzung(a).get("rolle")).substring(8) : modus;
+                boolean spielfeld = "spielfeld".equals(stationsModus) && (aufgaben.contains("ergebnisse") || aufgaben.contains("oberschiri"));
+                boolean pausenraum = "pausenraum".equals(stationsModus) && "beenden".equals(station) && aufgaben.contains("aufruf");
+                boolean darf = "leitung".equals(rolle) || ("helfer".equals(rolle) && (spielfeld || pausenraum));
                 if (!darf) throw new ApiFehler("keine_berechtigung", "Diese Kennung darf die Station nicht freigeben oder beenden.");
                 if ("oeffnen".equals(station)) {
                     String token = neuesToken(false, t.id, "station_" + modus, "Station",
@@ -1041,18 +1043,24 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         String codeA = Objects.toString(Json.alsText(r.get("codeA")), "").replaceAll("\\s+", "");
         String codeB = Objects.toString(Json.alsText(r.get("codeB")), "").replaceAll("\\s+", "");
         boolean pause = "station_pausenraum".equals(s.get("rolle"));
-        if (pause && !codeA.equals(codeB)) throw new ApiFehler("ungueltig", "Die beiden Kennungen stimmen nicht überein.");
-        String aId = (String) stationSpieler(a, codeA).get("spieler");
-        String bId = pause ? aId : (String) stationSpieler(a, codeB).get("spieler");
-        if (!pause && aId.equals(bId)) throw new ApiFehler("ungueltig", "Zwei verschiedene Spielerkennungen sind erforderlich.");
-        long j = jetzt();
-        String art = pause ? "station.pause" : "station.ergebnis";
-        Map<String, Object> daten;
         boolean einzelSatz = r.containsKey("satz");
         Long nummer = Json.alsGanzzahl(r.get("nummer"));
         if (einzelSatz && (pause || r.containsKey("ergebnis") || nummer == null || nummer < 1 || nummer > 9))
             throw new ApiFehler("ungueltig", "Ungültige Satzmeldung.");
-        if (einzelSatz) art = "station.satz";
+        String aId = "";
+        String bId = "";
+        List<String[]> kennungen = new ArrayList<>();
+        if (!einzelSatz) {
+            if (pause && !codeA.equals(codeB)) throw new ApiFehler("ungueltig", "Die beiden Kennungen stimmen nicht überein.");
+            aId = (String) stationSpieler(a, codeA).get("spieler");
+            bId = pause ? aId : (String) stationSpieler(a, codeB).get("spieler");
+            if (!pause && aId.equals(bId)) throw new ApiFehler("ungueltig", "Zwei verschiedene Spielerkennungen sind erforderlich.");
+            kennungen.add(new String[]{codeA, aId});
+            if (!pause) kennungen.add(new String[]{codeB, bId});
+        }
+        long j = jetzt();
+        String art = pause ? "station.pause" : einzelSatz ? "station.satz" : "station.ergebnis";
+        Map<String, Object> daten;
         if (pause) {
             Long min = Json.alsGanzzahl(r.get("minuten"));
             if (min == null || min < 1 || min > Math.min(120, Long.parseLong((String) s.get("bezug"))))
@@ -1063,12 +1071,13 @@ public final class Zentrale implements HttpServer.Bearbeiter {
                 String v = Json.alsText(r.get(f));
                 if (v == null || !v.matches("^[A-Za-z0-9_-]{1,64}$")) throw new ApiFehler("ungueltig", "Ungültige Spielkennung.");
             }
-            daten = Json.obj("konkurrenz", r.get("konkurrenz"), "spiel", r.get("spiel"), "a", r.get("a"), "b", r.get("b"),
-                "spielerA", aId, "spielerB", bId);
+            daten = Json.obj("konkurrenz", r.get("konkurrenz"), "spiel", r.get("spiel"), "a", r.get("a"), "b", r.get("b"));
             if (einzelSatz) {
                 daten.put("satz", stationPunkte(Json.obj("stand", r.get("satz"))).get("stand"));
                 daten.put("nummer", nummer);
             } else {
+                daten.put("spielerA", aId);
+                daten.put("spielerB", bId);
                 daten.put("ergebnis", stationPunkte(r.get("ergebnis")));
             }
         }
@@ -1076,7 +1085,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         synchronized (this) {
             beschreibbar(t);
             stationSitzung(a);
-            for (String[] paar : new String[][]{{codeA,aId},{codeB,bId}}) {
+            for (String[] paar : kennungen) {
                 boolean gilt = t.codes.stream().anyMatch(x -> "spieler".equals(x.get("rolle")) && paar[1].equals(x.get("bezug"))
                     && gleich(paar[0], String.valueOf(x.get("code"))) && !wahr(x.get("gesperrt")));
                 if (!gilt) throw new ApiFehler("keine_berechtigung", "Kennung nicht mehr gültig.");

@@ -614,6 +614,7 @@ export const T = {
     teilnehmer: 'Teilnehmer',
     konkurrenzen: 'Konkurrenzen',
     zugaenge: 'Zugänge',
+    stationen: 'Eingabestationen',
     einstellungen: 'Einstellungen',
     protokoll: 'Protokoll',
     tische: 'Tische',

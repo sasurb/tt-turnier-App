@@ -1106,8 +1106,10 @@ final class Api
                 throw new ApiFehler('ungueltig', 'Stationsmodus oder maximale Pause ungültig.');
             }
         }
-        if ($station === 'beenden' && $this->stationSitzung($a)['turnier_id'] !== $t['id']) {
-            throw new ApiFehler('keine_berechtigung', 'Diese Station gehört zu einem anderen Turnier.');
+        if ($station === 'beenden') {
+            $s = $this->stationSitzung($a);
+            if ($s['turnier_id'] !== $t['id']) throw new ApiFehler('keine_berechtigung', 'Diese Station gehört zu einem anderen Turnier.');
+            $modus = substr($s['rolle'], 8);
         }
         // Zwei Bremsen, ohne richtige Kennungen auszusperren (im Hallen-WLAN teilen sich alle eine Adresse):
         // je Anschluss und Turnier wächst ab dem 5. Fehlversuch eine Wartezeit, ab 30 gibt es für falsche
@@ -1133,8 +1135,9 @@ final class Api
                         if ($rolle !== 'spieler') throw new ApiFehler('keine_berechtigung', 'Eine Spielerkennung ist erforderlich.');
                     } elseif ($station !== null) {
                         $aufgaben = $rolle === 'helfer' ? self::aufgabenLesen($c['aufgaben'] ?? null) : [];
-                        $darf = $rolle === 'leitung' || ($rolle === 'helfer' && ($station === 'beenden'
-                            || ($modus === 'spielfeld' && (in_array('ergebnisse', $aufgaben, true) || in_array('oberschiri', $aufgaben, true)))));
+                        $spielfeld = $modus === 'spielfeld' && (in_array('ergebnisse', $aufgaben, true) || in_array('oberschiri', $aufgaben, true));
+                        $pausenraum = $modus === 'pausenraum' && $station === 'beenden' && in_array('aufruf', $aufgaben, true);
+                        $darf = $rolle === 'leitung' || ($rolle === 'helfer' && ($spielfeld || $pausenraum));
                         if (!$darf) {
                             throw new ApiFehler('keine_berechtigung', 'Diese Kennung darf die Station nicht freigeben oder beenden.');
                         }
@@ -1234,16 +1237,21 @@ final class Api
         $codeA = is_string($r['codeA'] ?? null) ? preg_replace('/\s+/', '', $r['codeA']) : '';
         $codeB = is_string($r['codeB'] ?? null) ? preg_replace('/\s+/', '', $r['codeB']) : '';
         $pause = $s['rolle'] === 'station_pausenraum';
-        if ($pause && $codeA !== $codeB) throw new ApiFehler('ungueltig', 'Die beiden Kennungen stimmen nicht überein.');
-        $aId = $this->stationSpieler($a, $codeA)['spieler'];
-        $bId = $pause ? $aId : $this->stationSpieler($a, $codeB)['spieler'];
-        if (!$pause && $aId === $bId) throw new ApiFehler('ungueltig', 'Zwei verschiedene Spielerkennungen sind erforderlich.');
-        $jetzt = $this->jetzt();
-        $art = $pause ? 'station.pause' : 'station.ergebnis';
         $einzelSatz = array_key_exists('satz', $r);
         if ($einzelSatz && ($pause || isset($r['ergebnis']) || !is_int($r['nummer'] ?? null) || $r['nummer'] < 1 || $r['nummer'] > 9))
             throw new ApiFehler('ungueltig', 'Ungültige Satzmeldung.');
-        if ($einzelSatz) $art = 'station.satz';
+        $kennungen = [];
+        $aId = '';
+        $bId = '';
+        if (!$einzelSatz) {
+            if ($pause && $codeA !== $codeB) throw new ApiFehler('ungueltig', 'Die beiden Kennungen stimmen nicht überein.');
+            $aId = $this->stationSpieler($a, $codeA)['spieler'];
+            $bId = $pause ? $aId : $this->stationSpieler($a, $codeB)['spieler'];
+            if (!$pause && $aId === $bId) throw new ApiFehler('ungueltig', 'Zwei verschiedene Spielerkennungen sind erforderlich.');
+            $kennungen = $pause ? [[$codeA, $aId]] : [[$codeA, $aId], [$codeB, $bId]];
+        }
+        $jetzt = $this->jetzt();
+        $art = $pause ? 'station.pause' : ($einzelSatz ? 'station.satz' : 'station.ergebnis');
         if ($pause) {
             $min = $r['minuten'] ?? null;
             if (!is_int($min) || $min < 1 || $min > min(120, (int)$s['bezug'])) throw new ApiFehler('ungueltig', 'Die Pause überschreitet die erlaubte Dauer.');
@@ -1252,12 +1260,13 @@ final class Api
             foreach (['konkurrenz', 'spiel', 'a', 'b'] as $f) {
                 if (!is_string($r[$f] ?? null) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $r[$f])) throw new ApiFehler('ungueltig', 'Ungültige Spielkennung.');
             }
-            $daten = ['konkurrenz' => $r['konkurrenz'], 'spiel' => $r['spiel'], 'a' => $r['a'], 'b' => $r['b'],
-                'spielerA' => $aId, 'spielerB' => $bId];
+            $daten = ['konkurrenz' => $r['konkurrenz'], 'spiel' => $r['spiel'], 'a' => $r['a'], 'b' => $r['b']];
             if ($einzelSatz) {
                 $daten['satz'] = self::stationPunkte(['stand' => $r['satz']])['stand'];
                 $daten['nummer'] = $r['nummer'];
             } else {
+                $daten['spielerA'] = $aId;
+                $daten['spielerB'] = $bId;
                 $daten['ergebnis'] = self::stationPunkte($r['ergebnis'] ?? null);
             }
         }
@@ -1267,7 +1276,7 @@ final class Api
             $sperre = $this->db->treiber === 'mysql' ? ' FOR UPDATE' : '';
             $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ?' . $sperre, [$t['id']]);
             // Revalidate both codes under lock; rotation/revocation between validation and write is not accepted.
-            foreach ([[$codeA, $aId], [$codeB, $bId]] as [$code, $bezug]) {
+            foreach ($kennungen as [$code, $bezug]) {
                 $c = $this->db->eine("SELECT bezug FROM gpt_codes WHERE turnier_id = ? AND code = ? AND rolle = 'spieler' AND gesperrt = 0" . $sperre, [$t['id'], $code]);
                 if ($c === null || $c['bezug'] !== $bezug) throw new ApiFehler('keine_berechtigung', 'Kennung nicht mehr gültig.');
             }

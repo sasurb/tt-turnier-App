@@ -84,11 +84,18 @@
   }
   // svelte-ignore state_referenced_locally
   const vorlage = spiel.eintrag?.eingabe;
+  // svelte-ignore state_referenced_locally
+  const gespeichert = spiel.stationsSaetze ?? [];
+  // svelte-ignore state_referenced_locally
+  const gespielteBalle = vorlage?.saetze ?? (nurSaetze ? [] : gespeichert);
+  const anfangsSiegeA = gespeichert.filter(([a, b]) => a > b).length;
   let art = $state<'normal' | 'kampflos' | 'aufgabe'>(vorlage?.kampflos ? 'kampflos' : vorlage?.aufgabe ? 'aufgabe' : 'normal');
-  let zeilen = $state<Zeile[]>(
-    vorlage?.saetze?.map(([a, b]) => ({ gewinner: a > b ? 'a' : 'b', verlierer: String(Math.min(a, b)) })) ?? [{ gewinner: null, verlierer: '' }],
-  );
-  let stand = $state<[number, number] | null>(vorlage?.stand ?? null);
+  const leereZeile: Zeile = { gewinner: null, verlierer: '' };
+  let zeilen = $state<Zeile[]>([
+    ...gespielteBalle.map(([a, b]): Zeile => ({ gewinner: a > b ? 'a' : 'b', verlierer: String(Math.min(a, b)) })),
+    ...(!vorlage || !gespielteBalle.length ? [leereZeile] : []),
+  ]);
+  let stand = $state<[number, number] | null>(vorlage?.stand ?? (gespeichert.length ? [anfangsSiegeA, gespeichert.length - anfangsSiegeA] : null));
   let wer = $state<Seite | null>(vorlage?.kampflos ?? vorlage?.aufgabe ?? null);
   let laufendA = $state(String(vorlage?.laufend?.[0] ?? ''));
   let laufendB = $state(String(vorlage?.laufend?.[1] ?? ''));

@@ -488,8 +488,12 @@ type StationsErgebnis =
   | { saetze: [number, number][] }
   | { aufgabe: 'a' | 'b'; saetze: [number, number][]; laufend: [number, number] }
   | { stand: [number, number]; aufgabe?: 'a' | 'b' };
-export type StationMeldung = { id: string; seq: number; codeA: string; codeB: string } & (
-  { minuten: number } | { konkurrenz: string; spiel: string; a: string; b: string } & ({ ergebnis: StationsErgebnis } | { satz: [number, number]; nummer: number })
+type StationsKennungen = { codeA: string; codeB: string };
+type StationsSpiel = { konkurrenz: string; spiel: string; a: string; b: string };
+export type StationMeldung = { id: string; seq: number } & (
+  ({ minuten: number } & StationsKennungen)
+  | (StationsSpiel & ({ ergebnis: StationsErgebnis } & StationsKennungen))
+  | (StationsSpiel & { satz: [number, number]; nummer: number })
 );
 export interface StationMeldungAntwort { id: string; seq: number; spieler: string }
 

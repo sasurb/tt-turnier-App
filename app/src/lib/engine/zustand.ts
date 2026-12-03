@@ -1801,8 +1801,8 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       const s = typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
       if (e.autor?.rolle !== 'helfer' || !aufgaben.includes('ergebnisse') || z.abgeschlossen || !s || istMannschaft(k)
           || s.status !== 'offen' || s.tisch === null || !s.gestartet || s.eintrag || s.a !== d.a || s.b !== d.b
-          || typeof d.spielerA !== 'string' || typeof d.spielerB !== 'string' || d.spielerA === d.spielerB
-          || !spielerVon(k,s.a).includes(d.spielerA) || !spielerVon(k,s.b).includes(d.spielerB)) {
+          || (e.art === ART.stationErgebnis && (typeof d.spielerA !== 'string' || typeof d.spielerB !== 'string' || d.spielerA === d.spielerB
+          || !spielerVon(k,s.a).includes(d.spielerA) || !spielerVon(k,s.b).includes(d.spielerB)))) {
         warnen('Das Spiel ist nicht mehr offen oder die beiden Kennungen passen nicht zu den Spielseiten.'); break;
       }
       if (e.art === ART.stationSatz) {
@@ -1824,15 +1824,6 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         }
         s.stationsSaetze = saetze;
         break;
-      }
-      if (s.stationsSaetze?.length) {
-        const eingabe = d.ergebnis as ErgebnisEingabe | undefined;
-        const gespeichert = s.stationsSaetze;
-        const siegeA = gespeichert.filter(([a,b]) => a > b).length;
-        const passt = k.einst.eingabe === 'saetze'
-          ? eingabe?.stand && eingabe.stand[0] >= siegeA && eingabe.stand[1] >= gespeichert.length - siegeA
-          : gespeichert.every(([a,b], i) => eingabe?.saetze?.[i]?.[0] === a && eingabe.saetze[i]?.[1] === b);
-        if (!passt) { warnen('Das Ergebnis widerspricht den gespeicherten Sätzen.'); break; }
       }
       const f = spielEreignis(z,k,s,{ ...e, art: ART.spielErgebnis },d,false,aufgaben);
       if (f) { warnen(f); break; }
@@ -2355,12 +2346,20 @@ function spielEreignis(
       if (!eingabe || typeof eingabe !== 'object') return 'Ergebnis fehlt.';
       if (d.a === s.b && d.b === s.a) eingabe = eingabeTauschen(eingabe);
       else if (d.a !== s.a || d.b !== s.b) return 'Die Spieler passen nicht zu diesem Spiel.';
+      if (s.stationsSaetze?.length) {
+        const gespeichert = s.stationsSaetze;
+        const siegeA = gespeichert.filter(([a,b]) => a > b).length;
+        const passt = k.einst.eingabe === 'saetze'
+          ? Array.isArray(eingabe.stand) && eingabe.stand[0] >= siegeA && eingabe.stand[1] >= gespeichert.length - siegeA
+          : Array.isArray(eingabe.saetze) && gespeichert.every(([a,b], i) => eingabe!.saetze?.[i]?.[0] === a && eingabe!.saetze?.[i]?.[1] === b);
+        if (!passt) return 'Das Ergebnis widerspricht den gespeicherten Sätzen.';
+      }
       const w = ergebnisWerten(eingabe, einstFuer(k, s).bestOf, k.einst.eingabe, festeSaetzeVon(k.einst));
       if (w.ok && w.ergebnis.gewinner === null && s.phase === 'ko') return 'Im K.-o.-System gibt es kein Unentschieden.';
       if (!w.ok) return `Ergebnis ungültig: ${w.fehler}`;
       const blockiert = folgeBlockiert(k, s, w.ergebnis.gewinner);
       if (blockiert) return blockiert;
-      return ergebnisAnwenden(k, s, {
+      const fehler = ergebnisAnwenden(k, s, {
         ereignis: e.id,
         eingabe,
         ergebnis: w.ergebnis,
@@ -2369,12 +2368,15 @@ function spielEreignis(
         amtlich,
         zeit: e.zeit,
       });
+      if (!fehler && s.stand === 'bestaetigt') delete s.stationsSaetze;
+      return fehler;
     }
     case ART.spielBestaetigt: {
       if (amtlich) return null;
       if (s.stand !== 'eingetragen' || !s.eintrag || s.eintrag.ereignis !== d.ereignis) return null;
       if (s.eintrag.seite === meineSeite) return null;
       s.stand = 'bestaetigt';
+      delete s.stationsSaetze;
       return null;
     }
     case ART.spielAngefochten: {

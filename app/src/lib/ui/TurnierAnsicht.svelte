@@ -41,6 +41,7 @@
   import Zugaenge from './turnier/Zugaenge.svelte';
   import Mitmachen from './turnier/Mitmachen.svelte';
   import OeffentlicheAnmeldung from './turnier/OeffentlicheAnmeldung.svelte';
+  import Eingabestationen from './turnier/Eingabestationen.svelte';
   import { anmeldeKonkurrenzen } from '../engine/anmeldung';
   import ErgebnisDialog from './turnier/ErgebnisDialog.svelte';
   import BegegnungDialog from './turnier/BegegnungDialog.svelte';
@@ -251,7 +252,9 @@
     lokal && zustand !== null && eintrag !== null && erinnerungFaellig(lokaleSicherung(id), zustand.anzahlEreignisse, ereignisse[0]?.zeit ?? eintrag.zuletzt, jetzt),
   );
 
-  type Reiter = 'meine' | 'spiele' | 'leitstand' | 'tische' | 'tabellen' | 'teilnehmer' | 'kasse' | 'konkurrenzen' | 'zugaenge' | 'drucken' | 'pool' | 'einstellungen';
+  type Reiter = 'meine' | 'spiele' | 'leitstand' | 'tische' | 'tabellen' | 'teilnehmer' | 'kasse' | 'konkurrenzen' | 'zugaenge' | 'stationen' | 'drucken' | 'pool' | 'einstellungen';
+  const spielfeldStation = $derived(!lokal && (leitung || (rolle === 'helfer' && (darfAufgabe('ergebnisse') || darfAufgabe('oberschiri')))));
+  const pausenStation = $derived(!lokal && leitung);
   /** „Tische“ erscheint, sobald eine Konkurrenz läuft */
   const mitTischen = $derived(!!zustand && Object.values(zustand.konkurrenzen).some((k) => k.gestartet.gruppen || k.gestartet.ko));
   /** Leitstand (ab 0.19) für Leitung und Helfer mit „Spielaufruf“, sobald eine Konkurrenz läuft */
@@ -264,6 +267,7 @@
           ...(mitTischen ? ['tabellen' as const] : []),
           'spiele',
           ...(mitTischen ? ['tische' as const] : []),
+          ...(spielfeldStation || pausenStation ? ['stationen' as const] : []),
           'teilnehmer',
           'kasse',
           'konkurrenzen',
@@ -275,14 +279,14 @@
       : rolle === 'spieler'
         ? ['meine', ...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(eintrag?.helfer ? ['drucken' as const] : [])]
         : rolle === 'helfer'
-          ? [...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(darfAufgabe('kasse') ? ['kasse' as const] : []), 'drucken']
+          ? [...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(spielfeldStation ? ['stationen' as const] : []), ...(darfAufgabe('kasse') ? ['kasse' as const] : []), 'drucken']
           : ['tabellen', 'spiele', ...(mitTischen ? ['tische' as const] : [])],
   );
   /** Reiterleiste am Handy: aktiven Reiter in die Mitte rollen (Schatten an den Rändern zeigen „hier geht es weiter“) */
   let mehrOffen = $state(false);
   const hauptReiter = new Set(['meine', 'leitstand', 'spiele', 'tische', 'tabellen']);
   function navGruppe(r: Reiter): string {
-    return hauptReiter.has(r) ? 'Turnierbetrieb' : ['teilnehmer', 'kasse', 'konkurrenzen'].includes(r) ? 'Organisation' : 'Verwaltung';
+    return hauptReiter.has(r) || r === 'stationen' ? 'Turnierbetrieb' : ['teilnehmer', 'kasse', 'konkurrenzen'].includes(r) ? 'Organisation' : 'Verwaltung';
   }
   let reiterNav = $state<HTMLElement | null>(null);
   $effect(() => {
@@ -1048,16 +1052,7 @@
 
 
   {#if zustand}
-    {#if !lokal && (leitung || rolle === 'helfer') && (aktiv === 'leitstand' || aktiv === 'tische' || aktiv === 'spiele')}
-      <section class="karte" data-testid="station-zugaenge">
-        <h3>Geschützte Eingabestationen</h3>
-        <div class="reihe">
-          {#if leitung || darfAufgabe('ergebnisse') || darfAufgabe('oberschiri')}<a class="knopf zweit" href={linkZu(`station/${id}/spielfeld`)}>Spielfeld – Satzpunkte</a>{/if}
-          {#if leitung}<a class="knopf zweit" href={linkZu(`station/${id}/pausenraum`)}>Pausenraum</a>{/if}
-        </div>
-        <p class="leise">Nur auf einem dafür vorgesehenen Gerät öffnen. Nach Freigabe werden die gewöhnlichen Anmeldungen dieses Browsers entfernt.</p>
-      </section>
-    {/if}
+
     {#if aktiv === 'meine'}
       {#if aufrufIch?.spielt}
         <div class="meldung aufruf" role="status" data-testid="mein-aufruf">{T.spiele.duSpielst(aufrufIch.spielt.tisch!, gegnerVon(aufrufIch.spielt))}</div>
@@ -1146,6 +1141,8 @@
       <KonkurrenzenTab z={zustand} turnierId={id} {eintragen} ziel={weitere[0] ?? null} onlineFreigabe={anmeldungMoeglich ? freigabe : undefined} />
     {:else if aktiv === 'drucken'}
       <DruckExport z={zustand} {id} {leitung} {lokal} />
+    {:else if aktiv === 'stationen'}
+      <Eingabestationen {id} spielfeld={spielfeldStation} pausenraum={pausenStation} />
     {:else if aktiv === 'zugaenge'}
       <details class="karte">
         <summary>Informationen zu Zugängen und Anmeldung</summary>
