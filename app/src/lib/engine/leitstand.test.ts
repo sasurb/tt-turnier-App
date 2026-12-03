@@ -392,3 +392,34 @@ describe('0.19 Konkurrenz-Kürzel', () => {
     expect(kuerzelVon(t.z.konkurrenzen.k!.einst)).toBe('HA');
   });
 });
+
+describe('Leitstand: turniertagsbezogene Wartezeit und Tischautomatik', () => {
+  it('Wartezeit einer Pause läuft ab Pausenbeginn und startet am Folgetag bei null', () => {
+    const { t } = jgj(4);
+    const spiel = spielVon(t, 'k', 'a', 'b');
+    t.ergebnis('k', spiel.id, saetze(5, 5, 5), LEITUNG, START + MIN);
+    t.e(ART.spielerPause, { spieler: ['a'], bis: new Date(START + 29 * MIN).toISOString() }, HELFER, START + 19 * MIN);
+    expect(wartezeiten(t.z, START + 24 * MIN).get('a')).toBe(5);
+    expect(wartezeiten(t.z, START + 31 * MIN).get('a')).toBe(12);
+    t.e(ART.turnierDaten, { turniertag: 'beenden' }, LEITUNG, START + 32 * MIN);
+    expect(wartezeiten(t.z, START + 100 * MIN).get('a')).toBe(13);
+    expect(automatischeAufrufe(t.z, START + 100 * MIN, false)).toEqual([]);
+    t.e(ART.turnierDaten, { turniertag: 'starten' }, LEITUNG, START + 120 * MIN);
+    expect(wartezeiten(t.z, START + 120 * MIN).get('a')).toBe(0);
+    expect(wartezeiten(t.z, START + 120 * MIN).get('d')).toBe(0);
+    expect(t.z.konkurrenzen.k!.spiele[spiel.id]!.status).toBe('gespielt');
+  });
+
+  it('Überspringt ausgeschaltete Tische bei der Automatik, erlaubt manuelles Aufrufen', () => {
+    const { t } = jgj(4, 2);
+    const spiel = spielVon(t, 'k', 'a', 'b');
+    t.e(ART.turnierDaten, { autoTisch: 1, autoAktiv: false }, LEITUNG, START);
+    expect(automatischeAufrufe(t.z, START + MIN, false).map(x => x.tisch)).toEqual([2]);
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: spiel.id, tisch: 1, auto: true }, LEITUNG, START + MIN);
+    expect(t.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBeNull();
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: spiel.id, tisch: 1 }, LEITUNG, START + MIN);
+    expect(t.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBe(1);
+    t.e(ART.turnierDaten, { turniertag: 'beenden' }, LEITUNG, START + 2 * MIN);
+    expect(t.z.tagEnde).toBeNull();
+  });
+});

@@ -477,6 +477,11 @@ function offeneJeSpieler(z: TurnierZustand): Map<string, number> {
   return aus;
 }
 
+function wartebeginn(z: TurnierZustand, ende: Map<string, string>, id: string): string | null {
+  return [ende.get(id), z.pauseSeit[id], z.tagStart].reduce<string | null>((neuster, zeit) =>
+    zeit && (!neuster || zeit > neuster) ? zeit : neuster, null);
+}
+
 /**
  * Offene, noch nicht aufgerufene Spiele in sinnvoller Reihenfolge. Zuerst die bereiten Spiele:
  * fällige vorgeplante (nach Uhrzeit), dann nach Wartezeit (ab 0.19, Wunsch 28.11.): Vorrang hat das Spiel, in dem
@@ -501,7 +506,7 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
   const faellig = (x: { ab: string | null; s: Spiel }) => !!x.s.plan?.zeit && uhrzeitMs(x.s.plan.zeit, jetzt) <= jetzt;
   /** Wartezeit in ms (Infinity = noch nicht gespielt) */
   const warte = (id: string) => {
-    const t = ende.get(id);
+    const t = wartebeginn(z, ende, id);
     // ganze Sekunden: exakter (transitiver) Vergleich, kleine Uhrunterschiede spielen keine Rolle
     return t ? Math.floor(Math.max(0, jetzt - Date.parse(t)) / 1000) * 1000 : Infinity;
   };
@@ -516,7 +521,7 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
     const pausiert = beteiligt.filter((id) => !b.has(id) && inPause(z, id, jetzt));
     const inMindestpause = z.pause > 0 ? beteiligt.filter((id) => !b.has(id) && !pausiert.includes(id) && (pauseMinuten(ende, id, jetzt) ?? Infinity) < z.pause) : [];
     const spaeter = x.ab !== null && uhrzeitMs(x.ab, jetzt) > jetzt;
-    const bereit = wartetAuf.length === 0 && inMindestpause.length === 0 && pausiert.length === 0 && !spaeter;
+    const bereit = !z.tagEnde && new Set(beteiligt).size === beteiligt.length && wartetAuf.length === 0 && inMindestpause.length === 0 && pausiert.length === 0 && !spaeter;
     return { ...x, beteiligt, lang, kurz, meiste, wartetAuf, pausiert, inMindestpause, spaeter, bereit };
   });
   const gleich = (a: number, c: number) => a === c;
@@ -547,7 +552,12 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
 /** Ab 0.19: Wartezeit je Spieler in Minuten seit dem Ende seines letzten Spiels (fehlt = noch nicht gespielt) */
 export function wartezeiten(z: TurnierZustand, jetzt: number): Map<string, number> {
   const aus = new Map<string, number>();
-  for (const [id, t] of letztesSpielEnde(z)) aus.set(id, Math.max(0, Math.floor((jetzt - Date.parse(t)) / 60_000)));
+  const ende = letztesSpielEnde(z);
+  const bis = z.tagEnde ? Math.min(jetzt, Date.parse(z.tagEnde)) : jetzt;
+  for (const id of z.spielerReihe) {
+    const t = wartebeginn(z, ende, id);
+    if (t) aus.set(id, Math.max(0, Math.floor((bis - Date.parse(t)) / 60_000)));
+  }
   return aus;
 }
 
@@ -596,7 +606,8 @@ export function automatischeAufrufe(
   /** Spiele, die gerade nicht aufgerufen werden sollen (Schlüssel „konkurrenz/spiel“) */
   zurueckgestellt: ReadonlySet<string> = new Set(),
 ): { spiel: Spiel; tisch: number; tisch2: number | null; schiri: string | null }[] {
-  const frei = tische(z).filter((t) => !t.gesperrt && !t.spiel).map((t) => t.nr);
+  if (z.tagEnde) return [];
+  const frei = tische(z).filter(t => !t.gesperrt && !t.spiel && !z.tischAutomatikAus.includes(t.nr)).map(t => t.nr);
   if (!frei.length) return [];
   const aus: { spiel: Spiel; tisch: number; tisch2: number | null; schiri: string | null }[] = [];
   const tischWeg = new Set<number>();

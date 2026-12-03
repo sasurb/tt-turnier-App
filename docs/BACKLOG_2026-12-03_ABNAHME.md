@@ -60,11 +60,20 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 - Der Ergebnisdialog bietet der Turnierleitung „Spiel fortsetzen“. Ist der vorige Tisch frei, wird er erneut belegt. Sonst kann ein freier Tisch gewählt oder die Zuordnung verschoben werden. Die bisherige Eingabe steht im Formular bereit und zählt in der laufenden Fortsetzung vorerst nicht als gewertetes Ergebnis. Vor dem Zurücksetzen laufender oder ausgewerteter K.-o.-Folgespiele zeigt der Dialog die betroffenen Begegnungen und verlangt eine eigene Bestätigung.
 - „Spieler ersetzen“ steht in der Spielerliste des Leitstands. Der Einstieg führt mit vorausgewähltem Spieler in die Konkurrenz. Spieler, die bereits in derselben Einzelkonkurrenz gemeldet sind, werden als Ersatz abgewiesen. Im Doppel ist eine zweite Meldung als Ersatz zulässig, wenn der Spieler dadurch in keiner offenen Begegnung gegen sein eigenes Doppel antreten muss.
 - Betroffen sind `zustand.ts`, das gemeinsame Protokoll, die Ergebnis- und Konkurrenzdialoge, der Leitstand sowie die Zeitprüfung in PHP und Java. Die Unit-Tests in `spielFortsetzen.test.ts` bestanden. Sie prüfen den freien bisherigen Tisch, gespeicherte Satzstände, unveränderte Spielnummer und die Bestätigung abhängiger Partien.
-- Die Rollentests und Abnahmen der Ersatz- und Fortsetzungsfälle werden weitergeführt. Fortsetzen einer Mannschaftsbegegnung ist weiterhin offen.
+- Die Chromium-Prüfung mit isoliertem PHP/SQLite-Server bestand in sechs Fällen auf Handy, Tablet und PC. Sie deckt die Spielfortsetzung aus dem Ergebnisdialog und den bisherigen Kassen-/Ersatzablauf ab. Praktischer Doppeltest, weitere Rollenfälle und Fortsetzen einer Mannschaftsbegegnung sind offen.
 
-## Pakete 6–7
+## Paket 6 – Tischautomatik, Wartezeit und Turniertage
 
-Offen gemäß ursprünglichem Backlog. Die Anforderungen und ihre Abnahmefälle bleiben maßgeblich.
+Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
+
+- Die Leitung kann jeden Tisch von der Automatik ausnehmen. Manuelle Aufrufe bleiben möglich, auch über die Spielauswahl direkt am freien Tisch. Der bisherige Schalter am steuernden Gerät bleibt übergeordnet. Die Einstellung je Tisch wird mit dem Turnier synchronisiert.
+- In den offenen Spielen markieren Wartezeiten das längste Viertel der wartenden Spielseiten. Jede identische Seite erscheint dafür einmal. Die kompakte Spielerliste markiert bis zu fünf Spieler mit der längsten gemessenen Wartezeit. Eine Pause zählt ab Beginn der Pause.
+- Beim Tagesabschluss wird die Wartezeit eingefroren und es werden keine neuen Spiele aufgerufen. Aufgerufene oder laufende Spiele müssen zuerst beendet oder zurückgenommen werden. Der Start des nächsten Tages setzt Pausen und Wartezeiten zurück. Ergebnisse bleiben erhalten.
+- Betroffen sind `abfragen.ts`, `zustand.ts`, `automatik.svelte.ts` und `Leitstand.svelte`. 20 Leitstand-Unit-Tests bestanden. Neue Fälle prüfen Pause und Tageswechsel sowie Tischautomatik und manuellen Aufruf. Der isolierte Browserlauf auf drei Formaten wurde gestartet.
+
+## Paket 7 – Leitstand-Layout
+
+Die Anforderungen und Abnahmefälle des ursprünglichen Backlogs gelten.
 
 ## Paket 8 – Urkundendruck
 

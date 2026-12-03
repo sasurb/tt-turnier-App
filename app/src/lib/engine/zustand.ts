@@ -80,6 +80,10 @@ export interface TurnierZustand {
   tische: number | null;
   /** Tische, die gerade nicht bespielt werden (defekt, Siegerehrung …) */
   tischeGesperrt: number[];
+  tischAutomatikAus: number[];
+  tagStart: string | null;
+  tagEnde: string | null;
+  pauseSeit: Record<string, string>;
   /** Ab 0.19: Tisch (Nummer als Text) → Konkurrenz-ID, deren Spiele die Automatik dort bevorzugt (tisch.konkurrenz) */
   tischKonkurrenz: Record<string, string>;
   /** Ab 0.19: Spieler-ID → Pause bis (ISO-Zeit, spieler.pause). Abgelaufene Einträge bleiben stehen, zählen aber nicht. */
@@ -168,6 +172,10 @@ export function leererZustand(): TurnierZustand {
     ort: '',
     tische: null,
     tischeGesperrt: [],
+    tischAutomatikAus: [],
+    tagStart: null,
+    tagEnde: null,
+    pauseSeit: leer(),
     tischKonkurrenz: leer(),
     pausen: leer(),
     angaben: [...STANDARD_ANGABEN],
@@ -1100,6 +1108,23 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       if (ort !== undefined) z.ort = ort;
       const t = zahl(d.tische, 1, 200);
       if (t !== undefined) z.tische = t;
+      const autoTisch = zahl(d.autoTisch, 1, 200);
+      if (autoTisch && typeof d.autoAktiv === 'boolean') {
+        z.tischAutomatikAus = z.tischAutomatikAus.filter(n => n !== autoTisch);
+        if (!d.autoAktiv) z.tischAutomatikAus.push(autoTisch);
+      }
+      if ((d.turniertag === 'beenden' || d.turniertag === 'starten') && ISO_UTC.test(e.zeit) && !zukunftsZeit(e)) {
+        if (d.turniertag === 'beenden' && !z.tagEnde) {
+          if (alleOffenenAufgerufenen(z).length) warnen('Vor dem Tagesende alle laufenden Spiele beenden und Aufrufe zurücknehmen.');
+          else z.tagEnde = e.zeit;
+        } else if (d.turniertag === 'starten' && z.tagEnde && e.zeit >= z.tagEnde) {
+          z.tagStart = e.zeit;
+          z.tagEnde = null;
+          z.pausen = leer();
+          z.pauseSeit = leer();
+        }
+      }
+
       if (Array.isArray(d.angaben)) z.angaben = ALLE_ANGABEN.filter((a) => (d.angaben as unknown[]).includes(a));
       const vo = veroeffentlichungLesen(d.veroeffentlichung);
       if (vo) z.veroeffentlichung = vo;
@@ -1625,6 +1650,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       if (alleOffenenAufgerufenen(z).some(s => { const k = z.konkurrenzen[s.konkurrenz]; return !!k && (spielerVon(k,s.a).includes(id) || spielerVon(k,s.b).includes(id)); })) {
         warnen('Du bist bereits aufgerufen. Bitte wende dich an die Turnierleitung.'); break;
       }
+      z.pauseSeit[id] = e.zeit;
       z.pausen[id] = new Date(bis).toISOString();
       break;
     }
@@ -1659,14 +1685,17 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         break;
       }
       const iso = new Date(bis).toISOString();
-      for (const id of ids) z.pausen[id] = iso;
+      for (const id of ids) {
+        if (!inPause(z, id, von)) z.pauseSeit[id] = e.zeit;
+        z.pausen[id] = iso;
+      }
       break;
     }
     case ART.spielFortgesetzt: {
       if (!nurLeitung()) break;
       const k = konkurrenz();
       const s = k && typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
-      if (!k || !s || z.abgeschlossen || istMannschaft(k) || !s.a || !s.b || s.gestrichen || s.gesperrt
+      if (!k || !s || z.abgeschlossen || z.tagEnde || istMannschaft(k) || !s.a || !s.b || s.gestrichen || s.gesperrt
           || !(s.ende || (s.status === 'gespielt' && s.eintrag)) || (s.eintrag && s.stand !== 'bestaetigt')) {
         warnen('Dieses Spiel kann nicht fortgesetzt werden.'); break;
       }
@@ -1797,11 +1826,16 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         warnen(`Das Spiel steht schon an Tisch ${s.tisch}.`);
         break;
       }
+      if (z.tagEnde) {
+        warnen('Der Turniertag ist beendet. Bitte zuerst den nächsten Turniertag starten.');
+        break;
+      }
       const tisch = zahl(d.tisch, 1, 200);
       if (tisch === undefined || tisch === null) {
         warnen('Tisch fehlt.');
         break;
       }
+      if (d.auto === true && z.tischAutomatikAus.includes(tisch)) { warnen('Die Automatik ist für diesen Tisch ausgeschaltet.'); break; }
       if (z.tischeGesperrt.includes(tisch)) {
         warnen(`Tisch ${tisch} ist gesperrt.`);
         break;
@@ -1821,7 +1855,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       // Mannschaften mit zwei Tischen je Begegnung: zweiter Tisch (frei, nicht gesperrt, nicht derselbe)
       const t2 = istMannschaft(k) && k.einst.zweiTische ? zahl(d.tisch2, 1, 200) : null;
       if (t2 !== undefined && t2 !== null) {
-        if (t2 === tisch || z.tischeGesperrt.includes(t2) || ausserhalb(t2) || laufend.some((x) => x.tisch === t2 || x.tisch2 === t2)) {
+        if (t2 === tisch || (d.auto === true && z.tischAutomatikAus.includes(t2)) || z.tischeGesperrt.includes(t2) || ausserhalb(t2) || laufend.some((x) => x.tisch === t2 || x.tisch2 === t2)) {
           warnen(`Tisch ${t2} ist nicht frei.`);
           break;
         }

@@ -51,7 +51,7 @@ class Lauf {
    */
   schritt(z: TurnierZustand, ich: string | null, eintragen: Eintragen) {
     const g = geraetVon(this.turnier);
-    if (!g.automatisch || z.abgeschlossen) return;
+    if (!g.automatisch || z.abgeschlossen || z.tagEnde) return;
     const t = Date.now();
     for (const [k, u] of this.unterwegs) {
       const [kid, sid] = k.split('/');

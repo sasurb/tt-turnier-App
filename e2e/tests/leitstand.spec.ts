@@ -216,15 +216,20 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await layoutPruefen(page, ls);
   await bild(page, '73-leitstand-pause');
 
-  // Automatik an: Tisch 4 (Damen) nimmt das einzige spielbare Damen-Spiel (ohne Eva), die übrigen Tische Herren
+  // Tisch 1 bleibt für manuelle Aufrufe frei, während Tisch 4 das spielbare Damenspiel automatisch erhält.
+  const tisch1Automatik = ls.getByRole('checkbox', { name: 'Automatik für Tisch 1' });
+  await tisch1Automatik.uncheck();
   await page.getByTestId('ls-automatik').click();
   await expect(page.getByTestId('ls-automatik')).toHaveAttribute('aria-pressed', 'true');
   await expect(t4).toHaveClass(/\bauf\b/);
+  await expect(t1).toHaveClass(/\bfrei\b/);
   await expect(t4).toContainText('Frida F.');
   await expect(t4).toContainText('Gesa G.');
   await expect(page.getByTestId('ls-tischzahlen')).toHaveText(/aufgerufen/);
   await page.getByTestId('ls-automatik').click();
   await expect(page.getByTestId('ls-automatik')).toHaveAttribute('aria-pressed', 'false');
+
+  await tisch1Automatik.check();
 
   // Pause per × beenden
   await liste.locator('.sp').filter({ hasText: 'Eva E.' }).getByRole('button', { name: 'Pause von Eva Ehlers beenden' }).click();

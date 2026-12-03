@@ -28,7 +28,7 @@
   import TischFlaeche from './TischFlaeche.svelte';
   import { automatik, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { alsEineAktion } from '../../aktion';
-  import { dauerText, filtern, kategorienVon, kontext, kurzNamenVon, mindestpauseWahl, seitenWartezeit, spaltenVerteilen, vereinVon, wartezeitBei, zeilenVon, type Sortierung } from '../../spielerliste';
+  import { dauerText, filtern, kategorienVon, kontext, kurzNamenVon, mindestpauseWahl, seitenWartezeit, spaltenVerteilen, vereinVon, zeilenVon, type Sortierung } from '../../spielerliste';
   import Hilfe from '../Hilfe.svelte';
   import SpielerFilter from '../SpielerFilter.svelte';
   import PlanenDialog from './PlanenDialog.svelte';
@@ -264,13 +264,26 @@
   function paarText(s: Spiel): string {
     return `${seiteText(s, 'a').name} – ${seiteText(s, 'b').name}`;
   }
-  /** Ab 0.27: Wartezeit je Seite; angezeigt nur bei der Seite, die länger wartet */
-  function wartenVon(s: Spiel): { wa: number; wb: number; bei: { a: boolean; b: boolean } } {
-    const k = z.konkurrenzen[s.konkurrenz]!;
-    const wa = seitenWartezeit(spielerVon(k, s.a), warten);
-    const wb = seitenWartezeit(spielerVon(k, s.b), warten);
-    return { wa, wb, bei: wartezeitBei(wa, wb) };
+  function warteKennung(s: Spiel, seite: 'a' | 'b') {
+    return `${s.konkurrenz}/${s.id}/${seite}`;
   }
+  const wartendeSeiten = $derived.by(() => {
+    if (!warten.size) return new Map<string, number>();
+    const seiten = new Map<string, { zeile: string; minuten: number }>();
+    for (const { spiel } of anstehend) {
+      const k = z.konkurrenzen[spiel.konkurrenz]!;
+      for (const seite of SEITEN) {
+        const ids = spielerVon(k, spiel[seite]);
+        if (!ids.length || ids.some(id => amTisch.has(id))) continue;
+        const key = ids.slice().sort().join('/');
+        if (!seiten.has(key)) seiten.set(key, { zeile: warteKennung(spiel, seite), minuten: seitenWartezeit(ids, warten) });
+      }
+    }
+    const werte = [...seiten.values()].sort((a, b) => b.minuten - a.minuten);
+    return new Map(werte.slice(0, Math.ceil(werte.length / 4)).map(x => [x.zeile, x.minuten]));
+  });
+  const laengsteWartezeiten = $derived(new Set(listeSpieler.filter(id => !amTisch.has(id) && warten.has(id))
+    .sort((a, b) => warten.get(b)! - warten.get(a)!).slice(0, 5)));
   function wartezeitText(w: number): string {
     return w === Infinity ? T.leitstand.wartezeitNie : dauerText(w);
   }
@@ -431,7 +444,27 @@
     if (a.ab) return { text: T.leitstand.grundAb(a.ab), art: 'hinweis' };
     return null;
   }
-  const gesperrtFuerAufruf = (a: Anstehend) => a.pausiert.length > 0 || a.wartetAuf.length > 0 || (!!ich && [...spielerVon(z.konkurrenzen[a.spiel.konkurrenz]!, a.spiel.a), ...spielerVon(z.konkurrenzen[a.spiel.konkurrenz]!, a.spiel.b)].includes(ich));
+  const gesperrtFuerAufruf = (a: Anstehend) => !!z.tagEnde || a.pausiert.length > 0 || a.wartetAuf.length > 0 || (!!ich && [...spielerVon(z.konkurrenzen[a.spiel.konkurrenz]!, a.spiel.a), ...spielerVon(z.konkurrenzen[a.spiel.konkurrenz]!, a.spiel.b)].includes(ich));
+  const manuelleAuswahl = $derived(anstehend.filter(a => a.bereit && !gesperrtFuerAufruf(a)));
+  function spieleFuerTisch(nr: number): Anstehend[] {
+    return manuelleAuswahl.filter(a => !a.spiel.plan?.tisch || a.spiel.plan.tisch === nr);
+  }
+  function spielwahlText(s: Spiel): string {
+    const k = z.konkurrenzen[s.konkurrenz]!;
+    const seiten = SEITEN.map(seite => spielerVon(k, s[seite]).map(id => {
+      const p = z.spieler[id];
+      return p ? [spielerName(p), p.verein].filter(Boolean).join(' · ') : '';
+    }).filter(Boolean).join(' / '));
+    return `${kuerzelVon(k.einst)} · ${seiten.join(' – ')}`;
+  }
+  async function turniertagUmschalten() {
+    const starten = !!z.tagEnde;
+    if (!starten && !confirm('Turniertag beenden? Neue Spiele können erst am nächsten Turniertag wieder aufgerufen werden.')) return;
+    if (await senden(ART.turnierDaten, { turniertag: starten ? 'starten' : 'beenden' })) {
+      melden(starten ? 'Der nächste Turniertag läuft.' : 'Der Turniertag ist beendet.');
+    }
+  }
+
   function tischOptionen(k: KonkurrenzZustand): { wert: number; text: string }[] {
     const aus: { wert: number; text: string }[] = [];
     for (const t of tischListe) {
@@ -445,6 +478,7 @@
 
   /** Spiel an einen Tisch: frei → aufrufen; aufgerufen (nicht gestartet) → Aufruf ersetzen; läuft → Hinweis */
   async function zuweisen(s: Spiel, nr: number) {
+    if (z.tagEnde) return melden('Der Turniertag ist beendet.');
     const t = tischListe.find((x) => x.nr === nr);
     if (!t) return;
     if (t.gesperrt) return melden(T.leitstand.tischGesperrt(nr));
@@ -560,6 +594,11 @@
           </button>
           <Hilfe text={T.leitstand.automatikHilfe} />
         </div>
+      {/if}
+      {#if leitung}
+        <button type="button" class="kopf-knopf" onclick={turniertagUmschalten} disabled={!z.tagEnde && laufend.length > 0}>
+          {z.tagEnde ? 'Nächsten Turniertag starten' : 'Turniertag beenden'}
+        </button>
       {:else if geraet.automatisch}
         <span class="marke-auto">{T.leitstand.automatik}: {T.leitstand.automatikAn}</span>
       {/if}
@@ -704,7 +743,7 @@
                         <span class="chip" class:lauf={!!sp.gestartet} class:auf={!sp.gestartet}>{sp.gestartet ? T.leitstand.chipSpielt(sp.tisch!) : T.leitstand.chipAufgerufen(sp.tisch!)}</span>
                       {:else if pause}
                         <span class="chip pause">{T.leitstand.chipPause(uhrzeitText(Date.parse(z.pausen[id]!)), Math.max(1, Math.ceil((Date.parse(z.pausen[id]!) - jetzt) / 60_000)))}</span>
-                      {:else if w !== undefined}
+                      {:else if w !== undefined && laengsteWartezeiten.has(id)}
                         <span class="chip leise-chip">{T.leitstand.chipWartet(dauerText(w))}</span>
                       {/if}
                     </span>
@@ -811,6 +850,7 @@
               <li class="luecke" aria-hidden="true"></li>
             {:else}
             {@const s = t.spiel}
+            {@const zurWahl = !s && !t.gesperrt ? spieleFuerTisch(t.nr) : []}
             {@const zst = t.gesperrt ? 'gesperrt' : !s ? 'frei' : s.gestartet ? 'lauf' : 'auf'}
             {@const eigen = tischKonkurrenzVon(z, t.nr)}
             {@const eigenK = eigen ? z.konkurrenzen[eigen]! : null}
@@ -876,8 +916,27 @@
                 {:else if zst === 'frei'}
                   <span class="frei-text">{T.leitstand.wartetAuf(eigenK?.einst.name ?? null)}</span>
                   <span class="klein-hinweis">{T.leitstand.hierherZiehen}</span>
+                  <select class="frei-auswahl" value="" disabled={!zurWahl.length} aria-label="Spiel wählen für Tisch {t.nr}"
+                    data-testid="ls-tisch-spielwahl-{t.nr}"
+                    onchange={(e) => {
+                      const a = zurWahl.find(a => `${a.spiel.konkurrenz}/${a.spiel.id}` === e.currentTarget.value);
+                      e.currentTarget.value = '';
+                      if (a) void zuweisen(a.spiel, t.nr);
+                    }}>
+                    <option value="">Spiel wählen</option>
+                    {#each zurWahl as a (a.spiel.konkurrenz + '/' + a.spiel.id)}
+                      <option value={a.spiel.konkurrenz + '/' + a.spiel.id}>{spielwahlText(a.spiel)}</option>
+                    {/each}
+                  </select>
                 {:else if leitung}
                   <button class="zweit" onclick={() => freigeben(t.nr)}>{T.leitstand.freigeben}</button>
+                {/if}
+                {#if leitung}
+                  <label class="tisch-auto">
+                    <input type="checkbox" checked={!z.tischAutomatikAus.includes(t.nr)} aria-label="Automatik für Tisch {t.nr}"
+                      onchange={(e) => void senden(ART.turnierDaten, { autoTisch: t.nr, autoAktiv: e.currentTarget.checked })} />
+                    Automatik
+                  </label>
                 {/if}
               </div>
             </li>
@@ -918,7 +977,8 @@
                     {@const gesperrt = gesperrtFuerAufruf(a)}
                     {@const xa = seiteText(a.spiel, 'a')}
                     {@const xb = seiteText(a.spiel, 'b')}
-                    {@const wz = wartenVon(a.spiel)}
+                    {@const wa = wartendeSeiten.get(warteKennung(a.spiel, 'a'))}
+                    {@const wb = wartendeSeiten.get(warteKennung(a.spiel, 'b'))}
                     {@const pz = planZeile(a.spiel)}
                     <li class="spiel" class:pause={grund?.art === 'pause'} class:belegt={grund?.art === 'tisch'} class:gezogen={ziehen?.spiel === a.spiel} data-testid="ls-spiel">
                       <div class="spiel-oben">
@@ -935,8 +995,8 @@
                         {/if}
                         <div class="spiel-text">
                           <span class="klein-titel">{rundeVon(sp.k, a.spiel)}</span>
-                          <span class="seite"><i style="background:{xa.farbe}"></i><span class="nm">{xa.name}</span>{#if xa.verein}<small>{xa.verein}</small>{/if}{#if wz.bei.a}<span class="wz" title={T.leitstand.wartezeitAria(xa.name, wartezeitText(wz.wa))} aria-label={T.leitstand.wartezeitAria(xa.name, wartezeitText(wz.wa))} data-testid="ls-wartezeit">{wartezeitText(wz.wa)}</span>{/if}</span>
-                          <span class="seite"><i style="background:{xb.farbe}"></i><span class="nm">{xb.name}</span>{#if xb.verein}<small>{xb.verein}</small>{/if}{#if wz.bei.b}<span class="wz" title={T.leitstand.wartezeitAria(xb.name, wartezeitText(wz.wb))} aria-label={T.leitstand.wartezeitAria(xb.name, wartezeitText(wz.wb))} data-testid="ls-wartezeit">{wartezeitText(wz.wb)}</span>{/if}</span>
+                          <span class="seite"><i style="background:{xa.farbe}"></i><span class="nm">{xa.name}</span>{#if xa.verein}<small>{xa.verein}</small>{/if}{#if wa !== undefined}<span class="wz" title={T.leitstand.wartezeitAria(xa.name, wartezeitText(wa))} aria-label={T.leitstand.wartezeitAria(xa.name, wartezeitText(wa))} data-testid="ls-wartezeit">{wartezeitText(wa)}</span>{/if}</span>
+                          <span class="seite"><i style="background:{xb.farbe}"></i><span class="nm">{xb.name}</span>{#if xb.verein}<small>{xb.verein}</small>{/if}{#if wb !== undefined}<span class="wz" title={T.leitstand.wartezeitAria(xb.name, wartezeitText(wb))} aria-label={T.leitstand.wartezeitAria(xb.name, wartezeitText(wb))} data-testid="ls-wartezeit">{wartezeitText(wb)}</span>{/if}</span>
                           {#if pz}<span class="plan-zeile" data-testid="ls-plan">{pz}</span>{/if}
                         </div>
                       </div>
@@ -1161,6 +1221,9 @@
   .kwahl:focus-within { outline: 3px solid #1d4ed8; outline-offset: 2px; }
   .kwahl select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
   .kkurz { min-height: 28px; display: flex; align-items: center; font-size: 0.8rem; font-weight: 800; padding: 0 6px; border-radius: 6px; border: 2px solid currentColor; }
+  .frei-auswahl { margin: auto 0 0 auto; max-width: 100%; padding: 4px; min-height: 44px; }
+  .tisch-auto { display: flex; gap: .3rem; align-items: center; margin: 0; min-height: 44px; font-size: .75rem; }
+  .tisch-auto input { width: 21px; height: 21px; min-height: 0; }
   .koerper { flex: 1; min-width: 0; padding: 4px 6px 6px; display: flex; flex-direction: column; gap: 3px; container-type: inline-size; }
   .status { display: flex; align-items: center; flex-wrap: wrap; gap: 0 5px; min-height: 20px; font-size: 0.82rem; font-weight: 800; color: var(--status); }
   .k-inhalt { display: flex; flex-direction: column; gap: 6px; flex: 1; }
