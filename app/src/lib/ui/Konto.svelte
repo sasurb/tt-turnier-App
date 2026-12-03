@@ -128,7 +128,6 @@
 <style>
   .verwaltungs-kopf :is(a.knopf) { max-width: 100%; white-space: normal; }
   .verwaltungs-raster summary { flex-wrap: wrap; }
-  .verwaltungs-raster summary > .leise { min-width: 0; overflow-wrap: anywhere; }
   .verwaltungs-raster :is(button, a.knopf) { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
   .profil-name strong { font-size: clamp(1.2rem, 3vw, 1.65rem); }
   .unten { margin: 10px 0 0; }
