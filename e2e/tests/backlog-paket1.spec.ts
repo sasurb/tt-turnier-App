@@ -27,6 +27,8 @@ test('Backlog 1: drei Spieler desselben Vereins, dann Vereinswechsel im Turnier-
   const liste = page.getByTestId('pool-liste');
   await serie.check();
   await club.fill(verein);
+  await page.getByLabel('Vereinskürzel (max. 5 Zeichen)').fill('TEST');
+  await page.getByLabel('Vereinsfarbe').selectOption('#be185d');
   for (const name of ['Anna', 'Ben', 'Cem']) {
     await vor.fill(name);
     await nach.fill('Backlogtest');
@@ -37,6 +39,8 @@ test('Backlog 1: drei Spieler desselben Vereins, dann Vereinswechsel im Turnier-
     await expect(nach).toHaveValue('');
     await expect(ttr).toHaveValue('');
     await expect(club).toHaveValue(verein);
+    await expect(page.getByLabel('Vereinskürzel (max. 5 Zeichen)')).toHaveValue('TEST');
+    await expect(page.getByLabel('Vereinsfarbe')).toHaveValue('#be185d');
     await expect(vor).toBeFocused();
     await expect(serie).toBeChecked();
   }
@@ -52,3 +56,4 @@ test('Backlog 1: drei Spieler desselben Vereins, dann Vereinswechsel im Turnier-
     await expect(liste.locator('li').filter({ hasText: name + ' Backlogtest' }).filter({ hasText: verein })).toContainText('TTR 1200');
   }
 });
+

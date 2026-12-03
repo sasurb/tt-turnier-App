@@ -13,6 +13,8 @@
   import { hobbyStufe } from '../../engine/stufen';
   import { imPool, pool, poolLaden, poolSpeichern } from '../../pool.svelte';
   import { klassenLaden } from '../../klassen.svelte';
+  import { vereinsVorgaben } from '../../vereine';
+  import { vorgabeFuer, type VereinsVorgabe } from '../../engine/vereinsvorgabe';
   import { anzeigeName, filtern, kategorienVon, kontext, zeilenVon, type Sortierung } from '../../spielerliste';
   import Hilfe from '../Hilfe.svelte';
   import SpielerFilter from '../SpielerFilter.svelte';
@@ -114,6 +116,8 @@
         const p = pool.liste.find((x) => x.id === pid);
         if (!p || imTurnier.has(p.id)) continue;
         const id = kurzId();
+        const v = vorgabeFuer(vereinsVorgaben(), p.verein);
+        if (!vorgabeFuer(z.vereinsvorgaben ?? [], p.verein) && v && !(z.vereinsvorgaben ?? []).some(x => x.kurz === v.kurz)) await vereinInsTurnier(v);
         await eintragen(ART.spielerAngelegt, { id, ...fuersTurnier({ ...p, pool: p.id }) });
         await melden(id);
         n++;
@@ -124,7 +128,14 @@
     modus = '';
   }
 
-  async function neuAnlegen(d: SpielerDaten, inPool: boolean) {
+  async function vereinInsTurnier(v?: VereinsVorgabe) {
+    if (!v) return;
+    const alt = vorgabeFuer(z.vereinsvorgaben ?? [], v.verein);
+    if (alt?.kurz === v.kurz && alt.farbe === v.farbe) return;
+    await eintragen(ART.turnierDaten, { vereinsvorgabe: v });
+  }
+
+  async function neuAnlegen(d: SpielerDaten, inPool: boolean, _weiterer: boolean, v?: VereinsVorgabe) {
     if (z.spielerReihe.some((id) => {
       const s = z.spieler[id]!;
       return s.vorname.toLowerCase() === d.vorname.toLowerCase() && s.nachname.toLowerCase() === d.nachname.toLowerCase() && s.verein.toLowerCase() === d.verein.toLowerCase();
@@ -137,6 +148,7 @@
     }
     const id = kurzId();
     await alsEineAktion(async () => {
+      await vereinInsTurnier(v);
       await eintragen(ART.spielerAngelegt, { id, ...fuersTurnier({ ...d, pool: poolId }) });
       await melden(id);
     });
@@ -144,14 +156,17 @@
   }
 
   /** Nur geänderte Felder senden: so überschreibt eine Bearbeitung nie Angaben, die das Gerät gar nicht kennt */
-  async function aendern(id: string, d: SpielerDaten) {
+  async function aendern(id: string, d: SpielerDaten, v?: VereinsVorgabe) {
     const alt = z.spieler[id]!;
     const neu = fuersTurnier({ ...d, pool: alt.pool });
     const geaendert: Record<string, unknown> = Object.fromEntries(Object.entries(neu).filter(([f, v]) => (alt as unknown as Record<string, unknown>)[f] !== v && !(v === null && (alt as unknown as Record<string, unknown>)[f] === undefined)));
     const geschaetzt = !!neu.ttrGeschaetzt;
     if (geschaetzt !== !!alt.ttrGeschaetzt) geaendert.ttrGeschaetzt = geschaetzt;
     else delete geaendert.ttrGeschaetzt;
-    if (Object.keys(geaendert).length) await eintragen(ART.spielerGeaendert, { id, ...geaendert });
+    await alsEineAktion(async () => {
+      await vereinInsTurnier(v);
+      if (Object.keys(geaendert).length) await eintragen(ART.spielerGeaendert, { id, ...geaendert });
+    });
     bearbeite = null;
   }
 
@@ -232,14 +247,14 @@
       {/if}
     </div>
   {:else if modus === 'neu'}
-    <SpielerForm angaben={z.angaben} mitPool {vereine} andere={z.spielerReihe.map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} knopf={T.tspieler.hinzufuegen} speichern={neuAnlegen} abbrechen={() => (modus = '')} />
+    <SpielerForm turnierVorgaben={z.vereinsvorgaben ?? []} angaben={z.angaben} mitPool {vereine} andere={z.spielerReihe.map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} knopf={T.tspieler.hinzufuegen} speichern={neuAnlegen} abbrechen={() => (modus = '')} />
   {/if}
 
   {#if bearbeite && z.spieler[bearbeite]}
     {@const id = bearbeite}
     <div class="bearbeiten" data-testid="spieler-bearbeiten">
       <h3>{T.tspieler.bearbeitenTitel(spielerName(z.spieler[id]))}</h3>
-      <SpielerForm angaben={z.angaben} {vereine} andere={z.spielerReihe.filter((x) => x !== id).map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} start={z.spieler[id]!} knopf={T.tspieler.speichern} speichern={(d) => aendern(id, d)} abbrechen={() => (bearbeite = null)} />
+      <SpielerForm turnierVorgaben={z.vereinsvorgaben ?? []} angaben={z.angaben} {vereine} andere={z.spielerReihe.filter((x) => x !== id).map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} start={z.spieler[id]!} knopf={T.tspieler.speichern} speichern={(d, _pool, _weiterer, v) => aendern(id, d, v)} abbrechen={() => (bearbeite = null)} />
     </div>
   {/if}
 

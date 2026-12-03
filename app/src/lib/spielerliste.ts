@@ -4,6 +4,7 @@
  * Reine Funktionen ohne Oberfläche, damit beide Listen gleich sortieren und filtern.
  */
 import { T } from './texte';
+import { VEREINSFARBEN, freiesVereinskuerzel, vorgabeFuer } from './engine/vereinsvorgabe';
 import { gruppenName, kuerzelVon, spielerName, type SpielerDaten } from './engine/modell';
 import { spielerVon, type TurnierZustand } from './engine/zustand';
 
@@ -11,7 +12,7 @@ export type Sortierung = 'gruppe' | 'klasse' | 'verein' | 'name';
 export const SORTIERUNGEN: readonly Sortierung[] = ['gruppe', 'klasse', 'verein', 'name'];
 
 /** Feste Farben mit genug Kontrast zu weißer Schrift (auch im dunklen Modus und bei Sonnenlicht) */
-export const FARBEN = ['#1d4ed8', '#6d28d9', '#0f766e', '#be185d', '#92400e', '#334155', '#0e7490', '#a21caf'] as const;
+export const FARBEN = VEREINSFARBEN;
 export const FARBE_OHNE = '#94a3b8';
 
 export interface VereinInfo {
@@ -24,10 +25,16 @@ export function vereinKuerzel(z: TurnierZustand): Map<string, VereinInfo> {
   const namen = [...new Set(z.spielerReihe.map((id) => (z.spieler[id]?.verein ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   const aus = new Map<string, VereinInfo>();
   const vergeben = new Set<string>();
+  // Festgelegte Kürzel haben Vorrang vor automatisch gebildeten Kürzeln.
+  namen.forEach(v => {
+    const vorgabe = vorgabeFuer(z.vereinsvorgaben ?? [], v);
+    if (!vorgabe) return;
+    aus.set(v, { kurz: vorgabe.kurz, farbe: vorgabe.farbe });
+    vergeben.add(vorgabe.kurz);
+  });
   namen.forEach((v, i) => {
-    const wort = v.split(/[\s.\-/]+/).filter((w) => /\p{L}/u.test(w)).sort((a, b) => b.length - a.length)[0] ?? v;
-    let kurz = wort.slice(0, 3).toUpperCase();
-    for (let n = 2; vergeben.has(kurz); n++) kurz = `${wort.slice(0, 3).toUpperCase()}${n}`;
+    if (aus.has(v)) return;
+    const kurz = freiesVereinskuerzel(v, vergeben);
     vergeben.add(kurz);
     aus.set(v, { kurz, farbe: FARBEN[i % FARBEN.length]! });
   });

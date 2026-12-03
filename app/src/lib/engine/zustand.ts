@@ -1,4 +1,5 @@
 import { T } from '../texte';
+import { vereinsVorgabeLesen, vorgabeErsetzen, type VereinsVorgabe } from './vereinsvorgabe';
 import { praemieLesen, type Auszahlung } from './praemie';
 import { ALLE_AUFGABEN, ART, HELFER_STANDARD, ID_MUSTER, PAUSE_MAX_MINUTEN, PAUSE_MAX_SPIELER, UST_SAETZE, type Aufgabe, type Autor, type KasseEinstellungen, type NamenFuerZuschauer } from '@shared/protokoll';
 import type { LokalesEreignis } from './typen';
@@ -85,6 +86,7 @@ export interface TurnierZustand {
   pausen: Record<string, string>;
   /** Angaben neben Name und Verein, die im Turnier geführt werden */
   angaben: Angabe[];
+  vereinsvorgaben?: VereinsVorgabe[];
   /** Welche Stände alle sehen dürfen (Konkurrenzen können abweichen) */
   veroeffentlichung: Veroeffentlichung;
   /** Wie Zuschauer (ohne Kennung, Live-Anzeige) Spielernamen sehen: voll oder „Max M.“ */
@@ -169,6 +171,7 @@ export function leererZustand(): TurnierZustand {
     tischKonkurrenz: leer(),
     pausen: leer(),
     angaben: [...STANDARD_ANGABEN],
+    vereinsvorgaben: [],
     veroeffentlichung: { ...ALLES_OEFFENTLICH },
     namen: 'voll',
     pause: 0,
@@ -1065,6 +1068,10 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
 
     case ART.turnierDaten: {
       if (!nurLeitung()) break;
+      if ('vereinsvorgabe' in d) {
+        const v = vereinsVorgabeLesen(d.vereinsvorgabe);
+        if (v) z.vereinsvorgaben = vorgabeErsetzen(z.vereinsvorgaben ?? [], v);
+      }
       if (d.enddatum === null || (typeof d.enddatum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.enddatum) && Number.isFinite(Date.parse(d.enddatum)) && new Date(d.enddatum).toISOString().startsWith(d.enddatum) && (!z.datum || d.enddatum >= z.datum))) z.enddatum = d.enddatum;
       const ort = text(d.ort, 120);
       if (ort !== undefined) z.ort = ort;
