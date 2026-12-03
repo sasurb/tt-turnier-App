@@ -37,7 +37,7 @@
   /** Neuer Spieler (kein Bearbeiten): nach dem Speichern leeren, damit gleich der nächste folgen kann */
   // svelte-ignore state_referenced_locally
   const neu = !start.vorname && !start.nachname;
-  function leer(verein = '') {
+  function leer(verein = start.verein ?? '') {
     return {
       vorname: start.vorname ?? '',
       nachname: start.nachname ?? '',
@@ -50,7 +50,7 @@
       begleitung: !!start.begleitung,
     };
   }
-  let d = $state(leer(start.verein ?? ''));
+  let d = $state(leer());
   let eigeneVorgabe = $state<VereinsVorgabe | null>(null);
   const farbnamen = ['Blau', 'Violett', 'Türkis', 'Pink', 'Braun', 'Schiefer', 'Petrol', 'Magenta'];
   const standardVorgabe = $derived.by(() => {
