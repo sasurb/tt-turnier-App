@@ -992,7 +992,7 @@ export function nachTurnierende(enddatum: string | null, zeit: string): boolean 
 }
 
 export function fristgebundeneAktion(art: string): boolean {
-  return art === ART.spielErgebnis || art === ART.spielAufgerufen || art === ART.phaseGestartet;
+  return art === ART.spielErgebnis || art === ART.stationErgebnis || art === ART.stationPause || art === ART.spielAufgerufen || art === ART.phaseGestartet;
 }
 
 /* ---------------- Ereignisse anwenden ---------------- */
@@ -1584,6 +1584,20 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       z.tischKonkurrenz[String(nr)] = d.konkurrenz;
       break;
     }
+    case ART.stationPause: {
+      if (e.autor?.rolle !== 'helfer' || !aufgaben.includes('aufruf') || z.abgeschlossen) { warnen('Pause nicht zulässig.'); break; }
+      const id = Array.isArray(d.spieler) && d.spieler.length === 1 && typeof d.spieler[0] === 'string' ? d.spieler[0] : null;
+      const von = Date.parse(e.zeit);
+      const bis = typeof d.bis === 'string' ? Date.parse(d.bis) : NaN;
+      if (!id || !z.spieler[id] || z.spieler[id].begleitung || !Number.isFinite(von) || !Number.isFinite(bis)
+          || bis <= von || bis - von > PAUSE_MAX_MINUTEN * 60_000 || zukunftsZeit(e)) { warnen('Pausenmeldung ungültig.'); break; }
+      if (inPause(z, id, von)) { warnen('Es läuft bereits eine Pause.'); break; }
+      if (alleOffenenAufgerufenen(z).some(s => { const k = z.konkurrenzen[s.konkurrenz]; return !!k && (spielerVon(k,s.a).includes(id) || spielerVon(k,s.b).includes(id)); })) {
+        warnen('Du bist bereits aufgerufen. Bitte wende dich an die Turnierleitung.'); break;
+      }
+      z.pausen[id] = new Date(bis).toISOString();
+      break;
+    }
     case ART.spielerPause:
     case ART.spielerPauseEnde: {
       if (!aufgaben.includes('aufruf')) {
@@ -1772,6 +1786,21 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       break;
     }
 
+    case ART.stationErgebnis: {
+      const k = konkurrenz();
+      if (!k) break;
+      const s = typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
+      if (e.autor?.rolle !== 'helfer' || !aufgaben.includes('ergebnisse') || z.abgeschlossen || !s || istMannschaft(k)
+          || s.status !== 'offen' || s.tisch === null || !s.gestartet || s.eintrag || s.a !== d.a || s.b !== d.b
+          || typeof d.spielerA !== 'string' || typeof d.spielerB !== 'string' || d.spielerA === d.spielerB
+          || !spielerVon(k,s.a).includes(d.spielerA) || !spielerVon(k,s.b).includes(d.spielerB)) {
+        warnen('Das Spiel ist nicht mehr offen oder die beiden Kennungen passen nicht zu den Spielseiten.'); break;
+      }
+      const f = spielEreignis(z,k,s,{ ...e, art: ART.spielErgebnis },d,false,aufgaben);
+      if (f) warnen(f);
+      statusAktualisieren(k);
+      break;
+    }
     case ART.spielErgebnis:
     case ART.spielBestaetigt:
     case ART.spielAngefochten:

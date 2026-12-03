@@ -312,7 +312,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     }
 
     private Object route(String schluessel, Anf a) {
-        if (a.token != null && a.token.startsWith("st-") && !Arrays.asList("GET station.status", "POST station.beenden").contains(schluessel)) {
+        if (a.token != null && a.token.startsWith("st-") && !Arrays.asList("GET station.status", "GET station.ereignisse", "POST station.pruefen", "POST station.melden", "POST station.beenden").contains(schluessel)) {
             throw new ApiFehler("keine_berechtigung", "Im Stationsmodus ist diese Funktion gesperrt.");
         }
         switch (schluessel) {
@@ -325,6 +325,9 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             case "POST turnier.zugang": return turnierZugang(a, null);
             case "POST station.oeffnen": return turnierZugang(a, "oeffnen");
             case "GET station.status": return stationStatus(a);
+            case "GET station.ereignisse": return stationEreignisse(a);
+            case "POST station.pruefen": return stationSpieler(a, Json.alsText(a.rumpf.get("code")));
+            case "POST station.melden": return stationMelden(a);
             case "POST station.beenden": return turnierZugang(a, "beenden");
             case "GET turnier.einstellungen": return einstellungen(turnierLaden(a.q("id"), a), a);
             case "POST turnier.einstellungen": return einstellungenSetzen(a);
@@ -954,6 +957,10 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             versucheLoeschen(schluessel);
             String rolle = (String) c.get("rolle");
             boolean helfer = "spieler".equals(rolle) && wahr(c.get("helfer"));
+            if ("spieler".equals(station)) {
+                if (!"spieler".equals(rolle)) throw new ApiFehler("keine_berechtigung", "Eine Spielerkennung ist erforderlich.");
+                return Json.obj("spieler", c.get("bezug"));
+            }
             if (station != null) {
                 List<Object> aufgaben = "helfer".equals(rolle) ? aufgabenLesen(c.get("aufgaben")) : Collections.emptyList();
                 boolean darf = "leitung".equals(rolle) || ("helfer".equals(rolle) && ("beenden".equals(station)
@@ -978,6 +985,92 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             }
             if ("helfer".equals(rolle)) aus.put("aufgaben", aufgabenLesen(c.get("aufgaben")));
             return aus;
+        }
+    }
+
+    private Map<String, Object> stationEreignisse(Anf a) {
+        Map<String, Object> s = stationSitzung(a);
+        if (!Objects.equals(a.q("turnier"), s.get("turnier"))) throw new ApiFehler("keine_berechtigung", "Falsches Turnier.");
+        return abholen(a);
+    }
+
+    private Map<String, Object> stationSpieler(Anf a, String code) {
+        Map<String, Object> s = stationSitzung(a);
+        return turnierZugang(new Anf(a.http, "station.pruefen", Json.obj("turnier", s.get("turnier"), "code", code), a.token), "spieler");
+    }
+
+    private static Map<String, Object> stationPunkte(Object roh) {
+        Map<String, Object> d = Json.alsObjekt(roh);
+        if (d == null || d.size() != 1) throw new ApiFehler("ungueltig", "Bitte Satzpunkte oder Satzstand eingeben.");
+        boolean stand = d.containsKey("stand");
+        List<Object> paare = stand ? Collections.singletonList(d.get("stand")) : Json.alsListe(d.get("saetze"));
+        if (paare == null || paare.isEmpty() || paare.size() > 9) throw new ApiFehler("ungueltig", "Ungültige Satzzahl.");
+        for (Object o : paare) {
+            List<Object> paar = Json.alsListe(o);
+            if (paar == null || paar.size() != 2) throw new ApiFehler("ungueltig", "Ungültige Satzpunkte.");
+            for (Object x : paar) {
+                Long n = Json.alsGanzzahl(x);
+                if (n == null || n < 0 || n > 999) throw new ApiFehler("ungueltig", "Ungültige Satzpunkte.");
+            }
+        }
+        return stand ? Json.obj("stand", paare.get(0)) : Json.obj("saetze", paare);
+    }
+
+    private Map<String, Object> stationMelden(Anf a) {
+        Map<String, Object> s = stationSitzung(a);
+        Speicher.Turnier t = turnierLaden((String) s.get("turnier"), a);
+        Map<String, Object> r = a.rumpf;
+        String id = Json.alsText(r.get("id"));
+        Long erwartet = Json.alsGanzzahl(r.get("seq"));
+        if (id == null || !id.matches("^st-[a-f0-9]{32}$") || erwartet == null || erwartet < 0)
+            throw new ApiFehler("ungueltig", "Ungültige Meldungskennung oder Turnierstand.");
+        String codeA = Objects.toString(Json.alsText(r.get("codeA")), "").replaceAll("\\s+", "");
+        String codeB = Objects.toString(Json.alsText(r.get("codeB")), "").replaceAll("\\s+", "");
+        boolean pause = "station_pausenraum".equals(s.get("rolle"));
+        if (pause && !codeA.equals(codeB)) throw new ApiFehler("ungueltig", "Die beiden Kennungen stimmen nicht überein.");
+        String aId = (String) stationSpieler(a, codeA).get("spieler");
+        String bId = pause ? aId : (String) stationSpieler(a, codeB).get("spieler");
+        if (!pause && aId.equals(bId)) throw new ApiFehler("ungueltig", "Zwei verschiedene Spielerkennungen sind erforderlich.");
+        long j = jetzt();
+        String art = pause ? "station.pause" : "station.ergebnis";
+        Map<String, Object> daten;
+        if (pause) {
+            Long min = Json.alsGanzzahl(r.get("minuten"));
+            if (min == null || min < 1 || min > Math.min(120, Long.parseLong((String) s.get("bezug"))))
+                throw new ApiFehler("ungueltig", "Die Pause überschreitet die erlaubte Dauer.");
+            daten = Json.obj("spieler", Collections.singletonList(aId), "bis", iso(j + min * 60), "minuten", min);
+        } else {
+            for (String f : Arrays.asList("konkurrenz", "spiel", "a", "b")) {
+                String v = Json.alsText(r.get(f));
+                if (v == null || !v.matches("^[A-Za-z0-9_-]{1,64}$")) throw new ApiFehler("ungueltig", "Ungültige Spielkennung.");
+            }
+            daten = Json.obj("konkurrenz", r.get("konkurrenz"), "spiel", r.get("spiel"), "a", r.get("a"), "b", r.get("b"),
+                "spielerA", aId, "spielerB", bId, "ergebnis", stationPunkte(r.get("ergebnis")));
+        }
+        String geraet = "station-" + sha256(a.token).substring(0, 24);
+        synchronized (this) {
+            beschreibbar(t);
+            stationSitzung(a);
+            for (String[] paar : new String[][]{{codeA,aId},{codeB,bId}}) {
+                boolean gilt = t.codes.stream().anyMatch(x -> "spieler".equals(x.get("rolle")) && paar[1].equals(x.get("bezug"))
+                    && gleich(paar[0], String.valueOf(x.get("code"))) && !wahr(x.get("gesperrt")));
+                if (!gilt) throw new ApiFehler("keine_berechtigung", "Kennung nicht mehr gültig.");
+            }
+            Integer pos = t.index.get(id);
+            if (pos != null) {
+                Map<String, Object> alt = t.ereignisse.get(pos);
+                if (!geraet.equals(alt.get("geraet")) || !art.equals(alt.get("art"))) throw new ApiFehler("konflikt", "Meldungskennung bereits vergeben.");
+                return Json.obj("id", id, "seq", alt.get("seq"), "spieler", aId);
+            }
+            if (t.hoechsteSeq() != erwartet) throw new ApiFehler("konflikt", "Der Turnierstand hat sich geändert. Bitte erneut prüfen.");
+            if (t.ereignisse.size() >= MAX_JE_TURNIER) throw new ApiFehler("zu_gross", "Höchstzahl an Einträgen erreicht.");
+            long nr = t.hoechsteSeq() + 1;
+            Map<String, Object> e = Json.obj("id", id, "art", art, "daten", daten, "zeit", iso(j), "geraet", geraet, "seq", nr,
+                "empfangen", iso(j), "autor", Json.obj("rolle", "helfer", "name", pause ? "Pausenraum" : "Spielfeld",
+                "aufgaben", Collections.singletonList(pause ? "aufruf" : "ergebnisse")), "online", false);
+            speicher.ereignisseAnhaengen(t, Collections.singletonList(e));
+            t.aufnehmen(e);
+            return Json.obj("id", id, "seq", nr, "spieler", aId);
         }
     }
 
@@ -1464,6 +1557,10 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             // Kein Objekt: einzeln ablehnen wie PHP (vorher NullPointerException → ganze Sendung 500)
             if (roh == null) {
                 abgelehnt.add(Json.obj("id", "", "fehler", "ungueltig", "meldung", "Ereignis muss ein Objekt sein."));
+                continue;
+            }
+            if (roh.get("art") instanceof String && ((String) roh.get("art")).startsWith("station.")) {
+                abgelehnt.add(Json.obj("id", eid, "fehler", "keine_berechtigung", "meldung", "Stationsmeldungen nur über die Stations-API."));
                 continue;
             }
             if (erlaubt != null && !erlaubt.contains(roh.get("art"))) {
