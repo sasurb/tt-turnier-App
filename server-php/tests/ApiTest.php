@@ -642,6 +642,47 @@ $tokSp = $d['token'];
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $codes['h1']]);
 pruefe($s === 200 && $d['rolle'] === 'helfer', 'Zugang mit Helfer-Code');
 $tokH = $d['token'];
+
+// Separater Stationszugang – keinerlei normales Leitungs-/Spieler-Token.
+[$s, $d] = rufe($api, 'POST', 'station.oeffnen', ['turnier' => $tid, 'code' => $codes['sp1'], 'modus' => 'spielfeld']);
+pruefe($s === 403 && !isset($d['token']), 'Station: Spieler darf nicht freigeben');
+[$s, $d] = rufe($api, 'POST', 'station.oeffnen', ['turnier' => $tid, 'code' => $codes['h1'], 'modus' => 'spielfeld']);
+$station = $d['token'] ?? '';
+pruefe($s === 200 && preg_match('/^st-[a-f0-9]{64}$/D', $station) === 1 && !isset($d['rolle']) && !isset($d['name']), 'Station: Helfer erhält nur Stationstoken');
+[$s, $d] = rufe($api, 'GET', 'station.status', null, $station);
+pruefe($s === 200 && $d['turnier'] === $tid && $d['modus'] === 'spielfeld' && $d['maxPause'] === null, 'Station: gebundener Modus und Turnier');
+[$s] = rufe($api, 'GET', 'station.status', null, $tokH);
+pruefe($s === 401, 'Station: gewöhnliches Helfertoken ist kein Stationstoken');
+foreach (['codes', 'turnier', 'ich', 'events'] as $route) {
+    [$s] = rufe($api, 'GET', $route, null, $station, ['turnier' => $tid, 'id' => $tid]);
+    pruefe($s === 403, 'Station: allgemeine Route ' . $route . ' gesperrt');
+}
+[$s] = rufe($api, 'POST', 'events', ['ereignisse' => []], $station, ['turnier' => $tid]);
+pruefe($s === 403, 'Station: allgemeine Schreibroute gesperrt');
+[$s] = rufe($api, 'POST', 'logout', [], $station);
+pruefe($s === 403, 'Station: Abmeldung ohne Kennung gesperrt');
+[$s] = rufe($api, 'POST', 'station.beenden', ['turnier' => $tid, 'code' => '00000000'], $station);
+pruefe($s === 401, 'Station: falsche Kennung beendet nicht');
+[$s] = rufe($api, 'POST', 'station.beenden', ['turnier' => $tid, 'code' => $codes['sp1']], $station);
+pruefe($s === 403, 'Station: Spieler beendet nicht');
+[$s] = rufe($api, 'GET', 'station.status', null, $station);
+pruefe($s === 200, 'Station bleibt nach verweigertem Beenden aktiv');
+[$s, $d] = rufe($api, 'POST', 'station.beenden', ['turnier' => $tid, 'code' => $codes['h1']], $station);
+pruefe($s === 200 && ($d['ok'] ?? false) && !isset($d['token']), 'Station: Helfer beendet, kein normales Token');
+[$s] = rufe($api, 'GET', 'station.status', null, $station);
+pruefe($s === 401, 'Stationstoken widerrufen');
+[$s] = rufe($api, 'POST', 'station.oeffnen', ['turnier' => $tid, 'code' => $codes['h1'], 'modus' => 'pausenraum', 'maxPause' => 15]);
+pruefe($s === 403, 'Pausenstation: maximale Pause zunächst nur Leitung');
+[$s] = rufe($api, 'POST', 'station.oeffnen', ['turnier' => $tid, 'code' => $leitKennung, 'modus' => 'pausenraum', 'maxPause' => 0]);
+pruefe($s === 400, 'Pausenstation: ungültige Maximaldauer');
+[$s, $d] = rufe($api, 'POST', 'station.oeffnen', ['turnier' => $tid, 'code' => $leitKennung, 'modus' => 'pausenraum', 'maxPause' => 15]);
+$stationPause = $d['token'] ?? '';
+pruefe($s === 200 && $d['maxPause'] === 15, 'Pausenstation: Leitung setzt Maximaldauer');
+[$s, $d] = rufe($api, 'GET', 'station.status', null, $stationPause);
+pruefe($s === 200 && $d['modus'] === 'pausenraum' && $d['maxPause'] === 15, 'Pausenstation: Maximaldauer serverseitig gespeichert');
+[$s] = rufe($api, 'POST', 'station.beenden', ['turnier' => $tid, 'code' => $codes['h1']], $stationPause);
+pruefe($s === 200, 'Pausenstation: Helfer kann beenden');
+
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $leitKennung]);
 pruefe($s === 200 && $d['rolle'] === 'leitung' && $d['name'] === 'TTC Nord', 'Leitungskennung: Name vom Konto');
 [$s, $d] = rufe($api, 'GET', 'turnier', null, $tokSp, ['id' => $tid]);

@@ -9,6 +9,7 @@ import { ART } from '@shared/protokoll';
 import { Api } from './api';
 import { SpeicherImArbeitsspeicher } from './speicher';
 import { TurnierSitzung } from './turnier';
+import { stationIntegration } from './test/stationIntegration';
 
 // Umgebungsvariablen ohne Node-Typen lesen (die App selbst läuft im Browser)
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
@@ -83,5 +84,6 @@ describe.skipIf(!basis)('Integration mit echtem Server', () => {
     expect(await texte(b)).toEqual(await texte(a));
     // Zuschauer sehen keine Namen der Eintragenden (Datenschutz, ab 0.9)
     expect(await texte(zuschauer)).toEqual(['von A|', 'von B|']);
+    await stationIntegration(api,v.token);
   });
 });

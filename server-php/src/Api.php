@@ -205,6 +205,11 @@ final class Api
                 throw new ApiFehler('ungueltig', 'Der Inhalt der Anfrage ist kein gültiges JSON.');
             }
             $schluessel = $a->methode . ' ' . $a->route;
+            // Stationstokens sind absichtlich keine normalen Sitzungen. Auch künftig hinzugefügte
+            // Routen sind standardmäßig gesperrt; nur ausdrücklich freigegebene Stationsrouten.
+            if (str_starts_with($a->token ?? '', 'st-') && !in_array($schluessel, ['GET station.status', 'GET station.ereignisse', 'POST station.pruefen', 'POST station.melden', 'POST station.beenden'], true)) {
+                throw new ApiFehler('keine_berechtigung', 'Im Stationsmodus ist diese Funktion gesperrt.');
+            }
             $daten = match ($schluessel) {
                 'GET info' => $this->info(),
                 'POST setup' => $this->setup($a),
@@ -254,6 +259,12 @@ final class Api
                 'POST turnier.anlegen' => $this->turnierAnlegen($a),
                 'GET turnier' => $this->turnier($a),
                 'POST turnier.zugang' => $this->turnierZugang($a),
+                'POST station.oeffnen' => $this->turnierZugang($a, 'oeffnen'),
+                'GET station.status' => $this->stationStatus($a),
+                'GET station.ereignisse' => $this->stationEreignisse($a),
+                'POST station.pruefen' => $this->stationSpieler($a, (string)($a->rumpf['code'] ?? '')),
+                'POST station.melden' => $this->stationMelden($a),
+                'POST station.beenden' => $this->turnierZugang($a, 'beenden'),
                 'GET turnier.einstellungen' => $this->einstellungen($this->turnierLaden((string)($a->query['id'] ?? '')), $a),
                 'POST turnier.einstellungen' => $this->einstellungenSetzen($a),
                 'POST turnier.sichern' => $this->sichernJetzt($a),
@@ -457,7 +468,7 @@ final class Api
 
     private function neuesToken(?int $kontoId, ?string $turnierId, string $rolle, string $name, ?string $bezug = null, bool $helfer = false): string
     {
-        $token = bin2hex(random_bytes(32));
+        $token = (str_starts_with($rolle, 'station_') ? 'st-' : '') . bin2hex(random_bytes(32));
         $this->db->ausfuehren(
             'INSERT INTO gpt_sitzungen (token_hash, konto_id, turnier_id, rolle, name, ablauf, bezug, helfer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [hash('sha256', $token), $kontoId, $turnierId, $rolle, $name, $this->jetzt() + self::SITZUNG_DAUER, $bezug, $helfer ? 1 : 0]
@@ -1060,9 +1071,43 @@ final class Api
         return null;
     }
 
-    private function turnierZugang(Anfrage $a): array
+    /** Nur für die getrennte Stations-API; normale sitzung() akzeptiert dieses Token nie. */
+    private function stationSitzung(Anfrage $a, bool $sperren = false): array
+    {
+        if ($a->token === null || !preg_match('/^st-[a-f0-9]{64}$/D', $a->token)) {
+            throw new ApiFehler('nicht_angemeldet', 'Stationszugang fehlt.');
+        }
+        $sperre = $sperren && $this->db->treiber === 'mysql' ? ' FOR UPDATE' : '';
+        $s = $this->db->eine('SELECT * FROM gpt_sitzungen WHERE token_hash = ?' . $sperre, [hash('sha256', $a->token)]);
+        if ($s === null || (int)$s['ablauf'] < $this->jetzt() || !in_array($s['rolle'], ['station_spielfeld', 'station_pausenraum'], true)) {
+            throw new ApiFehler('nicht_angemeldet', 'Stationszugang ist nicht mehr gültig.');
+        }
+        return $s;
+    }
+
+    private function stationStatus(Anfrage $a): array
+    {
+        $s = $this->stationSitzung($a);
+        $t = $this->turnierLaden((string)$s['turnier_id']);
+        return ['turnier' => $t['id'], 'modus' => substr($s['rolle'], 8),
+            'maxPause' => $s['rolle'] === 'station_pausenraum' ? (int)$s['bezug'] : null];
+    }
+
+    private function turnierZugang(Anfrage $a, ?string $station = null): array
     {
         $t = $this->turnierLaden((string)($a->rumpf['turnier'] ?? ''));
+        $modus = $a->rumpf['modus'] ?? null;
+        $maxPause = $a->rumpf['maxPause'] ?? null;
+        if ($station === 'oeffnen') {
+            if (!in_array($modus, ['spielfeld', 'pausenraum'], true)
+                || ($modus === 'spielfeld' && $maxPause !== null)
+                || ($modus === 'pausenraum' && (!is_int($maxPause) || $maxPause < 1 || $maxPause > 1440))) {
+                throw new ApiFehler('ungueltig', 'Stationsmodus oder maximale Pause ungültig.');
+            }
+        }
+        if ($station === 'beenden' && $this->stationSitzung($a)['turnier_id'] !== $t['id']) {
+            throw new ApiFehler('keine_berechtigung', 'Diese Station gehört zu einem anderen Turnier.');
+        }
         // Zwei Bremsen, ohne richtige Kennungen auszusperren (im Hallen-WLAN teilen sich alle eine Adresse):
         // je Anschluss und Turnier wächst ab dem 5. Fehlversuch eine Wartezeit, ab 30 gibt es für falsche
         // Kennungen 429; je Turnier insgesamt sind nach 200 Fehlversuchen nur noch richtige Kennungen möglich.
@@ -1083,7 +1128,26 @@ final class Api
                 if ($c !== null) {
                     $rolle = (string)$c['rolle'];
                     $helfer = $rolle === 'spieler' && (int)$c['helfer'] === 1;
-                    $token = $this->neuesToken(null, (string)$t['id'], $rolle, (string)$c['name'], (string)$c['bezug'], $helfer);
+                    if ($station === 'spieler') {
+                        if ($rolle !== 'spieler') throw new ApiFehler('keine_berechtigung', 'Eine Spielerkennung ist erforderlich.');
+                    } elseif ($station !== null) {
+                        $aufgaben = $rolle === 'helfer' ? self::aufgabenLesen($c['aufgaben'] ?? null) : [];
+                        $darf = $rolle === 'leitung' || ($rolle === 'helfer' && ($station === 'beenden'
+                            || ($modus === 'spielfeld' && (in_array('ergebnisse', $aufgaben, true) || in_array('oberschiri', $aufgaben, true)))));
+                        if (!$darf) {
+                            throw new ApiFehler('keine_berechtigung', 'Diese Kennung darf die Station nicht freigeben oder beenden.');
+                        }
+                        if ($station === 'oeffnen') {
+                            $token = $this->neuesToken(null, (string)$t['id'], 'station_' . $modus, 'Station',
+                                $modus === 'pausenraum' ? (string)$maxPause : null);
+                        } else {
+                            $s = $this->stationSitzung($a, true);
+                            if ($s['turnier_id'] !== $t['id']) throw new ApiFehler('keine_berechtigung', 'Falsches Turnier.');
+                            $this->db->ausfuehren('DELETE FROM gpt_sitzungen WHERE token_hash = ?', [hash('sha256', (string)$a->token)]);
+                        }
+                    } else {
+                        $token = $this->neuesToken(null, (string)$t['id'], $rolle, (string)$c['name'], (string)$c['bezug'], $helfer);
+                    }
                 }
                 $this->db->festschreiben();
             } catch (\Throwable $x) {
@@ -1100,6 +1164,10 @@ final class Api
             throw new ApiFehler('falsche_zugangsdaten', 'Diese Kennung passt nicht zu diesem Turnier.');
         }
         $this->versucheLoeschen($schluessel);
+        if ($station === 'spieler') return ['spieler' => (string)$c['bezug']];
+        if ($station === 'beenden') return ['ok' => true];
+        if ($station === 'oeffnen') return ['token' => $token, 'turnier' => $t['id'], 'modus' => $modus,
+            'maxPause' => $maxPause];
         $antwort = ['token' => $token, 'rolle' => $rolle, 'name' => (string)$c['name'],
             'identitaet' => $this->kennungsIdentitaet($c)];
         if ($rolle === 'spieler') {
@@ -1112,6 +1180,115 @@ final class Api
             $antwort['aufgaben'] = self::aufgabenLesen($c['aufgaben'] ?? null);
         }
         return $antwort;
+    }
+
+    /** Ausschließlich öffentliche, datenschutzgefilterte Ereignisse des eigenen Turniers. */
+    private function stationEreignisse(Anfrage $a): array
+    {
+        $s = $this->stationSitzung($a);
+        if (($a->query['turnier'] ?? '') !== $s['turnier_id']) throw new ApiFehler('keine_berechtigung', 'Falsches Turnier.');
+        return $this->abholen($a);
+    }
+
+    /** Kennungsprüfung ohne Ausgabe eines gewöhnlichen Tokens. */
+    private function stationSpieler(Anfrage $a, string $code): array
+    {
+        $s = $this->stationSitzung($a);
+        return $this->turnierZugang(new Anfrage('POST', 'station.pruefen', [], ['turnier' => $s['turnier_id'], 'code' => $code], $a->token, $a->ip), 'spieler');
+    }
+
+    private static function stationPunkte(mixed $roh): array
+    {
+        $d = $roh instanceof \stdClass ? get_object_vars($roh) : $roh;
+        if (is_array($d) && array_key_exists('aufgabe', $d)) {
+            $seite = $d['aufgabe'];
+            if (!in_array($seite, ['a', 'b'], true)) throw new ApiFehler('ungueltig', 'Ungültige Spielseite bei Aufgabe.');
+            unset($d['aufgabe']);
+            if (count($d) === 1 && isset($d['stand'])) return ['aufgabe' => $seite] + self::stationPunkte($d);
+            if (count($d) !== 2 || !isset($d['saetze'], $d['laufend'])) throw new ApiFehler('ungueltig', 'Satzpunkte bei Aufgabe fehlen.');
+            $laufend = self::stationPunkte(['stand' => $d['laufend']]);
+            $saetze = $d['saetze'] === [] ? [] : self::stationPunkte(['saetze' => $d['saetze']])['saetze'];
+            return ['aufgabe' => $seite, 'saetze' => $saetze, 'laufend' => $laufend['stand']];
+        }
+        if (!is_array($d) || count($d) !== 1) throw new ApiFehler('ungueltig', 'Bitte Satzpunkte oder Satzstand eingeben.');
+        $paare = isset($d['saetze']) && is_array($d['saetze']) ? $d['saetze'] : (isset($d['stand']) ? [$d['stand']] : []);
+        if (!array_is_list($paare) || count($paare) < 1 || count($paare) > 9) throw new ApiFehler('ungueltig', 'Ungültige Satzzahl.');
+        foreach ($paare as $paar) {
+            if (!is_array($paar) || !array_is_list($paar) || count($paar) !== 2 || !is_int($paar[0]) || !is_int($paar[1])
+                || min($paar) < 0 || max($paar) > 999) throw new ApiFehler('ungueltig', 'Ungültige Satzpunkte.');
+        }
+        return isset($d['stand']) ? ['stand' => $paare[0]] : ['saetze' => $paare];
+    }
+
+    private function stationMelden(Anfrage $a): array
+    {
+        $s = $this->stationSitzung($a);
+        $t = $this->turnierLaden((string)$s['turnier_id']);
+        self::nichtAufZentrale($t);
+        $r = $a->rumpf ?? [];
+        $id = $r['id'] ?? null;
+        $seq = $r['seq'] ?? null;
+        if (!is_string($id) || !preg_match('/^st-[a-f0-9]{32}$/D', $id) || !is_int($seq) || $seq < 0)
+            throw new ApiFehler('ungueltig', 'Ungültige Meldungskennung oder Turnierstand.');
+        $codeA = is_string($r['codeA'] ?? null) ? preg_replace('/\s+/', '', $r['codeA']) : '';
+        $codeB = is_string($r['codeB'] ?? null) ? preg_replace('/\s+/', '', $r['codeB']) : '';
+        $pause = $s['rolle'] === 'station_pausenraum';
+        if ($pause && $codeA !== $codeB) throw new ApiFehler('ungueltig', 'Die beiden Kennungen stimmen nicht überein.');
+        $aId = $this->stationSpieler($a, $codeA)['spieler'];
+        $bId = $pause ? $aId : $this->stationSpieler($a, $codeB)['spieler'];
+        if (!$pause && $aId === $bId) throw new ApiFehler('ungueltig', 'Zwei verschiedene Spielerkennungen sind erforderlich.');
+        $jetzt = $this->jetzt();
+        $art = $pause ? 'station.pause' : 'station.ergebnis';
+        $einzelSatz = array_key_exists('satz', $r);
+        if ($einzelSatz && ($pause || isset($r['ergebnis']) || !is_int($r['nummer'] ?? null) || $r['nummer'] < 1 || $r['nummer'] > 9))
+            throw new ApiFehler('ungueltig', 'Ungültige Satzmeldung.');
+        if ($einzelSatz) $art = 'station.satz';
+        if ($pause) {
+            $min = $r['minuten'] ?? null;
+            if (!is_int($min) || $min < 1 || $min > min(120, (int)$s['bezug'])) throw new ApiFehler('ungueltig', 'Die Pause überschreitet die erlaubte Dauer.');
+            $daten = ['spieler' => [$aId], 'bis' => self::iso($jetzt + $min * 60), 'minuten' => $min];
+        } else {
+            foreach (['konkurrenz', 'spiel', 'a', 'b'] as $f) {
+                if (!is_string($r[$f] ?? null) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $r[$f])) throw new ApiFehler('ungueltig', 'Ungültige Spielkennung.');
+            }
+            $daten = ['konkurrenz' => $r['konkurrenz'], 'spiel' => $r['spiel'], 'a' => $r['a'], 'b' => $r['b'],
+                'spielerA' => $aId, 'spielerB' => $bId];
+            if ($einzelSatz) {
+                $daten['satz'] = self::stationPunkte(['stand' => $r['satz']])['stand'];
+                $daten['nummer'] = $r['nummer'];
+            } else {
+                $daten['ergebnis'] = self::stationPunkte($r['ergebnis'] ?? null);
+            }
+        }
+        $geraet = 'station-' . substr(hash('sha256', (string)$a->token), 0, 24);
+        $this->db->anfangen();
+        try {
+            $sperre = $this->db->treiber === 'mysql' ? ' FOR UPDATE' : '';
+            $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ?' . $sperre, [$t['id']]);
+            // Revalidate both codes under lock; rotation/revocation between validation and write is not accepted.
+            foreach ([[$codeA, $aId], [$codeB, $bId]] as [$code, $bezug]) {
+                $c = $this->db->eine("SELECT bezug FROM gpt_codes WHERE turnier_id = ? AND code = ? AND rolle = 'spieler' AND gesperrt = 0" . $sperre, [$t['id'], $code]);
+                if ($c === null || $c['bezug'] !== $bezug) throw new ApiFehler('keine_berechtigung', 'Kennung nicht mehr gültig.');
+            }
+            $this->stationSitzung($a, true);
+            $alt = $this->db->eine('SELECT seq, geraet, art FROM gpt_ereignisse WHERE turnier_id = ? AND event_id = ?', [$t['id'], $id]);
+            if ($alt !== null) {
+                if ($alt['geraet'] !== $geraet || $alt['art'] !== $art) throw new ApiFehler('konflikt', 'Meldungskennung bereits vergeben.');
+                $nr = (int)$alt['seq'];
+            } else {
+                $stand = $this->db->eine('SELECT MAX(seq) AS m, COUNT(*) AS n FROM gpt_ereignisse WHERE turnier_id = ?', [$t['id']]);
+                if ((int)($stand['m'] ?? 0) !== $seq) throw new ApiFehler('konflikt', 'Der Turnierstand hat sich geändert. Bitte erneut prüfen.');
+                if ((int)$stand['n'] >= self::MAX_JE_TURNIER) throw new ApiFehler('zu_gross', 'Höchstzahl an Einträgen erreicht.');
+                $nr = $this->einEreignis($t['id'], ['id' => $id, 'art' => $art, 'zeit' => self::iso($jetzt), 'geraet' => $geraet, 'daten' => $daten],
+                    'helfer', $pause ? 'Pausenraum' : 'Spielfeld', null, false, [$pause ? 'aufruf' : 'ergebnisse'], (string)($t['datum'] ?? ''));
+            }
+            $this->db->festschreiben();
+        } catch (\Throwable $x) {
+            $this->db->zurueckrollen();
+            throw $x;
+        }
+        // Annahme der Meldung ist nicht gleich fachlicher Abschluss: alle Geräte prüfen im Replay.
+        return ['id' => $id, 'seq' => $nr, 'spieler' => $aId];
     }
 
     private function abholen(Anfrage $a): array
@@ -1154,6 +1331,8 @@ final class Api
         }
         // Ab 0.24: Zuschauer ohne Kennung nur, solange das Turnier läuft (vorher/danach nur Turnier-Angaben)
         $fenster = in_array($sicht, ['zuschauer', 'kurz'], true) ? $this->zuschauerFenster($t) : null;
+        // Freigegebene Stationen können auch vor dem ersten Spiel eine Pause anmelden.
+        if ($a->route === 'station.ereignisse' && $fenster === 'vor') $fenster = 'offen';
         if ($fenster !== null && $fenster !== 'offen') {
             $liste = array_values(array_filter($liste, static fn(array $e): bool => in_array($e['art'], self::FENSTER_ARTEN, true)));
             $filter['fenster:' . $fenster] = true;
@@ -1743,6 +1922,10 @@ final class Api
                 $eid = is_array($e) && is_string($e['id'] ?? null) ? mb_substr($e['id'], 0, 64) : '';
                 // Einzelne Einträge ablehnen statt den ganzen Block: die übrigen gelten, das Gerät
                 // sendet den abgelehnten nicht erneut (ab 0.11)
+                if (is_array($e) && is_string($e['art'] ?? null) && str_starts_with($e['art'], 'station.')) {
+                    $abgelehnt[] = ['id' => $eid, 'fehler' => 'keine_berechtigung', 'meldung' => 'Stationsmeldungen nur über die Stations-API.'];
+                    continue;
+                }
                 if ($erlaubt !== null && !in_array(is_array($e) ? ($e['art'] ?? null) : null, $erlaubt, true)) {
                     $abgelehnt[] = ['id' => $eid, 'fehler' => 'keine_berechtigung', 'meldung' => $rolle === 'helfer'
                         ? 'Diese Aufgabe hat deine Helferkennung nicht.'
