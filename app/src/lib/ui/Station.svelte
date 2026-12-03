@@ -31,6 +31,9 @@
   let manuell = $state(false);
   type Satz = { gewinner:Seite|null; verlierer:number|undefined; a:number|undefined; b:number|undefined };
   const leer = ():Satz => ({gewinner:null,verlierer:undefined,a:undefined,b:undefined});
+  let gespeichert = $state<[number,number][]>([]);
+  let bisherA = $derived(gespeichert.filter(([a,b]) => a > b).length);
+  let bisherB = $derived(gespeichert.length - bisherA);
   let zeilen = $state<Satz[]>([leer()]);
   let standA = $state<number|undefined>(undefined), standB = $state<number|undefined>(undefined);
   let feste = $derived(k ? festeSaetzeVon(k.einst) : null);
@@ -66,7 +69,7 @@
   }
 
   let zwischenstand = $derived.by(() => {
-    const stand: [number, number] = [0, 0];
+    const stand: [number, number] = [bisherA, bisherB];
     for (const satz of zeilen) {
       const paar = punkte(satz, manuell);
       if (paar && !satzFehler(...paar)) stand[paar[0] > paar[1] ? 0 : 1]++;
@@ -79,8 +82,8 @@
   let eingabe = $derived.by(() => {
     if (aufgabe && !aufgebendeSeite) return null;
     const zusatz = aufgabe && aufgebendeSeite ? { aufgabe: aufgebendeSeite } : {};
-    if (nurSaetze) return standA !== undefined && standB !== undefined ? {...zusatz, stand:[standA,standB] as [number,number]} : null;
-    const saetze:[number,number][] = [];
+    if (nurSaetze) return standA !== undefined && standB !== undefined && standA >= bisherA && standB >= bisherB ? {...zusatz, stand:[standA,standB] as [number,number]} : null;
+    const saetze:[number,number][] = [...gespeichert];
     for (const x of zeilen) {
       if (aufgabe && x === zeilen.at(-1) && (manuell ? x.a === undefined && x.b === undefined : !x.gewinner && x.verlierer === undefined)) continue;
       const paar = punkte(x, manuell);
@@ -94,6 +97,16 @@
     return {saetze};
   });
   let wertung = $derived(k && eingabe ? ergebnisWerten(eingabe,bestOf,k.einst.eingabe,feste) : null);
+  let einzelSatz = $derived.by((): [number,number] | null => {
+    if (aufgabe || wertung?.ok) return null;
+    if (nurSaetze) {
+      if (standA === bisherA + 1 && standB === bisherB) return [1,0];
+      if (standB === bisherB + 1 && standA === bisherA) return [0,1];
+      return null;
+    }
+    const paar = zeilen.length === 1 ? punkte(zeilen[0]!, manuell) : null;
+    return paar && !satzFehler(...paar) ? paar : null;
+  });
   let vollbild = $state(false);
 
   const text = (e:unknown) => e instanceof Error ? e.message : 'Unbekannter Fehler.';
@@ -141,9 +154,16 @@
     } catch(e) { fehler=text(e); }
     finally{freigabe='';beschaeftigt=false;}
   }
-  function zurListe() { aufgabe=false;aufgebendeSeite=null;laufendA=0;laufendB=0;auswahl=null;zeilen=[leer()];standA=undefined;standB=undefined;code='';code2='';manuell=false; }
+  function zurListe() { aufgabe=false;aufgebendeSeite=null;laufendA=0;laufendB=0;auswahl=null;gespeichert=[];zeilen=[leer()];standA=undefined;standB=undefined;code='';code2='';manuell=false; }
   function pauseReset(){spieler=null;ersteKennung='';code='';code2='';minuten=undefined;}
-  function spielWaehlen(kk:string,ss:string){zurListe();fehler='';meldung='';auswahl={k:kk,s:ss};}
+  function spielWaehlen(kk:string,ss:string){
+    zurListe();fehler='';meldung='';auswahl={k:kk,s:ss};
+    gespeichert = [...(z.konkurrenzen[kk]?.spiele[ss]?.stationsSaetze ?? [])];
+    if (gespeichert.length) {
+      standA = gespeichert.filter(([a,b]) => a > b).length;
+      standB = gespeichert.length - standA;
+    }
+  }
   async function pauseIdentifizieren(e:SubmitEvent){
     e.preventDefault();if(!aktiv||beschaeftigt)return;beschaeftigt=true;fehler='';meldung='';
     try{
@@ -158,6 +178,7 @@
   async function melden(e:SubmitEvent){
     e.preventDefault();if(!aktiv||beschaeftigt||!bereit)return;beschaeftigt=true;fehler='';meldung='';
     const akt=aktiv;
+    const nurEinSatz = (e.submitter as HTMLButtonElement | null)?.value === 'satz';
     try{
       await neuLaden();
       const nr=neueId();
@@ -167,11 +188,14 @@
         if(!spieler||minuten===undefined||!Number.isInteger(minuten)||minuten<1||minuten>begrenzung)throw new Error('Bitte gültige Pausendauer auswählen.');
         r={id:nr,seq,codeA:ersteKennung,codeB:code2,minuten};
       }else{
-        if(!ziel||!k||!s||!spiele.some(x=>x.konkurrenz===ziel.k&&x.id===ziel.s)||!s.a||!s.b||!eingabe||!wertung?.ok)throw new Error('Spielstand oder Satzpunkte ungültig. Bitte neu auswählen.');
+        if(!ziel||!k||!s||!spiele.some(x=>x.konkurrenz===ziel.k&&x.id===ziel.s)||!s.a||!s.b||!eingabe||(nurEinSatz ? !einzelSatz : !wertung?.ok))throw new Error('Spielstand oder Satzpunkte ungültig. Bitte neu auswählen.');
+        if ((s.stationsSaetze?.length ?? 0) !== gespeichert.length)
+          throw new Error('Ein weiterer Satz wurde gespeichert. Bitte die Partie erneut auswählen.');
         // Vor dem Schreiben beide Codes prüfen und den tatsächlichen Spielseiten zuordnen.
         const [a,b]=await Promise.all([api.stationPruefen(akt.token,code),api.stationPruefen(akt.token,code2)]);
         if(a.spieler===b.spieler||!spielerVon(k,s.a).includes(a.spieler)||!spielerVon(k,s.b).includes(b.spieler))throw new Error('Die Kennungen passen nicht zu den beiden Spielseiten.');
-        r={id:nr,seq,codeA:code,codeB:code2,konkurrenz:ziel.k,spiel:ziel.s,a:s.a,b:s.b,ergebnis:eingabe};
+        const partie = {id:nr,seq,codeA:code,codeB:code2,konkurrenz:ziel.k,spiel:ziel.s,a:s.a,b:s.b};
+        r = nurEinSatz && einzelSatz ? {...partie, nummer:gespeichert.length+1, satz:einzelSatz} : {...partie, ergebnis:eingabe};
       }
       const antwort=await api.stationMelden(akt.token,r);
       await neuLaden(true);
@@ -179,6 +203,12 @@
       if(warnung)throw new Error(warnung.text);
       if(typ==='spielfeld'){
         const gespielt=ziel?z.konkurrenzen[ziel.k]?.spiele[ziel.s]:undefined;
+        if ('satz' in r) {
+          const satz = gespielt?.stationsSaetze?.[r.nummer-1];
+          if (!satz || satz[0] !== r.satz[0] || satz[1] !== r.satz[1]) throw new Error('Satz noch nicht bestätigt. Bitte Turnierleitung informieren.');
+          zurListe();meldung='Satz '+r.nummer+' gespeichert. Der Tisch bleibt belegt.';
+          return;
+        }
         if(gespielt?.eintrag?.ereignis!==antwort.id || gespielt.stand!=='bestaetigt')throw new Error('Ergebnis noch nicht bestätigt. Bitte Turnierleitung informieren.');
         zurListe();meldung='Ergebnis bestätigt. Der Tisch ist wieder frei.';
       }else{
@@ -243,7 +273,8 @@
         <div class="spiele">
           {#each spiele as x (x.konkurrenz+'|'+x.id)}
             <button type="button" class="spiel" onclick={()=>spielWaehlen(x.konkurrenz,x.id)}>
-              <strong>Tisch {x.tisch}</strong><small>{z.konkurrenzen[x.konkurrenz]?.einst.name}</small>
+              <strong>Tisch {x.tisch}</strong>
+              {#if x.stationsSaetze?.length}<small>{x.stationsSaetze.length} {x.stationsSaetze.length===1?'Satz gespeichert':'Sätze gespeichert'}</small>{/if}<small>{z.konkurrenzen[x.konkurrenz]?.einst.name}</small>
               <span>{nameLang(z,x.a,z.konkurrenzen[x.konkurrenz])}</span><span>gegen</span><span>{nameLang(z,x.b,z.konkurrenzen[x.konkurrenz])}</span>
             </button>
           {/each}
@@ -257,6 +288,10 @@
             <div><small>Satzstand</small><b>{nurSaetze ? standA ?? '–' : zwischenstand[0]} : {nurSaetze ? standB ?? '–' : zwischenstand[1]}</b></div>
             <strong>{nameLang(z,s.b,k)}</strong>
           </div>
+          <p>Du kannst jeden Satz einzeln speichern oder am Spielende alle Sätze zusammen bestätigen.</p>
+          {#if gespeichert.length && !nurSaetze}
+            <p>Gespeicherte Sätze: {gespeichert.map(p => p.join(' : ')).join(' · ')}</p>
+          {/if}
           <label class="umschalter"><input type="checkbox" disabled={beschaeftigt} bind:checked={aufgabe}/> Aufgabe während des Spiels</label>
           {#if aufgabe}
             <fieldset><legend>Wer gibt auf?</legend><div class="paar">
@@ -266,12 +301,12 @@
             </div></fieldset>
           {/if}
           {#if nurSaetze}
-            <div class="paar"><label>Sätze links <input type="number" min="0" max="9" required disabled={beschaeftigt} bind:value={standA}/></label><label>Sätze rechts <input type="number" min="0" max="9" required disabled={beschaeftigt} bind:value={standB}/></label></div>
+            <div class="paar"><label>Sätze links <input type="number" min={bisherA} max="9" required disabled={beschaeftigt} bind:value={standA}/></label><label>Sätze rechts <input type="number" min={bisherB} max="9" required disabled={beschaeftigt} bind:value={standB}/></label></div>
           {:else}
             <label class="umschalter"><input type="checkbox" disabled={beschaeftigt} checked={manuell} onchange={(e) => eingabeartWechseln(e.currentTarget.checked)}/> Beide Punktzahlen eingeben</label>
             <p>{aufgabe?'Hier nur beendete Sätze erfassen. Den laufenden Satz unten eintragen.':manuell?'Punkte beider Spieler pro Satz eingeben.':'Pro Satz Gewinner antippen und die Punkte des Verlierers eingeben.'}</p>
             {#each zeilen as x,i}
-              <fieldset><legend>Satz {i+1}</legend>
+              <fieldset><legend>Satz {gespeichert.length+i+1}</legend>
                 {#if manuell}
                   <div class="paar"><label>Punkte {nameLang(z,s.a,k)} <input type="number" min="0" max="999" required={!aufgabe} disabled={beschaeftigt} bind:value={x.a}/></label><label>Punkte {nameLang(z,s.b,k)} <input type="number" min="0" max="999" required={!aufgabe} disabled={beschaeftigt} bind:value={x.b}/></label></div>
                 {:else}
@@ -285,7 +320,7 @@
               </fieldset>
             {/each}
             <div class="paar">
-              <button type="button" class="zweit" disabled={beschaeftigt||zeilen.length>=(feste??bestOf)||(!aufgabe && !!wertung?.ok)} onclick={()=>zeilen.push(leer())}>Weiterer Satz</button>
+              <button type="button" class="zweit" disabled={beschaeftigt||zeilen.length+gespeichert.length>=(feste??bestOf)||(!aufgabe && !!wertung?.ok)} onclick={()=>zeilen.push(leer())}>Weiterer Satz</button>
               <button type="button" class="zweit" disabled={beschaeftigt||zeilen.length===1} onclick={()=>zeilen.pop()}>Letzten Satz entfernen</button>
             </div>
           {/if}
@@ -300,6 +335,9 @@
             <label>Kennung linke Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
             <label>Kennung rechte Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
           </div>
+          {#if !aufgabe && !wertung?.ok}
+            <button type="submit" value="satz" disabled={beschaeftigt||!einzelSatz||!bereit}>Satz {gespeichert.length+1} speichern</button>
+          {/if}
           <button disabled={beschaeftigt||!wertung?.ok||!bereit}>Ergebnis verbindlich bestätigen</button>
         </form>
       {:else}<p>Dieses Spiel ist nicht mehr verfügbar.</p><button onclick={zurListe}>Zur Spieleliste</button>{/if}

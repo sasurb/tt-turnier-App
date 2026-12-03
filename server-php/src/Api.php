@@ -1239,6 +1239,10 @@ final class Api
         if (!$pause && $aId === $bId) throw new ApiFehler('ungueltig', 'Zwei verschiedene Spielerkennungen sind erforderlich.');
         $jetzt = $this->jetzt();
         $art = $pause ? 'station.pause' : 'station.ergebnis';
+        $einzelSatz = array_key_exists('satz', $r);
+        if ($einzelSatz && ($pause || isset($r['ergebnis']) || !is_int($r['nummer'] ?? null) || $r['nummer'] < 1 || $r['nummer'] > 9))
+            throw new ApiFehler('ungueltig', 'Ungültige Satzmeldung.');
+        if ($einzelSatz) $art = 'station.satz';
         if ($pause) {
             $min = $r['minuten'] ?? null;
             if (!is_int($min) || $min < 1 || $min > min(120, (int)$s['bezug'])) throw new ApiFehler('ungueltig', 'Die Pause überschreitet die erlaubte Dauer.');
@@ -1248,7 +1252,13 @@ final class Api
                 if (!is_string($r[$f] ?? null) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $r[$f])) throw new ApiFehler('ungueltig', 'Ungültige Spielkennung.');
             }
             $daten = ['konkurrenz' => $r['konkurrenz'], 'spiel' => $r['spiel'], 'a' => $r['a'], 'b' => $r['b'],
-                'spielerA' => $aId, 'spielerB' => $bId, 'ergebnis' => self::stationPunkte($r['ergebnis'] ?? null)];
+                'spielerA' => $aId, 'spielerB' => $bId];
+            if ($einzelSatz) {
+                $daten['satz'] = self::stationPunkte(['stand' => $r['satz']])['stand'];
+                $daten['nummer'] = $r['nummer'];
+            } else {
+                $daten['ergebnis'] = self::stationPunkte($r['ergebnis'] ?? null);
+            }
         }
         $geraet = 'station-' . substr(hash('sha256', (string)$a->token), 0, 24);
         $this->db->anfangen();

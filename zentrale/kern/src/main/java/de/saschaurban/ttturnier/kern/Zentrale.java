@@ -1048,6 +1048,11 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         long j = jetzt();
         String art = pause ? "station.pause" : "station.ergebnis";
         Map<String, Object> daten;
+        boolean einzelSatz = r.containsKey("satz");
+        Long nummer = Json.alsGanzzahl(r.get("nummer"));
+        if (einzelSatz && (pause || r.containsKey("ergebnis") || nummer == null || nummer < 1 || nummer > 9))
+            throw new ApiFehler("ungueltig", "Ungültige Satzmeldung.");
+        if (einzelSatz) art = "station.satz";
         if (pause) {
             Long min = Json.alsGanzzahl(r.get("minuten"));
             if (min == null || min < 1 || min > Math.min(120, Long.parseLong((String) s.get("bezug"))))
@@ -1059,7 +1064,13 @@ public final class Zentrale implements HttpServer.Bearbeiter {
                 if (v == null || !v.matches("^[A-Za-z0-9_-]{1,64}$")) throw new ApiFehler("ungueltig", "Ungültige Spielkennung.");
             }
             daten = Json.obj("konkurrenz", r.get("konkurrenz"), "spiel", r.get("spiel"), "a", r.get("a"), "b", r.get("b"),
-                "spielerA", aId, "spielerB", bId, "ergebnis", stationPunkte(r.get("ergebnis")));
+                "spielerA", aId, "spielerB", bId);
+            if (einzelSatz) {
+                daten.put("satz", stationPunkte(Json.obj("stand", r.get("satz"))).get("stand"));
+                daten.put("nummer", nummer);
+            } else {
+                daten.put("ergebnis", stationPunkte(r.get("ergebnis")));
+            }
         }
         String geraet = "station-" + sha256(a.token).substring(0, 24);
         synchronized (this) {

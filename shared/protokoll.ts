@@ -489,7 +489,7 @@ type StationsErgebnis =
   | { aufgabe: 'a' | 'b'; saetze: [number, number][]; laufend: [number, number] }
   | { stand: [number, number]; aufgabe?: 'a' | 'b' };
 export type StationMeldung = { id: string; seq: number; codeA: string; codeB: string } & (
-  { minuten: number } | { konkurrenz: string; spiel: string; a: string; b: string; ergebnis: StationsErgebnis }
+  { minuten: number } | { konkurrenz: string; spiel: string; a: string; b: string } & ({ ergebnis: StationsErgebnis } | { satz: [number, number]; nummer: number })
 );
 export interface StationMeldungAntwort { id: string; seq: number; spieler: string }
 
@@ -850,6 +850,7 @@ export const ART = {
   gruppeLos: 'gruppe.los',
   spielErgebnis: 'spiel.ergebnis',
   /** Nur aus Stations-API, mit serverseitig geprüften Spieleridentitäten. */
+  stationSatz: 'station.satz',
   stationErgebnis: 'station.ergebnis',
   stationPause: 'station.pause',
   spielBestaetigt: 'spiel.bestaetigt',

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN } from './einrichten';
 
-test('Kiosk: Satzpunkte, doppelte Kennung, Pausenlimit und Navigationssperre', async ({page}) => {
+for (const satzweise of [false,true]) {
+test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennungen und Pausenlimit', async ({page}) => {
   const post=async(route:string,data:unknown,token?:string,query='')=>{
     const a=await page.request.post('./api/index.php?r='+route+query,{data,headers:token?{'X-TT-Token':token}:{}});
     expect(a.ok(),route+' HTTP '+a.status()).toBe(true);
@@ -61,9 +62,19 @@ test('Kiosk: Satzpunkte, doppelte Kennung, Pausenlimit und Navigationssperre', a
   await laufend.getByLabel(/Anna/).fill('8');
   await expect(kiosk.getByText('Wertung nach Aufgabe: 1 : 2')).toBeVisible();
   await kiosk.getByLabel('Aufgabe während des Spiels').uncheck();
-  await kiosk.getByRole('button',{name:'Weiterer Satz'}).click();
-  await kiosk.getByRole('button',{name:/Anna.*gewinnt/}).nth(1).click();
-  await kiosk.getByLabel('Verliererpunkte').nth(1).fill('10');
+  if (satzweise) {
+    await kiosk.getByLabel('Kennung linke Spielseite').fill(code('a'));
+    await kiosk.getByLabel('Kennung rechte Spielseite').fill(code('b'));
+    await kiosk.getByRole('button',{name:'Satz 1 speichern'}).click();
+    await expect(kiosk.getByRole('status')).toContainText('Der Tisch bleibt belegt');
+    await page.reload();
+    await kiosk.getByRole('button',{name:/Tisch 1.*1 Satz gespeichert/}).click();
+    await expect(kiosk.getByText('Gespeicherte Sätze: 11 : 8')).toBeVisible();
+  } else {
+    await kiosk.getByRole('button',{name:'Weiterer Satz'}).click();
+  }
+  await kiosk.getByRole('button',{name:/Anna.*gewinnt/}).last().click();
+  await kiosk.getByLabel('Verliererpunkte').last().fill('10');
   await expect(kiosk.getByText('12 : 10',{exact:true})).toBeVisible();
   await kiosk.getByLabel('Kennung linke Spielseite').fill(code('a'));
   await kiosk.getByLabel('Kennung rechte Spielseite').fill(code('c'));
@@ -102,3 +113,4 @@ test('Kiosk: Satzpunkte, doppelte Kennung, Pausenlimit und Navigationssperre', a
   await expect(kiosk.getByRole('status')).toContainText('Pause bestätigt bis');
   await ende();
 });
+}

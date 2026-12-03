@@ -51,6 +51,10 @@ export async function stationIntegration(api:Api, konto:string) {
   expect(stand.z.warnungen.some(w=>w.ereignis===falsch.id)).toBe(true);
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBe(1);
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]!.eintrag).toBeNull();
+  const einzelSatz = {id:id(9),seq:stand.seq,codeA,codeB,konkurrenz:'k',spiel:spiel.id,a:spiel.a!,b:spiel.b!,nummer:1,satz:[11,8] as [number,number]};
+  await api.stationMelden(spielfeld.token,einzelSatz);
+  stand=await lesen(spielfeld.token);
+  expect(stand.z.konkurrenzen.k!.spiele[spiel.id]).toMatchObject({stationsSaetze:[[11,8]],status:'offen',tisch:1,eintrag:null});
   const aufgabe = {aufgabe:'a' as const, saetze:[[11,8]] as [number,number][], laufend:[7,3] as [number,number]};
   const anfrage={...base,ergebnis:aufgabe,id:id(8),seq:stand.seq,codeA,codeB};
   const erg=await api.stationMelden(spielfeld.token,anfrage);

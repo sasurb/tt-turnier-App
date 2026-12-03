@@ -6,11 +6,11 @@ import {inPause} from './zustand';
 const START=Date.UTC(2026,10,20,9);
 const ST:Autor={rolle:'helfer',name:'Spielfeld',aufgaben:['ergebnisse']};
 const PA:Autor={rolle:'helfer',name:'Pausenraum',aufgaben:['aufruf']};
-function vorbereitung(){
+function vorbereitung(eingabe: 'punkte' | 'saetze' = 'punkte'){
   const t=new Baukasten(START);
   t.e(ART.turnierDaten,{tische:2});
   for(const s of ['a','b','c'])t.spieler(s);
-  t.konkurrenz('k',{modus:'jgj',bestOf:3},['a','b','c']);t.auslosen('k');t.starten('k','gruppen');
+  t.konkurrenz('k',{modus:'jgj',bestOf:3,eingabe},['a','b','c']);t.auslosen('k');t.starten('k','gruppen');
   const s=Object.values(t.z.konkurrenzen.k!.spiele).find(x=>[x.a,x.b].sort().join(',')==='a,b')!;
   t.e(ART.spielAufgerufen,{konkurrenz:'k',spiel:s.id,tisch:1});
   const daten={konkurrenz:'k',spiel:s.id,a:s.a,b:s.b,spielerA:s.a,spielerB:s.b,ergebnis:saetze(7,8)};
@@ -31,6 +31,21 @@ describe('Kiosk-Fachregeln',()=>{
     expect(t.z.konkurrenzen.k!.spiele[s.id]).toMatchObject({stand:'bestaetigt',status:'gespielt',tisch:null,ende:{tisch:1},eintrag:{ereignis:id,amtlich:true}});
     t.e(ART.stationErgebnis,{...daten,ergebnis:saetze(-7,-8)},ST);
     expect(t.z.konkurrenzen.k!.spiele[s.id]!.eintrag?.ereignis).toBe(id);
+  });
+  it.each(['punkte','saetze'] as const)('Zwischensatz bleibt offen und ist nur einmal speicherbar (%s)', eingabe => {
+    const {t,s,daten} = vorbereitung(eingabe);
+    const spiel = () => t.z.konkurrenzen.k!.spiele[s.id]!;
+    t.e(ART.spielGestartet,{konkurrenz:'k',spiel:s.id},LEITUNG);
+    const satz = eingabe === 'punkte' ? [11,7] : [1,0];
+    const erster = {...daten, nummer:1, satz};
+    t.e(ART.stationSatz, erster, ST);
+    t.e(ART.stationSatz, erster, ST);
+    t.e(ART.stationSatz, {...erster,nummer:2}, ST);
+    expect(spiel()).toMatchObject({stationsSaetze:[satz], status:'offen', tisch:1, eintrag:null});
+    t.e(ART.stationErgebnis,{...daten,ergebnis:eingabe === 'punkte' ? saetze(-7,-8) : {stand:[0,2]}},ST);
+    expect(spiel().eintrag).toBeNull();
+    t.e(ART.stationErgebnis,{...daten,ergebnis:eingabe === 'punkte' ? saetze(7,8) : {stand:[2,0]}},ST);
+    expect(spiel()).toMatchObject({stand:'bestaetigt',tisch:null,ergebnis:{satzA:2,satzB:0}});
   });
   it('keine Pause bei Aufruf, maximal 120 Minuten, laufende Pause nicht verlängerbar',()=>{
     const {t,s}=vorbereitung();

@@ -3,7 +3,7 @@ import { praemieLesen, type Auszahlung } from './praemie';
 import { ALLE_AUFGABEN, ART, HELFER_STANDARD, ID_MUSTER, PAUSE_MAX_MINUTEN, PAUSE_MAX_SPIELER, UST_SAETZE, type Aufgabe, type Autor, type KasseEinstellungen, type NamenFuerZuschauer } from '@shared/protokoll';
 import type { LokalesEreignis } from './typen';
 import { abgleichLesen, STANDARD_WERTUNG, wertungLesen, type WertungsEinstellung } from './livepz';
-import { eingabeTauschen, ergebnisGleich, ergebnisWerten } from './ergebnis';
+import { eingabeTauschen, ergebnisGleich, ergebnisWerten, gewinnSaetze, satzFehler } from './ergebnis';
 import { abhaengigeMitErgebnis, koAktualisieren, koAnlegen } from './ko';
 import { rundenplan } from './rundenplan';
 import { ersteRundeAnlegen, istRundenModus, letzteRunde, rundeFertig, rundenAktualisieren } from './runden';
@@ -992,7 +992,7 @@ export function nachTurnierende(enddatum: string | null, zeit: string): boolean 
 }
 
 export function fristgebundeneAktion(art: string): boolean {
-  return art === ART.spielErgebnis || art === ART.stationErgebnis || art === ART.stationPause || art === ART.spielAufgerufen || art === ART.phaseGestartet;
+  return art === ART.spielErgebnis || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationPause || art === ART.spielAufgerufen || art === ART.phaseGestartet;
 }
 
 /* ---------------- Ereignisse anwenden ---------------- */
@@ -1695,6 +1695,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         s.aufgerufen = null;
         s.schiri = null;
         s.gestartet = null;
+        delete s.stationsSaetze;
         s.ende = null;
         break;
       }
@@ -1786,6 +1787,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       break;
     }
 
+    case ART.stationSatz:
     case ART.stationErgebnis: {
       const k = konkurrenz();
       if (!k) break;
@@ -1796,8 +1798,38 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
           || !spielerVon(k,s.a).includes(d.spielerA) || !spielerVon(k,s.b).includes(d.spielerB)) {
         warnen('Das Spiel ist nicht mehr offen oder die beiden Kennungen passen nicht zu den Spielseiten.'); break;
       }
+      if (e.art === ART.stationSatz) {
+        const bisher = s.stationsSaetze ?? [];
+        const paar = d.satz;
+        if (d.nummer !== bisher.length + 1 || !Array.isArray(paar) || paar.length !== 2 || s.gesperrt || s.gestrichen) {
+          warnen('Der Zwischenstand hat sich geändert oder das Spiel ist gesperrt.'); break;
+        }
+        const [a,b] = paar;
+        const nurSaetze = k.einst.eingabe === 'saetze';
+        if (nurSaetze ? !((a === 1 && b === 0) || (a === 0 && b === 1)) : satzFehler(a,b) !== null) {
+          warnen('Ungültiger Satzstand.'); break;
+        }
+        const saetze: [number,number][] = [...bisher,[a,b]];
+        const feste = festeSaetzeVon(k.einst);
+        const siegeA = saetze.filter(([links,rechts]) => links > rechts).length;
+        if (feste ? saetze.length >= feste : Math.max(siegeA, saetze.length - siegeA) >= gewinnSaetze(einstFuer(k,s).bestOf)) {
+          warnen('Mit diesem Satz endet das Spiel. Bitte das Ergebnis bestätigen.'); break;
+        }
+        s.stationsSaetze = saetze;
+        break;
+      }
+      if (s.stationsSaetze?.length) {
+        const eingabe = d.ergebnis as ErgebnisEingabe | undefined;
+        const gespeichert = s.stationsSaetze;
+        const siegeA = gespeichert.filter(([a,b]) => a > b).length;
+        const passt = k.einst.eingabe === 'saetze'
+          ? eingabe?.stand && eingabe.stand[0] >= siegeA && eingabe.stand[1] >= gespeichert.length - siegeA
+          : gespeichert.every(([a,b], i) => eingabe?.saetze?.[i]?.[0] === a && eingabe.saetze[i]?.[1] === b);
+        if (!passt) { warnen('Das Ergebnis widerspricht den gespeicherten Sätzen.'); break; }
+      }
       const f = spielEreignis(z,k,s,{ ...e, art: ART.spielErgebnis },d,false,aufgaben);
       if (f) { warnen(f); break; }
+      delete s.stationsSaetze;
       // Erst nach gültiger Doppelbestätigung gilt der Spielzettel als zurückgegeben.
       s.ende = { zeit: e.zeit, tisch: s.tisch, tisch2: s.tisch2 ?? null };
       s.tisch = null;
@@ -2361,6 +2393,7 @@ function spielEreignis(
     case ART.spielZurueckgesetzt: {
       if (!oberschiri) return 'Ergebnisse löschen können die Turnierleitung und der Oberschiedsrichter.';
       if (s.phase === 'ko' && abhaengigeMitErgebnis(k, s).length > 0) return 'Das Folgespiel läuft schon oder hat ein Ergebnis. Bitte zuerst dort zurücksetzen.';
+      delete s.stationsSaetze;
       s.eintrag = null;
       s.stand = null;
       s.alternativen = [];
