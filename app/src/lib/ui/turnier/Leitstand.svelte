@@ -684,12 +684,13 @@
                 {@const sp = amTisch.get(id)}
                 {@const pause = !sp && inPause(z, id, jetzt)}
                 {@const w = warten.get(id)}
+                {@const verein = vereinVon(lk, id)}
                 <li class="sp" class:gewaehlt={auswahl[id]} style="border-left-color:{zeile.k.farbe}">
                   <label>
                     <input type="checkbox" checked={!!auswahl[id]} onchange={() => waehlen(id)} />
                     <span class="sp-text">
                       <span class="sp-name">{kurz(id)}</span>
-                      <span class="sp-meta">{[z.spieler[id]!.verein, lk.gruppen.get(id)?.kurz, z.spieler[id]!.klasse].filter(Boolean).join(' · ')}</span>
+                      <span class="sp-meta">{#if verein.kurz}<span class="sp-verein" style:--vereinsfarbe={verein.farbe} title={verein.name}>{verein.kurz}</span>{/if}{[lk.gruppen.get(id)?.kurz, z.spieler[id]!.klasse].filter(Boolean).join(' · ')}</span>
                       {#if sp}
                         <span class="chip" class:lauf={!!sp.gestartet} class:auf={!sp.gestartet}>{sp.gestartet ? T.leitstand.chipSpielt(sp.tisch!) : T.leitstand.chipAufgerufen(sp.tisch!)}</span>
                       {:else if pause}
@@ -983,6 +984,7 @@
 {/if}
 
 <style>
+  .sp-verein { margin-inline-end: .4em; border-bottom: 2px solid var(--vereinsfarbe); }
   .fortschritt { padding: clamp(12px, 2vw, 22px); background: var(--grund); border-bottom: 1px solid var(--linie); }
   .fortschrittsbalken { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; margin-bottom: 14px; align-items: center; }
   .fortschrittsbalken progress { grid-column: span 2; width: 100%; height: 9px; accent-color: var(--k-ok); }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { route, linkZu } from './lib/router.svelte';
   import { T } from './lib/texte';
   import { app, serverLaden } from './lib/app.svelte';
@@ -41,6 +41,7 @@
   import { turnierIdNorm } from './lib/code';
   import Station from './lib/ui/Station.svelte';
   import { station } from './lib/station.svelte';
+  import { klassenLaden } from './lib/klassen.svelte';
 
   /** Seiten mit Listen und Übersichten: am PC breiter (ab 0.20); Formulare bleiben schmal und gut lesbar */
   const WEITE_SEITEN = new Set(['', 'turniere', 'pool', 'sparte', 'ausschuss', 'verwaltung', 'konto', 'hilfe', 'zentrale']);
@@ -58,6 +59,13 @@
       serverWirdGeprueft = false;
     }
   }
+
+  $effect(() => {
+    // Beim Ein-/Ausloggen und nach Wiederverbindung wechseln auch die Vorgaben.
+    app.sitzung?.token;
+    (app.server.art === 'bereit' && app.server.offline);
+    if (!station.aktiv) untrack(() => { void klassenLaden(); });
+  });
 
   onMount(() => {
     if (!station.aktiv) void serverLaden();

@@ -1885,6 +1885,12 @@ pruefe($d['klassen'] === ['Ole Klasse'] && $d['skala'][0]['name'] === 'Ole Einst
 [$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'persoenlich' => true, 'skala' => null], $ole);
 pruefe($s === 200 && $d['skala'] === null && $d['klassen'] === ['Ole Klasse'], 'Persönlicher Standard setzt nur Skala zurück');
 pruefe(($api->skalaDerSparte($lsp)[0]['name'] ?? null) === 'Anfänger', 'Persönliche Änderung lässt bisherige Spartenwerte unberührt');
+$vorgabe = ['verein' => 'TTC Backlog', 'kurz' => 'tbc', 'farbe' => '#be185d'];
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'persoenlich' => true, 'vereinsvorgabe' => $vorgabe], $ole);
+pruefe($s === 200 && ($d['vereinsvorgaben'][0]['kurz'] ?? null) === 'TBC' && $d['skala'] === null, 'Vereinsvorgabe wird im Konto gespeichert und ändert die Skala nicht');
+[$s, $d] = rufe($api, 'GET', 'konto.einstellungen', null, $lea, ['sparte' => $lsp, 'persoenlich' => '1']);
+pruefe($s === 200 && $d['vereinsvorgaben'] === [], 'Anderes Leitungskonto derselben Sparte sieht keine fremden Vereinsvorgaben');
+
 foreach ([
     'H2 unter H1' => fn($x) => array_replace($x, [1 => ['id' => 'H2', 'name' => 'x', 'bis' => 900, 'start' => 900]]),
     'Start über Obergrenze' => fn($x) => array_replace($x, [0 => ['id' => 'H1', 'name' => 'x', 'bis' => 1000, 'start' => 1001]]),
@@ -1914,6 +1920,11 @@ rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'skala' => null], $
 pruefe($s === 403, 'Turnierleitung ohne Recht löscht nicht im Spielerpool');
 [, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Südcup', 'datum' => '2027-03-01'], $lea);
 $sc = $d['turnier']['id'];
+[$s] = rufe($api, 'POST', 'anmeldung.einstellungen', ['turnier' => $sc, 'offen' => false], $lea);
+pruefe($s === 200, 'Anmeldung für die Prüfung der persönlichen Skala konfigurieren');
+[$s, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $sc]);
+pruefe($s === 200 && ($d['skala'][0]['name'] ?? null) === 'Lea Einstufung', 'Öffentliche Anmeldung verwendet die persönliche Skala des anlegenden Kontos');
+
 // 0.23: Zugang per Mail nur bei freigegebener Sparte
 [, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $sc, 'eintraege' => [['rolle' => 'helfer', 'bezug' => 'h-tim', 'name' => 'Tim']]], $lea);
 rufe($api, 'POST', 'sparte.anmeldung', ['id' => $lsp, 'anmeldung' => 'gesperrt'], $adm);

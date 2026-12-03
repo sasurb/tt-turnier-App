@@ -21,6 +21,7 @@ import type {
   InfoAntwort,
   KontenAntwort,
   KontoEinstellungen,
+  VereinsVorgabe,
   Konto,
   KontoAnlegenAnfrage,
   LoginAntwort,
@@ -482,7 +483,7 @@ export class Api {
       query: { ...(sparte ? { sparte: String(sparte) } : {}), ...(persoenlich ? { persoenlich: '1' } : {}) },
     });
   }
-  kontoEinstellungenSetzen(token: string, a: Partial<KontoEinstellungen>, sparte: number | null = null, persoenlich = false) {
+  kontoEinstellungenSetzen(token: string, a: Partial<KontoEinstellungen> & { vereinsvorgabe?: VereinsVorgabe }, sparte: number | null = null, persoenlich = false) {
     return this.rufe<KontoEinstellungen>('POST', 'konto.einstellungen', {
       token,
       rumpf: { ...a, ...(sparte ? { sparte } : {}), ...(persoenlich ? { persoenlich: true } : {}) },

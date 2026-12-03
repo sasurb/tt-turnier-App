@@ -373,6 +373,13 @@ public final class KernTest {
         pruefe(a.s == 200 && a.l("klassen").isEmpty(), "Konto-Einstellungen leer");
         a = rufe(z, "POST", "konto.einstellungen", Json.obj("klassen", liste("A", " B ", "A", "")), konto);
         pruefe(a.s == 200 && a.l("klassen").size() == 2, "Klassen gespeichert");
+        a = rufe(z, "POST", "konto.einstellungen", Json.obj("vereinsvorgabe",
+            Json.obj("verein", "TTC Muster", "kurz", "ttc", "farbe", "#be185d")), konto);
+        pruefe(a.s == 200 && a.l("klassen").size() == 2, "Vereinsvorgabe ändert Klassen nicht");
+        a = rufe(z, "GET", "konto.einstellungen", null, konto);
+        pruefe(a.l("vereinsvorgaben").size() == 1
+            && "TTC".equals(Json.alsObjekt(a.l("vereinsvorgaben").get(0)).get("kurz")), "Vereinsvorgabe steht auf anderen Geräten bereit");
+
         // 0.23: Wertungsskala wie beim PHP-Server geprüft
         List<Object> skala = liste(
             Json.obj("id", "H1", "name", "Anfänger", "bis", 1000L, "start", 950L), Json.obj("id", "H2", "name", "H2", "bis", 1100L, "start", 1025L),

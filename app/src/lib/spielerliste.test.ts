@@ -75,5 +75,11 @@ describe('Vereinsvorgaben', () => {
     const m = vereinKuerzel(z);
     expect(m.get('TTC Husum')).toEqual({kurz:'HUS',farbe:'#be185d'});
     expect(m.get('TTC Husum II')?.kurz).not.toBe('HUS');
+    z.vereinsvorgaben.push({ verein: 'TTC Husum II', kurz: 'HUS', farbe: '#0f766e' });
+    z.spieler.c = { id: 'c', vorname: 'C', nachname: 'C', verein: 'TTC HUSUM' };
+    z.spielerReihe.push('c');
+    const kollidiert = vereinKuerzel(z);
+    expect(kollidiert.get('TTC HUSUM')).toEqual(kollidiert.get('TTC Husum'));
+    expect(kollidiert.get('TTC Husum II')).toEqual({ kurz: 'HUS2', farbe: '#0f766e' });
   });
 });

@@ -2213,7 +2213,9 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         List<Object> l = Json.alsListe(einst.get("klassen"));
         List<Object> aus = new ArrayList<>();
         if (l != null) for (Object o : l) if (o instanceof String) aus.add(o);
-        return Json.obj("klassen", aus, "kasse", einst.get("kasse"), "skala", einst.get("skala"));
+        List<Object> vereine = Json.alsListe(einst.get("vereinsvorgaben"));
+        return Json.obj("klassen", aus, "kasse", einst.get("kasse"), "skala", einst.get("skala"),
+            "vereinsvorgaben", vereine == null ? List.of() : vereine);
     }
 
     private static final String[] SKALA_IDS = {"H1", "H2", "H3", "H4", "E", "D", "C", "B", "A"};
@@ -2292,8 +2294,34 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         return rest == 1;
     }
 
+    private static Map<String, Object> vereinsvorgabeLesen(Object roh) {
+        Map<String, Object> v = Json.alsObjekt(roh);
+        String verein = v == null ? "" : kuerzen(Objects.toString(Json.alsText(v.get("verein")), "").trim(), 120);
+        String kurz = v == null ? "" : Objects.toString(Json.alsText(v.get("kurz")), "").trim().toUpperCase(Locale.ROOT);
+        String farbe = v == null ? "" : Objects.toString(Json.alsText(v.get("farbe")), "").toLowerCase(Locale.ROOT);
+        if (verein.isEmpty() || !kurz.matches("[\\p{L}\\p{N}]{1,5}")
+            || !List.of("#1d4ed8", "#6d28d9", "#0f766e", "#be185d", "#92400e", "#334155", "#0e7490", "#a21caf").contains(farbe)) {
+            throw new ApiFehler("ungueltig", "Ungültige Vereinsvorgabe.");
+        }
+        return Json.obj("verein", verein, "kurz", kurz, "farbe", farbe);
+    }
+
     private synchronized Map<String, Object> kontoEinstellungenSetzen(Anf a) {
         konto(a);
+        Map<String, Object> neu = new LinkedHashMap<>();
+        if (a.rumpf.containsKey("vereinsvorgabe")) {
+            Map<String, Object> v = vereinsvorgabeLesen(a.rumpf.get("vereinsvorgabe"));
+            String verein = (String) v.get("verein");
+            List<Object> alt = Json.alsListe(einst.get("vereinsvorgaben"));
+            List<Object> liste = new ArrayList<>();
+            if (alt != null) {
+                for (Object x : alt) {
+                    if (!verein.equalsIgnoreCase(Json.alsText(Json.alsObjekt(x).get("verein")))) liste.add(x);
+                }
+            }
+            liste.add(v);
+            neu.put("vereinsvorgaben", liste);
+        }
         if (a.rumpf.containsKey("klassen")) {
             List<Object> l = Json.alsListe(a.rumpf.get("klassen"));
             if (l == null || l.size() > MAX_KLASSEN) throw new ApiFehler("ungueltig", "Höchstens " + MAX_KLASSEN + " Leistungsklassen.");
@@ -2302,10 +2330,11 @@ public final class Zentrale implements HttpServer.Bearbeiter {
                 String k = o instanceof String ? kuerzen(((String) o).trim(), 40) : "";
                 if (!k.isEmpty() && !klassen.contains(k)) klassen.add(k);
             }
-            einst.put("klassen", klassen);
+            neu.put("klassen", klassen);
         }
-        if (a.rumpf.containsKey("kasse")) einst.put("kasse", kasseLesen(a.rumpf.get("kasse")));
-        if (a.rumpf.containsKey("skala")) einst.put("skala", skalaLesen(a.rumpf.get("skala")));
+        if (a.rumpf.containsKey("kasse")) neu.put("kasse", kasseLesen(a.rumpf.get("kasse")));
+        if (a.rumpf.containsKey("skala")) neu.put("skala", skalaLesen(a.rumpf.get("skala")));
+        einst.putAll(neu);
         einstSpeichern();
         return kontoEinstellungen(a);
     }

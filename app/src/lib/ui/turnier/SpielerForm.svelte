@@ -1,8 +1,8 @@
 <script lang="ts">
   import { T } from '../../texte';
   import type { Angabe, Geschlecht, SpielerDaten } from '../../engine/modell';
-  import { klassen, klassenMerken } from '../../klassen.svelte';
-  import { vereinMerken, vereinsVorschlaege, vereinsVorgaben, vereinsVorgabeMerken } from '../../vereine';
+  import { klassen, klassenMerken, vereinsVorgaben, vereinsVorgabeMerken } from '../../klassen.svelte';
+  import { vereinMerken, vereinsVorschlaege, vereinsVorgaben as bisherigeGeraeteVorgaben } from '../../vereine';
   import { VEREINSFARBEN, freiesVereinskuerzel, vereinSchluessel, vereinsVorgabeLesen, vorgabeFuer, type VereinsVorgabe } from '../../engine/vereinsvorgabe';
   import { hobbyStufe, vereinsKlasse } from '../../engine/stufen';
   import Einstufung from '../Einstufung.svelte';
@@ -55,7 +55,7 @@
   const farbnamen = ['Blau', 'Violett', 'Türkis', 'Pink', 'Braun', 'Schiefer', 'Petrol', 'Magenta'];
   const standardVorgabe = $derived.by(() => {
     const verein = d.verein.trim();
-    const gemerkt = vorgabeFuer(turnierVorgaben, verein) ?? vorgabeFuer(vereinsVorgaben(), verein);
+    const gemerkt = vorgabeFuer(turnierVorgaben, verein) ?? vorgabeFuer(vereinsVorgaben(), verein) ?? vorgabeFuer(bisherigeGeraeteVorgaben(), verein);
     const andereKuerzel = new Set(turnierVorgaben.filter(v => vereinSchluessel(v.verein) !== vereinSchluessel(verein)).map(v => v.kurz));
     return gemerkt && !andereKuerzel.has(gemerkt.kurz) ? gemerkt : {
       verein, kurz: freiesVereinskuerzel(verein, andereKuerzel), farbe: gemerkt?.farbe ?? VEREINSFARBEN[0],
@@ -69,7 +69,7 @@
   let inPool = $state(true);
   let einstufen = $state(false);
   let erstesFeld = $state<HTMLInputElement | null>(null);
-  const vorschlaege = $derived(vereinsVorschlaege(vereine));
+  const vorschlaege = $derived(vereinsVorschlaege([...vereine, ...vereinsVorgaben().map(v => v.verein)]));
   let fehler = $state('');
   let sendet = $state(false);
 
@@ -102,7 +102,7 @@
     fehler = '';
     try {
       await speichern(daten, mitPool && inPool, neu && gleicherVerein, vorgabe ?? undefined);
-      if (vorgabe) vereinsVorgabeMerken(vorgabe);
+      if (vorgabe) await vereinsVorgabeMerken(vorgabe);
       if (angaben.includes('klasse')) klassenMerken(daten.klasse);
       vereinMerken(daten.verein);
       if (neu) {
@@ -149,7 +149,7 @@
       </div>
       {#if einstufen}
         <div class="ganz">
-          <Einstufung uebernehmen={(wert) => { d.ttr = String(wert); d.geschaetzt = true; einstufen = false; }} />
+          <Einstufung skala={klassen.skala} uebernehmen={(wert) => { d.ttr = String(wert); d.geschaetzt = true; einstufen = false; }} />
         </div>
       {/if}
     {/if}

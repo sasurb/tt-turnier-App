@@ -38,10 +38,13 @@ let aktiv: readonly Stufe[] = STUFEN;
 export function aktiveStufen(): readonly Stufe[] {
   return aktiv;
 }
+function stufenFuer(skala: readonly SkalaStufe[] | null): readonly Stufe[] {
+  const g = skala ? skalaPruefen(skala) : null;
+  return g && g.ok ? STUFEN.map((st, i) => ({ ...st, name: g.skala[i]!.name, bis: g.skala[i]!.bis, ...(st.hobby ? { start: g.skala[i]!.start } : {}) })) : STUFEN;
+}
 /** Skala übernehmen (null oder ungültig = Standard); gibt zurück, ob eine eigene Skala gilt */
 export function skalaSetzen(skala: readonly SkalaStufe[] | null | undefined): boolean {
-  const g = skala ? skalaPruefen(skala) : null;
-  aktiv = g && g.ok ? STUFEN.map((st, i) => ({ ...st, name: g.skala[i]!.name, bis: g.skala[i]!.bis, ...(st.hobby ? { start: g.skala[i]!.start } : {}) })) : STUFEN;
+  aktiv = stufenFuer(skala ?? null);
   return aktiv !== STUFEN;
 }
 /** Standard als Skala (für Formulare und „Standard wiederherstellen“) */
@@ -105,15 +108,15 @@ export const EINSTUFUNG_FRAGEN = 4;
 export const EINSTUFUNG_MAX = 12;
 
 /** Hobby-Stufe zur Punktsumme der Einstufung (0–12) */
-export function stufeAusPunkten(summe: number): Stufe {
+export function stufeAusPunkten(summe: number, stufen: readonly Stufe[] = aktiv): Stufe {
   const s = Math.max(0, Math.min(EINSTUFUNG_MAX, Math.round(summe)));
-  return aktiv.find((x) => x.hobby && s >= x.punkte![0] && s <= x.punkte![1])!;
+  return stufen.find((x) => x.hobby && s >= x.punkte![0] && s <= x.punkte![1])!;
 }
 
 /** Startwert zur Einstufung; `antworten` je Frage 0–3 */
-export function einstufen(antworten: readonly number[]): { stufe: Stufe; wert: number } {
+export function einstufen(antworten: readonly number[], skala?: readonly SkalaStufe[] | null): { stufe: Stufe; wert: number } {
   const summe = antworten.reduce((a, b) => a + Math.max(0, Math.min(3, Math.round(b))), 0);
-  const st = stufeAusPunkten(summe);
+  const st = stufeAusPunkten(summe, skala === undefined ? aktiv : stufenFuer(skala));
   return { stufe: st, wert: st.start! };
 }
 

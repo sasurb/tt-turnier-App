@@ -12,10 +12,9 @@
   import { ohneKonkurrenz } from '../../engine/auswahl';
   import { hobbyStufe } from '../../engine/stufen';
   import { imPool, pool, poolLaden, poolSpeichern } from '../../pool.svelte';
-  import { klassenLaden } from '../../klassen.svelte';
-  import { vereinsVorgaben } from '../../vereine';
+  import { klassenLaden, vereinsVorgaben } from '../../klassen.svelte';
   import { vorgabeFuer, type VereinsVorgabe } from '../../engine/vereinsvorgabe';
-  import { anzeigeName, filtern, kategorienVon, kontext, zeilenVon, type Sortierung } from '../../spielerliste';
+  import { anzeigeName, filtern, kategorienVon, kontext, vereinVon, zeilenVon, type Sortierung } from '../../spielerliste';
   import Hilfe from '../Hilfe.svelte';
   import SpielerFilter from '../SpielerFilter.svelte';
   import SpielerForm from './SpielerForm.svelte';
@@ -289,10 +288,11 @@
           </th></tr>
           {#each zeile.ids as id (id)}
             {@const s = z.spieler[id]!}
+            {@const verein = vereinVon(lk, id)}
             <tr class="eintrag" class:aktiv={bearbeite === id} style="--gruppe:{zeile.k.farbe}" data-testid="teilnehmer-eintrag">
               <th class="name" scope="row">{anzeigeName(s, liste.nachVorname)}</th>
               <td class="leise meta">
-                {s.verein}{#each z.angaben as a (a)}{#if s[a] != null && s[a] !== ''}{' · '}{a === 'geschlecht' ? T.tspieler.geschlechter[String(s[a])] : a === 'ttr' && s.ttrGeschaetzt ? T.einstufung.stufe(s.ttr!, hobbyStufe(s.ttr!)?.id ?? null) : s[a]}{/if}{/each}
+                {#if verein.name}<span class="verein" style:--vereinsfarbe={verein.farbe}>{verein.name}<small>{verein.kurz}</small></span>{/if}{#each z.angaben as a (a)}{#if s[a] != null && s[a] !== ''}{' · '}{a === 'geschlecht' ? T.tspieler.geschlechter[String(s[a])] : a === 'ttr' && s.ttrGeschaetzt ? T.einstufung.stufe(s.ttr!, hobbyStufe(s.ttr!)?.id ?? null) : s[a]}{/if}{/each}
               </td>
               {#if mitKonkurrenzen}
                 {@const t = teilnahmen(z, id)}
@@ -320,6 +320,7 @@
 </section>
 
 <style>
+  .verein small { margin-inline-start: .4em; border-bottom: 2px solid var(--vereinsfarbe); }
   .haken { display: flex; gap: 10px; align-items: center; font-weight: 400; margin: 6px 0; }
   .haken input { width: 22px; height: 22px; min-height: 0; flex: none; }
   .haken.aus { opacity: 0.55; }

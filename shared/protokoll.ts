@@ -660,6 +660,12 @@ export const ARTEN_HELFER = [
 
 /* ---------- Einstellungen des Kontos (ab 0.6) ---------- */
 /** GET konto.einstellungen / POST konto.einstellungen – eigenes Konto */
+export interface VereinsVorgabe {
+  verein: string;
+  kurz: string;
+  farbe: string;
+}
+
 export interface KontoEinstellungen {
   /** Begriffe für Leistungsklassen, die die App beim Tippen vorschlägt */
   klassen: string[];
@@ -667,6 +673,7 @@ export interface KontoEinstellungen {
   kasse?: KasseEinstellungen | null;
   /** Ab 0.23: eigene Wertungsskala der Sparte (null = Standard); ändern darf nur die Spartenleitung */
   skala?: SkalaStufe[] | null;
+  vereinsvorgaben?: VereinsVorgabe[];
 }
 
 /**

@@ -3609,16 +3609,41 @@ final class Api
         $klassen = is_array($d) && is_array($d['klassen'] ?? null) ? array_values(array_filter($d['klassen'], 'is_string')) : [];
         $kasse = is_array($d) && is_array($d['kasse'] ?? null) ? $d['kasse'] : null;
         $skala = is_array($d) && is_array($d['skala'] ?? null) ? $d['skala'] : null;
-        // Persönliche Vorgaben: vorhandene Spartenwerte als Ausgangspunkt übernehmen,
-        // aber Änderungen ausschließlich am angemeldeten Konto speichern.
+        $aus = ['klassen' => $klassen, 'kasse' => $kasse, 'skala' => $skala];
         if (self::persoenlicheVorgaben($a)) {
-            $konto = $this->db->eine('SELECT daten FROM gpt_konten WHERE id = ?', [(int)$s['konto_id']]);
-            $daten = json_decode((string)($konto['daten'] ?? ''), true);
-            $p = is_array($daten) && is_array($daten['turnierVorgaben'] ?? null) ? $daten['turnierVorgaben'] : [];
-            if (is_array($p['klassen'] ?? null)) $klassen = array_values(array_filter($p['klassen'], 'is_string'));
-            if (array_key_exists('skala', $p)) $skala = is_array($p['skala']) ? $p['skala'] : null;
+            $p = $this->persoenlicheTurnierVorgaben((int)$s['konto_id']);
+            if (is_array($p['klassen'] ?? null)) $aus['klassen'] = array_values(array_filter($p['klassen'], 'is_string'));
+            if (array_key_exists('skala', $p)) $aus['skala'] = is_array($p['skala']) ? $p['skala'] : null;
+            $aus['vereinsvorgaben'] = array_values($p['vereinsvorgaben'] ?? []);
         }
-        return ['klassen' => $klassen, 'kasse' => $kasse, 'skala' => $skala];
+        return $aus;
+    }
+
+    private function persoenlicheTurnierVorgaben(int $kontoId): array
+    {
+        $konto = $this->db->eine('SELECT daten FROM gpt_konten WHERE id = ?', [$kontoId]);
+        $daten = json_decode((string)($konto['daten'] ?? ''), true);
+        return is_array($daten['turnierVorgaben'] ?? null) ? $daten['turnierVorgaben'] : [];
+    }
+
+    public function skalaDesTurniers(array $t): ?array
+    {
+        $p = $this->persoenlicheTurnierVorgaben((int)$t['konto_id']);
+        if (array_key_exists('skala', $p)) return is_array($p['skala']) ? $p['skala'] : null;
+        return $this->skalaDerSparte($t['sparte_id'] === null ? null : (int)$t['sparte_id']);
+    }
+
+    private static function vereinsvorgabeLesen(mixed $roh): array
+    {
+        $roh = $roh instanceof \stdClass ? get_object_vars($roh) : (is_array($roh) ? $roh : []);
+        $verein = is_string($roh['verein'] ?? null) ? mb_substr(trim($roh['verein']), 0, 120) : '';
+        $kurz = is_string($roh['kurz'] ?? null) ? mb_strtoupper(trim($roh['kurz'])) : '';
+        $farbe = is_string($roh['farbe'] ?? null) ? strtolower($roh['farbe']) : '';
+        if ($verein === '' || !preg_match('/^[\p{L}\p{N}]{1,5}$/uD', $kurz)
+            || !in_array($farbe, ['#1d4ed8', '#6d28d9', '#0f766e', '#be185d', '#92400e', '#334155', '#0e7490', '#a21caf'], true)) {
+            throw new ApiFehler('ungueltig', 'Ungültige Vereinsvorgabe.');
+        }
+        return ['verein' => $verein, 'kurz' => $kurz, 'farbe' => $farbe];
     }
 
     private static function persoenlicheVorgaben(Anfrage $a): bool
@@ -3758,17 +3783,28 @@ final class Api
                 throw new ApiFehler('ungueltig', 'Kassenvorgaben werden getrennt für die Sparte gespeichert.');
             }
             $skala = array_key_exists('skala', $r) ? self::skalaLesen($r['skala']) : $alt['skala'];
+            $verein = array_key_exists('vereinsvorgabe', $r) ? self::vereinsvorgabeLesen($r['vereinsvorgabe']) : null;
             $this->db->anfangen();
             try {
-                $konto = $this->db->eine('SELECT daten FROM gpt_konten WHERE id = ?', [(int)$s['konto_id']]);
+                $sperre = $this->db->treiber === 'mysql' ? ' FOR UPDATE' : '';
+                $konto = $this->db->eine('SELECT daten FROM gpt_konten WHERE id = ?' . $sperre, [(int)$s['konto_id']]);
                 $d = json_decode((string)($konto['daten'] ?? ''), true);
                 $d = is_array($d) ? $d : [];
                 $p = is_array($d['turnierVorgaben'] ?? null) ? $d['turnierVorgaben'] : [];
                 // Bei der ersten Änderung beide bisherigen Werte übernehmen. Danach nur gesendete Felder ersetzen.
-                if (array_key_exists('klassen', $r) || !array_key_exists('klassen', $p)) $p['klassen'] = $klassen;
-                if (array_key_exists('skala', $r) || !array_key_exists('skala', $p)) $p['skala'] = $skala;
+                if (array_key_exists('klassen', $r) || (array_key_exists('skala', $r) && !array_key_exists('klassen', $p))) $p['klassen'] = $klassen;
+                if (array_key_exists('skala', $r) || (array_key_exists('klassen', $r) && !array_key_exists('skala', $p))) $p['skala'] = $skala;
+                if ($verein !== null) {
+                    $liste = $p['vereinsvorgaben'] ?? [];
+                    $key = mb_strtolower($verein['verein']);
+                    unset($liste[$key]);
+                    $liste[$key] = $verein;
+                    $p['vereinsvorgaben'] = $liste;
+                }
                 $d['turnierVorgaben'] = $p;
-                $this->db->ausfuehren('UPDATE gpt_konten SET daten = ? WHERE id = ?', [json_encode($d, JSON_UNESCAPED_UNICODE), (int)$s['konto_id']]);
+                $json = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+                if (strlen($json) > 65535) throw new ApiFehler('ungueltig', 'Die Kontovorgaben überschreiten die Speichergröße.');
+                $this->db->ausfuehren('UPDATE gpt_konten SET daten = ? WHERE id = ?', [$json, (int)$s['konto_id']]);
                 $this->db->festschreiben();
             } catch (\Throwable $x) {
                 $this->db->zurueckrollen();

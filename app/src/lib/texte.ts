@@ -2503,7 +2503,7 @@ export const T = {
     eigen: 'angepasst',
     text: 'Namen und Obergrenzen der Hobby-Stufen und Vereinsklassen sowie die Startwerte der Einstufung (4 Fragen).',
     hilfe:
-      'Deine persönlichen Vorgaben gelten für Vorlagen beim Anlegen von Klassen-Konkurrenzen, TTR-Bereiche und die Einstufung im Spielerformular. Die Online-Anmeldung verwendet bis zur Umstellung weiterhin die bisherige Spartenskala. Bestehende Konkurrenzen behalten ihre Grenzen. Klassen haben nur eine Obergrenze: Wer darunter liegt, darf auch höher starten. Die Vorlage „Hobby + Verein“ setzt H3 mit E und H4 mit D gleich und nimmt dafür die Obergrenzen der Hobby-Stufen.',
+      'Deine persönlichen Vorgaben gelten für Vorlagen beim Anlegen von Klassen-Konkurrenzen, TTR-Bereiche und die Einstufung im Spielerformular. Für die öffentliche Online-Anmeldung gilt die Skala des Kontos, das das Turnier angelegt hat. Bestehende Konkurrenzen behalten ihre Grenzen. Klassen haben nur eine Obergrenze: Wer darunter liegt, darf auch höher starten. Die Vorlage „Hobby + Verein“ setzt H3 mit E und H4 mit D gleich und nimmt dafür die Obergrenzen der Hobby-Stufen.',
     nurLeitung: 'Ändern kann nur die Spartenleitung. Du siehst die Werte, die in deiner Sparte gelten.',
     hobby: 'Hobby-Stufen (Einstufung ohne TTR)',
     verein: 'Vereinsklassen (TTR/LivePZ)',

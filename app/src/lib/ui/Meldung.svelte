@@ -1,6 +1,5 @@
 <script lang="ts">
   import Einstufung from './Einstufung.svelte';
-  import { skalaSetzen } from '../engine/stufen';
   import { onMount } from 'svelte';
   import type { AnmeldungInfo, AnmeldungStand } from '@shared/protokoll';
   import { T } from '../texte';
@@ -72,7 +71,6 @@
       if (schluessel) stand = await api.anmeldungStand(turnier, schluessel);
       else {
         info = await api.anmeldungInfo(turnier);
-        skalaSetzen(info.skala ?? null); // ab 0.23: Einstufung mit der Skala der Sparte
         wahl = Object.fromEntries(info.einstellungen.konkurrenzen.map((k) => [k.id, { an: info!.einstellungen.konkurrenzen.length === 1, partner: '', partnerEmail: '' }]));
         if (info.einzel === false && info.gruppe) art = 'gruppe';
       }
@@ -277,7 +275,7 @@
           <label class="wahl"><input type="radio" name="hat-ttr" value="nein" bind:group={hatTtr} onchange={() => (f.ttr = '')} />{T.einstufung.nein}</label>
         </fieldset>
         {#if hatTtr === 'ja'}<label>{T.einstufung.qttr}<input bind:value={f.ttr} inputmode="numeric" maxlength="4" /></label>{/if}
-        {#if hatTtr === 'nein'}<Einstufung sofort uebernehmen={(wert) => (f.ttr = String(wert))} />{/if}
+        {#if hatTtr === 'nein'}<Einstufung sofort skala={info.skala ?? null} uebernehmen={(wert) => (f.ttr = String(wert))} />{/if}
       {/if}
       {#if pflicht.has('klasse')}<label>{T.meldung.klasse}<input bind:value={f.klasse} maxlength="40" /></label>{/if}
       {#if pflicht.has('geschlecht')}

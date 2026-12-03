@@ -4,7 +4,7 @@
  * Reine Funktionen ohne Oberfläche, damit beide Listen gleich sortieren und filtern.
  */
 import { T } from './texte';
-import { VEREINSFARBEN, freiesVereinskuerzel, vorgabeFuer } from './engine/vereinsvorgabe';
+import { VEREINSFARBEN, freiesVereinskuerzel, vereinSchluessel, vorgabeFuer } from './engine/vereinsvorgabe';
 import { gruppenName, kuerzelVon, spielerName, type SpielerDaten } from './engine/modell';
 import { spielerVon, type TurnierZustand } from './engine/zustand';
 
@@ -25,18 +25,26 @@ export function vereinKuerzel(z: TurnierZustand): Map<string, VereinInfo> {
   const namen = [...new Set(z.spielerReihe.map((id) => (z.spieler[id]?.verein ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   const aus = new Map<string, VereinInfo>();
   const vergeben = new Set<string>();
-  // Festgelegte Kürzel haben Vorrang vor automatisch gebildeten Kürzeln.
-  namen.forEach(v => {
+  const jeVerein = new Map<string, VereinInfo>();
+  // Festgelegte Kürzel haben Vorrang. Bei konkurrierenden Vorgaben behält
+  // der alphabetisch erste Verein das Kürzel und der andere seine Farbe.
+  for (const v of namen) {
+    const key = vereinSchluessel(v);
     const vorgabe = vorgabeFuer(z.vereinsvorgaben ?? [], v);
-    if (!vorgabe) return;
-    aus.set(v, { kurz: vorgabe.kurz, farbe: vorgabe.farbe });
+    if (!vorgabe || vergeben.has(vorgabe.kurz) || jeVerein.has(key)) continue;
+    jeVerein.set(key, { kurz: vorgabe.kurz, farbe: vorgabe.farbe });
     vergeben.add(vorgabe.kurz);
-  });
+  }
   namen.forEach((v, i) => {
-    if (aus.has(v)) return;
-    const kurz = freiesVereinskuerzel(v, vergeben);
-    vergeben.add(kurz);
-    aus.set(v, { kurz, farbe: FARBEN[i % FARBEN.length]! });
+    const key = vereinSchluessel(v);
+    let info = jeVerein.get(key);
+    if (!info) {
+      const kurz = freiesVereinskuerzel(v, vergeben);
+      info = { kurz, farbe: vorgabeFuer(z.vereinsvorgaben ?? [], v)?.farbe ?? FARBEN[i % FARBEN.length]! };
+      jeVerein.set(key, info);
+      vergeben.add(kurz);
+    }
+    aus.set(v, info);
   });
   return aus;
 }
