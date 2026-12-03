@@ -210,8 +210,8 @@ test('0.23: Leitstand-Kopf, Hallenplan, Turnierbaum, Kasse, Zugang per Mail, Wer
   await layoutPruefen(page, page.locator('main'));
   await bild(page, 'zugaenge');
 
-  /* ---------- Konto: Wertungsskala der Sparte ---------- */
-  await page.goto('./#/konto');
+  /* ---------- Einstellungen: Wertungsskala der Sparte ---------- */
+  await reiterOeffnen(page, 'Einstellungen');
   const skala = page.getByTestId('skala');
   await skala.locator('summary').click();
   await skala.getByLabel('Name von H1').fill('Anfänger');

@@ -3,7 +3,7 @@
   import type { Angabe, Geschlecht, SpielerDaten } from '../../engine/modell';
   import { klassen, klassenMerken } from '../../klassen.svelte';
   import { vereinMerken, vereinsVorschlaege } from '../../vereine';
-  import { hobbyStufe } from '../../engine/stufen';
+  import { hobbyStufe, vereinsKlasse } from '../../engine/stufen';
   import Einstufung from '../Einstufung.svelte';
   import Hilfe from '../Hilfe.svelte';
   import { namensKonflikt, type NamensAngabe } from '../../engine/namen';
@@ -103,7 +103,9 @@
     {#if angaben.includes('ttr')}
       <div>
         <label for="tt-{id}">{T.tspieler.ttr}</label><input id="tt-{id}" bind:value={d.ttr} inputmode="numeric" maxlength="4" />
-        {#if d.geschaetzt && /^\d+$/.test(d.ttr.trim())}<span class="leise stufe">{T.einstufung.stufe(Number(d.ttr), hobbyStufe(Number(d.ttr))?.name ?? null)}</span>{/if}
+        {#if /^\d+$/.test(d.ttr.trim()) && Number(d.ttr) > 0}
+          <span class="leise stufe" data-testid="ttr-einstufung">{d.geschaetzt ? T.einstufung.stufe(Number(d.ttr), hobbyStufe(Number(d.ttr))?.name ?? null) : vereinsKlasse(Number(d.ttr)).name}</span>
+        {/if}
       </div>
     {/if}
     {#if angaben.includes('klasse')}

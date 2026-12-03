@@ -5,8 +5,9 @@ Basis: main f186119493454f5e0bbb6f08e432946df3eba8c3. Veröffentlichung erst nac
 ## Paket 1 – begonnen, nicht abgeschlossen
 - Spielerpool: Serienanlage schließt nach Erfolg nur ohne aktivierte Vereinsserie; persönliche Felder leeren, Verein und Fokus erhalten.
 - Gemeinsames Spielerformular: Leistungsklasse optional direkt neben TTR. Geschlecht in den Standardangaben neuer Turniere; vorhandene Turniere können es über die Angaben aktivieren. Jahrgang bleibt eine wählbare Angabe (im Pool immer verfügbar), um vorhandene Datenschutz-/Turniereinstellungen nicht zu übergehen.
-- Offen: Vereinsvorgaben für Kürzel/Farbe (dauerhaft und turnierweit konsistent), Einstufungsvorgaben in Einstellungen mit individueller Kontospeicherung inkl. Migration bestehender Spartenwerte.
-- Abnahme: e2e/tests/backlog-paket1.spec.ts prüft Serienanlage im Testturnier, Vereinswechsel, Fokus, Reload und gespeicherte TTR-Werte. Lauf noch nicht bestätigt; zwei Leitungskonten erst nach Umsetzung der Einstellungen.
+- Leistungsklassen und Wertungsskala aus Mein Konto in Turnier → Einstellungen verschoben; vorhandene Spartenwerte und bisherige Berechtigungen bleiben in diesem Teilstand erhalten. Eingabe von TTR zeigt automatisch die ermittelte Vereinsklasse bzw. geschätzte Hobbystufe, ohne dass ein eigener Klassenbegriff nötig ist.
+- Offen: Vereinsvorgaben für Kürzel/Farbe (dauerhaft und turnierweit konsistent), individuelle Kontospeicherung inkl. Migration bestehender Spartenwerte.
+- Abnahme: e2e/tests/backlog-paket1.spec.ts prüft Serienanlage im Testturnier, Vereinswechsel, Fokus, Reload und gespeicherte TTR-Werte. Erster CI-Lauf 47107817645: Smartphone bestanden, Tablet/PC an mehrdeutigem Dora-Testselektor bei gemeinsamem Pool gescheitert; Selektor auf jeweiligen Verein eingegrenzt (4b28e70). App-Typprüfung/Build, PHP 8.1/8.3, Zwei-Geräte-Test und Java-Zentrale bestanden. Neuer Lauf und Abnahme der verschobenen Einstellungen noch ausstehend; zwei Leitungskonten erst nach Umsetzung der individuellen Speicherung.
 
 ## Pakete 2–8
 Noch nicht begonnen; gemäß Backlog nacheinander umsetzen und die jeweiligen Abnahmefälle prüfen.
