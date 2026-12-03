@@ -38,6 +38,7 @@ import type {
   TurnierEinstellungen,
   TurnierEinstellungenAnfrage,
   TurnierZugangAntwort,
+  StationOeffnenAnfrage, StationOeffnenAntwort, StationStatus, StationBeendenAnfrage, StationMeldung, StationMeldungAntwort,
   ZentraleStatus,
   SparteAntwort,
   Sparte,
@@ -560,6 +561,24 @@ export class Api {
   }
 
   /** Mit Token (Leitung, Helfer, Spieler) kommt alles, ohne nur die Zuschauer-Sicht (siehe AbholenAntwort.sicht) */
+  stationOeffnen(rumpf: StationOeffnenAnfrage) {
+    return this.rufe<StationOeffnenAntwort>('POST','station.oeffnen',{rumpf});
+  }
+  stationStatus(token: string) {
+    return this.rufe<StationStatus>('GET','station.status',{token});
+  }
+  stationEreignisse(token: string, turnier: string, ab: number) {
+    return this.rufe<AbholenAntwort>('GET','station.ereignisse',{token,query:{turnier,ab:String(ab)}});
+  }
+  stationPruefen(token: string, code: string) {
+    return this.rufe<{spieler:string}>('POST','station.pruefen',{token,rumpf:{code}});
+  }
+  stationMelden(token: string, rumpf: StationMeldung) {
+    return this.rufe<StationMeldungAntwort>('POST','station.melden',{token,rumpf});
+  }
+  stationBeenden(token: string, rumpf: StationBeendenAnfrage) {
+    return this.rufe<{ok:true}>('POST','station.beenden',{token,rumpf});
+  }
   abholen(turnier: string, ab: number, token: string | null = null) {
     return this.rufe<AbholenAntwort>('GET', 'events', {
       query: { turnier, ab: String(ab) },

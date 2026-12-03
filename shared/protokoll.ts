@@ -484,6 +484,14 @@ export interface StationOeffnenAntwort extends StationStatus {
 }
 /** POST station.beenden, mit Stationstoken und gültiger Leitungs-/Helferkennung. */
 export type StationBeendenAnfrage = TurnierZugangAnfrage;
+type StationsErgebnis =
+  | { saetze: [number, number][] }
+  | { aufgabe: 'a' | 'b'; saetze: [number, number][]; laufend: [number, number] }
+  | { stand: [number, number]; aufgabe?: 'a' | 'b' };
+export type StationMeldung = { id: string; seq: number; codeA: string; codeB: string } & (
+  { minuten: number } | { konkurrenz: string; spiel: string; a: string; b: string } & ({ ergebnis: StationsErgebnis } | { satz: [number, number]; nummer: number })
+);
+export interface StationMeldungAntwort { id: string; seq: number; spieler: string }
 
 /**
  * Sicherung per Mail: Abstand in Minuten. 0 = aus, -1 = nur beim Abschließen des Turniers.
@@ -841,6 +849,10 @@ export const ART = {
   /** Losentscheid bei Gleichstand in einer Gruppe */
   gruppeLos: 'gruppe.los',
   spielErgebnis: 'spiel.ergebnis',
+  /** Nur aus Stations-API, mit serverseitig geprüften Spieleridentitäten. */
+  stationSatz: 'station.satz',
+  stationErgebnis: 'station.ergebnis',
+  stationPause: 'station.pause',
   spielBestaetigt: 'spiel.bestaetigt',
   spielAngefochten: 'spiel.angefochten',
   /** Leitung entscheidet einen Konflikt / eine Anfechtung zugunsten eines Eintrags */

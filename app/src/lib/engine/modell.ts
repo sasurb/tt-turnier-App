@@ -481,6 +481,8 @@ export interface Spiel {
   plan: SpielPlan | null;
   /** Ab 0.19 (Leitstand): Spielzettel ausgegeben, das Spiel läuft (Zeit von spiel.gestartet) */
   gestartet?: string | null;
+  /** Bestätigte Zwischensätze am Spielfeld-Kiosk, bei reiner Satzwertung als 1:0 bzw. 0:1. */
+  stationsSaetze?: [number, number][];
   /**
    * Ab 0.19: Spielzettel abgegeben (spiel.zettel_zurueck) – Tisch ist frei, das Ergebnis wird später eingetragen.
    * tisch = Tisch, an dem gespielt wurde; zeit = Spielende (zählt für Pausen und Wartezeit).
