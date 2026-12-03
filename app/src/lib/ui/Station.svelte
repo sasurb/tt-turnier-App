@@ -9,7 +9,7 @@
   import { nameLang } from '../engine/abfragen';
   import { einstFuer, festeSaetzeVon, spielerName, type Seite } from '../engine/modell';
   import { istMannschaft } from '../engine/mannschaft';
-  import { ergebnisWerten, satzAusVerliererpunkten } from '../engine/ergebnis';
+  import { ergebnisWerten, satzAusVerliererpunkten, satzFehler } from '../engine/ergebnis';
   import type { StationsModus, StationMeldung } from '@shared/protokoll';
 
   let { id, modus }: {id:string; modus:StationsModus} = $props();
@@ -34,12 +34,53 @@
   let feste = $derived(k ? festeSaetzeVon(k.einst) : null);
   let bestOf = $derived(k && s ? einstFuer(k,s).bestOf : 3);
   let nurSaetze = $derived(k?.einst.eingabe === 'saetze');
+  function punkte(satz: Satz, beide: boolean): [number, number] | null {
+    if (beide) {
+      return satz.a !== undefined && satz.b !== undefined ? [satz.a, satz.b] : null;
+    }
+    if (!satz.gewinner || satz.verlierer === undefined || !Number.isInteger(satz.verlierer) || satz.verlierer < 0) return null;
+    return satzAusVerliererpunkten(satz.gewinner, satz.verlierer);
+  }
+
+  function eingabeartWechseln(beide: boolean) {
+    for (const satz of zeilen) {
+      const paar = punkte(satz, manuell);
+      if (beide) {
+        if (paar) {
+          [satz.a, satz.b] = paar;
+        } else if (satz.gewinner) {
+          satz.a = satz.gewinner === 'b' ? satz.verlierer : undefined;
+          satz.b = satz.gewinner === 'a' ? satz.verlierer : undefined;
+        }
+      } else if (paar && !satzFehler(...paar)) {
+        satz.gewinner = paar[0] > paar[1] ? 'a' : 'b';
+        satz.verlierer = Math.min(...paar);
+      } else {
+        satz.gewinner = null;
+        satz.verlierer = undefined;
+      }
+    }
+    manuell = beide;
+  }
+
+  let zwischenstand = $derived.by(() => {
+    const stand: [number, number] = [0, 0];
+    for (const satz of zeilen) {
+      const paar = punkte(satz, manuell);
+      if (paar && !satzFehler(...paar)) stand[paar[0] > paar[1] ? 0 : 1]++;
+    }
+    return stand;
+  });
+  let jetzt = $state(Date.now());
+  let rueckkehr = $derived(minuten !== undefined && Number.isInteger(minuten) && minuten >= 1 && minuten <= begrenzung
+    ? new Date(jetzt + minuten * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : null);
   let eingabe = $derived.by(() => {
     if (nurSaetze) return standA !== undefined && standB !== undefined ? {stand:[standA,standB] as [number,number]} : null;
     const saetze:[number,number][] = [];
     for (const x of zeilen) {
-      if (manuell) { if (x.a === undefined || x.b === undefined) return null; saetze.push([x.a,x.b]); }
-      else { if (!x.gewinner || x.verlierer === undefined || !Number.isInteger(x.verlierer) || x.verlierer<0) return null; saetze.push(satzAusVerliererpunkten(x.gewinner,x.verlierer)); }
+      const paar = punkte(x, manuell);
+      if (!paar) return null;
+      saetze.push(paar);
     }
     return {saetze};
   });
@@ -153,7 +194,7 @@
     const f=()=>vollbild=!!document.fullscreenElement;
     document.addEventListener('fullscreenchange',f);f();
     if(station.aktiv){void aktualisieren();}
-    const timer=setInterval(()=>{if(station.aktiv&&!beschaeftigt)void aktualisieren();},4000);
+    const timer=setInterval(()=>{jetzt=Date.now();if(station.aktiv&&!beschaeftigt)void aktualisieren();},4000);
     return()=>{clearInterval(timer);document.removeEventListener('fullscreenchange',f);ersteKennung='';};
   });
 </script>
@@ -170,7 +211,7 @@
       <h2>Station freigeben</h2>
       <p>Nur auf einem dafür vorgesehenen Gerät. Die gewöhnlichen Anmeldungen dieses Browsers werden entfernt.</p>
       {#if typ==='pausenraum'}<label>Maximale Pause in Minuten <input type="number" min="1" max="120" required bind:value={max}/></label>{/if}
-      <label>Leitungs-/Helferkennung <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={freigabe}/></label>
+      <label>Leitungs-/Helferkennung <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={freigabe}/></label>
       <button disabled={beschaeftigt}>Station freigeben</button>
       <a href={linkZu('t/'+id+'/leitstand')}>Zurück zum Turnier</a>
     </form>
@@ -179,7 +220,7 @@
     {#if endeOffen}
       <form class="karte" onsubmit={beenden}>
         <h2>Station beenden</h2>
-        <label>Leitungs- oder Helferkennung <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={freigabe}/></label>
+        <label>Leitungs- oder Helferkennung <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={freigabe}/></label>
         <button disabled={beschaeftigt}>Beenden bestätigen</button>
         <button type="button" class="zweit" onclick={()=>{endeOffen=false;freigabe='';}}>Abbrechen</button>
       </form>
@@ -198,20 +239,24 @@
             </button>
           {/each}
         </div>
-      {:else if k && s}
+      {:else if k && s && spiele.some(x => x.konkurrenz === k?.id && x.id === s?.id)}
         <form class="karte" onsubmit={melden}>
           <button type="button" class="zweit" disabled={beschaeftigt} onclick={zurListe}>Andere Partie auswählen</button>
           <h2>Tisch {s.tisch ?? '–'} · {k.einst.name}</h2>
-          <div class="paar"><strong>{nameLang(z,s.a,k)}</strong><strong>{nameLang(z,s.b,k)}</strong></div>
+          <div class="anzeige" role="group" aria-label="Satzstand">
+            <strong>{nameLang(z,s.a,k)}</strong>
+            <div><small>Satzstand</small><b>{nurSaetze ? standA ?? '–' : zwischenstand[0]} : {nurSaetze ? standB ?? '–' : zwischenstand[1]}</b></div>
+            <strong>{nameLang(z,s.b,k)}</strong>
+          </div>
           {#if nurSaetze}
             <div class="paar"><label>Sätze links <input type="number" min="0" max="9" required disabled={beschaeftigt} bind:value={standA}/></label><label>Sätze rechts <input type="number" min="0" max="9" required disabled={beschaeftigt} bind:value={standB}/></label></div>
           {:else}
-            <label class="umschalter"><input type="checkbox" disabled={beschaeftigt} bind:checked={manuell}/> Beide Punktzahlen eingeben</label>
+            <label class="umschalter"><input type="checkbox" disabled={beschaeftigt} checked={manuell} onchange={(e) => eingabeartWechseln(e.currentTarget.checked)}/> Beide Punktzahlen eingeben</label>
             <p>{manuell?'Punkte beider Spieler pro Satz eingeben.':'Pro Satz Gewinner antippen und die Punkte des Verlierers eingeben.'}</p>
             {#each zeilen as x,i}
               <fieldset><legend>Satz {i+1}</legend>
                 {#if manuell}
-                  <div class="paar"><label>Links <input type="number" min="0" max="999" required disabled={beschaeftigt} bind:value={x.a}/></label><label>Rechts <input type="number" min="0" max="999" required disabled={beschaeftigt} bind:value={x.b}/></label></div>
+                  <div class="paar"><label>Punkte {nameLang(z,s.a,k)} <input type="number" min="0" max="999" required disabled={beschaeftigt} bind:value={x.a}/></label><label>Punkte {nameLang(z,s.b,k)} <input type="number" min="0" max="999" required disabled={beschaeftigt} bind:value={x.b}/></label></div>
                 {:else}
                   <div class="paar">
                     <button type="button" class="zweit" class:gewinner={x.gewinner==='a'} disabled={beschaeftigt} aria-pressed={x.gewinner==='a'} onclick={()=>x.gewinner='a'}>{nameLang(z,s.a,k)} gewinnt</button>
@@ -229,8 +274,8 @@
           {/if}
           {#if wertung?.ok}<p class="meldung info">Satzstand: {wertung.ergebnis.satzA} : {wertung.ergebnis.satzB}</p>{:else if wertung}<p class="leise">{wertung.fehler}</p>{/if}
           <div class="paar">
-            <label>Kennung linke Spielseite <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
-            <label>Kennung rechte Spielseite <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+            <label>Kennung linke Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
+            <label>Kennung rechte Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
           </div>
           <button disabled={beschaeftigt||!wertung?.ok||!bereit}>Ergebnis verbindlich bestätigen</button>
         </form>
@@ -239,15 +284,17 @@
       {#if !spieler}
         <form class="karte" onsubmit={pauseIdentifizieren}>
           <h2>Pause anmelden</h2><p>Maximal {begrenzung} Minuten.</p>
-          <label>Spielerkennung <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
+          <label>Spielerkennung <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
           <button disabled={beschaeftigt}>Weiter</button>
         </form>
       {:else}
         <form class="karte" onsubmit={melden}>
           <h2>{spielerName(z.spieler[spieler])} – Pausendauer</h2>
+          <p>Maximal {begrenzung} Minuten.</p>
           <div class="zeiten">{#each [5,10,15,30] as m}<button type="button" class="zweit" class:gewinner={minuten===m} aria-pressed={minuten===m} disabled={beschaeftigt||m>begrenzung} onclick={()=>minuten=m}>{m} Min.</button>{/each}</div>
           <label>Minuten <input type="number" min="1" max={begrenzung} required disabled={beschaeftigt} bind:value={minuten}/></label>
-          <label>Spielerkennung erneut eingeben <input type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+          {#if rueckkehr}<p class="rueckkehr">Voraussichtlich zurück um <strong>{rueckkehr} Uhr</strong></p>{/if}
+          <label>Spielerkennung erneut eingeben <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
           <button disabled={beschaeftigt}>Pause bestätigen</button>
           <button type="button" class="zweit" disabled={beschaeftigt} onclick={pauseReset}>Abbrechen</button>
         </form>
@@ -266,6 +313,11 @@
   .paar,.zeiten,.spiele{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;align-items:start;}
   .spiele{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));}
   .spiel{display:grid;gap:.35rem;text-align:center;padding:1rem;overflow-wrap:anywhere;min-height:8rem;}
+  .anzeige{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.6rem;text-align:center;padding:1rem .65rem;background:#18364f;color:white;border-radius:.5rem;}
+  .anzeige strong{overflow-wrap:anywhere;min-width:0;}
+  .anzeige b{display:block;font-variant-numeric:tabular-nums;font-size:clamp(1.6rem,5vw,3rem);line-height:1.2;}
+  .zeiten button{min-height:60px;font-size:1.25rem;}
+  .rueckkehr{margin:0;font-variant-numeric:tabular-nums;}
   .spiel small{font-weight:normal;}
   .gewinner{background:#176a45!important;color:#fff!important;border-color:#176a45!important;}
   .umschalter{display:flex;align-items:center;gap:.5rem;}.umschalter input{width:auto;min-height:24px;}
