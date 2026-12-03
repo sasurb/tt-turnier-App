@@ -50,12 +50,21 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 - Spielnummern werden im Turnier in der Reihenfolge des Einspielens der Spielplandaten fortlaufend vergeben. Die Anwendung zeigt sie in der Spiel- und Tischauswahl, am Kiosk, auf Spielzetteln, in Gruppenplänen und im K.-o.-Ausdruck. Tischwechsel und Ergebniskorrekturen verändern die Nummer nicht. Die Darstellung beginnt bei 001. Bei mehr als 9.999 Spielen bleibt die Eindeutigkeit erhalten und die Anzeige wird länger.
 - Die Ergebnisdarstellung nennt die eintragende Leitung oder den Helfer mit Namen. Eine einseitige Spielermeldung trägt keine Herkunftskennzeichnung. Nach Bestätigung erscheint „Von beiden Spielseiten bestätigt“. Konflikthinweise behalten ihre Funktion.
 - Die normale Punkttastatur hat 20 Tasten für 0–19. Höhere Satzstände bleiben per Tastatureingabe erfassbar. Der getrennte Spielfeld-Kiosk hat seinen eigenen Zahlenbereich.
-- Betroffen sind `zustand.ts`, `abfragen.ts`, Ergebnisdialog, Spielkarte, Tischübersicht und Druckansicht. Die neuen Unit-Tests in `spielnummer.test.ts` bestanden. Im Browser wurden Tippen und Antippen auf Handy, Tablet und PC geprüft, darunter 22:20. Die Druckprüfung im Browser zeigt die Spielnummer auf dem Spielzettel. Ein älterer Browser-Selektor für „Eingetragen“ wurde auf die Anzeige der benannten Turnierleitung aktualisiert.
+- Betroffen sind `zustand.ts`, `abfragen.ts`, Ergebnisdialog, Spielkarte, Tischübersicht und Druckansicht. Die neuen Unit-Tests in `spielnummer.test.ts` bestanden. Im Browser wurden Tippen und Antippen auf Handy, Tablet und PC geprüft, darunter 22:20. Die Druckprüfung im Browser zeigt die Spielnummer auf dem Spielzettel. Ein älterer Browser-Selektor für „Eingetragen“ wurde auf die Anzeige der benannten Turnierleitung aktualisiert. Der Wiederholungslauf bestand in 21 Browserprüfungen.
 - Die vollständige Abnahme mit realen Rollen und die Prüfung des erneuten Fortsetzens folgen mit Paket 5.
 
-## Pakete 5–8
+## Pakete 5–7
 
 Offen gemäß ursprünglichem Backlog. Die Anforderungen und ihre Abnahmefälle bleiben maßgeblich.
+
+## Paket 8 – Urkundendruck
+
+Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
+
+- Fünf Vorlagen stehen in der Druckansicht zur Auswahl: klassischer Vereinsrahmen, Schläger und Ball, Tisch in Draufsicht, Ballwechsel und Siegerpodest. Das ausgewählte Motiv erscheint sofort auf der konkreten Urkunde mit Turnier, Namen, Konkurrenz und Platzierung. Die Auswahl bleibt je Gerät und Turnier gespeichert.
+- In der PDF-Prüfung wurde ein vorhandener Fehler gefunden: Die Druckregel für Teilnahme-Kennungen verbarg auch andere Druckansichten. Die Regel gilt nun nur bei einer angezeigten Kennungsliste.
+- `druck.ts`, `DruckAnsicht.svelte`, `UrkundenMotiv.svelte` und `Zugaenge.svelte` enthalten die Änderung. `e2e/tests/etappe7.spec.ts` prüft alle Vorlagen mit demselben Endstand in Chromium auf Handy, Tablet und PC. Alle drei Abläufe bestanden. Fünf erzeugte PDFs enthalten je vier A4-Seiten mit Turnier-, Konkurrenz- und Platzierungsdaten. Vorschau und PDF-Ausgaben werden im CI-Artefakt der Oberflächenprüfung gesichert.
+- Abnahme mit besonders langen Namen und Doppeln sowie WebKit stehen noch aus.
 
 ## Zusatzpaket 9 – Geschützte Eingabestationen
 

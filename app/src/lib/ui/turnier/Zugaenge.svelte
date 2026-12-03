@@ -392,7 +392,7 @@
   .auswahl select { min-height: 0; }
   .druckbogen { display: none; }
   @media print {
-    :global(body *) { visibility: hidden; }
+    :global(body:has(.druckbogen) *) { visibility: hidden; }
     .druckbogen, .druckbogen :global(*) { visibility: visible; }
     .druckbogen { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; position: absolute; left: 0; top: 0; width: 100%; padding: 8mm; background: #fff; color: #000; }
     .zettel { display: flex; gap: 4mm; border: 1px dashed #999; padding: 4mm; break-inside: avoid; font-size: 10pt; }

@@ -250,8 +250,32 @@ test('Einzelgerät: K.-o.-Baum, Urkunden und Endstand drucken, Live-Anzeige im z
   await bild(page, '48-druck-baum');
   await page.getByTestId('druck-art').selectOption('urkunden');
   await expect(dok.locator('.urkunde')).toHaveCount(4); // 1., 2. und zweimal Platz 3–4
-  await expect(dok.locator('.urkunde').first()).toContainText('1. Platz');
-  await bild(page, '49-urkunden');
+  const urkunde = dok.locator('.urkunde').first();
+  await expect(urkunde).toContainText('1. Platz');
+  const sieger = await urkunde.locator('.name').innerText();
+  const vorlage = page.getByLabel('Urkundenvorlage');
+  for (const motiv of ['klassisch', 'schlaeger', 'tisch', 'ballwechsel', 'podium']) {
+    await vorlage.selectOption(motiv);
+    await expect(urkunde).toHaveAttribute('data-vorlage', motiv);
+    await expect(urkunde).toContainText('Vereinspokal');
+    await expect(urkunde).toContainText(sieger);
+    await expect(urkunde).toContainText('1. Platz');
+    await expect(urkunde.locator('.motiv')).toBeVisible();
+    await expect(urkunde.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).resolves.toBe(true);
+    await urkunde.screenshot({ path: `bilder/${test.info().project.name}/backlog8-urkunde-${motiv}.png` });
+    if (test.info().project.name === 'pc') {
+      await page.emulateMedia({ media: 'print' });
+      await expect(urkunde.getByRole('heading', { name: 'URKUNDE' })).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const pdf = await page.pdf({ path: `bilder/pc/backlog8-urkunde-${motiv}.pdf`, preferCSSPageSize: true, printBackground: true });
+      expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+      expect(pdf.byteLength).toBeGreaterThan(8_000);
+      await page.emulateMedia({ media: 'screen' });
+    }
+  }
+  await page.reload();
+  await expect(vorlage).toHaveValue('podium');
+  await expect(urkunde).toHaveAttribute('data-vorlage', 'podium');
   await page.getByTestId('druck-art').selectOption('ergebnisse');
   await expect(dok.getByText('Endstand')).toBeVisible();
   await page.getByRole('link', { name: /Zurück/ }).click();
