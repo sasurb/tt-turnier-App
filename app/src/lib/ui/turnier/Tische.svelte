@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import { ART } from '@shared/protokoll';
+  import { spielNummer } from '../../engine/abfragen';
   import { T } from '../../texte';
   import { anstehendeSpiele, beschaeftigt, freierTisch, name, rundeVon, tischeNachPlan, tische, verliererAmTisch } from '../../engine/abfragen';
   import { autoNochAmTisch, autoSchreiben, geraetAendern, geraetVon } from '../../automatik.svelte';
@@ -556,7 +557,7 @@
     <div class="dkopf">
       <div>
         <div class="leise klein">{a.ort ?? T.tische.funktionen}</div>
-        <h2 id="tisch-auswahl-titel">{T.tische.tisch(a.nr)}{#if s}: {name(z, s.a)} – {name(z, s.b)}{/if}</h2>
+        <h2 id="tisch-auswahl-titel">{T.tische.tisch(a.nr)}{#if s}: {name(z, s.a)} – {name(z, s.b)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}{/if}</h2>
         {#if s && mitSchiri && s.schiri}<div class="leise klein">{T.spiele.schiri(s.schiri.name)}</div>{/if}
       </div>
       <button class="zweit klein neutral" onclick={schliessen} aria-label={T.app.schliessen}>✕</button>

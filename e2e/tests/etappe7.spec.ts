@@ -145,6 +145,7 @@ test('Online: automatischer Aufruf, Live-Anzeige für Zuschauer, Kurzform, Druck
   await page.getByTestId('vorlage-spielzettel').click();
   const dok = page.getByTestId('druck-dokument');
   await expect(dok.locator('.zettel')).toHaveCount(2);
+  await expect(dok.locator('.zettel').first()).toContainText(/Spiel \d{3,4}/);
   await layoutPruefen(page, page.getByTestId('druck-werkzeug'));
   await bild(page, '45-spielzettel');
   const spielLink = await dok.locator('.zettel').first().getAttribute('data-spiel');

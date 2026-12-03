@@ -7,7 +7,7 @@
   import { ersetze, linkZu } from '../router.svelte';
   import { berechnen, alleOffenenAufgerufenen, spielerVon, inPause } from '../engine/zustand';
   import { ausServer, type LokalesEreignis } from '../engine/typen';
-  import { nameLang } from '../engine/abfragen';
+  import { nameLang, spielNummer } from '../engine/abfragen';
   import { einstFuer, festeSaetzeVon, spielerName, type Seite } from '../engine/modell';
   import { istMannschaft } from '../engine/mannschaft';
   import { ergebnisWerten, satzAusVerliererpunkten, satzFehler } from '../engine/ergebnis';
@@ -314,7 +314,7 @@
         <div class="spiele">
           {#each spiele as x (x.konkurrenz+'|'+x.id)}
             <button type="button" class="spiel" onclick={()=>spielWaehlen(x.konkurrenz,x.id)}>
-              <strong>Tisch {x.tisch}</strong>
+              <strong>Tisch {x.tisch}</strong>{#if x.nummer}<small>Spiel {spielNummer(x)}</small>{/if}
               {#if x.stationsSaetze?.length}<small>{x.stationsSaetze.length} {x.stationsSaetze.length===1?'Satz gespeichert':'Sätze gespeichert'}</small>{/if}<small>{z.konkurrenzen[x.konkurrenz]?.einst.name}</small>
               <span>{nameLang(z,x.a,z.konkurrenzen[x.konkurrenz])}</span><span>gegen</span><span>{nameLang(z,x.b,z.konkurrenzen[x.konkurrenz])}</span>
             </button>
@@ -323,7 +323,7 @@
       {:else if k && s && spiele.some(x => x.konkurrenz === k?.id && x.id === s?.id)}
         <form class="karte punkteeingabe" onsubmit={melden}>
           <div class="partie-kopf">
-            <h2>Tisch {s.tisch ?? '–'} · {k.einst.name}</h2>
+            <h2>Tisch {s.tisch ?? '–'} · {k.einst.name}{#if s.nummer} · Spiel {spielNummer(s)}{/if}</h2>
             <button type="button" class="zweit" disabled={beschaeftigt} onclick={zurListe}>Andere Partie auswählen</button>
           </div>
           <div class="anzeige" role="group" aria-label="Satzstand">

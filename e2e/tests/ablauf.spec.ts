@@ -224,12 +224,12 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await expect(dialog.getByText('3:0 (11:5, 11:7, 11:9)')).toBeVisible();
   await bild(p2, '10-ergebnis-eingeben');
   await dialog.getByRole('button', { name: 'Ergebnis speichern' }).click();
-  await expect(p2.getByText('vom Spieler eingetragen').first()).toBeVisible();
+  await expect(p2.locator('[data-testid=spiel][data-ergebnisstand=eingetragen]').first()).toBeVisible();
 
   // Leitung sieht das Ergebnis (mit Abgleich) in Spielen und Tabelle
   await page.getByRole('link', { name: 'Spiele', exact: true }).click();
   await page.getByRole('radio', { name: 'Gespielt' }).click();
-  await expect(page.getByText('vom Spieler eingetragen')).toBeVisible({
+  await expect(page.locator('[data-testid=spiel][data-ergebnisstand=eingetragen]')).toBeVisible({
     timeout: 15_000,
   });
   await page.getByRole('link', { name: 'Tabellen' }).click();

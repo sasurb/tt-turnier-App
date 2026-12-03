@@ -1,6 +1,7 @@
 <script lang="ts">
   import { gruppeVorlaeufig, vorlaeufigePlatzierungen, wertungVorlaeufig } from '../engine/modell';
   import { onDestroy, onMount } from 'svelte';
+  import { spielNummer } from '../engine/abfragen';
   import { T } from '../texte';
   import { linkZu, ersetze } from '../router.svelte';
   import { api, serverPruefen, speicher } from '../dienste';
@@ -510,7 +511,7 @@
               <header>
                 <div>
                   <div class="klein">{z.name}</div>
-                  <div class="fett">{k.einst.name} · {rundeVon(k, s)}</div>
+                  <div class="fett">{k.einst.name} · {rundeVon(k, s)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}</div>
                 </div>
                 <div class="tischfeld">{T.druck.tisch}<strong>{s.tisch ?? ''}</strong></div>
               </header>
@@ -585,7 +586,7 @@
               </table>
               <ol class="spielfolge">
                 {#each k.reihenfolge.map((sid) => k.spiele[sid]!).filter((s) => s.phase === 'gruppen' && s.gruppe === g.nr && s.status !== 'entfallen') as s (s.id)}
-                  <li><span>{T.druck.rundeKurz(s.runde)}</span> {name(z, s.a, k)} – {name(z, s.b, k)} <strong>{s.ergebnis ? spielErgebnisText(z, s, s.ergebnis) : ''}</strong>{s.gestrichen ? ` (${T.druck.gestrichen})` : ''}</li>
+                  <li><span>{T.druck.rundeKurz(s.runde)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}</span> {name(z, s.a, k)} – {name(z, s.b, k)} <strong>{s.ergebnis ? spielErgebnisText(z, s, s.ergebnis) : ''}</strong>{s.gestrichen ? ` (${T.druck.gestrichen})` : ''}</li>
                 {/each}
               </ol>
             </section>
@@ -610,6 +611,7 @@
                       <div class="spiele">
                         {#each sp.spiele as s (s.id)}
                           <div class="box">
+                            {#if s.nummer}<span class="klein">Spiel {spielNummer(s)}</span>{/if}
                             {#each ['a', 'b'] as const as seite (seite)}
                               {@const frei = seite === 'a' ? s.aFrei : s.bFrei}
                               {@const tid = seite === 'a' ? s.a : s.b}

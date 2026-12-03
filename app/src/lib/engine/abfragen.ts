@@ -770,3 +770,19 @@ export function ungeprueftIn(z: TurnierZustand, k: KonkurrenzZustand): number {
     return abzugleichen(s) && !!teilnehmerVon(k, id) && !geprueft(s, z.wertung);
   }).length;
 }
+
+/** Spielnummer für Anzeigen und Ausdrucke. */
+export function spielNummer(spiel: Spiel): string {
+  return spiel.nummer === undefined ? '' : String(spiel.nummer).padStart(3, '0');
+}
+
+/** Herkunft eines amtlichen Ergebnisses bzw. einer bestätigten Spielermeldung. */
+export function ergebnisHerkunft(spiel: Spiel): string {
+  const x = spiel.eintrag;
+  if (!x || spiel.stand !== 'bestaetigt') return '';
+  if (!x.amtlich) return 'Von beiden Spielseiten bestätigt';
+  const rolle = x.von?.rolle;
+  const name = x.von?.name;
+  if (!name) return '';
+  return `${rolle === 'helfer' || rolle === 'spieler' ? 'Helfer' : 'Turnierleitung'} · ${name}`;
+}

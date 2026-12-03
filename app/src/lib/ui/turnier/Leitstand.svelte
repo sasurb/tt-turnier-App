@@ -2,6 +2,7 @@
   import { gptLocalStorage } from '../../gptSpeicher';
   import type { Snippet } from 'svelte';
   import { ART, PAUSE_MAX_SPIELER, PAUSE_WAHL } from '@shared/protokoll';
+  import { ergebnisHerkunft, spielNummer } from '../../engine/abfragen';
   import { T } from '../../texte';
   import {
     alleSpiele,
@@ -949,7 +950,7 @@
               <li class="erg offen" data-testid="ls-fehlt">
                 <div class="wachsen">
                   <span class="klein-titel">{beendetKopf(s)}</span>
-                  <strong>{paarText(s)}</strong>
+                  <strong>Spiel {spielNummer(s)} · {paarText(s)}</strong>
                   <span class="chip fehlt">{T.leitstand.ergebnisFehlt}</span>
                 </div>
                 <button onclick={() => oeffnen(s)}>{T.leitstand.eintragen}</button>
@@ -959,11 +960,11 @@
               <li class="erg">
                 <div class="wachsen">
                   <span class="klein-titel">{beendetKopf(s)}</span>
-                  <strong>{paarText(s)}</strong>
-                  <span class="chip ok">{T.leitstand.eingetragen}</span>
+                  <strong>Spiel {spielNummer(s)} · {paarText(s)}</strong>
+                  {#if ergebnisHerkunft(s)}<span class="leise">{ergebnisHerkunft(s)}</span>{/if}
                 </div>
                 <span class="erg-text">{s.ergebnis ? spielErgebnisText(z, s, s.ergebnis) : ''}</span>
-                <button class="zweit ok" onclick={() => oeffnen(s)}>{T.leitstand.aendern}</button>
+                <button class="zweit ok" onclick={() => oeffnen(s)}>Ergebnis ändern</button>
               </li>
             {/each}
             {#if !fehlt.length && !beendet.length}<li class="leer">{T.leitstand.keineBeendeten}</li>{/if}

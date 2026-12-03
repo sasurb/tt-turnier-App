@@ -43,7 +43,17 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 - Der Check-in schlägt die Spieler der ausgewählten Mannschaft vor. Hat eine Mannschaft eine Führung, werden die Spieler aller von dieser Person geführten Mannschaften vorgeschlagen. Doppelungen und Begleitpersonen sind bei der Übernahme ausgeschlossen. Die Laufzettelprüfung in `e2e/tests/etappe18.spec.ts` bestätigt auf Handy, Tablet und PC, dass bei zwei vorgeschlagenen Spielern nach Abwahl zunächst genau einer als anwesend erfasst wird. Danach wird der zweite Spieler eingecheckt.
 - Betroffen ist `app/src/lib/ui/turnier/KasseTab.svelte`. Zum Abschluss gehören weiterhin optionale Mailadressen, Kennungsausgabe, Pausen für Spieler einer betreuten Gruppe, automatische Anwesenheit und Startgeld beim Spielstart sowie die fünf getrennten Helferrechte.
 
-## Pakete 4–8
+## Paket 4 – Spielnummern und Ergebnisse
+
+Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
+
+- Spielnummern werden im Turnier in der Reihenfolge des Einspielens der Spielplandaten fortlaufend vergeben. Die Anwendung zeigt sie in der Spiel- und Tischauswahl, am Kiosk, auf Spielzetteln, in Gruppenplänen und im K.-o.-Ausdruck. Tischwechsel und Ergebniskorrekturen verändern die Nummer nicht. Die Darstellung beginnt bei 001. Bei mehr als 9.999 Spielen bleibt die Eindeutigkeit erhalten und die Anzeige wird länger.
+- Die Ergebnisdarstellung nennt die eintragende Leitung oder den Helfer mit Namen. Eine einseitige Spielermeldung trägt keine Herkunftskennzeichnung. Nach Bestätigung erscheint „Von beiden Spielseiten bestätigt“. Konflikthinweise behalten ihre Funktion.
+- Die normale Punkttastatur hat 20 Tasten für 0–19. Höhere Satzstände bleiben per Tastatureingabe erfassbar. Der getrennte Spielfeld-Kiosk hat seinen eigenen Zahlenbereich.
+- Betroffen sind `zustand.ts`, `abfragen.ts`, Ergebnisdialog, Spielkarte, Tischübersicht und Druckansicht. Die neuen Unit-Tests in `spielnummer.test.ts` bestanden. Im Browser wurden Tippen und Antippen auf Handy, Tablet und PC geprüft, darunter 22:20. Die Druckprüfung im Browser zeigt die Spielnummer auf dem Spielzettel. Ein älterer Browser-Selektor für „Eingetragen“ wurde auf die Anzeige der benannten Turnierleitung aktualisiert.
+- Die vollständige Abnahme mit realen Rollen und die Prüfung des erneuten Fortsetzens folgen mit Paket 5.
+
+## Pakete 5–8
 
 Offen gemäß ursprünglichem Backlog. Die Anforderungen und ihre Abnahmefälle bleiben maßgeblich.
 
@@ -55,7 +65,7 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung. Die gemein
 - Spielfeld: kompaktere Ansicht sowie 30 Zahltasten mit Umschalten zwischen 0–29 und 30–59. Für die Eingabe beider Punktzahlen wählt man zuerst die Spielseite. Hohe manuelle Punktwerte lassen sich mit der Plus-Taste ergänzen. Auch Satzstände und der laufende Satz bei Aufgabe lassen sich per Antippen eingeben.
 - Noch nicht spielentscheidende Sätze werden mit gültiger Stationssitzung und Versionsprüfung gespeichert. PHP und Java verlangen dafür keine persönlichen Kennungen. Das Ergebnisformular kann auf einem anderen Gerät mit den gespeicherten Sätzen starten. Die gemeinsame Wertungslogik weist widersprechende Ergebnisse zurück, solange gespeicherte Sätze vorliegen.
 - „Station beenden“ öffnet in beiden Kioskvarianten einen Dialog mit verdeckter Kennung. Helfer benötigen im Spielfeld Ergebnis- oder Oberschiedsrichterrechte und im Pausenraum Spielaufrufrechte. Dies entspricht den derzeit verfügbaren Rechten für Pausen. Nach der serverseitigen Beendigung erscheint bei einem vom Browser nicht schließbaren Tab eine neutrale Abschlussseite. Andere Tabs desselben Browsers übernehmen diesen Zustand ebenfalls.
-- 664 PHP-Prüfungen mit SQLite und 217 Java-Prüfungen mit realem PHP-Abgleich bestanden. Die gezielten Chromium-Prüfungen für den Satz- und Pausenablauf liefen auf Handy, Tablet und PC. Die erweiterte Menü-, QR- und Berechtigungsprüfung wird im Test `e2e/tests/station.spec.ts` fortgeführt.
+- 664 PHP-Prüfungen mit SQLite und 217 Java-Prüfungen mit realem PHP-Abgleich bestanden. Die gezielten Chromium-Prüfungen für den Satz- und Pausenablauf liefen auf Handy, Tablet und PC. Die erweiterte Menü-, QR- und Berechtigungsprüfung in `e2e/tests/station.spec.ts` bestand in sechs Browserfällen auf Handy, Tablet und PC.
 - Offen bleiben die vollständige dynamische Bestätigung mit Helfer-, Leitungs- und Spielerrollen, die Reihenfolge der Kennungen, Doppel in allen Rollenfällen sowie die vollständige Abnahme paralleler und nachträglicher Eingaben. Die bisherigen beiden persönlichen Spielerkennungen gelten vorerst für den endgültigen Spielabschluss. Eine Freigabe mit von der Oberfläche vorgegebenen Rollen oder Identitäten aus dem Ergebnisformular wurde bewusst nicht zugelassen.
 - Betroffen sind `Station.svelte`, die Komponenten unter `app/src/lib/ui/turnier`, `station.svelte.ts`, das gemeinsame Protokoll und die Wertungslogik sowie PHP `Api.php` und Java `Zentrale.java`.
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ergebnisHerkunft, spielNummer } from '../../engine/abfragen';
   import { seiteVon } from '../../engine/zustand';
   import { ART, type Aufgabe, type Rolle } from '@shared/protokoll';
   import { T } from '../../texte';
@@ -69,7 +70,7 @@
   /** Ballpunkte antippen statt tippen (Geräte-Einstellung, 0.26) */
   let antippen = $state(eingabeAntippen());
   /** Knöpfe für die Klick-Eingabe: 0 ist nötig (z. B. 11:0), höhere Werte über die Tastatur */
-  const ZAHLEN = Array.from({ length: 21 }, (_, i) => i);
+  const ZAHLEN = Array.from({ length: 20 }, (_, i) => i);
   function antippenSetzen(an: boolean) {
     antippen = an;
     setzeEingabeAntippen(an);
@@ -228,7 +229,7 @@
 <dialog bind:this={dialog} onclose={schliessen} aria-labelledby="erg-titel">
   <div class="kopf">
     <div>
-      <div class="leise">{untertitel ?? k.einst.name}</div>
+      <div class="leise">{#if spielNummer(spiel)}Spiel {spielNummer(spiel)} · {/if}{untertitel ?? k.einst.name}</div>
       <h2 id="erg-titel">{nameA} <span class="leise">–</span> {nameB}</h2>
       {#if vorgabe}<p class="vorgabe" data-testid="vorgabe">{T.spiele.vorgabe(nameLang(z, vorgabe.seite === 'a' ? spiel.a : spiel.b), vorgabe.punkte)}</p>{/if}
     </div>
@@ -238,10 +239,11 @@
   {#if spiel.ergebnis}
     <div class="aktuell">
       <strong class="gross">{formatiertesErgebnis(spiel.ergebnis)}</strong>
-      {#if spiel.stand}<span class="marke stand-{spiel.stand}">{T.spiele[spiel.stand]}</span>{/if}
+      {#if spiel.stand === 'angefochten' || spiel.stand === 'konflikt'}<span class="marke stand-{spiel.stand}">{T.spiele[spiel.stand]}</span>{/if}
+      {#if ergebnisHerkunft(spiel)}<span class="leise">{ergebnisHerkunft(spiel)}</span>{/if}
       {#if spiel.kampflosDurchRueckzug}<span class="marke">{T.spiele.kampflosRueckzug}</span>{/if}
       {#if spiel.gestrichen}<span class="marke">{T.spiele.gestrichen}</span>{/if}
-      {#if spiel.eintrag}<div class="leise">{vonText(spiel.eintrag)}</div>{/if}
+
       {#if spiel.angefochtenVon?.name}<div class="leise">{T.erg.angefochtenVon(spiel.angefochtenVon.name)}</div>{/if}
     </div>
   {/if}
@@ -281,7 +283,7 @@
   {:else if !darf && rolle === 'helfer'}
     <p class="meldung info">{T.aufgaben.keineErgebnisse}</p>
   {:else if kannEintragen && !formOffen}
-    <button class="zweit breit" onclick={() => (formOffen = true)}>{T.spiele.eintragen}</button>
+    <button class="zweit breit" onclick={() => (formOffen = true)}>{spiel.eintrag ? 'Ergebnis ändern' : T.spiele.eintragen}</button>
   {/if}
 
   {#if kannEintragen && formOffen}
@@ -510,12 +512,12 @@
   .zu-stand { font-variant-numeric: tabular-nums; font-size: 1.1rem; margin: 0 6px; }
   .zu-text .sieger { font-weight: 700; }
   .satz.zu button, .satz-kopf .ok { min-height: 44px; padding: 0 12px; }
-  .zahlwahl { display: flex; flex-wrap: wrap; gap: 6px; }
+  .zahlwahl { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: clamp(2px, .7vw, 6px); }
   .zahl {
-    min-width: 44px;
+    min-width: 0;
     min-height: 44px;
-    padding: 4px;
-    font-size: 1rem;
+    padding: 4px 0;
+    font-size: clamp(.8rem, 3.2vw, 1rem);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     background: var(--grund);

@@ -2492,9 +2492,29 @@ export function berechnen(alle: LokalesEreignis[]): TurnierZustand {
   const ereignisse = alle.some((e) => e.status === 'abgelehnt') ? alle.filter((e) => e.status !== 'abgelehnt') : alle;
   const weg = zurueckgenommeneEintraege(ereignisse);
   const z = leererZustand();
+  const nummern = new Map<string, number>();
+  const spielReihenfolgen = new Map<string, { reihenfolge: string[]; laenge: number }>();
+  function nummernMerken(k: KonkurrenzZustand) {
+    const vorher = spielReihenfolgen.get(k.id);
+    if (vorher?.reihenfolge === k.reihenfolge && vorher.laenge === k.reihenfolge.length) return;
+    spielReihenfolgen.set(k.id, { reihenfolge: k.reihenfolge, laenge: k.reihenfolge.length });
+    for (const id of k.reihenfolge) {
+      const key = `${k.id}/${id}`;
+      if (!nummern.has(key)) nummern.set(key, nummern.size + 1);
+    }
+  }
   for (const e of ereignisse) {
-    if (e.art === ART.eintragZurueck || weg.has(e.id)) z.anzahlEreignisse++;
-    else sicherAnwenden(z, e);
+    if (e.art === ART.eintragZurueck || weg.has(e.id)) {
+      z.anzahlEreignisse++;
+    } else {
+      sicherAnwenden(z, e);
+      const kid = e.daten?.konkurrenz;
+      if (typeof kid === 'string' && z.konkurrenzen[kid]) nummernMerken(z.konkurrenzen[kid]!);
+    }
+  }
+  for (const k of Object.values(z.konkurrenzen)) {
+    nummernMerken(k);
+    for (const spiel of Object.values(k.spiele)) spiel.nummer = nummern.get(`${k.id}/${spiel.id}`);
   }
   z.zurueckgenommen = [...weg];
   return z;

@@ -188,7 +188,7 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   }
   await dlg.getByRole('button', { name: 'Ergebnis speichern' }).click();
   await expect(page.getByTestId('ls-tab-ergebnisse')).toHaveText('Ergebnisse eintragen (0 fehlen)');
-  await expect(ls.getByTestId('ls-ergebnisse')).toContainText('Eingetragen');
+  await expect(ls.getByTestId('ls-ergebnisse')).toContainText('Turnierleitung · Sascha');
   await expect(kennzahlen.locator('progress')).toHaveAttribute('value', '1');
   const freieFlaeche = t1.getByTestId('tischflaeche');
   await expect(freieFlaeche).toHaveClass(/frei/);

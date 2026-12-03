@@ -1,6 +1,6 @@
 <script lang="ts">
   import { T } from '../../texte';
-  import { spielErgebnisText, name, nameLang, rundeVon, vorgabeVon } from '../../engine/abfragen';
+  import { spielNummer, ergebnisHerkunft, spielErgebnisText, name, nameLang, rundeVon, vorgabeVon } from '../../engine/abfragen';
   import { spielerName, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
   import { seiteVon, type TurnierZustand } from '../../engine/zustand';
   import { teileVon, zwischenstand } from '../../engine/mannschaft';
@@ -58,8 +58,9 @@
   const bitteBestaetigen = $derived(!!seiteIch && spiel.stand === 'eingetragen' && !!spiel.eintrag && !spiel.eintrag.amtlich && spiel.eintrag.seite !== seiteIch);
 </script>
 
-<button class="spiel" class:amtisch={amTisch} class:fertig={spiel.status === 'gespielt'} class:hinweis={bitteBestaetigen || spiel.stand === 'angefochten' || spiel.stand === 'konflikt'} onclick={oeffnen} data-testid="spiel">
+<button class="spiel" class:amtisch={amTisch} class:fertig={spiel.status === 'gespielt'} class:hinweis={bitteBestaetigen || spiel.stand === 'angefochten' || spiel.stand === 'konflikt'} onclick={oeffnen} data-testid="spiel" data-ergebnisstand={spiel.stand}>
   <span class="ort leise">
+    {#if spielNummer(spiel)}<strong>Spiel {spielNummer(spiel)}</strong> · {/if}
     {#if amTisch}<strong class="tisch">{T.spiele.tisch(spiel.tisch!, spiel.tisch2)}</strong> ·{/if}
     {mitKonkurrenz ? `${k.einst.name} · ` : ''}{ort}{#if amTisch && mitSchiri && spiel.schiri} · {T.spiele.schiri(spiel.schiri.name)}{/if}{#if vorgabe}{' · '}<strong>{T.spiele.vorgabeKurz(nameLang(z, vorgabe.seite === 'a' ? spiel.a : spiel.b), vorgabe.punkte)}</strong>{/if}
   </span>
@@ -87,7 +88,7 @@
     {#if planText}<span class="marke plan">{T.spiele.geplant(planText)}</span>{/if}
     {#if bitteBestaetigen}<span class="marke warn">{T.spiele.bestaetigenNoetig}</span>
     {:else if spiel.stand === 'angefochten' || spiel.stand === 'konflikt'}<span class="marke warn">{T.spiele[spiel.stand]}</span>
-    {:else if spiel.stand === 'eingetragen'}<span class="marke">{T.spiele.eingetragen}</span>{/if}
+    {:else if ergebnisHerkunft(spiel)}<span class="leise">{ergebnisHerkunft(spiel)}</span>{/if}
     {#if spiel.gestrichen}<span class="marke">{T.spiele.gestrichen}</span>{/if}
     {#if spiel.kampflosDurchRueckzug}<span class="marke">{T.spiele.kampflosRueckzug}</span>{/if}
   </span>
