@@ -117,3 +117,7 @@ Aktualisierung der Zieladresse: Betreiber hat `SFTP_ZIEL_WEB` auf `saschaurban/t
 ## Veröffentlichungsdiagnose – zusätzliche Verzeichnisebene
 
 PR 21 integriert: main 4088a523, vollständige Tests erfolgreich, Stationen weiterhin separat in PR 22. Deployment 46924698305: Dateien per SFTP hochgeladen, aber gewünschte URL HTTP 404. Betreiber bestätigt die kurze URL /tt-turnier-app/ als erreichbar. Domain-Root ist saschaurban; korrigierter physischer Zielpfad `saschaurban/saschaurban/tt-turnier-app`, bisheriges Secret bleibt als fest zugelassener Übergangswert gültig. PHP-Serververknüpfung vier Ebenen und lokaler Strukturtest vor Upload. Keine Änderung an Original, Domainzuordnung oder alten öffentlichen Ordnern. Erneute Veröffentlichung und HTTP-Prüfung ausstehend.
+
+## Verbindlicher Webpfad 03.12.2026
+
+Betreiber stellt klar: Webspace `saschaurban/tt-turnier-app` ist korrekt, die Domain zeigt intern auf `saschaurban`. Öffentliche URL daher `https://www.saschaurban.de/tt-turnier-app/`, API entsprechend darunter. Das am 02.12.2026 um 19:11 erfolgreiche Deployment 46934756664 unter dem doppelten Pfad (Commit 01485284, HTTP 200) ist durch diese Klarstellung überholt. Strikter Secret-/Uploadpfad wieder `saschaurban/tt-turnier-app`, PHP-Verknüpfung drei Ebenen, lokaler Strukturtest bleibt. Kein automatisches Löschen, keine Domainänderung, kein Zugriff auf Original. Neue CI und erneute Veröffentlichung erforderlich. PR22 bleibt separat und muss vor Integration auf die korrigierte Basis gebracht werden.

@@ -1,7 +1,7 @@
 # tt-turnier-App
 
 Eigenständige Weiterentwicklung von [sasurb/tt-turnier](https://github.com/sasurb/tt-turnier), Basis 0.29.1.
-Ziel der neuen Veröffentlichung ist https://www.saschaurban.de/saschaurban/tt-turnier-app/.
+Ziel der neuen Veröffentlichung ist https://www.saschaurban.de/tt-turnier-app/.
 Die MySQL-Tabellen tragen fest das Präfix `gpt_`. Alle Konten und Turniere starten unabhängig vom Original.
 Browser-Speicher und Service-Worker-Cache besitzen einen eigenen Namensraum.
 Dies ist eine softwareseitige Isolation, keine separate MySQL-Berechtigung oder Browser-Origin.
@@ -52,7 +52,7 @@ Arten und Systeme später ändern – mit Vorschau, was mit bestehenden Konkurre
 Gesamtplatzierung), eigene Gewinnsätze bzw. eigenes Mannschafts-Spielsystem für die zweite Stufe, Braunschweiger
 System, Zweier-System, Begegnungen an zwei Tischen, Rückzug zurücknehmen.
 
-- Webanwendung: https://www.saschaurban.de/saschaurban/tt-turnier-app/
+- Webanwendung: https://www.saschaurban.de/tt-turnier-app/
 - Eigene Installation: [docs/strato-einrichtung.md](docs/strato-einrichtung.md) (funktioniert auf jedem PHP-Webspace)
 
 ## Betriebsarten
