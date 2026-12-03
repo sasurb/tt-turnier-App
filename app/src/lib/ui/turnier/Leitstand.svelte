@@ -3,6 +3,7 @@
   import type { Snippet } from 'svelte';
   import { ART, PAUSE_MAX_SPIELER, PAUSE_WAHL } from '@shared/protokoll';
   import { ergebnisHerkunft, spielNummer } from '../../engine/abfragen';
+  import { linkZu } from '../../router.svelte';
   import { T } from '../../texte';
   import {
     alleSpiele,
@@ -62,6 +63,13 @@
     titel?: Snippet;
   } = $props();
 
+  let ersatzSpieler = $state<string | null>(null);
+  const ersatzKonkurrenzen = $derived(ersatzSpieler ? ersetzbareKonkurrenzen(ersatzSpieler) : []);
+  function ersetzbareKonkurrenzen(id: string) {
+    return z.konkurrenzReihe.map(kid => z.konkurrenzen[kid]!).filter(k =>
+      k.einst.art !== 'mannschaft' && k.status !== 'beendet' && (k.gestartet.gruppen || k.gestartet.ko)
+      && k.meldungen.some(tn => spielerVon(k, tn).includes(id)));
+  }
   let jetzt = $state(Date.now());
   $effect(() => {
     const t = setInterval(() => (jetzt = Date.now()), 15_000);
@@ -701,6 +709,16 @@
                       {/if}
                     </span>
                   </label>
+                  {#if leitung && ersetzbareKonkurrenzen(id).length}
+                    <button class="zweit klein" type="button" aria-label="Spieler ersetzen: {kurz(id)}" onclick={() => (ersatzSpieler = ersatzSpieler === id ? null : id)}>Spieler ersetzen</button>
+                    {#if ersatzSpieler === id}
+                      <ul class="liste" data-testid="ersatz-konkurrenzen">
+                        {#each ersatzKonkurrenzen as k (k.id)}
+                          <li><a href={linkZu(`t/${turnierId}/konkurrenzen/${k.id}/ersetzen/${id}`)}>{k.einst.name}</a></li>
+                        {/each}
+                      </ul>
+                    {/if}
+                  {/if}
                   {#if pause && !ich}
                     <button class="x" aria-label={T.leitstand.pauseEndeVon(spielerName(z.spieler[id]))} title={T.leitstand.pauseEndeVon(spielerName(z.spieler[id]))} onclick={() => pauseBeenden([id], spielerName(z.spieler[id]))}>×</button>
                   {/if}

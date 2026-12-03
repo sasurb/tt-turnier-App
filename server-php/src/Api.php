@@ -62,7 +62,7 @@ final class Api
     private const ARTEN_SPIELER = ['spiel.ergebnis', 'spiel.bestaetigt', 'spiel.angefochten', 'mannschaft.aufgestellt'];
     /** shared/protokoll.ts ARTEN_NICHT_FUER_SPIELER, ARTEN_MIT_ZEITPRUEFUNG (ab 0.19) */
     private const ARTEN_NICHT_FUER_SPIELER = ['spieler.pause', 'spieler.pause_ende'];
-    private const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'tisch.konkurrenz'];
+    private const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spiel.fortgesetzt', 'spieler.pause', 'spieler.pause_ende', 'tisch.konkurrenz'];
     private const ZEIT_TOLERANZ_SEKUNDEN = 600;
     private const ARTEN_HELFER = ['spiel.ergebnis', 'spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'mannschaft.aufgestellt'];
     private const MAX_CODES = 400;
@@ -2093,7 +2093,7 @@ final class Api
                 && !self::enddatumGueltig($daten->enddatum, $startdatum)) {
                 throw new ApiFehler('ungueltig', 'Das Enddatum muss gültig sein und darf nicht vor dem Startdatum liegen.');
             }
-            if (in_array($art, ['spiel.ergebnis', 'spiel.aufgerufen', 'phase.gestartet'], true)) {
+            if (in_array($art, ['spiel.ergebnis', 'spiel.aufgerufen', 'spiel.fortgesetzt', 'phase.gestartet'], true)) {
                 $ende = $this->turnierEnddatum($turnierId, $startdatum);
                 if ($ende !== null) {
                     $berlin = new \DateTimeZone('Europe/Berlin');

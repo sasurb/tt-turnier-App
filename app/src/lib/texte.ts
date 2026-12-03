@@ -799,7 +799,7 @@ export const T = {
     ersetzenAlt: 'Wer fällt aus?',
     ersetzenNeu: 'Wer spielt weiter?',
     ersetzenKnopf: 'Ersetzen',
-    ersetzenKeine: 'Für eine Ersetzung muss der neue Spieler im Turnier angelegt sein (Reiter „Teilnehmer“) und darf in dieser Konkurrenz noch nicht spielen.',
+    ersetzenKeine: 'Wähle einen bereits im Turnier angelegten Spieler. Wer in derselben Konkurrenz mitspielt, kommt nur im Doppel als Ersatz infrage. Niemand darf dabei in einem offenen Spiel gegen das eigene Doppel antreten.',
     ersetzenFrage: (alt: string, neu: string, konk: string) =>
       `${neu} übernimmt in „${konk}“ den Startplatz von ${alt} – mit allen bisherigen Ergebnissen. Sind die Gegner damit einverstanden?`,
     ersetzenFertig: (alt: string, neu: string) => `${neu} spielt jetzt für ${alt}.`,

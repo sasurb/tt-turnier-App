@@ -431,6 +431,7 @@ export type SpielStatus =
 export interface Spiel {
   id: string;
   nummer?: number;
+  fortsetzung?: ErgebnisEingabe;
   konkurrenz: string;
   phase: PhaseArt;
   /** Gruppennummer (0 = A), nur in Gruppen */

@@ -53,7 +53,16 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 - Betroffen sind `zustand.ts`, `abfragen.ts`, Ergebnisdialog, Spielkarte, Tischübersicht und Druckansicht. Die neuen Unit-Tests in `spielnummer.test.ts` bestanden. Im Browser wurden Tippen und Antippen auf Handy, Tablet und PC geprüft, darunter 22:20. Die Druckprüfung im Browser zeigt die Spielnummer auf dem Spielzettel. Ein älterer Browser-Selektor für „Eingetragen“ wurde auf die Anzeige der benannten Turnierleitung aktualisiert. Der Wiederholungslauf bestand in 21 Browserprüfungen.
 - Die vollständige Abnahme mit realen Rollen und die Prüfung des erneuten Fortsetzens folgen mit Paket 5.
 
-## Pakete 5–7
+## Paket 5 – Spiel fortsetzen und Spieler ersetzen
+
+Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
+
+- Der Ergebnisdialog bietet der Turnierleitung „Spiel fortsetzen“. Ist der vorige Tisch frei, wird er erneut belegt. Sonst kann ein freier Tisch gewählt oder die Zuordnung verschoben werden. Die bisherige Eingabe steht im Formular bereit und zählt in der laufenden Fortsetzung vorerst nicht als gewertetes Ergebnis. Vor dem Zurücksetzen laufender oder ausgewerteter K.-o.-Folgespiele zeigt der Dialog die betroffenen Begegnungen und verlangt eine eigene Bestätigung.
+- „Spieler ersetzen“ steht in der Spielerliste des Leitstands. Der Einstieg führt mit vorausgewähltem Spieler in die Konkurrenz. Spieler, die bereits in derselben Einzelkonkurrenz gemeldet sind, werden als Ersatz abgewiesen. Im Doppel ist eine zweite Meldung als Ersatz zulässig, wenn der Spieler dadurch in keiner offenen Begegnung gegen sein eigenes Doppel antreten muss.
+- Betroffen sind `zustand.ts`, das gemeinsame Protokoll, die Ergebnis- und Konkurrenzdialoge, der Leitstand sowie die Zeitprüfung in PHP und Java. Die Unit-Tests in `spielFortsetzen.test.ts` bestanden. Sie prüfen den freien bisherigen Tisch, gespeicherte Satzstände, unveränderte Spielnummer und die Bestätigung abhängiger Partien.
+- Die Rollentests und Abnahmen der Ersatz- und Fortsetzungsfälle werden weitergeführt. Fortsetzen einer Mannschaftsbegegnung ist weiterhin offen.
+
+## Pakete 6–7
 
 Offen gemäß ursprünglichem Backlog. Die Anforderungen und ihre Abnahmefälle bleiben maßgeblich.
 

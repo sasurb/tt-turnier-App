@@ -1138,7 +1138,7 @@
       <KasseTab z={zustand} turnierId={id} {leitung} {eintragen} />
     {:else if aktiv === 'konkurrenzen'}
       {#if anmeldungMoeglich && freigabeFehler}<p role="alert" class="meldung fehler">{freigabeFehler}</p>{/if}
-      <KonkurrenzenTab z={zustand} turnierId={id} {eintragen} ziel={weitere[0] ?? null} onlineFreigabe={anmeldungMoeglich ? freigabe : undefined} />
+      <KonkurrenzenTab z={zustand} turnierId={id} {eintragen} ziel={weitere[0] ?? null} ersatz={weitere[1] === 'ersetzen' ? weitere[2] ?? null : null} onlineFreigabe={anmeldungMoeglich ? freigabe : undefined} />
     {:else if aktiv === 'drucken'}
       <DruckExport z={zustand} {id} {leitung} {lokal} />
     {:else if aktiv === 'stationen'}

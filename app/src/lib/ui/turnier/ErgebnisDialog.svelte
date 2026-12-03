@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ergebnisHerkunft, spielNummer } from '../../engine/abfragen';
-  import { seiteVon } from '../../engine/zustand';
+  import { seiteVon, fortsetzungFolgen, freieTischeFuerFortsetzung } from '../../engine/zustand';
   import { ART, type Aufgabe, type Rolle } from '@shared/protokoll';
   import { T } from '../../texte';
   import Hilfe from '../Hilfe.svelte';
@@ -84,7 +84,7 @@
     return manuell ? [Number(z.a), Number(z.b)] : satzAusVerliererpunkten(z.gewinner!, Number(z.verlierer));
   }
   // svelte-ignore state_referenced_locally
-  const vorlage = spiel.eintrag?.eingabe;
+  const vorlage = spiel.eintrag?.eingabe ?? spiel.fortsetzung;
   // svelte-ignore state_referenced_locally
   const gespeichert = spiel.stationsSaetze ?? [];
   // svelte-ignore state_referenced_locally
@@ -223,6 +223,26 @@
     dialog?.showModal();
   });
 
+  const kannFortsetzen = $derived(leitung && !z.abgeschlossen && !namen && k.einst.art !== 'mannschaft'
+    && !spiel.gestrichen && !spiel.gesperrt && (!!spiel.ende || (spiel.status === 'gespielt' && !!spiel.eintrag))
+    && (!spiel.eintrag || spiel.stand === 'bestaetigt'));
+  const folgespiele = $derived(fortsetzungFolgen(k, spiel));
+  const freieTische = $derived(freieTischeFuerFortsetzung(z));
+  let fortsetzenOffen = $state(false);
+  let tischFortsetzen = $state<number | null>(null);
+  function fortsetzenStarten() {
+    const bisher = spiel.ende?.tisch ?? spiel.tisch;
+    tischFortsetzen = bisher !== null && freieTische.includes(bisher) ? bisher : null;
+    if (tischFortsetzen !== null && !folgespiele.length) {
+      void fortsetzen();
+    } else {
+      fortsetzenOffen = true;
+    }
+  }
+  async function fortsetzen() {
+    await senden(ART.spielFortgesetzt, { tisch: tischFortsetzen, folgen: folgespiele.map(f => f.id), ergebnisEintrag: spiel.eintrag?.ereignis ?? null });
+  }
+
   const gegnerHatEingetragen = $derived(!!spiel.eintrag && !spiel.eintrag.amtlich && meineSeite !== null && spiel.eintrag.seite !== meineSeite);
 </script>
 
@@ -235,6 +255,33 @@
     </div>
     <button class="zweit klein neutral" onclick={() => dialog?.close()} aria-label={T.app.schliessen}>✕</button>
   </div>
+
+  {#if kannFortsetzen}
+    {#if fortsetzenOffen}
+      <section class="karte" data-testid="spiel-fortsetzen-vorschau">
+        <h3>Spiel fortsetzen</h3>
+        {#if folgespiele.length}
+          <p>Bei der Fortsetzung werden die Aufrufe und Ergebnisse der folgenden Spiele zurückgesetzt. Die Paarungen ergeben sich neu, sobald das Ergebnis feststeht.</p>
+          <ul>
+            {#each folgespiele as f (f.id)}
+              <li>Spiel {spielNummer(f)} · {nameLang(z, f.a, k)} – {nameLang(z, f.b, k)}</li>
+            {/each}
+          </ul>
+        {/if}
+        <label for="fortsetzen-tisch">Tisch zuweisen</label>
+        <select id="fortsetzen-tisch" bind:value={tischFortsetzen}>
+          <option value={null}>Später zuweisen</option>
+          {#each freieTische as tisch (tisch)}<option value={tisch}>Tisch {tisch}</option>{/each}
+        </select>
+        <div class="reihe">
+          <button type="button" class="warn" onclick={fortsetzen} disabled={sendet}>Fortsetzung bestätigen</button>
+          <button type="button" class="zweit" onclick={() => (fortsetzenOffen = false)}>Abbrechen</button>
+        </div>
+      </section>
+    {:else}
+      <button type="button" class="zweit" onclick={fortsetzenStarten} disabled={sendet}>Spiel fortsetzen</button>
+    {/if}
+  {/if}
 
   {#if spiel.ergebnis}
     <div class="aktuell">

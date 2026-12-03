@@ -887,6 +887,7 @@ export const ART = {
    * Rechte wie spiel.gestartet. Das Spiel steht danach unter „Ergebnis fehlt“ und wird nicht wieder aufgerufen.
    */
   spielZettelZurueck: 'spiel.zettel_zurueck',
+  spielFortgesetzt: 'spiel.fortgesetzt',
   /**
    * Ab 0.19: Spieler in Pause schicken (Daten: { spieler: [IDs, ≤ 200], bis: ISO-Zeit, höchstens 120 Minuten nach
    * dem Eintrag }). Bis dahin ruft niemand ihre Spiele auf (Engine). Rechte wie spiel.gestartet, nicht für sich selbst.

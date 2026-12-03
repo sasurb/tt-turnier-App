@@ -23,6 +23,7 @@
     poolListe,
     eintragen,
     liste = false,
+    ersatz = null,
   }: {
     z: TurnierZustand;
     k: KonkurrenzZustand;
@@ -30,6 +31,7 @@
     eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>;
     /** Im Reiter „Teilnehmer“: laufende Konkurrenzen zeigen auch die Liste der Teilnehmer */
     liste?: boolean;
+    ersatz?: string | null;
   } = $props();
 
   let fehler = $state('');
@@ -155,8 +157,9 @@
   const ersetzbar = $derived(gestartet && k.status !== 'beendet' && !mannschaft);
   /** Spieler, die gerade für einen aktiven Startplatz spielen */
   const ersAltListe = $derived(aktive.flatMap((tn) => spielerVon(k, tn)));
-  const ersNeuListe = $derived(freieSpieler.filter((id) => !z.spieler[id]?.begleitung));
-  let ersAlt = $state('');
+  const ersNeuListe = $derived((doppel ? z.spielerReihe : freieSpieler).filter(id => id !== ersAlt && !z.spieler[id]?.begleitung));
+  // svelte-ignore state_referenced_locally
+  let ersAlt = $state(ersatz ?? '');
   let ersNeu = $state('');
   let ersHinweis = $state('');
   const ersGrund = $derived(ersAlt && ersNeu ? ersetzenPruefen(z, k, { alt: ersAlt, neu: ersNeu }) : null);

@@ -18,7 +18,7 @@
   import { angeboten } from '../../engine/auswahl';
   import { alsVorgabe, favoritenLaden, favoritenSetzen, type Favorit } from '../../favoriten.svelte';
 
-  let { z, turnierId = '', eintragen, ziel = null, onlineFreigabe }: { z: TurnierZustand; turnierId?: string; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: string | null; onlineFreigabe?: Snippet<[string]> } = $props();
+  let { z, turnierId = '', eintragen, ziel = null, onlineFreigabe, ersatz = null }: { z: TurnierZustand; turnierId?: string; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: string | null; onlineFreigabe?: Snippet<[string]>; ersatz?: string | null } = $props();
   // svelte-ignore state_referenced_locally
   let neu = $state(z.konkurrenzReihe.length === 0);
   let assistent = $state(false);
@@ -289,7 +289,7 @@
 
 <div class="liste-konk" data-testid="konkurrenz-liste">
 {#each z.konkurrenzReihe as id (id)}
-  <KonkurrenzDetail {z} k={z.konkurrenzen[id]!} poolListe={pool.liste} {eintragen} ziel={ziel === id} {onlineFreigabe} />
+  <KonkurrenzDetail {z} k={z.konkurrenzen[id]!} poolListe={pool.liste} {eintragen} ziel={ziel === id} {onlineFreigabe} ersatz={ziel === id ? ersatz : null} />
 {/each}
 </div>
 </div>

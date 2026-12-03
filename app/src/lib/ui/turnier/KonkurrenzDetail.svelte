@@ -43,14 +43,15 @@
     eintragen,
     ziel = false,
     onlineFreigabe,
-  }: { z: TurnierZustand; k: KonkurrenzZustand; poolListe: PoolSpieler[]; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: boolean; onlineFreigabe?: Snippet<[string]> } = $props();
+    ersatz = null,
+  }: { z: TurnierZustand; k: KonkurrenzZustand; poolListe: PoolSpieler[]; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: boolean; onlineFreigabe?: Snippet<[string]>; ersatz?: string | null } = $props();
 
   /* Ab 0.24: Sprung aus „Spiele“ → „Zur Auslosung“: Karte aufklappen und zur Auslosung scrollen */
   let karte = $state<HTMLDetailsElement | null>(null);
   onMount(() => {
     if (!ziel) return;
     auf = true;
-    void tick().then(() => (karte?.querySelector('[data-testid="auslosen"]') ?? karte)?.scrollIntoView({ block: 'center' }));
+    void tick().then(() => (karte?.querySelector(ersatz ? '[data-testid="ersetzen"]' : '[data-testid="auslosen"]') ?? karte)?.scrollIntoView({ block: 'center' }));
   });
 
   let bearbeiten = $state(false);
@@ -230,7 +231,7 @@
   {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
 
   {#if !gestartet}
-    <KonkurrenzMeldungen {z} {k} {poolListe} {eintragen} />
+    <KonkurrenzMeldungen {z} {k} {poolListe} {eintragen} {ersatz} />
     {#if mannschaft && n >= 2}<TeamKlassen {z} {k} {eintragen} />{/if}
 
     {#if k.einst.setzung === 'manuell' && n > 1}
@@ -296,7 +297,7 @@
     {/if}
   {:else}
     <Stufenwechsel {z} {k} {eintragen} />
-    <KonkurrenzMeldungen {z} {k} {poolListe} {eintragen} />
+    <KonkurrenzMeldungen {z} {k} {poolListe} {eintragen} {ersatz} />
 
     {#if aendernArt}
       <details class="aendern" data-testid="auslosung-aendern">
