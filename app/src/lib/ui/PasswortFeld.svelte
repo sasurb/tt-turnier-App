@@ -6,8 +6,16 @@
     wert = $bindable(''),
     neu = false,
     min = 0,
-  }: { id: string; wert?: string; neu?: boolean; min?: number } = $props();
+    kennung = false,
+    disabled = false,
+  }: { id: string; wert?: string; neu?: boolean; min?: number; kennung?: boolean; disabled?: boolean } = $props();
   let sichtbar = $state(false);
+  function pinEinfuellen(e: ClipboardEvent) {
+    if (kennung && (e.clipboardData?.getData('text') ?? '').replace(/\D/g, '').length > 4) {
+      e.preventDefault();
+      wert = '';
+    }
+  }
 </script>
 
 <div class="pw">
@@ -15,7 +23,14 @@
     {id}
     type={sichtbar ? 'text' : 'password'}
     bind:value={wert}
-    autocomplete={neu ? 'new-password' : 'current-password'}
+    onpaste={pinEinfuellen}
+    autocomplete={kennung ? 'off' : neu ? 'new-password' : 'current-password'}
+    inputmode={kennung ? 'numeric' : undefined}
+    maxlength={kennung ? 4 : undefined}
+    pattern={kennung ? '[0-9]{4}' : undefined}
+    data-1p-ignore={kennung ? '' : undefined}
+    data-lpignore={kennung ? 'true' : undefined}
+    {disabled}
     minlength={min || undefined}
     autocapitalize="off"
     spellcheck="false"
@@ -27,6 +42,7 @@
     aria-label={sichtbar ? T.app.passwortVerbergen : T.app.passwortZeigen}
     title={sichtbar ? T.app.passwortVerbergen : T.app.passwortZeigen}
     aria-pressed={sichtbar}
+    {disabled}
     onclick={() => (sichtbar = !sichtbar)}
   >
     {#if sichtbar}

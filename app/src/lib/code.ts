@@ -1,8 +1,8 @@
 import { KENNUNG_MUSTER, LOKALE_KENNUNG_MUSTER, TURNIER_KENNUNG_MUSTER } from '@shared/protokoll';
 
 /**
- * Persönliche Kennungen (Leitung, Helfer, Spieler): 8 Ziffern, geschrieben als zwei Viererblöcke („4839 2017“).
- * Gleiche Regel wie auf dem Server: nicht alle gleich, keine Ziffernfolge (12345678, 87654321).
+ * Persönliche PINs (Leitung, Helfer, Spieler): vier Ziffern.
+ * Gleiche Regel wie auf dem Server: nicht alle gleich, keine Ziffernfolge (1234, 8765).
  */
 export function codeGueltig(code: string): boolean {
   if (!KENNUNG_MUSTER.test(code)) return false;
@@ -26,9 +26,11 @@ export function codeAnzeige(code: string): string {
   return code.length === 8 && /^[0-9A-Z]+$/.test(code) ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
 }
 
-/** Eingabe säubern: nur Ziffern, höchstens 8 */
+/** Persönliche PIN: nur Ziffern, höchstens vier */
 export function codeEingabe(text: string): string {
-  return text.replace(/\D/g, '').slice(0, 8);
+  const ziffern = text.replace(/\D/g, '');
+  // Alte Achtsteller nicht als möglicherweise fremde vierstellige PIN übernehmen.
+  return ziffern.length <= 4 ? ziffern : '';
 }
 
 /** Turnierkennung normalisieren: Server-Kennungen ohne Groß/klein (Großbuchstaben); lokale bleiben, wie sie sind */
@@ -54,7 +56,7 @@ export function wunschKennungGueltig(text: string): boolean {
 /** Turnierkennung aus freier Eingabe (Kennung mit/ohne Leerzeichen, Link …/#/t/<id> oder …/#/c/<id>/<code>) */
 export function turnierKennungLesen(text: string): { turnier: string; code: string | null } | null {
   const t = text.trim();
-  const mitCode = t.match(/#\/c\/([0-9A-Za-z-]{4,16})\/([0-9]{8})/);
+  const mitCode = t.match(/#\/c\/([0-9A-Za-z-]{4,16})\/([0-9]{4})\/?$/);
   if (mitCode) return { turnier: turnierIdNorm(mitCode[1]!), code: mitCode[2]! };
   const ausLink = t.match(/#\/t\/([0-9A-Za-z-]{4,16})/);
   if (ausLink) return { turnier: turnierIdNorm(ausLink[1]!), code: null };

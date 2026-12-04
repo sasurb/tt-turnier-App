@@ -48,7 +48,7 @@ describe.skipIf(!basis)('Integration mit echtem Server', () => {
       datum: '2026-12-01',
     });
     expect(t.turnier.id).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
-    expect(t.leitung.code).toMatch(/^[0-9]{8}$/);
+    expect(t.leitung.code).toMatch(/^[0-9]{4}$/);
     const leitungB = await api.codesAnlegen(t.token, t.turnier.id, [{ rolle: 'leitung', bezug: 'l-b', name: 'Helferin B' }]);
     const zugangB = await api.turnierZugang(t.turnier.id, leitungB.codes.find((c) => c.bezug === 'l-b')!.code);
     expect(zugangB.rolle).toBe('leitung');

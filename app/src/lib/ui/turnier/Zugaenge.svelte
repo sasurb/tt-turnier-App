@@ -13,10 +13,10 @@
   import KontoZugaenge from './KontoZugaenge.svelte';
 
   /**
-   * Zugänge eines Online-Turniers: je Person eine 8-stellige Kennung.
+   * Zugänge eines Online-Turniers: je Person eine vierstellige PIN.
    * Drei aufklappbare Abschnitte: Turnierleitung, Helfer, Spieler. Ein Spieler kann zusätzlich
-   * Helfer sein („Aus Spielern wählen“) – er behält seine eine Kennung.
-   * Ab 0.23 steht neben jedem Namen ein E-Mail-Feld: „Zugang per Mail versenden“ schickt Link und Kennung. Die
+   * Helfer sein („Aus Spielern wählen“) – er behält seine eine PIN.
+   * Ab 0.23 steht neben jedem Namen ein E-Mail-Feld: „Zugang per Mail versenden“ schickt Link und PIN. Die
    * Adresse wird nur für den Versand benutzt und nirgends gespeichert (Entscheidung 1A vom 30.11.2026); bei
    * Jugendturnieren ist es die Adresse der Erziehungsberechtigten (2A).
    */
@@ -39,7 +39,7 @@
   /* ---------- Zugang per Mail (ab 0.23) ---------- */
   const zentrale = $derived(app.server.art === 'bereit' && !!app.server.info.zentrale);
   const mailMoeglich = $derived(app.server.art === 'bereit' && !!app.server.info.mail && !!app.server.info.anmeldung && !zentrale);
-  /** Eingetippte Adressen je Kennung (nur bis zum Versand im Speicher dieser Seite) */
+  /** Eingetippte Adressen je PIN (nur bis zum Versand im Speicher dieser Seite) */
   let adressen = $state<Record<string, string>>({});
   let leitungMail = $state('');
   let helferMail = $state('');
@@ -90,7 +90,7 @@
     }
   }
 
-  // Fehlende Spielerkennungen anlegen und geänderte Namen nachziehen
+  // Fehlende Spieler-PINs anlegen und geänderte Namen nachziehen
   let abgleich = '';
   $effect(() => {
     if (laedt) return;
@@ -169,7 +169,7 @@
       melden(x);
     }
   }
-  /** Aufgabe einer Helferkennung an- oder abschalten (gilt sofort) */
+  /** Aufgabe einer Helfer-PIN an- oder abschalten (gilt sofort) */
   async function aufgabeUmschalten(c: CodeEintrag, a: Aufgabe) {
     const alt = c.aufgaben ?? [...HELFER_STANDARD];
     const neu = alt.includes(a) ? alt.filter((x) => x !== a) : [...alt, a];
@@ -271,15 +271,7 @@
   </li>
 {/snippet}
 
-<p class="leise">{T.codes.text}</p>
-{#if !laedt}
-  {#if mailMoeglich}
-    <p class="leise mail-hinweis">{T.codes.mailHinweis}<Hilfe text={T.codes.mailHilfe} /></p>
-    {#if z.jugend}<p class="meldung info" data-testid="zugang-jugend">{T.codes.mailJugend}</p>{/if}
-  {:else}
-    <p class="leise mail-hinweis">{zentrale ? T.codes.mailZentrale : T.codes.mailAus}</p>
-  {/if}
-{/if}
+{#if mailMoeglich && z.jugend}<p class="meldung info" data-testid="zugang-jugend">{T.codes.mailJugend}</p>{/if}
 {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
 {#if laedt}
   <p class="leise">{T.app.laden}</p>
@@ -388,7 +380,6 @@
   .mail-stand { margin: 4px 0 0; font-size: 0.9rem; font-weight: 600; }
   .mail-stand.ok { color: var(--t-ok); }
   .mail-stand.fehler { color: var(--rot); }
-  .mail-hinweis { display: flex; align-items: center; flex-wrap: wrap; }
   .neu-form input[type='email'] { min-width: 12rem; }
   .aufgaben { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
   .chip { min-height: 44px; border-radius: 999px; padding: 0 12px; background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); font-weight: 600; }
@@ -401,7 +392,7 @@
   .auswahl select { min-height: 0; }
   .druckbogen { display: none; }
   @media print {
-    :global(body *) { visibility: hidden; }
+    :global(body:has(.druckbogen) *) { visibility: hidden; }
     .druckbogen, .druckbogen :global(*) { visibility: visible; }
     .druckbogen { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; position: absolute; left: 0; top: 0; width: 100%; padding: 8mm; background: #fff; color: #000; }
     .zettel { display: flex; gap: 4mm; border: 1px dashed #999; padding: 4mm; break-inside: avoid; font-size: 10pt; }

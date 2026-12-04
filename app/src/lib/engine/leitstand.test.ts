@@ -28,6 +28,71 @@ const spielVon = (t: Baukasten, k: string, a: string, b: string): Spiel =>
   Object.values(t.z.konkurrenzen[k]!.spiele).find((s) => [s.a, s.b].sort().join() === [a, b].sort().join())!;
 const warnungen = (t: Baukasten) => t.z.warnungen.map((w) => w.text);
 
+describe('Spielerverfügbarkeit statt Spielplanung (Backlog 10.6)', () => {
+  it('sperrt automatische Aufrufe bis zum geplanten Zeitpunkt, ohne Spiele umzulegen', () => {
+    const { t } = jgj(4, 2);
+    const ab = spielVon(t, 'k', 'a', 'b');
+    const grenze = new Date(START + 90 * MIN).toISOString();
+    t.e(ART.spielerVerfuegbarAb, { spieler: 'a', ab: grenze }, LEITUNG, START + MIN);
+    const davor = anstehendeSpiele(t.z, START + 15 * MIN).find((x) => x.spiel.id === ab.id)!;
+    expect(davor.bereit).toBe(false);
+    expect(davor.nichtVerfuegbar).toContain('a');
+    expect(automatischeAufrufe(t.z, START + 15 * MIN, false).every((x) => x.spiel.id !== ab.id)).toBe(true);
+    const danach = anstehendeSpiele(t.z, START + 91 * MIN).find((x) => x.spiel.id === ab.id)!;
+    expect(danach.bereit).toBe(true);
+    expect(danach.nichtVerfuegbar).toEqual([]);
+    expect(t.z.konkurrenzen.k!.spiele[ab.id]!.plan).toBeNull();
+    t.e(ART.spielerVerfuegbarAb, { spieler: 'a', ab: null }, LEITUNG, START + 92 * MIN);
+    expect(t.z.verfuegbarAb.a).toBeUndefined();
+  });
+
+  it('beschränkt die Planung auf berechtigte Helfer und auf sieben Tage', () => {
+    const { t } = jgj(4);
+    t.e(ART.spielerVerfuegbarAb, { spieler: 'b', ab: new Date(START + 2 * MIN).toISOString() }, spielerHelfer('b'), START);
+    expect(t.z.verfuegbarAb.b).toBeUndefined();
+    expect(warnungen(t).at(-1)).toMatch(/Verfügbarkeit planen dürfen/);
+    t.e(ART.spielerVerfuegbarAb, { spieler: 'b', ab: new Date(START + 9 * 86400_000).toISOString() }, LEITUNG, START);
+    expect(t.z.verfuegbarAb.b).toBeUndefined();
+    expect(warnungen(t).at(-1)).toMatch(/sieben Tage/);
+    t.e(ART.spielerVerfuegbarAb, { spieler: 'b', ab: new Date(START + 5 * MIN).toISOString() }, HELFER, START);
+    expect(t.z.verfuegbarAb.b).toBe(new Date(START + 5 * MIN).toISOString());
+  });
+});
+
+describe('Check-in und automatische Tischvergabe (Backlog 10.4)', () => {
+  it('nur eingecheckte Beteiligte dürfen automatisch an Tische, manuelle Aufrufe bleiben erlaubt', () => {
+    const { t } = jgj(4, 2);
+    const ab = spielVon(t, 'k', 'a', 'b');
+    const jetzt = START + 2 * MIN;
+    expect(automatischeAufrufe(t.z, jetzt, false, null, new Set(), true)).toEqual([]);
+    t.e(ART.teilnehmerEingecheckt, { spieler: 'a', da: true }, LEITUNG, START + MIN);
+    expect(automatischeAufrufe(t.z, jetzt, false, null, new Set(), true)).toEqual([]);
+    t.e(ART.teilnehmerEingecheckt, { spieler: 'b', da: true }, LEITUNG, START + MIN);
+    const auf = automatischeAufrufe(t.z, jetzt, false, null, new Set(), true);
+    expect(auf).toHaveLength(1);
+    expect(auf[0]!.spiel.id).toBe(ab.id);
+    // Ein manuell zugewiesenes Spiel ist trotz fehlendem Check-in sichtbar.
+    const cd = spielVon(t, 'k', 'c', 'd');
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: cd.id, tisch: 2 }, LEITUNG, START + 3 * MIN);
+    expect(t.z.konkurrenzen.k!.spiele[cd.id]!.tisch).toBe(2);
+    expect(t.z.checkin.c).toBeUndefined();
+    expect(t.z.checkin.d).toBeUndefined();
+    t.e(ART.spielGestartet, { konkurrenz: 'k', spiel: cd.id }, LEITUNG, START + 4 * MIN);
+    expect(t.z.checkin.c).toBe(true);
+    expect(t.z.checkin.d).toBe(true);
+    expect(t.z.checkin.a).toBe(true);
+  });
+
+  it('ein zurückgenommener Aufruf trägt keinen Check-in ein', () => {
+    const { t } = jgj(4);
+    const ab = spielVon(t, 'k', 'a', 'b');
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: ab.id, tisch: 1 }, LEITUNG, START + MIN);
+    t.e(ART.spielAufrufZurueck, { konkurrenz: 'k', spiel: ab.id }, LEITUNG, START + 2 * MIN);
+    expect(t.z.checkin.a).toBeUndefined();
+    expect(t.z.checkin.b).toBeUndefined();
+  });
+});
+
 describe('0.19 Leitstand: Start und Spielende (Spielzettel)', () => {
   it('Aufruf → Start → Spielende: Tisch frei, Spiel unter „Ergebnis fehlt“, wird nicht neu aufgerufen', () => {
     const { t } = jgj(4);
@@ -390,5 +455,36 @@ describe('0.19 Konkurrenz-Kürzel', () => {
     expect(t.z.konkurrenzen.k!.einst.kuerzel).toBe('HA1');
     t.e(ART.konkurrenzGeaendert, { id: 'k', einst: { kuerzel: '' } }, LEITUNG);
     expect(kuerzelVon(t.z.konkurrenzen.k!.einst)).toBe('HA');
+  });
+});
+
+describe('Leitstand: turniertagsbezogene Wartezeit und Tischautomatik', () => {
+  it('Wartezeit einer Pause läuft ab Pausenbeginn und startet am Folgetag bei null', () => {
+    const { t } = jgj(4);
+    const spiel = spielVon(t, 'k', 'a', 'b');
+    t.ergebnis('k', spiel.id, saetze(5, 5, 5), LEITUNG, START + MIN);
+    t.e(ART.spielerPause, { spieler: ['a'], bis: new Date(START + 29 * MIN).toISOString() }, HELFER, START + 19 * MIN);
+    expect(wartezeiten(t.z, START + 24 * MIN).get('a')).toBe(5);
+    expect(wartezeiten(t.z, START + 31 * MIN).get('a')).toBe(12);
+    t.e(ART.turnierDaten, { turniertag: 'beenden' }, LEITUNG, START + 32 * MIN);
+    expect(wartezeiten(t.z, START + 100 * MIN).get('a')).toBe(13);
+    expect(automatischeAufrufe(t.z, START + 100 * MIN, false)).toEqual([]);
+    t.e(ART.turnierDaten, { turniertag: 'starten' }, LEITUNG, START + 120 * MIN);
+    expect(wartezeiten(t.z, START + 120 * MIN).get('a')).toBe(0);
+    expect(wartezeiten(t.z, START + 120 * MIN).get('d')).toBe(0);
+    expect(t.z.konkurrenzen.k!.spiele[spiel.id]!.status).toBe('gespielt');
+  });
+
+  it('Überspringt ausgeschaltete Tische bei der Automatik, erlaubt manuelles Aufrufen', () => {
+    const { t } = jgj(4, 2);
+    const spiel = spielVon(t, 'k', 'a', 'b');
+    t.e(ART.turnierDaten, { autoTisch: 1, autoAktiv: false }, LEITUNG, START);
+    expect(automatischeAufrufe(t.z, START + MIN, false).map(x => x.tisch)).toEqual([2]);
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: spiel.id, tisch: 1, auto: true }, LEITUNG, START + MIN);
+    expect(t.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBeNull();
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: spiel.id, tisch: 1 }, LEITUNG, START + MIN);
+    expect(t.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBe(1);
+    t.e(ART.turnierDaten, { turniertag: 'beenden' }, LEITUNG, START + 2 * MIN);
+    expect(t.z.tagEnde).toBeNull();
   });
 });

@@ -97,6 +97,7 @@ public final class KernTest {
         Zentrale.ohneWarten = true;
         json();
         gptOnlineAdresse();
+        pinMigration();
         protokoll();
         ergebnisfrist();
         etappe9();
@@ -109,6 +110,41 @@ public final class KernTest {
         System.out.println();
         System.out.println(anzahl + " Prüfungen, " + fehler + " Fehler");
         System.exit(fehler == 0 ? 0 : 1);
+    }
+
+    /** Gespeicherte achtstellige Zugangscodes werden beim Start einmalig erneuert. */
+    static void pinMigration() throws Exception {
+        Path verzeichnis = neuerOrdner();
+        Speicher daten = new Speicher(verzeichnis);
+        Speicher.Turnier alt = new Speicher.Turnier("PINTEST1", Json.obj("id", "PINTEST1", "name", "Pin-Test"));
+        alt.codes.add(Json.obj("rolle", "leitung", "bezug", "l1", "name", "Leitung", "code", "58392174", "gesperrt", false, "angelegt", 1L));
+        alt.codes.add(Json.obj("rolle", "spieler", "bezug", "sp1", "name", "Anna", "code", "73910482", "gesperrt", false, "angelegt", 1L));
+        alt.codes.add(Json.obj("rolle", "spieler", "bezug", "sp2", "name", "Ben", "code", "0042", "gesperrt", false, "angelegt", 1L));
+        daten.turnierAnlegen(alt);
+        daten.speichereObjekt("sitzungen.json", Json.obj(
+            "altes-spielertoken", Json.obj("turnier", "PINTEST1", "rolle", "spieler", "bezug", "sp1", "ablauf", 20000000000L),
+            "altes-stationstoken", Json.obj("turnier", "PINTEST1", "rolle", "station_spielfeld", "bezug", "spielfeld", "ablauf", 20000000000L),
+            "zentrale-konto", Json.obj("turnier", "PINTEST1", "rolle", "konto", "bezug", "verwaltung", "ablauf", 20000000000L)
+        ));
+        Zentrale z = new Zentrale(daten, new PlattformJvm(null), new Online(2000), () -> uhr);
+        Map<String, Object> sitzungen = daten.ladeObjekt("sitzungen.json");
+        pruefe(!sitzungen.containsKey("altes-spielertoken") && !sitzungen.containsKey("altes-stationstoken")
+            && sitzungen.containsKey("zentrale-konto"),
+            "PIN-Migration: alte Spieler-/Stationstokens vor dem Wechsel widerrufen, Zentrale-Konto erhalten");
+        Speicher.Turnier neu = daten.ladeTurniere().get("PINTEST1");
+        String pinLeitung = (String) neu.codes.get(0).get("code");
+        String pinSpielerin = (String) neu.codes.get(1).get("code");
+        String vorhanden = (String) neu.codes.get(2).get("code");
+        pruefe(Zentrale.codeGueltig(pinLeitung) && Zentrale.codeGueltig(pinSpielerin)
+            && "0042".equals(vorhanden)
+            && !pinLeitung.equals(pinSpielerin) && !pinLeitung.equals(vorhanden) && !pinSpielerin.equals(vorhanden)
+            && !"58392174".equals(pinLeitung) && !"73910482".equals(pinSpielerin),
+            "PIN-Migration: vierstellige, unterschiedliche PINs für alte Zugänge");
+        Zentrale zweiteInstanz = new Zentrale(daten, new PlattformJvm(null), new Online(2000), () -> uhr);
+        Speicher.Turnier unveraendert = daten.ladeTurniere().get("PINTEST1");
+        pruefe(pinLeitung.equals(unveraendert.codes.get(0).get("code")) && pinSpielerin.equals(unveraendert.codes.get(1).get("code"))
+            && "0042".equals(unveraendert.codes.get(2).get("code")),
+            "PIN-Migration: Wiederanlauf verändert die neuen PINs nicht");
     }
 
     static void gptOnlineAdresse() throws Exception {
@@ -373,6 +409,13 @@ public final class KernTest {
         pruefe(a.s == 200 && a.l("klassen").isEmpty(), "Konto-Einstellungen leer");
         a = rufe(z, "POST", "konto.einstellungen", Json.obj("klassen", liste("A", " B ", "A", "")), konto);
         pruefe(a.s == 200 && a.l("klassen").size() == 2, "Klassen gespeichert");
+        a = rufe(z, "POST", "konto.einstellungen", Json.obj("vereinsvorgabe",
+            Json.obj("verein", "TTC Muster", "kurz", "ttc", "farbe", "#be185d")), konto);
+        pruefe(a.s == 200 && a.l("klassen").size() == 2, "Vereinsvorgabe ändert Klassen nicht");
+        a = rufe(z, "GET", "konto.einstellungen", null, konto);
+        pruefe(a.l("vereinsvorgaben").size() == 1
+            && "TTC".equals(Json.alsObjekt(a.l("vereinsvorgaben").get(0)).get("kurz")), "Vereinsvorgabe steht auf anderen Geräten bereit");
+
         // 0.23: Wertungsskala wie beim PHP-Server geprüft
         List<Object> skala = liste(
             Json.obj("id", "H1", "name", "Anfänger", "bis", 1000L, "start", 950L), Json.obj("id", "H2", "name", "H2", "bis", 1100L, "start", 1025L),
@@ -445,11 +488,13 @@ public final class KernTest {
         rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("d-0000007", "turnier.wiedereroeffnet", Json.obj()))), leitB, q("turnier", tid), false);
 
         System.out.println("Zugriffsschutz");
-        for (int i = 0; i < 30; i++) rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "99999999"), null);
-        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "99999998"), null);
-        pruefe(a.s == 429, "falsche Kennungen nach 30 Fehlversuchen gebremst");
+        for (int i = 0; i < 30; i++) rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "9999"), null);
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "9999"), null);
+        pruefe(a.s == 429, "falsche vierstellige PINs nach sechs Fehlversuchen gebremst");
         a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung), null);
-        pruefe(a.s == 200, "richtige Kennung trotz Bremse angenommen (Hallen-WLAN)");
+        pruefe(a.s == 200, "richtige PIN trotz Bremse angenommen (Hallen-WLAN)");
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "9999"), null);
+        pruefe(a.s == 429, "richtige PIN setzt Fehlversuchslimit nicht zurück");
         for (int i = 0; i < 30; i++) rufe(z, "GET", "turnier", null, null, q("id", String.valueOf(20000000 + i)), false);
         a = rufe(z, "GET", "turnier", null, null, q("id", "20000099"), false);
         pruefe(a.s == 429, "Durchprobieren von Turnierkennungen wird gebremst");

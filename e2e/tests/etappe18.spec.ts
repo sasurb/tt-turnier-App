@@ -290,8 +290,19 @@ test('Gruppenanmeldung mit Mannschaft, Übernahme, Mannschafts-Check-in, Auslosu
   await page.getByTestId('checkin-pflicht').check();
   const ck = page.getByTestId('checkin-konkurrenzen');
   await expect(ck.getByTestId('checkin-konkurrenz')).toHaveCount(2);
-  await page.getByTestId('kasse-mannschaften').getByTestId('mannschaft-da').click();
-  await expect(page.getByTestId('kasse-mannschaften')).toContainText('2 von 2 Spielern da');
+  const checkinTeams = page.getByTestId('kasse-mannschaften');
+  const vorschlag = checkinTeams.getByTestId('mannschaft-checkin-vorschlag');
+  const spielerwahl = vorschlag.getByRole('checkbox');
+  await checkinTeams.getByTestId('mannschaft-da').click();
+  await expect(spielerwahl).toHaveCount(2);
+  await expect(spielerwahl.first()).toBeChecked();
+  await expect(spielerwahl.last()).toBeChecked();
+  await spielerwahl.last().uncheck();
+  await vorschlag.getByRole('button', { name: 'Check-in übernehmen' }).click();
+  await expect(checkinTeams).toContainText('1 von 2 Spielern da');
+  await checkinTeams.getByTestId('mannschaft-da').click();
+  await vorschlag.getByRole('button', { name: 'Check-in übernehmen' }).click();
+  await expect(checkinTeams).toContainText('2 von 2 Spielern da');
   await expect(page.getByTestId('kasse-liste')).not.toContainText('Leiterin, Mona'); // Begleitperson zahlt nicht
   await layoutPruefen(page, page.locator('main'));
   await bild(page, '18-14-kasse-checkin');

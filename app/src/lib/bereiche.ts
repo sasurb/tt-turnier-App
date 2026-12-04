@@ -24,7 +24,7 @@ export type Bereich = (typeof BEREICHE)[number];
 export type SymbolTeil = { d: string } | { c: [number, number, number] } | { e: [number, number, number, number] };
 
 /** Strichsymbole 24 × 24 (eigene Zeichnung, Linienstärke 2) */
-export const SYMBOLE: Record<Bereich | 'einklappen' | 'ausklappen' | 'hilfe' | 'turniere' | 'sparte', SymbolTeil[]> = {
+export const SYMBOLE: Record<Bereich | 'stationen' | 'einklappen' | 'ausklappen' | 'hilfe' | 'turniere' | 'sparte', SymbolTeil[]> = {
   leitstand: [{ d: 'M3 4h18v12H3z' }, { d: 'M8 20h8M12 16v4M3 10h18M12 4v12' }],
   meine: [{ c: [12, 8, 4] }, { d: 'M4 21c0-4 4-6 8-6s8 2 8 6' }],
   spiele: [{ d: 'M9 6h11M9 12h11M9 18h11' }, { c: [4.5, 6, 1.5] }, { c: [4.5, 12, 1.5] }, { c: [4.5, 18, 1.5] }],
@@ -34,6 +34,7 @@ export const SYMBOLE: Record<Bereich | 'einklappen' | 'ausklappen' | 'hilfe' | '
   kasse: [{ c: [12, 12, 9] }, { d: 'M15.5 8.6a4.5 4.5 0 1 0 0 6.8M7 10.8h6M7 13.4h6' }],
   // ab 0.21: zwei gekreuzte Schläger mit Ball (Wettkampf/Duell) statt Turnierklammer
   konkurrenzen: [{ c: [7.5, 8, 4.5] }, { c: [16.5, 8, 4.5] }, { d: 'M10.6 11.4l5.4 5.6M13.4 11.4L8 17' }, { c: [12, 20.5, 1.5] }],
+  stationen: [{ d: 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h2m2 0h2' }],
   zugaenge: [{ c: [8, 15, 4] }, { d: 'M11 12l9-9M17 6l3 3M14.5 8.5l2 2' }],
   drucken: [{ d: 'M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2' }, { d: 'M7 14h10v7H7z' }],
   pool: [{ e: [12, 5, 8, 3] }, { d: 'M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' }],

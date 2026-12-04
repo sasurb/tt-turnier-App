@@ -60,7 +60,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   // Neues Turnier: online, ohne Auswahl „Nur dieses Gerät“ (gibt es nur in der Demo und auf der Zentrale)
   await page.getByTestId('neues-turnier').click();
   await expect(page.getByLabel(/Nur dieses Gerät/)).toHaveCount(0);
-  await expect(page.getByText(/persönliche Leitungskennung/)).toBeVisible();
+  await expect(page.getByText(/persönliche Leitungs-PIN/)).toBeVisible();
   await expect(page.getByRole('radio', { name: /Zufällig vergeben/ })).toBeChecked();
   await expect(page.getByLabel('Automatische Löschung')).toHaveValue('12');
   await page.getByLabel('Name des Turniers').fill(`Herbstpokal ${geraet}`);
@@ -108,7 +108,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await reiterOeffnen(page, 'Zugänge');
   const turnierKennung = (await page.getByTestId('turnierkennung').innerText()).replace(/\s/g, '');
   expect(turnierKennung).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
-  const link = await page.getByLabel('Link').inputValue();
+  const link = await page.getByLabel('Turnier ansehen – Link', { exact: true }).inputValue();
   expect(link).toContain(`#/t/${turnierKennung}`);
   const leitungZugaenge = page.getByTestId('zugaenge-leitung');
   await expect(leitungZugaenge.getByTestId('code')).toHaveCount(1);
@@ -118,13 +118,13 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await leitungZugaenge.getByRole('button', { name: 'Zur Turnierleitung hinzufügen' }).click();
   await expect(leitungZugaenge.getByTestId('code')).toHaveCount(2);
   const karlKennung = (await leitungZugaenge.locator('li', { hasText: 'Co-Leitung Karl' }).getByTestId('code').innerText()).replace(/\s/g, '');
-  expect(karlKennung).toMatch(/^\d{8}$/);
+  expect(karlKennung).toMatch(/^\d{4}$/);
   // Spieler: aufklappen, 4 Kennungen
   const spielerZugaenge = page.getByTestId('zugaenge-spieler');
   await spielerZugaenge.locator('summary').click();
   await expect(spielerZugaenge.getByTestId('code')).toHaveCount(4);
   const annaCode = (await spielerZugaenge.locator('li', { hasText: 'Anna Alpha' }).getByTestId('code').innerText()).replace(/\s/g, '');
-  expect(annaCode).toMatch(/^\d{8}$/);
+  expect(annaCode).toMatch(/^\d{4}$/);
   // Helfer: Ben aus den Spielern wählen – er behält seine Kennung, bekommt aber Helferrecht
   const helferZugaenge = page.getByTestId('zugaenge-helfer');
   await helferZugaenge.locator('summary').click();
@@ -192,8 +192,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await bild(p2, '09a-beitreten');
   await p2.getByRole('button', { name: 'Weiter' }).click();
   await expect(p2.getByText(`Herbstpokal ${geraet}`)).toBeVisible();
-  await p2.getByLabel('Deine Kennung, Block 1').fill(karlKennung.slice(0, 4));
-  await p2.getByLabel('Deine Kennung, Block 2').fill(karlKennung.slice(4));
+  await p2.getByLabel('Deine PIN', { exact: true }).fill(karlKennung);
   await bild(p2, '09b-beitreten-kennung');
   await p2.getByTestId('mit-kennung').click();
   await expect(p2.getByText(/Willkommen, Co-Leitung Karl/)).toBeVisible();
@@ -224,12 +223,12 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await expect(dialog.getByText('3:0 (11:5, 11:7, 11:9)')).toBeVisible();
   await bild(p2, '10-ergebnis-eingeben');
   await dialog.getByRole('button', { name: 'Ergebnis speichern' }).click();
-  await expect(p2.getByText('vom Spieler eingetragen').first()).toBeVisible();
+  await expect(p2.locator('[data-testid=spiel][data-ergebnisstand=eingetragen]').first()).toBeVisible();
 
   // Leitung sieht das Ergebnis (mit Abgleich) in Spielen und Tabelle
   await page.getByRole('link', { name: 'Spiele', exact: true }).click();
   await page.getByRole('radio', { name: 'Gespielt' }).click();
-  await expect(page.getByText('vom Spieler eingetragen')).toBeVisible({
+  await expect(page.locator('[data-testid=spiel][data-ergebnisstand=eingetragen]')).toBeVisible({
     timeout: 15_000,
   });
   await page.getByRole('link', { name: 'Tabellen' }).click();

@@ -7,7 +7,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import Stufenwechsel from './Stufenwechsel.svelte';
   import KonkurrenzMeldungen from './KonkurrenzMeldungen.svelte';
   import { ART, type PoolSpieler } from '@shared/protokoll';
@@ -42,14 +42,16 @@
     poolListe,
     eintragen,
     ziel = false,
-  }: { z: TurnierZustand; k: KonkurrenzZustand; poolListe: PoolSpieler[]; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: boolean } = $props();
+    onlineFreigabe,
+    ersatz = null,
+  }: { z: TurnierZustand; k: KonkurrenzZustand; poolListe: PoolSpieler[]; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: boolean; onlineFreigabe?: Snippet<[string]>; ersatz?: string | null } = $props();
 
   /* Ab 0.24: Sprung aus „Spiele“ → „Zur Auslosung“: Karte aufklappen und zur Auslosung scrollen */
   let karte = $state<HTMLDetailsElement | null>(null);
   onMount(() => {
     if (!ziel) return;
     auf = true;
-    void tick().then(() => (karte?.querySelector('[data-testid="auslosen"]') ?? karte)?.scrollIntoView({ block: 'center' }));
+    void tick().then(() => (karte?.querySelector(ersatz ? '[data-testid="ersetzen"]' : '[data-testid="auslosen"]') ?? karte)?.scrollIntoView({ block: 'center' }));
   });
 
   let bearbeiten = $state(false);
@@ -217,6 +219,7 @@
     <span class="marke">{T.konk.status[istRundenModus(k.einst.modus) && k.status === 'gruppen' ? 'runden' : k.status]}</span>
   </summary>
 
+  {#if onlineFreigabe}{@render onlineFreigabe(k.id)}{/if}
   {#if bearbeiten}
     <KonkurrenzForm start={k.einst} {gestartet} endrundeGestartet={k.gestartet.ko} mitMeldungen={n > 0} auswahl={angeboten(z)} knopf={T.konk.speichern} {speichern} abbrechen={() => (bearbeiten = false)} />
   {:else}
@@ -228,7 +231,7 @@
   {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
 
   {#if !gestartet}
-    <KonkurrenzMeldungen {z} {k} {poolListe} {eintragen} />
+    <KonkurrenzMeldungen {z} {k} {poolListe} {eintragen} {ersatz} />
     {#if mannschaft && n >= 2}<TeamKlassen {z} {k} {eintragen} />{/if}
 
     {#if k.einst.setzung === 'manuell' && n > 1}
@@ -294,7 +297,7 @@
     {/if}
   {:else}
     <Stufenwechsel {z} {k} {eintragen} />
-    <KonkurrenzMeldungen {z} {k} {poolListe} {eintragen} />
+    <KonkurrenzMeldungen {z} {k} {poolListe} {eintragen} {ersatz} />
 
     {#if aendernArt}
       <details class="aendern" data-testid="auslosung-aendern">

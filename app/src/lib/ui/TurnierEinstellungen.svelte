@@ -20,6 +20,7 @@
   import { appWertungAn, minderjaehrigeLautJahrgang } from '../engine/zustand';
   import { aktiveSparte, aktiveSparteId } from '../sparte.svelte';
   import ErgebnisVersand from './turnier/ErgebnisVersand.svelte';
+  import KlassenEinstellungen from './KlassenEinstellungen.svelte';
   import { alsOnlineTurnierHochladen } from '../hochladen';
   import { standText, stichtage, type WertungsQuelle } from '../engine/livepz';
   import { onMount, tick } from 'svelte';
@@ -550,6 +551,12 @@
         <button type="submit" class="gefahr voll" style="margin-top:8px" disabled={onlineLoeschbar && !loeschPw} data-testid="turnier-loeschen">{T.einstellungen.loeschenKnopf}</button>
       </form>
       {@render hinweis('loeschen')}
+    </section>
+  {/if}
+
+  {#if lokal || app.sitzung}
+    <section class="voll" data-testid="klassen-einstellungen">
+      <KlassenEinstellungen />
     </section>
   {/if}
 

@@ -1,4 +1,5 @@
 import { T } from '../texte';
+import { vereinsVorgabeLesen, vorgabeErsetzen, type VereinsVorgabe } from './vereinsvorgabe';
 import { praemieLesen, type Auszahlung } from './praemie';
 import { ALLE_AUFGABEN, ART, HELFER_STANDARD, ID_MUSTER, PAUSE_MAX_MINUTEN, PAUSE_MAX_SPIELER, UST_SAETZE, type Aufgabe, type Autor, type KasseEinstellungen, type NamenFuerZuschauer } from '@shared/protokoll';
 import type { LokalesEreignis } from './typen';
@@ -79,12 +80,19 @@ export interface TurnierZustand {
   tische: number | null;
   /** Tische, die gerade nicht bespielt werden (defekt, Siegerehrung …) */
   tischeGesperrt: number[];
+  tischAutomatikAus: number[];
+  tagStart: string | null;
+  tagEnde: string | null;
+  pauseSeit: Record<string, string>;
   /** Ab 0.19: Tisch (Nummer als Text) → Konkurrenz-ID, deren Spiele die Automatik dort bevorzugt (tisch.konkurrenz) */
   tischKonkurrenz: Record<string, string>;
   /** Ab 0.19: Spieler-ID → Pause bis (ISO-Zeit, spieler.pause). Abgelaufene Einträge bleiben stehen, zählen aber nicht. */
   pausen: Record<string, string>;
+  /** Verfügbarkeit: pro Spieler frühester neuer Aufrufzeitpunkt (ISO, unabhängig von Pausen). */
+  verfuegbarAb: Record<string, string>;
   /** Angaben neben Name und Verein, die im Turnier geführt werden */
   angaben: Angabe[];
+  vereinsvorgaben?: VereinsVorgabe[];
   /** Welche Stände alle sehen dürfen (Konkurrenzen können abweichen) */
   veroeffentlichung: Veroeffentlichung;
   /** Wie Zuschauer (ohne Kennung, Live-Anzeige) Spielernamen sehen: voll oder „Max M.“ */
@@ -166,9 +174,14 @@ export function leererZustand(): TurnierZustand {
     ort: '',
     tische: null,
     tischeGesperrt: [],
+    tischAutomatikAus: [],
+    tagStart: null,
+    tagEnde: null,
+    pauseSeit: leer(),
     tischKonkurrenz: leer(),
     pausen: leer(),
     angaben: [...STANDARD_ANGABEN],
+    vereinsvorgaben: [],
     veroeffentlichung: { ...ALLES_OEFFENTLICH },
     namen: 'voll',
     pause: 0,
@@ -184,6 +197,7 @@ export function leererZustand(): TurnierZustand {
     klassenVorgabe: null,
     tischplan: null,
     checkin: leer(),
+    verfuegbarAb: leer(),
     checkinPflicht: false,
     startgeldKassieren: false,
     buchungen: [],
@@ -984,6 +998,29 @@ function folgeBlockiert(k: KonkurrenzZustand, s: Spiel, neuerSieger: Seite | nul
   return null;
 }
 
+/** Bereits aufgerufene oder gewertete K.-o.-Folgespiele, deren Besetzung sich bei einer Fortsetzung ändert. */
+export function fortsetzungFolgen(k: KonkurrenzZustand, spiel: Spiel): Spiel[] {
+  const gesehen = new Set<string>();
+  const betroffen: Spiel[] = [];
+  function nachfolgen(s: Spiel) {
+    for (const id of [s.weiter?.spiel, s.verliererWeiter?.spiel]) {
+      if (!id || gesehen.has(id)) continue;
+      gesehen.add(id);
+      const f = k.spiele[id];
+      if (!f) continue;
+      if (f.eintrag || f.ende || f.tisch !== null || Object.keys(k.begegnungen?.[id]?.teile ?? {}).length) betroffen.push(f);
+      nachfolgen(f);
+    }
+  }
+  if (spiel.phase === 'ko') nachfolgen(spiel);
+  return betroffen;
+}
+
+export function freieTischeFuerFortsetzung(z: TurnierZustand): number[] {
+  const belegt = new Set(alleOffenenAufgerufenen(z).flatMap(s => [s.tisch, s.tisch2]));
+  return Array.from({ length: z.tische ?? 0 }, (_, i) => i + 1).filter(t => !belegt.has(t) && !z.tischeGesperrt.includes(t));
+}
+
 const berlinDatum = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 export function nachTurnierende(enddatum: string | null, zeit: string): boolean {
@@ -992,7 +1029,7 @@ export function nachTurnierende(enddatum: string | null, zeit: string): boolean 
 }
 
 export function fristgebundeneAktion(art: string): boolean {
-  return art === ART.spielErgebnis || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationPause || art === ART.spielAufgerufen || art === ART.phaseGestartet;
+  return art === ART.spielErgebnis || art === ART.spielFortgesetzt || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationPause || art === ART.spielAufgerufen || art === ART.phaseGestartet;
 }
 
 /* ---------------- Ereignisse anwenden ---------------- */
@@ -1065,11 +1102,32 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
 
     case ART.turnierDaten: {
       if (!nurLeitung()) break;
+      if ('vereinsvorgabe' in d) {
+        const v = vereinsVorgabeLesen(d.vereinsvorgabe);
+        if (v) z.vereinsvorgaben = vorgabeErsetzen(z.vereinsvorgaben ?? [], v);
+      }
       if (d.enddatum === null || (typeof d.enddatum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.enddatum) && Number.isFinite(Date.parse(d.enddatum)) && new Date(d.enddatum).toISOString().startsWith(d.enddatum) && (!z.datum || d.enddatum >= z.datum))) z.enddatum = d.enddatum;
       const ort = text(d.ort, 120);
       if (ort !== undefined) z.ort = ort;
       const t = zahl(d.tische, 1, 200);
       if (t !== undefined) z.tische = t;
+      const autoTisch = zahl(d.autoTisch, 1, 200);
+      if (autoTisch && typeof d.autoAktiv === 'boolean') {
+        z.tischAutomatikAus = z.tischAutomatikAus.filter(n => n !== autoTisch);
+        if (!d.autoAktiv) z.tischAutomatikAus.push(autoTisch);
+      }
+      if ((d.turniertag === 'beenden' || d.turniertag === 'starten') && ISO_UTC.test(e.zeit) && !zukunftsZeit(e)) {
+        if (d.turniertag === 'beenden' && !z.tagEnde) {
+          if (alleOffenenAufgerufenen(z).length) warnen('Vor dem Tagesende alle laufenden Spiele beenden und Aufrufe zurücknehmen.');
+          else z.tagEnde = e.zeit;
+        } else if (d.turniertag === 'starten' && z.tagEnde && e.zeit >= z.tagEnde) {
+          z.tagStart = e.zeit;
+          z.tagEnde = null;
+          z.pausen = leer();
+          z.pauseSeit = leer();
+        }
+      }
+
       if (Array.isArray(d.angaben)) z.angaben = ALLE_ANGABEN.filter((a) => (d.angaben as unknown[]).includes(a));
       const vo = veroeffentlichungLesen(d.veroeffentlichung);
       if (vo) z.veroeffentlichung = vo;
@@ -1595,7 +1653,31 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       if (alleOffenenAufgerufenen(z).some(s => { const k = z.konkurrenzen[s.konkurrenz]; return !!k && (spielerVon(k,s.a).includes(id) || spielerVon(k,s.b).includes(id)); })) {
         warnen('Du bist bereits aufgerufen. Bitte wende dich an die Turnierleitung.'); break;
       }
+      z.pauseSeit[id] = e.zeit;
       z.pausen[id] = new Date(bis).toISOString();
+      break;
+    }
+    case ART.spielerVerfuegbarAb: {
+      if (!aufgaben.includes('aufruf') || (e.autor?.rolle === 'spieler' && !leitung)) {
+        warnen('Verfügbarkeit planen dürfen die Turnierleitung und Helfer mit der Aufgabe „Spielaufruf“.');
+        break;
+      }
+      const id = typeof d.spieler === 'string' ? d.spieler : null;
+      if (!id || !z.spieler[id] || z.spieler[id]!.begleitung) {
+        warnen('Spieler für die Verfügbarkeit nicht gefunden.');
+        break;
+      }
+      if (d.ab === null) {
+        delete z.verfuegbarAb[id];
+        break;
+      }
+      const ab = typeof d.ab === 'string' && ISO_UTC.test(d.ab) ? Date.parse(d.ab) : NaN;
+      const von = ISO_UTC.test(e.zeit) ? Date.parse(e.zeit) : NaN;
+      if (!Number.isFinite(ab) || !Number.isFinite(von) || ab <= von || ab - von > 7 * 86400_000 || zukunftsZeit(e)) {
+        warnen('Verfügbarkeit muss innerhalb der nächsten sieben Tage liegen.');
+        break;
+      }
+      z.verfuegbarAb[id] = new Date(ab).toISOString();
       break;
     }
     case ART.spielerPause:
@@ -1629,7 +1711,65 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         break;
       }
       const iso = new Date(bis).toISOString();
-      for (const id of ids) z.pausen[id] = iso;
+      for (const id of ids) {
+        if (!inPause(z, id, von)) z.pauseSeit[id] = e.zeit;
+        z.pausen[id] = iso;
+      }
+      break;
+    }
+    case ART.spielFortgesetzt: {
+      if (!nurLeitung()) break;
+      const k = konkurrenz();
+      const s = k && typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
+      if (!k || !s || z.abgeschlossen || z.tagEnde || istMannschaft(k) || !s.a || !s.b || s.gestrichen || s.gesperrt
+          || !(s.ende || (s.status === 'gespielt' && s.eintrag)) || (s.eintrag && s.stand !== 'bestaetigt')) {
+        warnen('Dieses Spiel kann nicht fortgesetzt werden.'); break;
+      }
+      if (!ISO_UTC.test(e.zeit) || zukunftsZeit(e) || (s.eintrag?.ereignis ?? null) !== d.ergebnisEintrag) {
+        warnen('Der Spielstand hat sich geändert. Bitte neu prüfen.'); break;
+      }
+      const folgen = fortsetzungFolgen(k, s);
+      const erwartet = folgen.map(f => f.id).sort();
+      const bestaetigt = Array.isArray(d.folgen) ? [...d.folgen].sort() : [];
+      if (JSON.stringify(erwartet) !== JSON.stringify(bestaetigt)) {
+        warnen('Die betroffenen Folgespiele müssen erneut bestätigt werden.'); break;
+      }
+      const tisch = d.tisch === null ? null : zahl(d.tisch, 1, 200);
+      if (tisch === undefined || (tisch !== null && !freieTischeFuerFortsetzung(z).includes(tisch))) {
+        warnen('Der Tisch steht nicht mehr zur Verfügung.'); break;
+      }
+      const beteiligt = [...spielerVon(k, s.a), ...spielerVon(k, s.b)];
+      if (tisch !== null && (beteiligt.some(id => inPause(z, id, Date.parse(e.zeit)))
+          || alleOffenenAufgerufenen(z).some(x => {
+            const andere = z.konkurrenzen[x.konkurrenz]!;
+            return [...spielerVon(andere, x.a), ...spielerVon(andere, x.b)].some(id => beteiligt.includes(id));
+          }))) {
+        warnen('Teilnehmer sind noch an einem anderen Tisch oder in Pause.'); break;
+      }
+      for (const f of folgen) {
+        f.eintrag = null;
+        f.stand = null;
+        f.alternativen = [];
+        f.angefochtenVon = null;
+        f.ende = null;
+        f.aufgerufen = null;
+        f.gestartet = null;
+        f.tisch = null;
+        f.tisch2 = null;
+        delete f.stationsSaetze;
+        delete f.fortsetzung;
+      }
+      s.fortsetzung = s.eintrag?.eingabe ?? s.fortsetzung;
+      s.eintrag = null;
+      s.stand = null;
+      s.alternativen = [];
+      s.angefochtenVon = null;
+      s.ende = null;
+      s.aufgerufen = tisch === null ? null : e.zeit;
+      s.gestartet = tisch === null ? null : e.zeit;
+      s.tisch = tisch;
+      s.tisch2 = null;
+      statusAktualisieren(k);
       break;
     }
     case ART.spielGestartet:
@@ -1659,6 +1799,11 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       }
       if (e.art === ART.spielGestartet) {
         s.gestartet ??= e.zeit; // zwei Geräte gleichzeitig: der erste Start zählt
+        // Erst der tatsächliche Start bestätigt die Anwesenheit. Dieser Zustand wird
+        // aus dem Start-Ereignis auf allen Geräten identisch rekonstruiert.
+        for (const id of [...spielerVon(k, s.a), ...spielerVon(k, s.b)]) {
+          if (z.spieler[id] && z.checkin[id] !== true) z.checkin[id] = true;
+        }
         break;
       }
       s.gestartet ??= s.aufgerufen ?? e.zeit;
@@ -1712,11 +1857,16 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         warnen(`Das Spiel steht schon an Tisch ${s.tisch}.`);
         break;
       }
+      if (z.tagEnde) {
+        warnen('Der Turniertag ist beendet. Bitte zuerst den nächsten Turniertag starten.');
+        break;
+      }
       const tisch = zahl(d.tisch, 1, 200);
       if (tisch === undefined || tisch === null) {
         warnen('Tisch fehlt.');
         break;
       }
+      if (d.auto === true && z.tischAutomatikAus.includes(tisch)) { warnen('Die Automatik ist für diesen Tisch ausgeschaltet.'); break; }
       if (z.tischeGesperrt.includes(tisch)) {
         warnen(`Tisch ${tisch} ist gesperrt.`);
         break;
@@ -1736,13 +1886,17 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       // Mannschaften mit zwei Tischen je Begegnung: zweiter Tisch (frei, nicht gesperrt, nicht derselbe)
       const t2 = istMannschaft(k) && k.einst.zweiTische ? zahl(d.tisch2, 1, 200) : null;
       if (t2 !== undefined && t2 !== null) {
-        if (t2 === tisch || z.tischeGesperrt.includes(t2) || ausserhalb(t2) || laufend.some((x) => x.tisch === t2 || x.tisch2 === t2)) {
+        if (t2 === tisch || (d.auto === true && z.tischAutomatikAus.includes(t2)) || z.tischeGesperrt.includes(t2) || ausserhalb(t2) || laufend.some((x) => x.tisch === t2 || x.tisch2 === t2)) {
           warnen(`Tisch ${t2} ist nicht frei.`);
           break;
         }
       }
       // Niemand spielt an zwei Tischen zugleich (z. B. zwei Geräte rufen gleichzeitig auf)
       const beteiligt = [...spielerVon(k, s.a), ...spielerVon(k, s.b)];
+      if (new Set(beteiligt).size !== beteiligt.length) {
+        warnen('Ein Spieler gehört beiden Doppeln an. Bitte zuerst die Paarung ändern.');
+        break;
+      }
       const doppelt = laufend.find((x) => {
         const kx = z.konkurrenzen[x.konkurrenz]!;
         return [...spielerVon(kx, x.a), ...spielerVon(kx, x.b)].some((id) => beteiligt.includes(id));
@@ -1794,8 +1948,8 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       const s = typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
       if (e.autor?.rolle !== 'helfer' || !aufgaben.includes('ergebnisse') || z.abgeschlossen || !s || istMannschaft(k)
           || s.status !== 'offen' || s.tisch === null || !s.gestartet || s.eintrag || s.a !== d.a || s.b !== d.b
-          || typeof d.spielerA !== 'string' || typeof d.spielerB !== 'string' || d.spielerA === d.spielerB
-          || !spielerVon(k,s.a).includes(d.spielerA) || !spielerVon(k,s.b).includes(d.spielerB)) {
+          || (e.art === ART.stationErgebnis && (typeof d.spielerA !== 'string' || typeof d.spielerB !== 'string' || d.spielerA === d.spielerB
+          || !spielerVon(k,s.a).includes(d.spielerA) || !spielerVon(k,s.b).includes(d.spielerB)))) {
         warnen('Das Spiel ist nicht mehr offen oder die beiden Kennungen passen nicht zu den Spielseiten.'); break;
       }
       if (e.art === ART.stationSatz) {
@@ -1817,15 +1971,6 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         }
         s.stationsSaetze = saetze;
         break;
-      }
-      if (s.stationsSaetze?.length) {
-        const eingabe = d.ergebnis as ErgebnisEingabe | undefined;
-        const gespeichert = s.stationsSaetze;
-        const siegeA = gespeichert.filter(([a,b]) => a > b).length;
-        const passt = k.einst.eingabe === 'saetze'
-          ? eingabe?.stand && eingabe.stand[0] >= siegeA && eingabe.stand[1] >= gespeichert.length - siegeA
-          : gespeichert.every(([a,b], i) => eingabe?.saetze?.[i]?.[0] === a && eingabe.saetze[i]?.[1] === b);
-        if (!passt) { warnen('Das Ergebnis widerspricht den gespeicherten Sätzen.'); break; }
       }
       const f = spielEreignis(z,k,s,{ ...e, art: ART.spielErgebnis },d,false,aufgaben);
       if (f) { warnen(f); break; }
@@ -2014,9 +2159,16 @@ export function ersetzenPruefen(z: TurnierZustand, k: KonkurrenzZustand, d: Reco
   const teilnehmer = teilnehmerVon(k, alt);
   if (!teilnehmer) return `${spielerName(sa)} spielt in „${k.einst.name}“ nicht (mehr) mit.`;
   const spiele = Object.values(k.spiele);
-  if (teilnehmerVon(k, neu) || spiele.some((s) => spielerVon(k, s.a).includes(neu) || spielerVon(k, s.b).includes(neu))) return `${spielerName(sn)} ist in „${k.einst.name}“ schon gemeldet.`;
+  const andereMeldung = teilnehmerVon(k, neu);
+  const paar = k.paare[teilnehmer];
+  if (!paar && (andereMeldung || spiele.some(s => spielerVon(k, s.a).includes(neu) || spielerVon(k, s.b).includes(neu))))
+    return `${spielerName(sn)} ist in „${k.einst.name}“ schon gemeldet.`;
+  if (paar?.spieler.includes(neu)) return `${spielerName(sn)} spielt schon in diesem Doppel.`;
+  if (paar && spiele.some(s => s.status !== 'gespielt' && s.status !== 'entfallen' && (
+    (s.a === teilnehmer && spielerVon(k, s.b).includes(neu)) || (s.b === teilnehmer && spielerVon(k, s.a).includes(neu))
+  ))) return `${spielerName(sn)} müsste in einem offenen Spiel gegen das eigene Doppel antreten.`;
   // Wer schon Spiele für einen anderen Startplatz gespielt hat, übernimmt keinen zweiten (zurück auf den eigenen geht)
-  if (spiele.some((s) => (s.a !== teilnehmer && !!s.vorher?.a?.includes(neu)) || (s.b !== teilnehmer && !!s.vorher?.b?.includes(neu))))
+  if (!paar && spiele.some((s) => (s.a !== teilnehmer && !!s.vorher?.a?.includes(neu)) || (s.b !== teilnehmer && !!s.vorher?.b?.includes(neu))))
     return `${spielerName(sn)} hat in „${k.einst.name}“ schon für einen Startplatz gespielt.`;
   if (zurueckgezogen(k).includes(teilnehmer)) return 'Wer zurückgezogen hat, lässt sich nicht mehr ersetzen.';
   const eigene = spiele.filter((s) => s.a === teilnehmer || s.b === teilnehmer);
@@ -2297,6 +2449,14 @@ function zukunftsZeit(e: LokalesEreignis): boolean {
   return Number.isFinite(t) && Number.isFinite(ein) && t - ein > ZEIT_TOLERANZ_MS;
 }
 
+/** Spieler kann erst ab dem angegebenen Zeitpunkt wieder aufgerufen werden. */
+export function nichtVerfuegbar(z: TurnierZustand, spieler: string, zeit: string | number): boolean {
+  const ab = z.verfuegbarAb[spieler];
+  if (!ab) return false;
+  const t = typeof zeit === 'number' ? zeit : Date.parse(zeit);
+  return Number.isFinite(t) && Date.parse(ab) > t;
+}
+
 /** Ab 0.19: Spieler ist zu diesem Zeitpunkt (ISO bzw. ms) in einer vergebenen Pause */
 export function inPause(z: TurnierZustand, spieler: string, zeit: string | number): boolean {
   const bis = z.pausen[spieler];
@@ -2348,12 +2508,20 @@ function spielEreignis(
       if (!eingabe || typeof eingabe !== 'object') return 'Ergebnis fehlt.';
       if (d.a === s.b && d.b === s.a) eingabe = eingabeTauschen(eingabe);
       else if (d.a !== s.a || d.b !== s.b) return 'Die Spieler passen nicht zu diesem Spiel.';
+      if (s.stationsSaetze?.length) {
+        const gespeichert = s.stationsSaetze;
+        const siegeA = gespeichert.filter(([a,b]) => a > b).length;
+        const passt = k.einst.eingabe === 'saetze'
+          ? Array.isArray(eingabe.stand) && eingabe.stand[0] >= siegeA && eingabe.stand[1] >= gespeichert.length - siegeA
+          : Array.isArray(eingabe.saetze) && gespeichert.every(([a,b], i) => eingabe!.saetze?.[i]?.[0] === a && eingabe!.saetze?.[i]?.[1] === b);
+        if (!passt) return 'Das Ergebnis widerspricht den gespeicherten Sätzen.';
+      }
       const w = ergebnisWerten(eingabe, einstFuer(k, s).bestOf, k.einst.eingabe, festeSaetzeVon(k.einst));
       if (w.ok && w.ergebnis.gewinner === null && s.phase === 'ko') return 'Im K.-o.-System gibt es kein Unentschieden.';
       if (!w.ok) return `Ergebnis ungültig: ${w.fehler}`;
       const blockiert = folgeBlockiert(k, s, w.ergebnis.gewinner);
       if (blockiert) return blockiert;
-      return ergebnisAnwenden(k, s, {
+      const fehler = ergebnisAnwenden(k, s, {
         ereignis: e.id,
         eingabe,
         ergebnis: w.ergebnis,
@@ -2362,12 +2530,18 @@ function spielEreignis(
         amtlich,
         zeit: e.zeit,
       });
+      if (!fehler && s.stand === 'bestaetigt') {
+        delete s.stationsSaetze;
+        delete s.fortsetzung;
+      }
+      return fehler;
     }
     case ART.spielBestaetigt: {
       if (amtlich) return null;
       if (s.stand !== 'eingetragen' || !s.eintrag || s.eintrag.ereignis !== d.ereignis) return null;
       if (s.eintrag.seite === meineSeite) return null;
       s.stand = 'bestaetigt';
+      delete s.stationsSaetze;
       return null;
     }
     case ART.spielAngefochten: {
@@ -2483,9 +2657,29 @@ export function berechnen(alle: LokalesEreignis[]): TurnierZustand {
   const ereignisse = alle.some((e) => e.status === 'abgelehnt') ? alle.filter((e) => e.status !== 'abgelehnt') : alle;
   const weg = zurueckgenommeneEintraege(ereignisse);
   const z = leererZustand();
+  const nummern = new Map<string, number>();
+  const spielReihenfolgen = new Map<string, { reihenfolge: string[]; laenge: number }>();
+  function nummernMerken(k: KonkurrenzZustand) {
+    const vorher = spielReihenfolgen.get(k.id);
+    if (vorher?.reihenfolge === k.reihenfolge && vorher.laenge === k.reihenfolge.length) return;
+    spielReihenfolgen.set(k.id, { reihenfolge: k.reihenfolge, laenge: k.reihenfolge.length });
+    for (const id of k.reihenfolge) {
+      const key = `${k.id}/${id}`;
+      if (!nummern.has(key)) nummern.set(key, nummern.size + 1);
+    }
+  }
   for (const e of ereignisse) {
-    if (e.art === ART.eintragZurueck || weg.has(e.id)) z.anzahlEreignisse++;
-    else sicherAnwenden(z, e);
+    if (e.art === ART.eintragZurueck || weg.has(e.id)) {
+      z.anzahlEreignisse++;
+    } else {
+      sicherAnwenden(z, e);
+      const kid = e.daten?.konkurrenz;
+      if (typeof kid === 'string' && z.konkurrenzen[kid]) nummernMerken(z.konkurrenzen[kid]!);
+    }
+  }
+  for (const k of Object.values(z.konkurrenzen)) {
+    nummernMerken(k);
+    for (const spiel of Object.values(k.spiele)) spiel.nummer = nummern.get(`${k.id}/${spiel.id}`);
   }
   z.zurueckgenommen = [...weg];
   return z;

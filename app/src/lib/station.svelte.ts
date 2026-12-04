@@ -2,6 +2,7 @@ import type { StationOeffnenAntwort } from '@shared/protokoll';
 import { gptLocalStorage } from './gptSpeicher';
 import { gemerkteTurniere, turnierAbmelden } from './einstellungen';
 import { setzeSitzung } from './app.svelte';
+import { ersetze } from './router.svelte';
 
 const KEY = 'station-aktiv';
 function lesen(): StationOeffnenAntwort | null {
@@ -32,5 +33,8 @@ addEventListener('storage', () => {
   if (s && s.token !== station.aktiv?.token) {
     station.aktiv = s;
     normaleAnmeldungenEntfernen();
+  } else if (!s && station.aktiv) {
+    ersetze('station-beendet');
+    station.aktiv = null;
   }
 });

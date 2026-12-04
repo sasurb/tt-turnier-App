@@ -75,7 +75,7 @@ test('Zentrale: Beitritt, Turnier anlegen, Spielerin trägt über das WLAN ein',
   const spielerZugaenge = page.getByTestId('zugaenge-spieler');
   await spielerZugaenge.locator('summary').click();
   const annaCode = (await spielerZugaenge.locator('li', { hasText: 'Anna Alpha' }).getByTestId('code').innerText()).replace(/\s/g, '');
-  expect(annaCode).toMatch(/^\d{8}$/);
+  expect(annaCode).toMatch(/^\d{4}$/);
   await bild(page, '03-zugaenge');
 
   // Anderes Gerät im WLAN: kein Konto-Angebot, kein „Neues Turnier“ – nur beitreten; persönlicher Link meldet Anna an
@@ -110,7 +110,7 @@ test('Zentrale: Beitritt, Turnier anlegen, Spielerin trägt über das WLAN ein',
     await dialog.getByLabel(`Punkte des Verlierers Satz ${i}`).fill(punkte);
   }
   await dialog.getByRole('button', { name: 'Ergebnis speichern' }).click();
-  await expect(p2.getByText('vom Spieler eingetragen').first()).toBeVisible();
+  await expect(p2.locator('[data-testid=spiel][data-ergebnisstand=eingetragen]').first()).toBeVisible();
   await bild(p2, '04-spielerin');
   await zweites.close();
 

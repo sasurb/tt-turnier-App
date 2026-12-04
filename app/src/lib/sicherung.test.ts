@@ -5,18 +5,18 @@ import { SpeicherImArbeitsspeicher } from './engine/speicher';
 import { TurnierSitzung } from './engine/turnier';
 import { dateiname, erinnerungFaellig, sicherungErstellen, sicherungLesen, SicherungFehler } from './sicherung';
 
-describe('Kennungen', () => {
+describe('Persönliche PINs und Turnierkennungen', () => {
   it('prüft wie der Server', () => {
-    expect(codeGueltig('48392017')).toBe(true);
-    expect(codeGueltig('01294637')).toBe(true);
-    for (const schlecht of ['12345678', '87654321', '89012345', '11111111', '483920', '1234567a', '']) expect(codeGueltig(schlecht)).toBe(false);
+    expect(codeGueltig('4839')).toBe(true);
+    expect(codeGueltig('0129')).toBe(true);
+    for (const schlecht of ['1234', '8765', '8901', '1111', '12345678', '483920', '12a9', '']) expect(codeGueltig(schlecht)).toBe(false);
   });
   it('liest Turnierkennungen aus Eingaben und Links', () => {
     expect(turnierKennungLesen('4839 2017')).toEqual({
       turnier: '48392017',
       code: null,
     });
-    expect(turnierKennungLesen('https://x.de/tt/#/c/48392017/11223344')).toEqual({ turnier: '48392017', code: '11223344' });
+    expect(turnierKennungLesen('https://x.de/tt/#/c/48392017/0042')).toEqual({ turnier: '48392017', code: '0042' });
     expect(turnierKennungLesen('https://x.de/tt/#/t/abc123xyz0')).toEqual({
       turnier: 'ABC123XYZ0',
       code: null,
@@ -24,13 +24,14 @@ describe('Kennungen', () => {
     // ab 0.17: Buchstaben-Kennungen und Wunschkennungen, ohne Groß/klein
     expect(turnierKennungLesen('k7qm 3xrp')).toEqual({ turnier: 'K7QM3XRP', code: null });
     expect(turnierKennungLesen('VM-2027')).toEqual({ turnier: 'VM-2027', code: null });
-    expect(turnierKennungLesen('https://x.de/tt/#/c/K7QM3XRP/11223344')).toEqual({ turnier: 'K7QM3XRP', code: '11223344' });
+    expect(turnierKennungLesen('https://x.de/tt/#/c/K7QM3XRP/0042')).toEqual({ turnier: 'K7QM3XRP', code: '0042' });
     expect(turnierKennungLesen('l1234567890')).toBeNull();
     expect(turnierKennungLesen('123')).toBeNull();
     expect(turnierKennungLesen('-ABC')).toBeNull();
   });
   it('säubert Eingaben und zeigt lesbar an', () => {
-    expect(codeEingabe(' 48 39-20 77 9')).toBe('48392077');
+    expect(codeEingabe(' 00 42 ')).toBe('0042');
+    expect(codeEingabe(' 48 39-20 77 9')).toBe('');
     expect(codeAnzeige('48392017')).toBe('4839 2017');
     expect(codeAnzeige('abc123xyz0')).toBe('abc123xyz0');
     expect(codeAnzeige('K7QM3XRP')).toBe('K7QM 3XRP');

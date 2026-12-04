@@ -82,6 +82,7 @@ final class Anmeldung
         $e['konkurrenzen'] = array_map(static fn(array $k): array => [
             'id' => $k['id'], 'name' => $k['name'], 'art' => $k['art'], 'max' => $k['max'], 'startgeld' => $k['startgeld'],
             'form' => self::formVon($k), 'min' => $k['min'] ?? null, 'maxSpieler' => $k['maxSpieler'] ?? null,
+            'freigegeben' => ($k['freigegeben'] ?? true) !== false,
         ], $e['konkurrenzen']);
         $e['gruppen'] = ($e['gruppen'] ?? true) !== false;
         return $e;
@@ -375,14 +376,14 @@ final class Anmeldung
         return [
             'turnier' => ['id' => (string)$t['id'], 'name' => (string)$t['name'], 'datum' => $t['datum'], 'veranstalter' => (string)($t['veranstalter'] ?? '')],
             'einstellungen' => self::ausgabe($e),
-            'moeglich' => $this->moeglich($t, $e) && $this->api->mailBereit() && (!$this->api->jugendturnier((string)$t['id']) || ($e['gruppen'] ?? true) !== false),
+            'moeglich' => $this->moeglich($t, $e) && count(array_filter($e['konkurrenzen'], self::freigegeben(...))) > 0 && $this->api->mailBereit() && (!$this->api->jugendturnier((string)$t['id']) || ($e['gruppen'] ?? true) !== false),
             // ab 0.17: Jugendturnier – keine Einzelanmeldung online (Frage 8C), ab 0.18 aber Gruppenanmeldung
             'jugend' => $this->api->jugendturnier((string)$t['id']),
             'einzel' => !$this->api->jugendturnier((string)$t['id']),
             'gruppe' => ($e['gruppen'] ?? true) !== false,
             'belegung' => self::belegung($e, $this->zeilen((string)$t['id'])),
-            // ab 0.23: Wertungsskala der Sparte für die Einstufung (null = Standard)
-            'skala' => $this->api->skalaDerSparte($t['sparte_id'] === null ? null : (int)$t['sparte_id']),
+            // Persönliche Skala des anlegenden Kontos, ersatzweise die Skala der Sparte.
+            'skala' => $this->api->skalaDesTurniers($t),
         ];
     }
 
@@ -471,7 +472,7 @@ final class Anmeldung
             $w = $w instanceof \stdClass ? get_object_vars($w) : $w;
             $kid = is_array($w) && is_string($w['id'] ?? null) ? $w['id'] : '';
             $kk = self::konkurrenzVon($e, $kid);
-            if ($kk === null || isset($gesehen[$kid])) {
+            if ($kk === null || !self::freigegeben($kk) || isset($gesehen[$kid])) {
                 throw new ApiFehler('ungueltig', 'Unbekannte Konkurrenz gewählt.');
             }
             $gesehen[$kid] = true;
@@ -690,7 +691,7 @@ final class Anmeldung
             $m = $m instanceof \stdClass ? get_object_vars($m) : $m;
             $kk = is_array($m) && is_string($m['konkurrenz'] ?? null) ? self::konkurrenzVon($e, $m['konkurrenz']) : null;
             $idx = is_array($m) ? ($m['personen'] ?? null) : null;
-            if ($kk === null || !is_array($idx) || !array_is_list($idx) || $idx === []) {
+            if ($kk === null || ($pidVon === [] && !self::freigegeben($kk)) || !is_array($idx) || !array_is_list($idx) || $idx === []) {
                 throw new ApiFehler('ungueltig', 'Unbekannte Konkurrenz oder Meldung ohne Personen.');
             }
             $wer = [];
@@ -767,7 +768,7 @@ final class Anmeldung
                 return $id;
             }
         }
-        throw new ApiFehler('serverfehler', 'Es konnte keine Kennung erzeugt werden.');
+        throw new ApiFehler('serverfehler', 'Es konnte keine Anmelde-ID erzeugt werden.');
     }
 
     /** Anmeldung zum Schlüssel aus dem Link (gebremst gegen Durchprobieren) */
@@ -828,7 +829,8 @@ final class Anmeldung
         $e = self::einst($t) ?? self::leer();
         $neu = false;
         if ($z['bestaetigt'] === null) {
-            $this->gesperrt((string)$t['id'], function () use ($t, $e, &$z, &$neu): void {
+            $this->gesperrt((string)$t['id'], function () use ($t, &$e, &$z, &$neu): void {
+                $e = self::einst($this->api->turnierLaden((string)$t['id'])) ?? self::leer();
                 // in der Sperre neu lesen: Doppelklick/zwei Tabs bestätigen nur einmal
                 $frisch = $this->db->eine('SELECT bestaetigt FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
                 if ($frisch === null || $frisch['bestaetigt'] !== null) {
@@ -840,6 +842,11 @@ final class Anmeldung
                 $jetzt = $this->api->jetzt();
                 foreach ($z['d']['konkurrenzen'] as $i => $k) {
                     $kk = self::konkurrenzVon($e, $k['id']);
+                    if ($kk !== null && !self::freigegeben($kk)) {
+                        $z['d']['konkurrenzen'][$i]['status'] = 'abgemeldet';
+                        $z['d']['konkurrenzen'][$i]['seit'] = $jetzt;
+                        continue;
+                    }
                     $frei = $kk === null || $kk['max'] === null || $b[$k['id']]['plaetze'] < (int)$kk['max'];
                     // Wer schon wartet, bleibt hinten: keine Plätze vorbei an der Warteliste
                     if ($frei && $kk !== null && $b[$k['id']]['warteliste'] > 0) {
@@ -1075,9 +1082,11 @@ final class Anmeldung
         $e = self::einst($t) ?? self::leer();
         $r = $a->rumpf ?? [];
         // Neue Meldungen nur, solange die (Gruppen-)Anmeldung offen ist; sonst nur Ändern und Streichen (Befund M1)
-        $neueErlaubt = $this->moeglich($t, $e) && ($e['gruppen'] ?? true) !== false;
         $tid = (string)$t['id'];
-        $frei = $this->gesperrt($tid, function () use ($t, $e, &$z, $r, $tid, $neueErlaubt): array {
+        $frei = $this->gesperrt($tid, function () use ($t, &$e, &$z, $r, $tid): array {
+            $frisch = $this->api->turnierLaden($tid);
+            $e = self::einst($frisch) ?? self::leer();
+            $neueErlaubt = $this->moeglich($frisch, $e) && ($e['gruppen'] ?? true) !== false;
             // in der Sperre frisch lesen – auch die Vergabe neuer Personen-Kennungen (Befund N2)
             $z = $this->zeile($t, (string)$z['id']);
             $alt = [];
@@ -1132,7 +1141,7 @@ final class Anmeldung
                 if ($this->konkurrenzGestartet($tid, (string)$k['id'])) {
                     throw new ApiFehler('konflikt', '„' . $name((string)$k['id']) . '“ läuft schon – nachmelden bitte über die Turnierleitung.');
                 }
-                if (!$neueErlaubt) {
+                if (!$neueErlaubt || !self::freigegeben(self::konkurrenzVon($e, (string)$k['id']) ?? [])) {
                     throw new ApiFehler('abgelaufen', 'Die Anmeldung ist geschlossen – neue Meldungen („' . $name((string)$k['id']) . '“) nur über die Turnierleitung.');
                 }
                 $kk = self::konkurrenzVon($e, (string)$k['id']);
@@ -1317,6 +1326,58 @@ final class Anmeldung
         return $this->listeAusgabe($this->leitung($a, false));
     }
 
+    private static function konkurrenzLesen(mixed $k): array
+    {
+        $k = $k instanceof \stdClass ? get_object_vars($k) : $k;
+        if (!is_array($k) || !is_string($k['id'] ?? null) || !preg_match('/^[a-z0-9]{1,16}$/', $k['id'])) {
+            throw new ApiFehler('ungueltig', 'Ungültige Konkurrenz.');
+        }
+        $max = $k['max'] ?? null;
+        $geld = $k['startgeld'] ?? null;
+        $vorab = $k['vorab'] ?? 0;
+        return [
+            ...(($k['freigegeben'] ?? true) === false ? ['freigegeben' => false] : []),
+            'id' => $k['id'],
+            'name' => is_string($k['name'] ?? null) && trim($k['name']) !== '' ? mb_substr(trim($k['name']), 0, 80) : $k['id'],
+            'art' => $art = in_array($k['art'] ?? null, ['einzel', 'doppel', 'mixed', 'mannschaft'], true) ? $k['art'] : 'einzel',
+            'max' => is_int($max) && $max >= 1 && $max <= 1000 ? $max : null,
+            'startgeld' => is_int($geld) && $geld > 0 && $geld <= 100000 ? $geld : null,
+            'vorab' => is_int($vorab) && $vorab >= 0 && $vorab <= 1000 ? $vorab : 0,
+            // ab 0.18: Anmeldeform (einzeln, als Paar/Mannschaft oder beides) und Sollstärke der Mannschaften
+            'form' => self::formLesen($art, $k['form'] ?? null),
+            'min' => $art === 'mannschaft' ? self::staerke($k['min'] ?? null, 1) : null,
+            'maxSpieler' => $art === 'mannschaft' ? max(self::staerke($k['min'] ?? null, 1), self::staerke($k['maxSpieler'] ?? null, self::staerke($k['min'] ?? null, 1) + 2)) : null,
+        ];
+    }
+
+    private static function freigegeben(array $konkurrenz): bool
+    {
+        return ($konkurrenz['freigegeben'] ?? true) !== false;
+    }
+
+    public function freigabeSetzen(Anfrage $a): array
+    {
+        $t = $this->leitung($a, true);
+        $id = (string)$t['id'];
+        $neu = self::konkurrenzLesen($a->rumpf['konkurrenz'] ?? null);
+        $offen = $a->rumpf['freigegeben'] ?? null;
+        if (!is_bool($offen)) throw new ApiFehler('ungueltig', 'Bitte angeben, ob die Konkurrenz freigegeben ist.');
+        return $this->gesperrt($id, function () use ($id, $neu, $offen) {
+            $t = $this->api->turnierLaden($id);
+            $e = self::einst($t) ?? self::leer();
+            $kid = $neu['id'];
+            $liste = array_column($e['konkurrenzen'], null, 'id');
+            $liste[$kid] = $liste[$kid] ?? $neu;
+            if (count($liste) > self::MAX_KONKURRENZEN) throw new ApiFehler('ungueltig', 'Zu viele Konkurrenzen für die Online-Anmeldung.');
+            if ($offen) unset($liste[$kid]['freigegeben']);
+            else $liste[$kid]['freigegeben'] = false;
+            $e['konkurrenzen'] = array_values($liste);
+            $t['anmeldung'] = json_encode($e, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $this->db->ausfuehren('UPDATE gpt_turniere SET anmeldung = ? WHERE id = ?', [$t['anmeldung'], $id]);
+            return $this->listeAusgabe($t);
+        });
+    }
+
     public function einstellungenSetzen(Anfrage $a): array
     {
         $t = $this->leitung($a, true);
@@ -1337,27 +1398,7 @@ final class Anmeldung
             throw new ApiFehler('ungueltig', 'Höchstens ' . self::MAX_KONKURRENZEN . ' Konkurrenzen.');
         }
         $konk = [];
-        foreach ($liste as $k) {
-            $k = $k instanceof \stdClass ? get_object_vars($k) : $k;
-            if (!is_array($k) || !is_string($k['id'] ?? null) || !preg_match('/^[a-z0-9]{1,16}$/', $k['id'])) {
-                throw new ApiFehler('ungueltig', 'Ungültige Konkurrenz.');
-            }
-            $max = $k['max'] ?? null;
-            $geld = $k['startgeld'] ?? null;
-            $vorab = $k['vorab'] ?? 0;
-            $konk[] = [
-                'id' => $k['id'],
-                'name' => is_string($k['name'] ?? null) && trim($k['name']) !== '' ? mb_substr(trim($k['name']), 0, 80) : $k['id'],
-                'art' => $art = in_array($k['art'] ?? null, ['einzel', 'doppel', 'mixed', 'mannschaft'], true) ? $k['art'] : 'einzel',
-                'max' => is_int($max) && $max >= 1 && $max <= 1000 ? $max : null,
-                'startgeld' => is_int($geld) && $geld > 0 && $geld <= 100000 ? $geld : null,
-                'vorab' => is_int($vorab) && $vorab >= 0 && $vorab <= 1000 ? $vorab : 0,
-                // ab 0.18: Anmeldeform (einzeln, als Paar/Mannschaft oder beides) und Sollstärke der Mannschaften
-                'form' => self::formLesen($art, $k['form'] ?? null),
-                'min' => $art === 'mannschaft' ? self::staerke($k['min'] ?? null, 1) : null,
-                'maxSpieler' => $art === 'mannschaft' ? max(self::staerke($k['min'] ?? null, 1), self::staerke($k['maxSpieler'] ?? null, self::staerke($k['min'] ?? null, 1) + 2)) : null,
-            ];
-        }
+        foreach ($liste as $k) $konk[] = self::konkurrenzLesen($k);
         $angaben = is_array($r['angaben'] ?? null) ? array_values(array_intersect(self::ANGABEN, $r['angaben'])) : [];
         $bank = $r['bank'] ?? null;
         $bank = $bank instanceof \stdClass ? get_object_vars($bank) : $bank;

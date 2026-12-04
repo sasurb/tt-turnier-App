@@ -35,9 +35,11 @@ final class Api
     /** Unbekannte Turnierkennungen je Anschluss und Viertelstunde, bevor gebremst wird (gegen Durchprobieren) */
     private const SUCHE_MAX = 30;
     /** Fehlversuche je Turnier (über alle Anschlüsse) in 15 Minuten, danach werden nur noch richtige Kennungen angenommen */
-    private const ZUGANG_TURNIER_MAX = 200;
+    private const ZUGANG_TURNIER_MAX = 30;
+    /** Vierstellige PINs: höchstens sechs Fehlversuche je Anschluss und Viertelstunde. */
+    private const ZUGANG_IP_MAX = 6;
     /** Ab so vielen Fehlversuchen je Anschluss und Turnier wird jede weitere Anmeldung verzögert (statt alle auszusperren) */
-    private const ZUGANG_VERZOEGERN_AB = 5;
+    private const ZUGANG_VERZOEGERN_AB = 2;
     private const CODE_ROLLEN = ['leitung', 'helfer', 'spieler'];
     private const MAX_KLASSEN = 40;
     private const TAG = 86400;
@@ -61,17 +63,17 @@ final class Api
     /** shared/protokoll.ts ARTEN_SPIELER / ARTEN_HELFER */
     private const ARTEN_SPIELER = ['spiel.ergebnis', 'spiel.bestaetigt', 'spiel.angefochten', 'mannschaft.aufgestellt'];
     /** shared/protokoll.ts ARTEN_NICHT_FUER_SPIELER, ARTEN_MIT_ZEITPRUEFUNG (ab 0.19) */
-    private const ARTEN_NICHT_FUER_SPIELER = ['spieler.pause', 'spieler.pause_ende'];
-    private const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'tisch.konkurrenz'];
+    private const ARTEN_NICHT_FUER_SPIELER = ['spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab'];
+    private const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spiel.fortgesetzt', 'spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab', 'tisch.konkurrenz'];
     private const ZEIT_TOLERANZ_SEKUNDEN = 600;
-    private const ARTEN_HELFER = ['spiel.ergebnis', 'spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'mannschaft.aufgestellt'];
+    private const ARTEN_HELFER = ['spiel.ergebnis', 'spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab', 'mannschaft.aufgestellt'];
     private const MAX_CODES = 400;
     /** shared/protokoll.ts ALLE_AUFGABEN, HELFER_STANDARD, ARTEN_JE_AUFGABE, NUR_VOLLE_SICHT */
     private const AUFGABEN = ['ergebnisse', 'aufruf', 'kasse', 'oberschiri'];
     private const HELFER_STANDARD = ['ergebnisse', 'aufruf'];
     private const ARTEN_JE_AUFGABE = [
         'ergebnisse' => ['spiel.ergebnis', 'mannschaft.aufgestellt'],
-        'aufruf' => ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende'],
+        'aufruf' => ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab'],
         'kasse' => ['startgeld.gebucht', 'startgeld.storniert', 'teilnehmer.eingecheckt', 'konkurrenz.checkin', 'praemie.ausgezahlt'],
         'oberschiri' => ['spiel.ergebnis', 'spiel.entschieden', 'spiel.zurueckgesetzt', 'mannschaft.aufgestellt'],
     ];
@@ -285,6 +287,7 @@ final class Api
                 'POST anmeldung.gruppe_aendern' => $this->anmeldung->gruppeAendern($a),
                 'GET anmeldungen' => $this->anmeldung->liste($a),
                 'POST anmeldung.einstellungen' => $this->anmeldung->einstellungenSetzen($a),
+                'POST anmeldung.freigabe' => $this->anmeldung->freigabeSetzen($a),
                 'POST anmeldung.aendern' => $this->anmeldung->aendern($a),
                 'POST anmeldung.uebernommen' => $this->anmeldung->uebernommen($a),
                 'POST anmeldung.loeschen' => $this->anmeldung->loeschen($a),
@@ -404,17 +407,17 @@ final class Api
         }
     }
 
-    /** Kennung: 8 Ziffern, nicht alle gleich, keine Ziffernfolge (12345678, 87654321) */
+    /** Persönliche PIN: vier Ziffern, nicht alle gleich, keine Ziffernfolge (1234, 8765) */
     private static function codeGueltig(string $code): bool
     {
-        if (!preg_match('/^[0-9]{8}$/', $code)) {
+        if (!preg_match('/^[0-9]{4}$/', $code)) {
             return false;
         }
         if (count(array_unique(str_split($code))) === 1) {
             return false; // 00000000, 11111111 …
         }
         $auf = $ab = true;
-        for ($i = 1; $i < 8; $i++) {
+        for ($i = 1; $i < 4; $i++) {
             $auf = $auf && (int)$code[$i] === ((int)$code[$i - 1] + 1) % 10;
             $ab = $ab && (int)$code[$i] === ((int)$code[$i - 1] + 9) % 10;
         }
@@ -688,7 +691,7 @@ final class Api
             throw new ApiFehler('ungueltig', 'Die Wunschkennung braucht 4 bis 12 Zeichen: Buchstaben A–Z, Ziffern und Bindestriche (nicht am Anfang oder Ende).');
         }
         if (!$this->kennungFrei($id)) {
-            throw new ApiFehler('konflikt', 'Die Kennung „' . $id . '“ ist schon vergeben. Bitte eine andere wählen.');
+            throw new ApiFehler('konflikt', 'Die Turnierkennung „' . $id . '“ ist schon vergeben. Bitte eine andere wählen.');
         }
         return $id;
     }
@@ -1010,7 +1013,7 @@ final class Api
             );
         } catch (\PDOException $e) {
             if (Datenbank::istEindeutigkeitsFehler($e)) {
-                throw new ApiFehler('konflikt', 'Die Kennung „' . $id . '“ ist schon vergeben. Bitte eine andere wählen.');
+                throw new ApiFehler('konflikt', 'Die Turnierkennung „' . $id . '“ ist schon vergeben. Bitte eine andere wählen.');
             }
             throw $e;
         }
@@ -1021,7 +1024,7 @@ final class Api
         $this->turnierGezaehlt($s);
         $t = $this->turnierLaden($id);
         $this->empfaengerVormerken($t, array_values(array_filter($empfaenger)), $s);
-        // Leitungskennung für die anlegende Person (weitere legt die Leitung unter „Zugänge“ an)
+        // Leitungs-PIN für die anlegende Person (weitere legt die Leitung unter „Zugänge“ an)
         $leitung = $this->codeAnlegen($t, 'leitung', self::neuerBezug('l'), $s['name'], null, (int)$s['konto_id']);
         $token = $this->neuesToken($s['konto_id'], $id, 'leitung', $s['name']);
         return ['turnier' => self::turnierAusgabe($t), 'token' => $token, 'leitung' => self::codeAusgabe($leitung)];
@@ -1105,12 +1108,14 @@ final class Api
                 throw new ApiFehler('ungueltig', 'Stationsmodus oder maximale Pause ungültig.');
             }
         }
-        if ($station === 'beenden' && $this->stationSitzung($a)['turnier_id'] !== $t['id']) {
-            throw new ApiFehler('keine_berechtigung', 'Diese Station gehört zu einem anderen Turnier.');
+        if ($station === 'beenden') {
+            $s = $this->stationSitzung($a);
+            if ($s['turnier_id'] !== $t['id']) throw new ApiFehler('keine_berechtigung', 'Diese Station gehört zu einem anderen Turnier.');
+            $modus = substr($s['rolle'], 8);
         }
         // Zwei Bremsen, ohne richtige Kennungen auszusperren (im Hallen-WLAN teilen sich alle eine Adresse):
         // je Anschluss und Turnier wächst ab dem 5. Fehlversuch eine Wartezeit, ab 30 gibt es für falsche
-        // Kennungen 429; je Turnier insgesamt sind nach 200 Fehlversuchen nur noch richtige Kennungen möglich.
+        // Kennungen 429; je Turnier insgesamt sind nach 30 Fehlversuchen nur noch richtige PINs möglich.
         $schluessel = 'zugang|' . $t['id'] . '|' . $a->ip;
         $schluesselTurnier = 'zugang-turnier|' . $t['id'];
         $fehl = $this->anzahlVersuche($schluessel, self::VERSUCHE_FENSTER);
@@ -1120,7 +1125,7 @@ final class Api
         $code = preg_replace('/\s+/', '', (string)($a->rumpf['code'] ?? ''));
         $c = null;
         $token = null;
-        if (preg_match('/^[0-9]{8}$/', $code)) {
+        if (preg_match('/^[0-9]{4}$/', $code)) {
             $this->db->anfangen();
             try {
                 $sperre = $this->db->treiber === 'mysql' ? ' FOR UPDATE' : '';
@@ -1129,13 +1134,14 @@ final class Api
                     $rolle = (string)$c['rolle'];
                     $helfer = $rolle === 'spieler' && (int)$c['helfer'] === 1;
                     if ($station === 'spieler') {
-                        if ($rolle !== 'spieler') throw new ApiFehler('keine_berechtigung', 'Eine Spielerkennung ist erforderlich.');
+                        if ($rolle !== 'spieler') throw new ApiFehler('keine_berechtigung', 'Eine Spieler-PIN ist erforderlich.');
                     } elseif ($station !== null) {
                         $aufgaben = $rolle === 'helfer' ? self::aufgabenLesen($c['aufgaben'] ?? null) : [];
-                        $darf = $rolle === 'leitung' || ($rolle === 'helfer' && ($station === 'beenden'
-                            || ($modus === 'spielfeld' && (in_array('ergebnisse', $aufgaben, true) || in_array('oberschiri', $aufgaben, true)))));
+                        $spielfeld = $modus === 'spielfeld' && (in_array('ergebnisse', $aufgaben, true) || in_array('oberschiri', $aufgaben, true));
+                        $pausenraum = $modus === 'pausenraum' && $station === 'beenden' && in_array('aufruf', $aufgaben, true);
+                        $darf = $rolle === 'leitung' || ($rolle === 'helfer' && ($spielfeld || $pausenraum));
                         if (!$darf) {
-                            throw new ApiFehler('keine_berechtigung', 'Diese Kennung darf die Station nicht freigeben oder beenden.');
+                            throw new ApiFehler('keine_berechtigung', 'Diese PIN darf die Station nicht freigeben oder beenden.');
                         }
                         if ($station === 'oeffnen') {
                             $token = $this->neuesToken(null, (string)$t['id'], 'station_' . $modus, 'Station',
@@ -1158,12 +1164,13 @@ final class Api
         if ($c === null) {
             $this->fehlversuch($schluessel);
             $this->fehlversuch($schluesselTurnier);
-            if ($fehl + 1 >= self::VERSUCHE_MAX * 3 || $this->anzahlVersuche($schluesselTurnier, self::VERSUCHE_FENSTER) > self::ZUGANG_TURNIER_MAX) {
+            if ($fehl + 1 >= self::ZUGANG_IP_MAX || $this->anzahlVersuche($schluesselTurnier, self::VERSUCHE_FENSTER) > self::ZUGANG_TURNIER_MAX) {
                 throw new ApiFehler('zu_viele_versuche', 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.');
             }
-            throw new ApiFehler('falsche_zugangsdaten', 'Diese Kennung passt nicht zu diesem Turnier.');
+            throw new ApiFehler('falsche_zugangsdaten', 'Diese PIN passt nicht zu diesem Turnier.');
         }
-        $this->versucheLoeschen($schluessel);
+        // Ein korrekter PIN-Aufruf darf die Fehlversuchs-Bremse nicht zurücksetzen:
+        // sonst könnte ein Angreifer mit einer einzigen bekannten PIN fortwährend raten.
         if ($station === 'spieler') return ['spieler' => (string)$c['bezug']];
         if ($station === 'beenden') return ['ok' => true];
         if ($station === 'oeffnen') return ['token' => $token, 'turnier' => $t['id'], 'modus' => $modus,
@@ -1233,16 +1240,21 @@ final class Api
         $codeA = is_string($r['codeA'] ?? null) ? preg_replace('/\s+/', '', $r['codeA']) : '';
         $codeB = is_string($r['codeB'] ?? null) ? preg_replace('/\s+/', '', $r['codeB']) : '';
         $pause = $s['rolle'] === 'station_pausenraum';
-        if ($pause && $codeA !== $codeB) throw new ApiFehler('ungueltig', 'Die beiden Kennungen stimmen nicht überein.');
-        $aId = $this->stationSpieler($a, $codeA)['spieler'];
-        $bId = $pause ? $aId : $this->stationSpieler($a, $codeB)['spieler'];
-        if (!$pause && $aId === $bId) throw new ApiFehler('ungueltig', 'Zwei verschiedene Spielerkennungen sind erforderlich.');
-        $jetzt = $this->jetzt();
-        $art = $pause ? 'station.pause' : 'station.ergebnis';
         $einzelSatz = array_key_exists('satz', $r);
         if ($einzelSatz && ($pause || isset($r['ergebnis']) || !is_int($r['nummer'] ?? null) || $r['nummer'] < 1 || $r['nummer'] > 9))
             throw new ApiFehler('ungueltig', 'Ungültige Satzmeldung.');
-        if ($einzelSatz) $art = 'station.satz';
+        $kennungen = [];
+        $aId = '';
+        $bId = '';
+        if (!$einzelSatz) {
+            if ($pause && $codeA !== $codeB) throw new ApiFehler('ungueltig', 'Die beiden PINs stimmen nicht überein.');
+            $aId = $this->stationSpieler($a, $codeA)['spieler'];
+            $bId = $pause ? $aId : $this->stationSpieler($a, $codeB)['spieler'];
+            if (!$pause && $aId === $bId) throw new ApiFehler('ungueltig', 'Zwei verschiedene Spieler-PINs sind erforderlich.');
+            $kennungen = $pause ? [[$codeA, $aId]] : [[$codeA, $aId], [$codeB, $bId]];
+        }
+        $jetzt = $this->jetzt();
+        $art = $pause ? 'station.pause' : ($einzelSatz ? 'station.satz' : 'station.ergebnis');
         if ($pause) {
             $min = $r['minuten'] ?? null;
             if (!is_int($min) || $min < 1 || $min > min(120, (int)$s['bezug'])) throw new ApiFehler('ungueltig', 'Die Pause überschreitet die erlaubte Dauer.');
@@ -1251,12 +1263,13 @@ final class Api
             foreach (['konkurrenz', 'spiel', 'a', 'b'] as $f) {
                 if (!is_string($r[$f] ?? null) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $r[$f])) throw new ApiFehler('ungueltig', 'Ungültige Spielkennung.');
             }
-            $daten = ['konkurrenz' => $r['konkurrenz'], 'spiel' => $r['spiel'], 'a' => $r['a'], 'b' => $r['b'],
-                'spielerA' => $aId, 'spielerB' => $bId];
+            $daten = ['konkurrenz' => $r['konkurrenz'], 'spiel' => $r['spiel'], 'a' => $r['a'], 'b' => $r['b']];
             if ($einzelSatz) {
                 $daten['satz'] = self::stationPunkte(['stand' => $r['satz']])['stand'];
                 $daten['nummer'] = $r['nummer'];
             } else {
+                $daten['spielerA'] = $aId;
+                $daten['spielerB'] = $bId;
                 $daten['ergebnis'] = self::stationPunkte($r['ergebnis'] ?? null);
             }
         }
@@ -1266,9 +1279,9 @@ final class Api
             $sperre = $this->db->treiber === 'mysql' ? ' FOR UPDATE' : '';
             $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ?' . $sperre, [$t['id']]);
             // Revalidate both codes under lock; rotation/revocation between validation and write is not accepted.
-            foreach ([[$codeA, $aId], [$codeB, $bId]] as [$code, $bezug]) {
+            foreach ($kennungen as [$code, $bezug]) {
                 $c = $this->db->eine("SELECT bezug FROM gpt_codes WHERE turnier_id = ? AND code = ? AND rolle = 'spieler' AND gesperrt = 0" . $sperre, [$t['id'], $code]);
-                if ($c === null || $c['bezug'] !== $bezug) throw new ApiFehler('keine_berechtigung', 'Kennung nicht mehr gültig.');
+                if ($c === null || $c['bezug'] !== $bezug) throw new ApiFehler('keine_berechtigung', 'PIN nicht mehr gültig.');
             }
             $this->stationSitzung($a, true);
             $alt = $this->db->eine('SELECT seq, geraet, art FROM gpt_ereignisse WHERE turnier_id = ? AND event_id = ?', [$t['id'], $id]);
@@ -1386,7 +1399,7 @@ final class Api
         }
         foreach (['konkurrenz', 'alt', 'neu'] as $f) {
             if (!is_string($d[$f]) || !preg_match('/^[a-z0-9]{1,16}$/D', $d[$f])) {
-                return 'Ersetzung: Kennung ungültig.';
+                return 'Ersetzung: ID ungültig.';
             }
         }
         if ($d['alt'] === $d['neu']) {
@@ -1928,8 +1941,8 @@ final class Api
                 }
                 if ($erlaubt !== null && !in_array(is_array($e) ? ($e['art'] ?? null) : null, $erlaubt, true)) {
                     $abgelehnt[] = ['id' => $eid, 'fehler' => 'keine_berechtigung', 'meldung' => $rolle === 'helfer'
-                        ? 'Diese Aufgabe hat deine Helferkennung nicht.'
-                        : 'Mit dieser Kennung dürfen nur Ergebnisse eingetragen werden.'];
+                        ? 'Diese Aufgabe hat deine Helfer-PIN nicht.'
+                        : 'Mit dieser PIN dürfen nur Ergebnisse eingetragen werden.'];
                     continue;
                 }
                 // Neue Arten (ab 0.19): Gerätezeit ISO in UTC und nicht weit in der Zukunft (vordatierte Pausen u. Ä.)
@@ -2034,7 +2047,7 @@ final class Api
             . "im Turnier „{$t['name']}“ wurde die Bankverbindung für Startgelder geändert.\n\n"
             . "Neue IBAN: " . trim(chunk_split($iban, 4, ' ')) . "\nGeändert von: {$wer}\nZeit: " . gmdate('d.m.Y H:i', $this->jetzt()) . " UTC\n\n"
             . "Warst das nicht du oder jemand aus deiner Turnierleitung? Dann prüfe bitte sofort die Einstellungen\n"
-            . "des Turniers und gib die Leitungskennungen unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
+            . "des Turniers und gib die Leitungs-PINs unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
     }
 
     /** @param list<string>|null $aufgaben Helfer: Aufgaben der Kennung (im Autor gespeichert) */
@@ -2061,7 +2074,7 @@ final class Api
             throw new ApiFehler('ungueltig', 'Ereignis-Zeit ungültig.');
         }
         if (!is_string($geraet) || !preg_match('/^[A-Za-z0-9-]{4,64}$/', $geraet)) {
-            throw new ApiFehler('ungueltig', 'Geräte-Kennung ungültig.');
+            throw new ApiFehler('ungueltig', 'Geräte-ID ungültig.');
         }
         if (is_array($daten) && !array_is_list($daten)) {
             $daten = (object)$daten; // Aufruf aus Tests mit assoziativem Array
@@ -2083,7 +2096,7 @@ final class Api
                 && !self::enddatumGueltig($daten->enddatum, $startdatum)) {
                 throw new ApiFehler('ungueltig', 'Das Enddatum muss gültig sein und darf nicht vor dem Startdatum liegen.');
             }
-            if (in_array($art, ['spiel.ergebnis', 'spiel.aufgerufen', 'phase.gestartet'], true)) {
+            if (in_array($art, ['spiel.ergebnis', 'spiel.aufgerufen', 'spiel.fortgesetzt', 'phase.gestartet'], true)) {
                 $ende = $this->turnierEnddatum($turnierId, $startdatum);
                 if ($ende !== null) {
                     $berlin = new \DateTimeZone('Europe/Berlin');
@@ -2742,7 +2755,7 @@ final class Api
                         . "im Turnier „{$t['name']}“ gehen Sicherungen jetzt auch an:\n\n  " . implode("\n  ", $hinzu) . "\n\n"
                         . 'Geändert von: ' . (string)($s['name'] ?? '') . "\nZeit: " . gmdate('d.m.Y H:i', $this->jetzt()) . " UTC\n\n"
                         . "Die Sicherung enthält alle Angaben des Turniers. War das nicht abgesprochen? Dann entferne die\n"
-                        . "Adressen unter „Einstellungen“ und gib die Leitungskennungen unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
+                        . "Adressen unter „Einstellungen“ und gib die Leitungs-PINs unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
                 }
             }
         }
@@ -2955,7 +2968,7 @@ final class Api
     {
         $zid = $a->rumpf['zentraleId'] ?? null;
         if (!is_string($zid) || !preg_match('/^[A-Za-z0-9_-]{4,40}$/', $zid)) {
-            throw new ApiFehler('ungueltig', 'Kennung der Zentrale fehlt.');
+            throw new ApiFehler('ungueltig', 'Geräte-ID der Zentrale fehlt.');
         }
         return $zid;
     }
@@ -2993,7 +3006,7 @@ final class Api
         $zid = $this->zentraleIdFeld($a);
         $id = self::turnierId($a->rumpf['turnier'] ?? '');
         if (!preg_match(self::TURNIER_ID_MUSTER, $id)) {
-            throw new ApiFehler('ungueltig', 'Turnier-Kennung ungültig.');
+            throw new ApiFehler('ungueltig', 'Turnierkennung ungültig.');
         }
         $roh = $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ?', [$id]);
         if ($roh === null) {
@@ -3270,11 +3283,11 @@ final class Api
         return $aus;
     }
 
-    /** Zufällige gültige Kennung (8 Ziffern), im Turnier noch nicht vergeben */
+    /** Zufällige gültige PIN (vier Ziffern), im Turnier noch nicht vergeben */
     private function freierCode(array $t): string
     {
         for ($i = 0; $i < 1000; $i++) {
-            $code = (string)random_int(10000000, 99999999);
+            $code = str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT);
             if (!self::codeGueltig($code) || $code === (string)$t['id']) {
                 continue;
             }
@@ -3282,7 +3295,7 @@ final class Api
                 return $code;
             }
         }
-        throw new ApiFehler('serverfehler', 'Es konnte keine freie Kennung erzeugt werden.');
+        throw new ApiFehler('serverfehler', 'Es konnte keine freie PIN erzeugt werden.');
     }
 
     /** @return array{0:string,1:string} Rolle und Bezug aus der Anfrage */
@@ -3311,7 +3324,7 @@ final class Api
     {
         $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_codes WHERE turnier_id = ?', [$t['id']])['n'] ?? 0);
         if ($anzahl >= self::MAX_CODES) {
-            throw new ApiFehler('ungueltig', 'Höchstens ' . self::MAX_CODES . ' Kennungen je Turnier.');
+            throw new ApiFehler('ungueltig', 'Höchstens ' . self::MAX_CODES . ' PINs je Turnier.');
         }
         $this->db->ausfuehren(
             'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, gesperrt, angelegt, helfer, aufgaben, konto_id) VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?)',
@@ -3332,7 +3345,7 @@ final class Api
             [$t['id'], $bezug]
         )['n'] ?? 0);
         if ($n === 0) {
-            throw new ApiFehler('konflikt', 'Das ist die letzte gültige Leitungskennung. Bitte zuerst eine weitere anlegen.');
+            throw new ApiFehler('konflikt', 'Das ist die letzte gültige Leitungs-PIN. Bitte zuerst eine weitere anlegen.');
         }
     }
 
@@ -3360,7 +3373,7 @@ final class Api
                 $bezug = $e['bezug'] ?? null;
                 $name = is_string($e['name'] ?? null) ? mb_substr(trim($e['name']), 0, 160) : '';
                 if (!in_array($rolle, self::CODE_ROLLEN, true) || !is_string($bezug) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $bezug) || $name === '') {
-                    throw new ApiFehler('ungueltig', 'Ungültiger Eintrag für eine Kennung.');
+                    throw new ApiFehler('ungueltig', 'Ungültiger Eintrag für eine PIN.');
                 }
                 $alt = $this->db->eine('SELECT name FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
                 if ($alt !== null) {
@@ -3412,7 +3425,7 @@ final class Api
     {
         $c = $this->db->eine('SELECT * FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
         if ($c === null) {
-            throw new ApiFehler('nicht_gefunden', 'Code nicht gefunden.');
+            throw new ApiFehler('nicht_gefunden', 'PIN nicht gefunden.');
         }
         return $c;
     }
@@ -3504,7 +3517,7 @@ final class Api
         [$rolle, $bezug] = $this->codeZiel($a);
         $c = $this->codeLaden($t, $rolle, $bezug);
         if ((int)$c['gesperrt'] === 1) {
-            throw new ApiFehler('konflikt', 'Diese Kennung ist gesperrt. Bitte erst entsperren oder neu ausgeben.');
+            throw new ApiFehler('konflikt', 'Diese PIN ist gesperrt. Bitte erst entsperren oder neu ausgeben.');
         }
         $roh = $a->rumpf['email'] ?? null;
         $an = is_string($roh) ? trim($roh) : '';
@@ -3547,8 +3560,8 @@ final class Api
         $datum = $t['datum'] !== null ? ' am ' . gmdate('d.m.Y', (int)strtotime((string)$t['datum'] . 'T12:00:00Z')) : '';
         $text = "Hallo,\n\nfür „{$name}“ ist ein persönlicher Zugang zum Turnier „{$tname}“{$datum} eingerichtet ({$rollenText}).\n\n"
             . "Direkt öffnen: " . $this->appUrl() . "#/c/{$tid}/{$code}\n\n"
-            . "Oder in der App „Turnier beitreten“ wählen und eingeben:\nTurnierkennung: {$tidText}\nPersönliche Kennung: {$codeText}\n\n"
-            . "Bitte gib Link und Kennung nicht weiter – wer sie hat, kann unter diesem Namen eintragen. "
+            . "Oder in der App „Turnier beitreten“ wählen und eingeben:\nTurnierkennung: {$tidText}\nPersönliche PIN: {$codeText}\n\n"
+            . "Bitte gib Link und PIN nicht weiter – wer sie hat, kann unter diesem Namen eintragen. "
             . "Diese Mail-Adresse hat die App nur für den Versand benutzt und nicht gespeichert. "
             . "Datenschutzhinweis: " . $this->appUrl() . "#/datenschutz";
         $antwort = $this->nachrichten->antwortAdresse($a, $t);
@@ -3609,7 +3622,46 @@ final class Api
         $klassen = is_array($d) && is_array($d['klassen'] ?? null) ? array_values(array_filter($d['klassen'], 'is_string')) : [];
         $kasse = is_array($d) && is_array($d['kasse'] ?? null) ? $d['kasse'] : null;
         $skala = is_array($d) && is_array($d['skala'] ?? null) ? $d['skala'] : null;
-        return ['klassen' => $klassen, 'kasse' => $kasse, 'skala' => $skala];
+        $aus = ['klassen' => $klassen, 'kasse' => $kasse, 'skala' => $skala];
+        if (self::persoenlicheVorgaben($a)) {
+            $p = $this->persoenlicheTurnierVorgaben((int)$s['konto_id']);
+            if (is_array($p['klassen'] ?? null)) $aus['klassen'] = array_values(array_filter($p['klassen'], 'is_string'));
+            if (array_key_exists('skala', $p)) $aus['skala'] = is_array($p['skala']) ? $p['skala'] : null;
+            $aus['vereinsvorgaben'] = array_values($p['vereinsvorgaben'] ?? []);
+        }
+        return $aus;
+    }
+
+    private function persoenlicheTurnierVorgaben(int $kontoId): array
+    {
+        $konto = $this->db->eine('SELECT daten FROM gpt_konten WHERE id = ?', [$kontoId]);
+        $daten = json_decode((string)($konto['daten'] ?? ''), true);
+        return is_array($daten['turnierVorgaben'] ?? null) ? $daten['turnierVorgaben'] : [];
+    }
+
+    public function skalaDesTurniers(array $t): ?array
+    {
+        $p = $this->persoenlicheTurnierVorgaben((int)$t['konto_id']);
+        if (array_key_exists('skala', $p)) return is_array($p['skala']) ? $p['skala'] : null;
+        return $this->skalaDerSparte($t['sparte_id'] === null ? null : (int)$t['sparte_id']);
+    }
+
+    private static function vereinsvorgabeLesen(mixed $roh): array
+    {
+        $roh = $roh instanceof \stdClass ? get_object_vars($roh) : (is_array($roh) ? $roh : []);
+        $verein = is_string($roh['verein'] ?? null) ? mb_substr(trim($roh['verein']), 0, 120) : '';
+        $kurz = is_string($roh['kurz'] ?? null) ? mb_strtoupper(trim($roh['kurz'])) : '';
+        $farbe = is_string($roh['farbe'] ?? null) ? strtolower($roh['farbe']) : '';
+        if ($verein === '' || !preg_match('/^[\p{L}\p{N}]{1,5}$/uD', $kurz)
+            || !in_array($farbe, ['#1d4ed8', '#6d28d9', '#0f766e', '#be185d', '#92400e', '#334155', '#0e7490', '#a21caf'], true)) {
+            throw new ApiFehler('ungueltig', 'Ungültige Vereinsvorgabe.');
+        }
+        return ['verein' => $verein, 'kurz' => $kurz, 'farbe' => $farbe];
+    }
+
+    private static function persoenlicheVorgaben(Anfrage $a): bool
+    {
+        return ($a->query['persoenlich'] ?? null) === '1' || ($a->rumpf['persoenlich'] ?? null) === true;
     }
 
     /** Wertungsskala einer Sparte (ab 0.23; null = Standard), z. B. für die Einstufung in der Online-Anmeldung */
@@ -3738,6 +3790,40 @@ final class Api
                     $klassen[] = $k;
                 }
             }
+        }
+        if (self::persoenlicheVorgaben($a)) {
+            if (array_key_exists('kasse', $r)) {
+                throw new ApiFehler('ungueltig', 'Kassenvorgaben werden getrennt für die Sparte gespeichert.');
+            }
+            $skala = array_key_exists('skala', $r) ? self::skalaLesen($r['skala']) : $alt['skala'];
+            $verein = array_key_exists('vereinsvorgabe', $r) ? self::vereinsvorgabeLesen($r['vereinsvorgabe']) : null;
+            $this->db->anfangen();
+            try {
+                $sperre = $this->db->treiber === 'mysql' ? ' FOR UPDATE' : '';
+                $konto = $this->db->eine('SELECT daten FROM gpt_konten WHERE id = ?' . $sperre, [(int)$s['konto_id']]);
+                $d = json_decode((string)($konto['daten'] ?? ''), true);
+                $d = is_array($d) ? $d : [];
+                $p = is_array($d['turnierVorgaben'] ?? null) ? $d['turnierVorgaben'] : [];
+                // Bei der ersten Änderung beide bisherigen Werte übernehmen. Danach nur gesendete Felder ersetzen.
+                if (array_key_exists('klassen', $r) || (array_key_exists('skala', $r) && !array_key_exists('klassen', $p))) $p['klassen'] = $klassen;
+                if (array_key_exists('skala', $r) || (array_key_exists('klassen', $r) && !array_key_exists('skala', $p))) $p['skala'] = $skala;
+                if ($verein !== null) {
+                    $liste = $p['vereinsvorgaben'] ?? [];
+                    $key = mb_strtolower($verein['verein']);
+                    unset($liste[$key]);
+                    $liste[$key] = $verein;
+                    $p['vereinsvorgaben'] = $liste;
+                }
+                $d['turnierVorgaben'] = $p;
+                $json = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+                if (strlen($json) > 65535) throw new ApiFehler('ungueltig', 'Die Kontovorgaben überschreiten die Speichergröße.');
+                $this->db->ausfuehren('UPDATE gpt_konten SET daten = ? WHERE id = ?', [$json, (int)$s['konto_id']]);
+                $this->db->festschreiben();
+            } catch (\Throwable $x) {
+                $this->db->zurueckrollen();
+                throw $x;
+            }
+            return $this->kontoEinstellungen($a);
         }
         $sp = $this->sparten->sparteFuer($s, $r['sparte'] ?? null);
         // Kasse-Vorgabe (Bankverbindung für neue Turniere) nur die Spartenleitung; Klassen alle Mitglieder

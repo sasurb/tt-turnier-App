@@ -198,7 +198,7 @@ test('0.23: Leitstand-Kopf, Hallenplan, Turnierbaum, Kasse, Zugang per Mail, Wer
   await helfer.getByRole('button', { name: 'Hinzufügen und per Mail senden' }).click();
   await expect(helfer.getByTestId('zugang-mail-stand')).toHaveText(`Zugang an ${adresse} gesendet.`);
   const mail = letzteMail(adresse, /Dein Zugang/);
-  expect(mail?.text).toMatch(/#\/c\/[A-Z0-9-]+\/\d{8}/);
+  expect(mail?.text).toMatch(/#\/c\/[A-Z0-9-]+\/\d{4}/);
   expect(mail?.text).toContain('Tina Tisch');
   const spieler = page.getByTestId('zugaenge-spieler');
   await spieler.locator('summary').click();
@@ -210,8 +210,8 @@ test('0.23: Leitstand-Kopf, Hallenplan, Turnierbaum, Kasse, Zugang per Mail, Wer
   await layoutPruefen(page, page.locator('main'));
   await bild(page, 'zugaenge');
 
-  /* ---------- Konto: Wertungsskala der Sparte ---------- */
-  await page.goto('./#/konto');
+  /* ---------- Einstellungen: Wertungsskala der Sparte ---------- */
+  await reiterOeffnen(page, 'Einstellungen');
   const skala = page.getByTestId('skala');
   await skala.locator('summary').click();
   await skala.getByLabel('Name von H1').fill('Anfänger');

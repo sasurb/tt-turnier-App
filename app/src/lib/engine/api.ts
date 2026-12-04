@@ -5,6 +5,7 @@ import type {
   Aufgabe,
   AnmeldeStatus,
   AnmeldungEinstellungen,
+  AnmeldungKonkurrenz,
   AnmeldungenAntwort,
   AnmeldungInfo,
   AnmeldungSendenAnfrage,
@@ -21,6 +22,7 @@ import type {
   InfoAntwort,
   KontenAntwort,
   KontoEinstellungen,
+  VereinsVorgabe,
   Konto,
   KontoAnlegenAnfrage,
   LoginAntwort,
@@ -418,6 +420,9 @@ export class Api {
   anmeldungen(token: string, turnier: string) {
     return this.rufe<AnmeldungenAntwort>('GET', 'anmeldungen', { token, query: { turnier } });
   }
+  anmeldungFreigabe(token: string, turnier: string, konkurrenz: AnmeldungKonkurrenz, freigegeben: boolean) {
+    return this.rufe<AnmeldungenAntwort>('POST', 'anmeldung.freigabe', { token, rumpf: { turnier, konkurrenz, freigegeben } });
+  }
   anmeldungEinstellungen(token: string, turnier: string, e: AnmeldungEinstellungen) {
     return this.rufe<AnmeldungenAntwort>('POST', 'anmeldung.einstellungen', { token, rumpf: { turnier, ...e } });
   }
@@ -476,16 +481,16 @@ export class Api {
     });
   }
   /** Ab 0.17 je Sparte (ohne sparte: erste Sparte des Kontos; die Zentrale kennt keine Sparten) */
-  kontoEinstellungen(token: string, sparte: number | null = null) {
+  kontoEinstellungen(token: string, sparte: number | null = null, persoenlich = false) {
     return this.rufe<KontoEinstellungen>('GET', 'konto.einstellungen', {
       token,
-      ...(sparte ? { query: { sparte: String(sparte) } } : {}),
+      query: { ...(sparte ? { sparte: String(sparte) } : {}), ...(persoenlich ? { persoenlich: '1' } : {}) },
     });
   }
-  kontoEinstellungenSetzen(token: string, a: Partial<KontoEinstellungen>, sparte: number | null = null) {
+  kontoEinstellungenSetzen(token: string, a: Partial<KontoEinstellungen> & { vereinsvorgabe?: VereinsVorgabe }, sparte: number | null = null, persoenlich = false) {
     return this.rufe<KontoEinstellungen>('POST', 'konto.einstellungen', {
       token,
-      rumpf: { ...a, ...(sparte ? { sparte } : {}) },
+      rumpf: { ...a, ...(sparte ? { sparte } : {}), ...(persoenlich ? { persoenlich: true } : {}) },
     });
   }
   pool(token: string, sparte: number | null = null) {

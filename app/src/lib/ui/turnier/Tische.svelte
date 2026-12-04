@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import { ART } from '@shared/protokoll';
+  import { spielNummer } from '../../engine/abfragen';
   import { T } from '../../texte';
-  import { anstehendeSpiele, beschaeftigt, freierTisch, name, rundeVon, tischeNachPlan, tische, verliererAmTisch } from '../../engine/abfragen';
+  import { anstehendeSpiele, beschaeftigt, fehlendeCheckins, freierTisch, name, rundeVon, tischeNachPlan, tische, verliererAmTisch } from '../../engine/abfragen';
   import { autoNochAmTisch, autoSchreiben, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { spielerName, uhrzeitText, type Spiel } from '../../engine/modell';
   import { gelernteSatzMinuten, zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
@@ -12,6 +13,8 @@
   import Hilfe from '../Hilfe.svelte';
   import { mindestpauseWahl } from '../../spielerliste';
   import TischFlaeche from './TischFlaeche.svelte';
+  import SpielstartDialog from './SpielstartDialog.svelte';
+  import { kassenZeile, startgeldKassiert } from '../../engine/kasse';
 
   /**
    * Tische und Spielaufruf. Leitung und Helfer rufen Spiele an freie Tische, wählen einen
@@ -22,6 +25,7 @@
     z,
     turnierId,
     leitung = false,
+    kassenRecht = false,
     ich = null,
     darfAufrufen,
     mitSchiri,
@@ -31,6 +35,7 @@
     z: TurnierZustand;
     turnierId: string;
     leitung?: boolean;
+    kassenRecht?: boolean;
     /** Spieler mit Helfer-Recht: eigene Spiele werden nicht automatisch aufgerufen */
     ich?: string | null;
     darfAufrufen: boolean;
@@ -257,7 +262,7 @@
   }
 
   /* ---------- Ziehen auf einen Tisch (Finger, Maus, Stift) ---------- */
-  let ziehen = $state<{ spiel: Spiel; x: number; y: number; ziel: number | null } | null>(null);
+  let ziehen = $state<{ spiel: Spiel; pointerId: number; x: number; y: number; ziel: number | null } | null>(null);
   let ablageHinweis = $state('');
   function zielUnter(x: number, y: number): number | null {
     const el = document.elementFromPoint(x, y)?.closest('[data-tisch]') as HTMLElement | null;
@@ -271,10 +276,10 @@
     } catch {
       /* ohne Capture geht es auch: Bewegungen kommen weiter am Griff an */
     }
-    ziehen = { spiel: s, x: e.clientX, y: e.clientY, ziel: null };
+    ziehen = { spiel: s, pointerId: e.pointerId, x: e.clientX, y: e.clientY, ziel: null };
   }
   function griffBewegen(e: PointerEvent) {
-    if (!ziehen) return;
+    if (!ziehen || ziehen.pointerId !== e.pointerId) return;
     ziehen.x = e.clientX;
     ziehen.y = e.clientY;
     ziehen.ziel = zielUnter(e.clientX, e.clientY);
@@ -283,11 +288,14 @@
     else if (e.clientY > innerHeight - 70) scrollBy(0, 14);
   }
   async function griffHoch(e: PointerEvent) {
-    if (!ziehen) return;
+    if (!ziehen || ziehen.pointerId !== e.pointerId) return;
     const z0 = ziehen;
     ziehen = null;
     const nr = zielUnter(e.clientX, e.clientY) ?? z0.ziel;
     if (nr !== null) await ablegen(z0.spiel, nr);
+  }
+  function griffAbbrechen(e: PointerEvent) {
+    if (ziehen?.pointerId === e.pointerId) ziehen = null;
   }
   async function ablegen(s: Spiel, nr: number) {
     fehler = '';
@@ -306,11 +314,22 @@
     }
   }
 
+  let startDialogSpiel = $state<Spiel | null>(null);
+  async function starten(s: Spiel) {
+    if (startgeldKassiert(z) && fehlendeCheckins(z, s).some((id) => kassenZeile(z, id).offen > 0)) {
+      startDialogSpiel = s;
+      return;
+    }
+    await eintragen(ART.spielGestartet, { konkurrenz: s.konkurrenz, spiel: s.id });
+  }
   const SATZ_MINUTEN = [2, 3, 4, 5, 6, 7, 8, 10];
   function namen(ids: string[]) {
     return ids.map((id) => spielerName(z.spieler[id])).join(', ');
   }
 </script>
+
+<!-- Auf dem iPad erfolgt das Loslassen oft außerhalb des Griff-Elements. -->
+<svelte:window onpointermove={griffBewegen} onpointerup={griffHoch} onpointercancel={griffAbbrechen} />
 
 
 
@@ -330,6 +349,7 @@
           <span class="zustaende">
             {#if s && a.hinweis === 'strittig'}<span class="marke strittig">{T.tische.strittig}</span>
             {:else if s && a.hinweis === 'zu_bestaetigen'}<span class="marke offen">{T.tische.zuBestaetigen}</span>{/if}
+            {#if s && darfAufrufen && fehlendeCheckins(z, s).length}<span class="marke warn" data-testid="tisch-ohne-checkin" title="Anwesenheit wird erst beim Spielstart bestätigt.">Ohne Check-in: {namen(fehlendeCheckins(z, s))}</span>{/if}
             {#if a.zustand === 'gesperrt'}<span class="marke">{T.tische.gesperrt}</span>
             {:else if a.zustand === 'frei'}<span class="marke frei">{T.tische.frei}</span>
             {:else if a.aufgerufen}<span class="marke aufgerufen">{T.tische.aufgerufen}</span>
@@ -440,16 +460,14 @@
               aria-label={T.tische.griff(`${name(z, a.spiel.a)} – ${name(z, a.spiel.b)}`)}
               title={T.tische.ziehenHilfe}
               onpointerdown={(e) => griffRunter(e, a.spiel)}
-              onpointermove={griffBewegen}
-              onpointerup={griffHoch}
-              onpointercancel={() => (ziehen = null)}
+
               data-testid="griff">⠿</button
             >
           {/if}
           <div class="wachsen">
             <strong>{name(z, a.spiel.a)} – {name(z, a.spiel.b)}</strong>
             <div class="leise klein">
-              {ort(a.spiel)}{a.wartetAuf.length ? ` · ${T.tische.wartetAuf(namen(a.wartetAuf))}` : ''}{a.inPause.length ? ` · ${T.tische.inPause(namen(a.inPause))}` : ''}{a.ab ? ` · ${T.tische.ab(a.ab)}` : ''}
+              {ort(a.spiel)}{darfAufrufen && fehlendeCheckins(z, a.spiel).length ? ` · Ohne Check-in: ${namen(fehlendeCheckins(z, a.spiel))}` : ''}{a.wartetAuf.length ? ` · ${T.tische.wartetAuf(namen(a.wartetAuf))}` : ''}{a.inPause.length ? ` · ${T.tische.inPause(namen(a.inPause))}` : ''}{a.ab ? ` · ${T.tische.ab(a.ab)}` : ''}
               {#if a.spiel.plan?.tisch} · <span class="geplant">{T.spiele.tisch(a.spiel.plan.tisch)}</span>{/if}
               {#if geschaetzt && !geschaetzt.laeuft} · <span class="geplant">{T.spiele.ca(uhrzeitText(geschaetzt.start))}</span>{/if}
             </div>
@@ -556,7 +574,7 @@
     <div class="dkopf">
       <div>
         <div class="leise klein">{a.ort ?? T.tische.funktionen}</div>
-        <h2 id="tisch-auswahl-titel">{T.tische.tisch(a.nr)}{#if s}: {name(z, s.a)} – {name(z, s.b)}{/if}</h2>
+        <h2 id="tisch-auswahl-titel">{T.tische.tisch(a.nr)}{#if s}: {name(z, s.a)} – {name(z, s.b)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}{/if}</h2>
         {#if s && mitSchiri && s.schiri}<div class="leise klein">{T.spiele.schiri(s.schiri.name)}</div>{/if}
       </div>
       <button class="zweit klein neutral" onclick={schliessen} aria-label={T.app.schliessen}>✕</button>
@@ -564,7 +582,7 @@
     <div class="dknoepfe">
       {#if s}
         {#if !s.gestartet}
-          <button class="zweit ok" onclick={() => { const sp = s; schliessen(); void eintragen(ART.spielGestartet, { konkurrenz: sp.konkurrenz, spiel: sp.id }); }} data-testid="tisch-start">▶ {T.tische.starten}</button>
+          <button class="zweit ok" onclick={() => { const sp = s; schliessen(); void starten(sp); }} data-testid="tisch-start">▶ {T.tische.starten}</button>
         {:else}
           <button class="zweit ok" onclick={() => { const sp = s; schliessen(); void eintragen(ART.spielZettelZurueck, { konkurrenz: sp.konkurrenz, spiel: sp.id }); }} data-testid="tisch-ende">■ {T.tische.spielende}</button>
         {/if}
@@ -602,6 +620,10 @@
 
 {#if ziehen}
   <div class="geist" style="left:{ziehen.x}px; top:{ziehen.y}px" aria-hidden="true">{name(z, ziehen.spiel.a)} – {name(z, ziehen.spiel.b)}</div>
+{/if}
+
+{#if startDialogSpiel}
+  <SpielstartDialog {z} spiel={startDialogSpiel} {kassenRecht} {eintragen} schliessen={() => (startDialogSpiel = null)} />
 {/if}
 
 <style>

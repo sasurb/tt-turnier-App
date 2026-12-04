@@ -1,6 +1,5 @@
 <script lang="ts">
   import Einstufung from './Einstufung.svelte';
-  import { skalaSetzen } from '../engine/stufen';
   import { onMount } from 'svelte';
   import type { AnmeldungInfo, AnmeldungStand } from '@shared/protokoll';
   import { T } from '../texte';
@@ -18,7 +17,7 @@
    * Öffentliche Online-Anmeldung zu einem Turnier (#/meldung/<turnier>) und – mit dem Schlüssel aus
    * der Mail (#/meldung/<turnier>/<schlüssel>) – Bestätigung, Stand, Startgeld mit GiroCode und Abmelden.
    */
-  let { turnier, schluessel = null }: { turnier: string; schluessel?: string | null } = $props();
+  let { turnier, schluessel = null, modus = null }: { turnier: string; schluessel?: string | null; modus?: 'einzel' | 'gruppe' | null } = $props();
 
   let laedt = $state(true);
   let fehler = $state('');
@@ -71,10 +70,10 @@
       // Nur ansehen – bestätigt wird per Knopf (Mail-Scanner öffnen Links, ohne dass jemand zustimmt)
       if (schluessel) stand = await api.anmeldungStand(turnier, schluessel);
       else {
-        info = await api.anmeldungInfo(turnier);
-        skalaSetzen(info.skala ?? null); // ab 0.23: Einstufung mit der Skala der Sparte
+        const a = await api.anmeldungInfo(turnier);
+        info = { ...a, einstellungen: { ...a.einstellungen, konkurrenzen: a.einstellungen.konkurrenzen.filter(k => k.freigegeben !== false) } };
         wahl = Object.fromEntries(info.einstellungen.konkurrenzen.map((k) => [k.id, { an: info!.einstellungen.konkurrenzen.length === 1, partner: '', partnerEmail: '' }]));
-        if (info.einzel === false && info.gruppe) art = 'gruppe';
+        if (info.gruppe && (info.einzel === false || modus === 'gruppe')) art = 'gruppe';
       }
     } catch (x) {
       fehler = fehlerText(x, T.app.fehlerAllgemein);
@@ -277,7 +276,7 @@
           <label class="wahl"><input type="radio" name="hat-ttr" value="nein" bind:group={hatTtr} onchange={() => (f.ttr = '')} />{T.einstufung.nein}</label>
         </fieldset>
         {#if hatTtr === 'ja'}<label>{T.einstufung.qttr}<input bind:value={f.ttr} inputmode="numeric" maxlength="4" /></label>{/if}
-        {#if hatTtr === 'nein'}<Einstufung sofort uebernehmen={(wert) => (f.ttr = String(wert))} />{/if}
+        {#if hatTtr === 'nein'}<Einstufung sofort skala={info.skala ?? null} uebernehmen={(wert) => (f.ttr = String(wert))} />{/if}
       {/if}
       {#if pflicht.has('klasse')}<label>{T.meldung.klasse}<input bind:value={f.klasse} maxlength="40" /></label>{/if}
       {#if pflicht.has('geschlecht')}

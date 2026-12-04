@@ -2,12 +2,15 @@
   import { gptLocalStorage } from '../../gptSpeicher';
   import type { Snippet } from 'svelte';
   import { ART, PAUSE_MAX_SPIELER, PAUSE_WAHL } from '@shared/protokoll';
+  import { ergebnisHerkunft, spielNummer } from '../../engine/abfragen';
+  import { linkZu } from '../../router.svelte';
   import { T } from '../../texte';
   import {
     alleSpiele,
     anstehendeSpiele,
     beendeteSpiele,
     ergebnisFehlt,
+    fehlendeCheckins,
     name,
     rundeVon,
     spielErgebnisText,
@@ -24,9 +27,11 @@
   import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
   import { tischAnzeige, type TischAnzeige } from '../../engine/tischanzeige';
   import TischFlaeche from './TischFlaeche.svelte';
+  import SpielstartDialog from './SpielstartDialog.svelte';
+  import { kassenZeile, startgeldKassiert } from '../../engine/kasse';
   import { automatik, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { alsEineAktion } from '../../aktion';
-  import { dauerText, filtern, kategorienVon, kontext, kurzNamenVon, mindestpauseWahl, seitenWartezeit, spaltenVerteilen, vereinVon, wartezeitBei, zeilenVon, type Sortierung } from '../../spielerliste';
+  import { dauerText, filtern, kategorienVon, kontext, kurzNamenVon, mindestpauseWahl, seitenWartezeit, spaltenVerteilen, vereinVon, zeilenVon, type Sortierung } from '../../spielerliste';
   import Hilfe from '../Hilfe.svelte';
   import SpielerFilter from '../SpielerFilter.svelte';
   import PlanenDialog from './PlanenDialog.svelte';
@@ -45,6 +50,7 @@
     z,
     turnierId,
     leitung = false,
+    kassenRecht = false,
     ich = null,
     eintragen,
     oeffnen,
@@ -53,6 +59,7 @@
     z: TurnierZustand;
     turnierId: string;
     leitung?: boolean;
+    kassenRecht?: boolean;
     /** Spieler mit Helfer-Recht: eigene Spiele ruft die Leitung auf */
     ich?: string | null;
     eintragen: (art: string, d: Record<string, unknown>, opt?: { still?: boolean }) => Promise<unknown>;
@@ -61,6 +68,13 @@
     titel?: Snippet;
   } = $props();
 
+  let ersatzSpieler = $state<string | null>(null);
+  const ersatzKonkurrenzen = $derived(ersatzSpieler ? ersetzbareKonkurrenzen(ersatzSpieler) : []);
+  function ersetzbareKonkurrenzen(id: string) {
+    return z.konkurrenzReihe.map(kid => z.konkurrenzen[kid]!).filter(k =>
+      k.einst.art !== 'mannschaft' && k.status !== 'beendet' && (k.gestartet.gruppen || k.gestartet.ko)
+      && k.meldungen.some(tn => spielerVon(k, tn).includes(id)));
+  }
   let jetzt = $state(Date.now());
   $effect(() => {
     const t = setInterval(() => (jetzt = Date.now()), 15_000);
@@ -170,6 +184,31 @@
   /* ---------- Spielerliste ---------- */
   let suche = $state('');
   let filter = $state<string | null>(null);
+  let verfuegbarSpieler = $state<string | null>(null);
+  let verfuegbarWert = $state('');
+  function lokaleZeit(ms: number): string {
+    const d = new Date(ms);
+    return new Date(ms - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  }
+  function verfuegbarOeffnen(id: string) {
+    verfuegbarSpieler = id;
+    verfuegbarWert = lokaleZeit(z.verfuegbarAb[id] ? Date.parse(z.verfuegbarAb[id]!) : Date.now() + 60 * 60_000);
+  }
+  async function verfuegbarSpeichern(id: string, ab: string | null) {
+    const t = ab === null ? null : Date.parse(ab);
+    if (t !== null && (!Number.isFinite(t) || t <= Date.now() || t > Date.now() + 7 * 86400_000)) {
+      melden('Wähle einen Zeitpunkt innerhalb der nächsten sieben Tage.');
+      return;
+    }
+    const ok = await senden(ART.spielerVerfuegbarAb, { spieler: id, ab: t === null ? null : new Date(t).toISOString() });
+    if (ok) verfuegbarSpieler = null;
+  }
+  function hatGeplanteSpiele(id: string): boolean {
+    return alleSpiele(z).some((s) => {
+      const k = z.konkurrenzen[s.konkurrenz]!;
+      return (s.tisch !== null || !!s.plan?.zeit) && [...spielerVon(k, s.a), ...spielerVon(k, s.b)].includes(id) && s.status === 'offen';
+    });
+  }
   let auswahl = $state<Record<string, boolean>>({});
   const listeSpieler = $derived(z.spielerReihe.filter((id) => z.spieler[id] && !z.spieler[id]!.begleitung));
   const kategorien = $derived(kategorienVon(lk, listeSpieler));
@@ -255,13 +294,26 @@
   function paarText(s: Spiel): string {
     return `${seiteText(s, 'a').name} – ${seiteText(s, 'b').name}`;
   }
-  /** Ab 0.27: Wartezeit je Seite; angezeigt nur bei der Seite, die länger wartet */
-  function wartenVon(s: Spiel): { wa: number; wb: number; bei: { a: boolean; b: boolean } } {
-    const k = z.konkurrenzen[s.konkurrenz]!;
-    const wa = seitenWartezeit(spielerVon(k, s.a), warten);
-    const wb = seitenWartezeit(spielerVon(k, s.b), warten);
-    return { wa, wb, bei: wartezeitBei(wa, wb) };
+  function warteKennung(s: Spiel, seite: 'a' | 'b') {
+    return `${s.konkurrenz}/${s.id}/${seite}`;
   }
+  const wartendeSeiten = $derived.by(() => {
+    if (!warten.size) return new Map<string, number>();
+    const seiten = new Map<string, { zeile: string; minuten: number }>();
+    for (const { spiel } of anstehend) {
+      const k = z.konkurrenzen[spiel.konkurrenz]!;
+      for (const seite of SEITEN) {
+        const ids = spielerVon(k, spiel[seite]);
+        if (!ids.length || ids.some(id => amTisch.has(id))) continue;
+        const key = ids.slice().sort().join('/');
+        if (!seiten.has(key)) seiten.set(key, { zeile: warteKennung(spiel, seite), minuten: seitenWartezeit(ids, warten) });
+      }
+    }
+    const werte = [...seiten.values()].sort((a, b) => b.minuten - a.minuten);
+    return new Map(werte.slice(0, Math.ceil(werte.length / 4)).map(x => [x.zeile, x.minuten]));
+  });
+  const laengsteWartezeiten = $derived(new Set(listeSpieler.filter(id => !amTisch.has(id) && warten.has(id))
+    .sort((a, b) => warten.get(b)! - warten.get(a)!).slice(0, 5)));
   function wartezeitText(w: number): string {
     return w === Infinity ? T.leitstand.wartezeitNie : dauerText(w);
   }
@@ -274,7 +326,12 @@
   async function tischKonkurrenzSetzen(nr: number, kid: string) {
     await senden(ART.tischKonkurrenz, { tisch: nr, konkurrenz: kid || null });
   }
+  let startDialogSpiel = $state<Spiel | null>(null);
   async function starten(s: Spiel) {
+    if (startgeldKassiert(z) && fehlendeCheckins(z, s).some((id) => kassenZeile(z, id).offen > 0)) {
+      startDialogSpiel = s;
+      return;
+    }
     await senden(ART.spielGestartet, { konkurrenz: s.konkurrenz, spiel: s.id });
     melden('');
   }
@@ -411,6 +468,10 @@
       const id = a.pausiert[0]!;
       return { text: T.leitstand.grundPause(kurz(id), uhrzeitText(Date.parse(z.pausen[id]!))), art: 'pause' };
     }
+    if (a.nichtVerfuegbar.length) {
+      const id = a.nichtVerfuegbar[0]!;
+      return { text: 'Nicht verfügbar bis ' + uhrzeitText(Date.parse(z.verfuegbarAb[id]!)) + ': ' + kurz(id), art: 'hinweis' };
+    }
     if (a.wartetAuf.length) {
       const id = a.wartetAuf[0]!;
       const s = amTisch.get(id);
@@ -422,7 +483,27 @@
     if (a.ab) return { text: T.leitstand.grundAb(a.ab), art: 'hinweis' };
     return null;
   }
-  const gesperrtFuerAufruf = (a: Anstehend) => a.pausiert.length > 0 || a.wartetAuf.length > 0 || (!!ich && [...spielerVon(z.konkurrenzen[a.spiel.konkurrenz]!, a.spiel.a), ...spielerVon(z.konkurrenzen[a.spiel.konkurrenz]!, a.spiel.b)].includes(ich));
+  const gesperrtFuerAufruf = (a: Anstehend) => !!z.tagEnde || a.pausiert.length > 0 || a.wartetAuf.length > 0 || (!!ich && [...spielerVon(z.konkurrenzen[a.spiel.konkurrenz]!, a.spiel.a), ...spielerVon(z.konkurrenzen[a.spiel.konkurrenz]!, a.spiel.b)].includes(ich));
+  const manuelleAuswahl = $derived(anstehend.filter(a => a.bereit && !gesperrtFuerAufruf(a)));
+  function spieleFuerTisch(nr: number): Anstehend[] {
+    return manuelleAuswahl.filter(a => !a.spiel.plan?.tisch || a.spiel.plan.tisch === nr);
+  }
+  function spielwahlText(s: Spiel): string {
+    const k = z.konkurrenzen[s.konkurrenz]!;
+    const seiten = SEITEN.map(seite => spielerVon(k, s[seite]).map(id => {
+      const p = z.spieler[id];
+      return p ? [spielerName(p), p.verein].filter(Boolean).join(' · ') : '';
+    }).filter(Boolean).join(' / '));
+    return `${kuerzelVon(k.einst)} · ${seiten.join(' – ')}`;
+  }
+  async function turniertagUmschalten() {
+    const starten = !!z.tagEnde;
+    if (!starten && !confirm('Turniertag beenden? Neue Spiele können erst am nächsten Turniertag wieder aufgerufen werden.')) return;
+    if (await senden(ART.turnierDaten, { turniertag: starten ? 'starten' : 'beenden' })) {
+      melden(starten ? 'Der nächste Turniertag läuft.' : 'Der Turniertag ist beendet.');
+    }
+  }
+
   function tischOptionen(k: KonkurrenzZustand): { wert: number; text: string }[] {
     const aus: { wert: number; text: string }[] = [];
     for (const t of tischListe) {
@@ -436,6 +517,7 @@
 
   /** Spiel an einen Tisch: frei → aufrufen; aufgerufen (nicht gestartet) → Aufruf ersetzen; läuft → Hinweis */
   async function zuweisen(s: Spiel, nr: number) {
+    if (z.tagEnde) return melden('Der Turniertag ist beendet.');
     const t = tischListe.find((x) => x.nr === nr);
     if (!t) return;
     if (t.gesperrt) return melden(T.leitstand.tischGesperrt(nr));
@@ -464,7 +546,7 @@
   }
 
   /* ---------- Ziehen (Finger, Maus, Stift) wie im Reiter „Tische“ ---------- */
-  let ziehen = $state<{ spiel: Spiel; x: number; y: number; ziel: number | null } | null>(null);
+  let ziehen = $state<{ spiel: Spiel; pointerId: number; x: number; y: number; ziel: number | null } | null>(null);
   function zielUnter(x: number, y: number): number | null {
     const el = document.elementFromPoint(x, y)?.closest('[data-ls-tisch]') as HTMLElement | null;
     return el ? Number(el.dataset.lsTisch) : null;
@@ -477,10 +559,10 @@
     } catch {
       /* ohne Capture geht es auch */
     }
-    ziehen = { spiel: s, x: e.clientX, y: e.clientY, ziel: null };
+    ziehen = { spiel: s, pointerId: e.pointerId, x: e.clientX, y: e.clientY, ziel: null };
   }
   function griffBewegen(e: PointerEvent) {
-    if (!ziehen) return;
+    if (!ziehen || ziehen.pointerId !== e.pointerId) return;
     ziehen.x = e.clientX;
     ziehen.y = e.clientY;
     ziehen.ziel = zielUnter(e.clientX, e.clientY);
@@ -488,11 +570,14 @@
     else if (e.clientY > innerHeight - 70) scrollBy(0, 14);
   }
   async function griffHoch(e: PointerEvent) {
-    if (!ziehen) return;
+    if (!ziehen || ziehen.pointerId !== e.pointerId) return;
     const z0 = ziehen;
     ziehen = null;
     const nr = zielUnter(e.clientX, e.clientY) ?? z0.ziel;
     if (nr !== null) await zuweisen(z0.spiel, nr);
+  }
+  function griffAbbrechen(e: PointerEvent) {
+    if (ziehen?.pointerId === e.pointerId) ziehen = null;
   }
 
   const SEITEN = ['a', 'b'] as const;
@@ -528,7 +613,7 @@
   }
 </script>
 
-<svelte:window onclick={menueAussen} onkeydown={menueTaste} />
+<svelte:window onclick={menueAussen} onkeydown={menueTaste} onpointermove={griffBewegen} onpointerup={griffHoch} onpointercancel={griffAbbrechen} />
 
 <section class="ls" data-testid="leitstand" aria-label={T.leitstand.titel}>
   <header class="kopf">
@@ -551,6 +636,11 @@
           </button>
           <Hilfe text={T.leitstand.automatikHilfe} />
         </div>
+      {/if}
+      {#if leitung}
+        <button type="button" class="kopf-knopf" aria-label={z.tagEnde ? 'Nächsten Turniertag starten' : 'Turniertag beenden'} title={z.tagEnde ? 'Nächsten Turniertag starten' : 'Turniertag beenden'} onclick={turniertagUmschalten} disabled={!z.tagEnde && laufend.length > 0}>
+          {z.tagEnde ? 'Tag starten' : 'Tag beenden'}
+        </button>
       {:else if geraet.automatisch}
         <span class="marke-auto">{T.leitstand.automatik}: {T.leitstand.automatikAn}</span>
       {/if}
@@ -684,21 +774,52 @@
                 {@const sp = amTisch.get(id)}
                 {@const pause = !sp && inPause(z, id, jetzt)}
                 {@const w = warten.get(id)}
+                {@const verein = vereinVon(lk, id)}
                 <li class="sp" class:gewaehlt={auswahl[id]} style="border-left-color:{zeile.k.farbe}">
                   <label>
                     <input type="checkbox" checked={!!auswahl[id]} onchange={() => waehlen(id)} />
                     <span class="sp-text">
                       <span class="sp-name">{kurz(id)}</span>
-                      <span class="sp-meta">{[z.spieler[id]!.verein, lk.gruppen.get(id)?.kurz, z.spieler[id]!.klasse].filter(Boolean).join(' · ')}</span>
+                      <span class="sp-meta">{#if verein.kurz}<span class="sp-verein" style:--vereinsfarbe={verein.farbe} title={verein.name}>{verein.kurz}</span>{/if}{[lk.gruppen.get(id)?.kurz, z.spieler[id]!.klasse].filter(Boolean).join(' · ')}</span>
                       {#if sp}
                         <span class="chip" class:lauf={!!sp.gestartet} class:auf={!sp.gestartet}>{sp.gestartet ? T.leitstand.chipSpielt(sp.tisch!) : T.leitstand.chipAufgerufen(sp.tisch!)}</span>
+                      {:else if z.verfuegbarAb[id] && Date.parse(z.verfuegbarAb[id]!) > jetzt}
+                        <span class="chip pause" data-testid="ls-bis-verfuegbar">Nicht verfügbar bis {uhrzeitText(Date.parse(z.verfuegbarAb[id]!))}</span>
                       {:else if pause}
                         <span class="chip pause">{T.leitstand.chipPause(uhrzeitText(Date.parse(z.pausen[id]!)), Math.max(1, Math.ceil((Date.parse(z.pausen[id]!) - jetzt) / 60_000)))}</span>
-                      {:else if w !== undefined}
+                      {:else if w !== undefined && laengsteWartezeiten.has(id)}
                         <span class="chip leise-chip">{T.leitstand.chipWartet(dauerText(w))}</span>
                       {/if}
                     </span>
                   </label>
+                  {#if id !== ich}
+                    <button class="zweit klein" type="button" aria-label="Verfügbarkeit von {spielerName(z.spieler[id])} planen" title="Uhrzeit planen, ab der der Spieler wieder für Spielaufrufe verfügbar ist" onclick={() => verfuegbarOeffnen(id)} data-testid="ls-verfuegbarkeit">◷</button>
+                    {#if verfuegbarSpieler === id}
+                      <div class="verfuegbar-form" data-testid="ls-verfuegbarkeit-form">
+                        <label for={'verfuegbar-' + id}>Nicht verfügbar bis</label>
+                        <input id={'verfuegbar-' + id} type="datetime-local" bind:value={verfuegbarWert} />
+                        {#if hatGeplanteSpiele(id)}
+                          <p class="meldung info">Achtung: Bereits geplante oder aufgerufene Spiele bleiben bestehen. Prüfe die bestehenden Termine und Tische.</p>
+                        {/if}
+                        <p class="leise klein">Die Automatik berücksichtigt die Verfügbarkeit; einzelne Spiele werden nicht umgeplant.</p>
+                        <div class="reihe">
+                          <button type="button" class="ok klein" onclick={() => verfuegbarSpeichern(id, verfuegbarWert)}>Speichern</button>
+                          {#if z.verfuegbarAb[id]}<button type="button" class="zweit klein" onclick={() => verfuegbarSpeichern(id, null)}>Verfügbarkeit freigeben</button>{/if}
+                          <button type="button" class="zweit klein neutral" onclick={() => (verfuegbarSpieler = null)}>Abbrechen</button>
+                        </div>
+                      </div>
+                    {/if}
+                  {/if}
+                  {#if leitung && ersetzbareKonkurrenzen(id).length}
+                    <button class="zweit klein" type="button" aria-label="Spieler ersetzen: {kurz(id)}" onclick={() => (ersatzSpieler = ersatzSpieler === id ? null : id)}>Spieler ersetzen</button>
+                    {#if ersatzSpieler === id}
+                      <ul class="liste" data-testid="ersatz-konkurrenzen">
+                        {#each ersatzKonkurrenzen as k (k.id)}
+                          <li><a href={linkZu(`t/${turnierId}/konkurrenzen/${k.id}/ersetzen/${id}`)}>{k.einst.name}</a></li>
+                        {/each}
+                      </ul>
+                    {/if}
+                  {/if}
                   {#if pause && !ich}
                     <button class="x" aria-label={T.leitstand.pauseEndeVon(spielerName(z.spieler[id]))} title={T.leitstand.pauseEndeVon(spielerName(z.spieler[id]))} onclick={() => pauseBeenden([id], spielerName(z.spieler[id]))}>×</button>
                   {/if}
@@ -791,6 +912,7 @@
               <li class="luecke" aria-hidden="true"></li>
             {:else}
             {@const s = t.spiel}
+            {@const zurWahl = !s && !t.gesperrt ? spieleFuerTisch(t.nr) : []}
             {@const zst = t.gesperrt ? 'gesperrt' : !s ? 'frei' : s.gestartet ? 'lauf' : 'auf'}
             {@const eigen = tischKonkurrenzVon(z, t.nr)}
             {@const eigenK = eigen ? z.konkurrenzen[eigen]! : null}
@@ -856,8 +978,27 @@
                 {:else if zst === 'frei'}
                   <span class="frei-text">{T.leitstand.wartetAuf(eigenK?.einst.name ?? null)}</span>
                   <span class="klein-hinweis">{T.leitstand.hierherZiehen}</span>
+                  <select class="frei-auswahl" value="" disabled={!zurWahl.length} aria-label="Spiel wählen für Tisch {t.nr}"
+                    data-testid="ls-tisch-spielwahl-{t.nr}"
+                    onchange={(e) => {
+                      const a = zurWahl.find(a => `${a.spiel.konkurrenz}/${a.spiel.id}` === e.currentTarget.value);
+                      e.currentTarget.value = '';
+                      if (a) void zuweisen(a.spiel, t.nr);
+                    }}>
+                    <option value="">Spiel wählen</option>
+                    {#each zurWahl as a (a.spiel.konkurrenz + '/' + a.spiel.id)}
+                      <option value={a.spiel.konkurrenz + '/' + a.spiel.id}>{spielwahlText(a.spiel)}</option>
+                    {/each}
+                  </select>
                 {:else if leitung}
                   <button class="zweit" onclick={() => freigeben(t.nr)}>{T.leitstand.freigeben}</button>
+                {/if}
+                {#if leitung}
+                  <label class="tisch-auto">
+                    <input type="checkbox" checked={!z.tischAutomatikAus.includes(t.nr)} aria-label="Automatik für Tisch {t.nr}"
+                      onchange={(e) => void senden(ART.turnierDaten, { autoTisch: t.nr, autoAktiv: e.currentTarget.checked })} />
+                    Automatik
+                  </label>
                 {/if}
               </div>
             </li>
@@ -898,7 +1039,8 @@
                     {@const gesperrt = gesperrtFuerAufruf(a)}
                     {@const xa = seiteText(a.spiel, 'a')}
                     {@const xb = seiteText(a.spiel, 'b')}
-                    {@const wz = wartenVon(a.spiel)}
+                    {@const wa = wartendeSeiten.get(warteKennung(a.spiel, 'a'))}
+                    {@const wb = wartendeSeiten.get(warteKennung(a.spiel, 'b'))}
                     {@const pz = planZeile(a.spiel)}
                     <li class="spiel" class:pause={grund?.art === 'pause'} class:belegt={grund?.art === 'tisch'} class:gezogen={ziehen?.spiel === a.spiel} data-testid="ls-spiel">
                       <div class="spiel-oben">
@@ -907,20 +1049,19 @@
                             class="griff zweit"
                             aria-label={T.leitstand.griff(paarText(a.spiel))}
                             onpointerdown={(e) => griffRunter(e, a.spiel)}
-                            onpointermove={griffBewegen}
-                            onpointerup={griffHoch}
-                            onpointercancel={() => (ziehen = null)}
+
                             data-testid="ls-griff">⠿</button
                           >
                         {/if}
                         <div class="spiel-text">
                           <span class="klein-titel">{rundeVon(sp.k, a.spiel)}</span>
-                          <span class="seite"><i style="background:{xa.farbe}"></i><span class="nm">{xa.name}</span>{#if xa.verein}<small>{xa.verein}</small>{/if}{#if wz.bei.a}<span class="wz" title={T.leitstand.wartezeitAria(xa.name, wartezeitText(wz.wa))} aria-label={T.leitstand.wartezeitAria(xa.name, wartezeitText(wz.wa))} data-testid="ls-wartezeit">{wartezeitText(wz.wa)}</span>{/if}</span>
-                          <span class="seite"><i style="background:{xb.farbe}"></i><span class="nm">{xb.name}</span>{#if xb.verein}<small>{xb.verein}</small>{/if}{#if wz.bei.b}<span class="wz" title={T.leitstand.wartezeitAria(xb.name, wartezeitText(wz.wb))} aria-label={T.leitstand.wartezeitAria(xb.name, wartezeitText(wz.wb))} data-testid="ls-wartezeit">{wartezeitText(wz.wb)}</span>{/if}</span>
+                          <span class="seite"><i style="background:{xa.farbe}"></i><span class="nm">{xa.name}</span>{#if xa.verein}<small>{xa.verein}</small>{/if}{#if wa !== undefined}<span class="wz" title={T.leitstand.wartezeitAria(xa.name, wartezeitText(wa))} aria-label={T.leitstand.wartezeitAria(xa.name, wartezeitText(wa))} data-testid="ls-wartezeit">{wartezeitText(wa)}</span>{/if}</span>
+                          <span class="seite"><i style="background:{xb.farbe}"></i><span class="nm">{xb.name}</span>{#if xb.verein}<small>{xb.verein}</small>{/if}{#if wb !== undefined}<span class="wz" title={T.leitstand.wartezeitAria(xb.name, wartezeitText(wb))} aria-label={T.leitstand.wartezeitAria(xb.name, wartezeitText(wb))} data-testid="ls-wartezeit">{wartezeitText(wb)}</span>{/if}</span>
                           {#if pz}<span class="plan-zeile" data-testid="ls-plan">{pz}</span>{/if}
                         </div>
                       </div>
                       {#if grund}<span class="grund {grund.art}">{grund.text}</span>{/if}
+                      {#if fehlendeCheckins(z, a.spiel).length && leitung}<span class="marke warn" data-testid="ls-ohne-checkin" title="Manueller Aufruf möglich. Erst der tatsächliche Spielstart bestätigt die Anwesenheit.">Ohne Check-in: {namen(fehlendeCheckins(z, a.spiel))}</span>{/if}
                       <div class="spiel-unten">
                         <select
                           value=""
@@ -948,7 +1089,7 @@
               <li class="erg offen" data-testid="ls-fehlt">
                 <div class="wachsen">
                   <span class="klein-titel">{beendetKopf(s)}</span>
-                  <strong>{paarText(s)}</strong>
+                  <strong>Spiel {spielNummer(s)} · {paarText(s)}</strong>
                   <span class="chip fehlt">{T.leitstand.ergebnisFehlt}</span>
                 </div>
                 <button onclick={() => oeffnen(s)}>{T.leitstand.eintragen}</button>
@@ -958,11 +1099,11 @@
               <li class="erg">
                 <div class="wachsen">
                   <span class="klein-titel">{beendetKopf(s)}</span>
-                  <strong>{paarText(s)}</strong>
-                  <span class="chip ok">{T.leitstand.eingetragen}</span>
+                  <strong>Spiel {spielNummer(s)} · {paarText(s)}</strong>
+                  {#if ergebnisHerkunft(s)}<span class="leise">{ergebnisHerkunft(s)}</span>{/if}
                 </div>
                 <span class="erg-text">{s.ergebnis ? spielErgebnisText(z, s, s.ergebnis) : ''}</span>
-                <button class="zweit ok" onclick={() => oeffnen(s)}>{T.leitstand.aendern}</button>
+                <button class="zweit ok" onclick={() => oeffnen(s)}>Ergebnis ändern</button>
               </li>
             {/each}
             {#if !fehlt.length && !beendet.length}<li class="leer">{T.leitstand.keineBeendeten}</li>{/if}
@@ -982,7 +1123,14 @@
   <div class="geist" style="left:{ziehen.x}px; top:{ziehen.y}px" aria-hidden="true">{paarText(ziehen.spiel)}</div>
 {/if}
 
+{#if startDialogSpiel}
+  <SpielstartDialog {z} spiel={startDialogSpiel} {kassenRecht} eintragen={senden} schliessen={() => (startDialogSpiel = null)} />
+{/if}
+
 <style>
+  .verfuegbar-form { flex-basis: 100%; width: 100%; padding: 10px 12px; border: 1px solid var(--linie); border-radius: 8px; background: var(--grund); }
+  .verfuegbar-form input { width: min(100%, 20rem); }
+  .sp-verein { margin-inline-end: .4em; border-bottom: 2px solid var(--vereinsfarbe); }
   .fortschritt { padding: clamp(12px, 2vw, 22px); background: var(--grund); border-bottom: 1px solid var(--linie); }
   .fortschrittsbalken { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; margin-bottom: 14px; align-items: center; }
   .fortschrittsbalken progress { grid-column: span 2; width: 100%; height: 9px; accent-color: var(--k-ok); }
@@ -1140,6 +1288,9 @@
   .kwahl:focus-within { outline: 3px solid #1d4ed8; outline-offset: 2px; }
   .kwahl select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
   .kkurz { min-height: 28px; display: flex; align-items: center; font-size: 0.8rem; font-weight: 800; padding: 0 6px; border-radius: 6px; border: 2px solid currentColor; }
+  .frei-auswahl { margin: auto 0 0 auto; max-width: 100%; padding: 4px; min-height: 44px; }
+  .tisch-auto { display: flex; gap: .3rem; align-items: center; margin: 0; min-height: 44px; font-size: .75rem; }
+  .tisch-auto input { width: 21px; height: 21px; min-height: 0; }
   .koerper { flex: 1; min-width: 0; padding: 4px 6px 6px; display: flex; flex-direction: column; gap: 3px; container-type: inline-size; }
   .status { display: flex; align-items: center; flex-wrap: wrap; gap: 0 5px; min-height: 20px; font-size: 0.82rem; font-weight: 800; color: var(--status); }
   .k-inhalt { display: flex; flex-direction: column; gap: 6px; flex: 1; }
@@ -1204,6 +1355,20 @@
   .erg-text { font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 
   .geist { position: fixed; z-index: 40; transform: translate(-50%, -130%); pointer-events: none; padding: 8px 12px; border-radius: 10px; background: #1d4ed8; color: #fff; font-weight: 700; box-shadow: 0 6px 20px rgb(0 0 0 / 30%); max-width: 80vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Auf breiten Bildschirmen soll die Steuerleiste trotz neuer Tagessteuerung einzeilig bleiben.
+     Lange Turniernamen kürzen sich visuell, bleiben aber als Überschrift vollständig im DOM. */
+  @media (min-width: 1100px) {
+    .kopf { flex-wrap: nowrap; column-gap: 6px; }
+    .ls-titel { flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; gap: 6px; }
+    .ls-titel :global(h1) { min-width: 4rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; }
+    .ls-titel :global([data-testid='angemeldet-als']) { flex: 0 1 8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kopf-rechts { flex-wrap: nowrap; flex: 0 0 auto; gap: 6px; margin-left: 0; }
+    .kopf-knopf { padding-inline: 8px; gap: 5px; }
+    .kopf-knopf.rund { padding: 0; }
+    .schalter { padding-inline: 6px 9px; gap: 6px; }
+    .uhr { font-size: 1.2rem; white-space: nowrap; }
+  }
 
   /* Tablet und Handy: Bereiche untereinander, Liste über die volle Breite, Kacheln 3 bzw. 2 Spalten */
   @media (max-width: 1099px) {

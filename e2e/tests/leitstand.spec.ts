@@ -188,7 +188,7 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   }
   await dlg.getByRole('button', { name: 'Ergebnis speichern' }).click();
   await expect(page.getByTestId('ls-tab-ergebnisse')).toHaveText('Ergebnisse eintragen (0 fehlen)');
-  await expect(ls.getByTestId('ls-ergebnisse')).toContainText('Eingetragen');
+  await expect(ls.getByTestId('ls-ergebnisse')).toContainText('Turnierleitung · Sascha');
   await expect(kennzahlen.locator('progress')).toHaveAttribute('value', '1');
   const freieFlaeche = t1.getByTestId('tischflaeche');
   await expect(freieFlaeche).toHaveClass(/frei/);
@@ -216,15 +216,20 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await layoutPruefen(page, ls);
   await bild(page, '73-leitstand-pause');
 
-  // Automatik an: Tisch 4 (Damen) nimmt das einzige spielbare Damen-Spiel (ohne Eva), die übrigen Tische Herren
+  // Tisch 1 bleibt für manuelle Aufrufe frei, während Tisch 4 das spielbare Damenspiel automatisch erhält.
+  const tisch1Automatik = ls.getByRole('checkbox', { name: 'Automatik für Tisch 1' });
+  await tisch1Automatik.uncheck();
   await page.getByTestId('ls-automatik').click();
   await expect(page.getByTestId('ls-automatik')).toHaveAttribute('aria-pressed', 'true');
   await expect(t4).toHaveClass(/\bauf\b/);
+  await expect(t1).toHaveClass(/\bfrei\b/);
   await expect(t4).toContainText('Frida F.');
   await expect(t4).toContainText('Gesa G.');
   await expect(page.getByTestId('ls-tischzahlen')).toHaveText(/aufgerufen/);
   await page.getByTestId('ls-automatik').click();
   await expect(page.getByTestId('ls-automatik')).toHaveAttribute('aria-pressed', 'false');
+
+  await tisch1Automatik.check();
 
   // Pause per × beenden
   await liste.locator('.sp').filter({ hasText: 'Eva E.' }).getByRole('button', { name: 'Pause von Eva Ehlers beenden' }).click();
@@ -243,15 +248,26 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
     const g = (await griff.boundingBox())!;
     const gx = g.x + g.width / 2, gy = g.y + g.height / 2;
     expect(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('[data-testid="ls-griff"]'),{x:gx,y:gy})).toBe(true);
-    await page.mouse.move(gx,gy);
-    await page.mouse.down();
+    if (test.info().project.use.hasTouch) {
+      await griff.dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, bubbles: true, clientX: gx, clientY: gy });
+    } else {
+      await page.mouse.move(gx, gy);
+      await page.mouse.down();
+    }
     const ziel = ls.getByTestId(`ls-tisch-${zielNr}`);
     await ziel.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
     const zb = (await ziel.boundingBox())!;
     const zx = zb.x + zb.width / 2, zy = zb.y + zb.height / 2;
     expect(await page.evaluate(({x,y,nr})=>document.elementFromPoint(x,y)?.closest('[data-ls-tisch]')?.getAttribute('data-ls-tisch')===nr,{x:zx,y:zy,nr:zielNr})).toBe(true);
-    await page.mouse.move(zx,zy,{steps:8});
-    await page.mouse.up();
+    if (test.info().project.use.hasTouch) {
+      const p = { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, bubbles: true, clientX: zx, clientY: zy };
+      // Loslassen abseits des Griffs prüft das iPad-/Pointer-Capture-Fallback.
+      await page.locator('body').dispatchEvent('pointermove', p);
+      await page.locator('body').dispatchEvent('pointerup', p);
+    } else {
+      await page.mouse.move(zx, zy, { steps: 8 });
+      await page.mouse.up();
+    }
     await expect(ls.getByTestId(`ls-tisch-${zielNr}`)).toHaveClass(/\bauf\b/);
   }
 

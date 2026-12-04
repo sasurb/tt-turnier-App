@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { seiteVon } from '../../engine/zustand';
+  import { ergebnisHerkunft, spielNummer } from '../../engine/abfragen';
+  import { seiteVon, fortsetzungFolgen, freieTischeFuerFortsetzung } from '../../engine/zustand';
   import { ART, type Aufgabe, type Rolle } from '@shared/protokoll';
   import { T } from '../../texte';
   import Hilfe from '../Hilfe.svelte';
@@ -69,7 +70,7 @@
   /** Ballpunkte antippen statt tippen (Geräte-Einstellung, 0.26) */
   let antippen = $state(eingabeAntippen());
   /** Knöpfe für die Klick-Eingabe: 0 ist nötig (z. B. 11:0), höhere Werte über die Tastatur */
-  const ZAHLEN = Array.from({ length: 21 }, (_, i) => i);
+  const ZAHLEN = Array.from({ length: 20 }, (_, i) => i);
   function antippenSetzen(an: boolean) {
     antippen = an;
     setzeEingabeAntippen(an);
@@ -83,12 +84,19 @@
     return manuell ? [Number(z.a), Number(z.b)] : satzAusVerliererpunkten(z.gewinner!, Number(z.verlierer));
   }
   // svelte-ignore state_referenced_locally
-  const vorlage = spiel.eintrag?.eingabe;
+  const vorlage = spiel.eintrag?.eingabe ?? spiel.fortsetzung;
+  // svelte-ignore state_referenced_locally
+  const gespeichert = spiel.stationsSaetze ?? [];
+  // svelte-ignore state_referenced_locally
+  const gespielteBalle = vorlage?.saetze ?? (nurSaetze ? [] : gespeichert);
+  const anfangsSiegeA = gespeichert.filter(([a, b]) => a > b).length;
   let art = $state<'normal' | 'kampflos' | 'aufgabe'>(vorlage?.kampflos ? 'kampflos' : vorlage?.aufgabe ? 'aufgabe' : 'normal');
-  let zeilen = $state<Zeile[]>(
-    vorlage?.saetze?.map(([a, b]) => ({ gewinner: a > b ? 'a' : 'b', verlierer: String(Math.min(a, b)) })) ?? [{ gewinner: null, verlierer: '' }],
-  );
-  let stand = $state<[number, number] | null>(vorlage?.stand ?? null);
+  const leereZeile: Zeile = { gewinner: null, verlierer: '' };
+  let zeilen = $state<Zeile[]>([
+    ...gespielteBalle.map(([a, b]): Zeile => ({ gewinner: a > b ? 'a' : 'b', verlierer: String(Math.min(a, b)) })),
+    ...(!vorlage || !gespielteBalle.length ? [leereZeile] : []),
+  ]);
+  let stand = $state<[number, number] | null>(vorlage?.stand ?? (gespeichert.length ? [anfangsSiegeA, gespeichert.length - anfangsSiegeA] : null));
   let wer = $state<Seite | null>(vorlage?.kampflos ?? vorlage?.aufgabe ?? null);
   let laufendA = $state(String(vorlage?.laufend?.[0] ?? ''));
   let laufendB = $state(String(vorlage?.laufend?.[1] ?? ''));
@@ -215,26 +223,74 @@
     dialog?.showModal();
   });
 
+  const kannFortsetzen = $derived(leitung && !z.abgeschlossen && !namen && k.einst.art !== 'mannschaft'
+    && !spiel.gestrichen && !spiel.gesperrt && (!!spiel.ende || (spiel.status === 'gespielt' && !!spiel.eintrag))
+    && (!spiel.eintrag || spiel.stand === 'bestaetigt'));
+  const folgespiele = $derived(fortsetzungFolgen(k, spiel));
+  const freieTische = $derived(freieTischeFuerFortsetzung(z));
+  let fortsetzenOffen = $state(false);
+  let tischFortsetzen = $state<number | null>(null);
+  function fortsetzenStarten() {
+    const bisher = spiel.ende?.tisch ?? spiel.tisch;
+    tischFortsetzen = bisher !== null && freieTische.includes(bisher) ? bisher : null;
+    if (tischFortsetzen !== null && !folgespiele.length) {
+      void fortsetzen();
+    } else {
+      fortsetzenOffen = true;
+    }
+  }
+  async function fortsetzen() {
+    await senden(ART.spielFortgesetzt, { tisch: tischFortsetzen, folgen: folgespiele.map(f => f.id), ergebnisEintrag: spiel.eintrag?.ereignis ?? null });
+  }
+
   const gegnerHatEingetragen = $derived(!!spiel.eintrag && !spiel.eintrag.amtlich && meineSeite !== null && spiel.eintrag.seite !== meineSeite);
 </script>
 
 <dialog bind:this={dialog} onclose={schliessen} aria-labelledby="erg-titel">
   <div class="kopf">
     <div>
-      <div class="leise">{untertitel ?? k.einst.name}</div>
+      <div class="leise">{#if spielNummer(spiel)}Spiel {spielNummer(spiel)} · {/if}{untertitel ?? k.einst.name}</div>
       <h2 id="erg-titel">{nameA} <span class="leise">–</span> {nameB}</h2>
       {#if vorgabe}<p class="vorgabe" data-testid="vorgabe">{T.spiele.vorgabe(nameLang(z, vorgabe.seite === 'a' ? spiel.a : spiel.b), vorgabe.punkte)}</p>{/if}
     </div>
     <button class="zweit klein neutral" onclick={() => dialog?.close()} aria-label={T.app.schliessen}>✕</button>
   </div>
 
+  {#if kannFortsetzen}
+    {#if fortsetzenOffen}
+      <section class="karte" data-testid="spiel-fortsetzen-vorschau">
+        <h3>Spiel fortsetzen</h3>
+        {#if folgespiele.length}
+          <p>Bei der Fortsetzung werden die Aufrufe und Ergebnisse der folgenden Spiele zurückgesetzt. Die Paarungen ergeben sich neu, sobald das Ergebnis feststeht.</p>
+          <ul>
+            {#each folgespiele as f (f.id)}
+              <li>Spiel {spielNummer(f)} · {nameLang(z, f.a, k)} – {nameLang(z, f.b, k)}</li>
+            {/each}
+          </ul>
+        {/if}
+        <label for="fortsetzen-tisch">Tisch zuweisen</label>
+        <select id="fortsetzen-tisch" bind:value={tischFortsetzen}>
+          <option value={null}>Später zuweisen</option>
+          {#each freieTische as tisch (tisch)}<option value={tisch}>Tisch {tisch}</option>{/each}
+        </select>
+        <div class="reihe">
+          <button type="button" class="warn" onclick={fortsetzen} disabled={sendet}>Fortsetzung bestätigen</button>
+          <button type="button" class="zweit" onclick={() => (fortsetzenOffen = false)}>Abbrechen</button>
+        </div>
+      </section>
+    {:else}
+      <button type="button" class="zweit" onclick={fortsetzenStarten} disabled={sendet}>Spiel fortsetzen</button>
+    {/if}
+  {/if}
+
   {#if spiel.ergebnis}
     <div class="aktuell">
       <strong class="gross">{formatiertesErgebnis(spiel.ergebnis)}</strong>
-      {#if spiel.stand}<span class="marke stand-{spiel.stand}">{T.spiele[spiel.stand]}</span>{/if}
+      {#if spiel.stand === 'angefochten' || spiel.stand === 'konflikt'}<span class="marke stand-{spiel.stand}">{T.spiele[spiel.stand]}</span>{/if}
+      {#if ergebnisHerkunft(spiel)}<span class="leise">{ergebnisHerkunft(spiel)}</span>{/if}
       {#if spiel.kampflosDurchRueckzug}<span class="marke">{T.spiele.kampflosRueckzug}</span>{/if}
       {#if spiel.gestrichen}<span class="marke">{T.spiele.gestrichen}</span>{/if}
-      {#if spiel.eintrag}<div class="leise">{vonText(spiel.eintrag)}</div>{/if}
+
       {#if spiel.angefochtenVon?.name}<div class="leise">{T.erg.angefochtenVon(spiel.angefochtenVon.name)}</div>{/if}
     </div>
   {/if}
@@ -274,7 +330,7 @@
   {:else if !darf && rolle === 'helfer'}
     <p class="meldung info">{T.aufgaben.keineErgebnisse}</p>
   {:else if kannEintragen && !formOffen}
-    <button class="zweit breit" onclick={() => (formOffen = true)}>{T.spiele.eintragen}</button>
+    <button class="zweit breit" onclick={() => (formOffen = true)}>{spiel.eintrag ? 'Ergebnis ändern' : T.spiele.eintragen}</button>
   {/if}
 
   {#if kannEintragen && formOffen}
@@ -503,12 +559,12 @@
   .zu-stand { font-variant-numeric: tabular-nums; font-size: 1.1rem; margin: 0 6px; }
   .zu-text .sieger { font-weight: 700; }
   .satz.zu button, .satz-kopf .ok { min-height: 44px; padding: 0 12px; }
-  .zahlwahl { display: flex; flex-wrap: wrap; gap: 6px; }
+  .zahlwahl { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: clamp(2px, .7vw, 6px); }
   .zahl {
-    min-width: 44px;
+    min-width: 0;
     min-height: 44px;
-    padding: 4px;
-    font-size: 1rem;
+    padding: 4px 0;
+    font-size: clamp(.8rem, 3.2vw, 1rem);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     background: var(--grund);

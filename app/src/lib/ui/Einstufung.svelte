@@ -1,21 +1,24 @@
 <script lang="ts">
   /** Einstufung für Hobbyspieler ohne TTR: 4 Fragen, je 0–3 Punkte → Hobby-Stufe und Startwert (engine/stufen.ts) */
+  import type { SkalaStufe } from '@shared/protokoll';
   import { T } from '../texte';
   import { einstufen, EINSTUFUNG_FRAGEN, type Stufe } from '../engine/stufen';
 
   let {
     uebernehmen,
     sofort = false,
+    skala,
   }: {
     uebernehmen: (wert: number, stufe: Stufe) => void;
     /** Ohne Knopf: das Ergebnis wird übernommen, sobald alle Fragen beantwortet sind (Online-Anmeldung) */
     sofort?: boolean;
+    skala?: readonly SkalaStufe[] | null;
   } = $props();
 
   const id = Math.random().toString(36).slice(2, 7);
   let antworten = $state<(number | null)[]>(Array(EINSTUFUNG_FRAGEN).fill(null));
   const offen = $derived(antworten.filter((a) => a === null).length);
-  const ergebnis = $derived(offen === 0 ? einstufen(antworten as number[]) : null);
+  const ergebnis = $derived(offen === 0 ? einstufen(antworten as number[], skala) : null);
 
   $effect(() => {
     if (sofort && ergebnis) uebernehmen(ergebnis.wert, ergebnis.stufe);

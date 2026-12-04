@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { route, linkZu } from './lib/router.svelte';
   import { T } from './lib/texte';
   import { app, serverLaden } from './lib/app.svelte';
@@ -41,6 +41,7 @@
   import { turnierIdNorm } from './lib/code';
   import Station from './lib/ui/Station.svelte';
   import { station } from './lib/station.svelte';
+  import { klassenLaden } from './lib/klassen.svelte';
 
   /** Seiten mit Listen und Übersichten: am PC breiter (ab 0.20); Formulare bleiben schmal und gut lesbar */
   const WEITE_SEITEN = new Set(['', 'turniere', 'pool', 'sparte', 'ausschuss', 'verwaltung', 'konto', 'hilfe', 'zentrale']);
@@ -59,6 +60,13 @@
     }
   }
 
+  $effect(() => {
+    // Beim Ein-/Ausloggen und nach Wiederverbindung wechseln auch die Vorgaben.
+    app.sitzung?.token;
+    (app.server.art === 'bereit' && app.server.offline);
+    if (!station.aktiv) untrack(() => { void klassenLaden(); });
+  });
+
   onMount(() => {
     if (!station.aktiv) void serverLaden();
     // Wieder Netz: Server neu prüfen (Offline-Hinweis verschwindet, Einträge werden nachgetragen)
@@ -70,6 +78,10 @@
 
 {#if station.aktiv || (route.seite === 'station' && tid)}
   <Station id={station.aktiv?.turnier ?? tid ?? ''} modus={station.aktiv?.modus ?? (route.rest[0] === 'pausenraum' ? 'pausenraum' : 'spielfeld')} />
+{:else if route.seite === 'station-beendet'}
+  <main class="inhalt schmal" data-testid="station-beendet"><section class="karte">
+    <h1>Station beendet</h1><p>Du kannst dieses Fenster schließen.</p>
+  </section></main>
 {:else if route.seite === 'live' && tid}
   {#key tid}<LiveAnsicht id={tid} />{/key}
 {:else if route.seite === 'druck' && tid}
@@ -152,7 +164,8 @@
   {:else if route.seite === 'hilfe'}
     <Handbuch kapitel={route.param} />
   {:else if route.seite === 'meldung' && tid}
-    {#key `${tid}/${route.rest[0] ?? ''}`}<Meldung turnier={tid} schluessel={route.rest[0] ?? null} />{/key}
+    {@const modus = route.rest[0] === 'einzel' || route.rest[0] === 'gruppe' ? route.rest[0] : null}
+    {#key `${tid}/${route.rest[0] ?? ''}`}<Meldung turnier={tid} schluessel={modus ? null : route.rest[0] ?? null} {modus} />{/key}
   {:else if (route.seite === 't' || route.seite === 'c') && tid}
     {#key tid}
       <TurnierAnsicht
