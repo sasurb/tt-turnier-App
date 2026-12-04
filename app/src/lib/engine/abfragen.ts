@@ -25,7 +25,7 @@ import { ergebnisText } from './ergebnis';
 import { istRundenModus, rundenPlatzierungen } from './runden';
 import { mischen, zufallAus } from './zufall';
 import { systemVon } from './mannschaft';
-import { alleOffenenAufgerufenen, begonnen, inPause, erstePhase, gruppenTabelleVon, spielerVon, teilnehmerVon, vorrundenGruppen, zurueckgezogen, type TurnierZustand } from './zustand';
+import { alleOffenenAufgerufenen, begonnen, inPause, nichtVerfuegbar, erstePhase, gruppenTabelleVon, spielerVon, teilnehmerVon, vorrundenGruppen, zurueckgezogen, type TurnierZustand } from './zustand';
 import { abzugleichen, geprueft } from './livepz';
 
 /** Abfragen für die Oberfläche (rechnen nur, ändern nichts). */
@@ -444,6 +444,8 @@ export interface Anstehend {
   inPause: string[];
   /** Ab 0.19: Spieler, die die Leitung bzw. ein Helfer in Pause geschickt hat (spieler.pause) */
   pausiert: string[];
+  /** Spieler, die wegen ihrer geplanten Verfügbarkeit erst später aufgerufen werden dürfen. */
+  nichtVerfuegbar: string[];
   /** Geplant oder Konkurrenz beginnt erst um diese Uhrzeit („HH:MM“), sonst null */
   ab: string | null;
   /**
@@ -527,10 +529,11 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
     const meiste = beteiligt.reduce((m, id) => Math.max(m, offen.get(id) ?? 0), 0);
     const wartetAuf = beteiligt.filter((id) => b.has(id));
     const pausiert = beteiligt.filter((id) => !b.has(id) && inPause(z, id, jetzt));
+    const nichtVerfuegbar = beteiligt.filter((id) => nichtVerfuegbar(z, id, jetzt));
     const inMindestpause = z.pause > 0 ? beteiligt.filter((id) => !b.has(id) && !pausiert.includes(id) && (pauseMinuten(ende, id, jetzt) ?? Infinity) < z.pause) : [];
     const spaeter = x.ab !== null && uhrzeitMs(x.ab, jetzt) > jetzt;
-    const bereit = !z.tagEnde && new Set(beteiligt).size === beteiligt.length && wartetAuf.length === 0 && inMindestpause.length === 0 && pausiert.length === 0 && !spaeter;
-    return { ...x, beteiligt, lang, kurz, meiste, wartetAuf, pausiert, inMindestpause, spaeter, bereit };
+    const bereit = !z.tagEnde && new Set(beteiligt).size === beteiligt.length && wartetAuf.length === 0 && inMindestpause.length === 0 && pausiert.length === 0 && nichtVerfuegbar.length === 0 && !spaeter;
+    return { ...x, beteiligt, lang, kurz, meiste, wartetAuf, pausiert, nichtVerfuegbar, inMindestpause, spaeter, bereit };
   });
   const gleich = (a: number, c: number) => a === c;
   const reihe = (x: (typeof daten)[number], y: (typeof daten)[number]) =>
@@ -552,6 +555,7 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
     wartetAuf: x.wartetAuf,
     inPause: x.inMindestpause,
     pausiert: x.pausiert,
+    nichtVerfuegbar: x.nichtVerfuegbar,
     ab: x.spaeter ? x.ab : null,
     wartet: x.lang === Infinity ? null : Math.floor(x.lang / 60_000),
   }));
