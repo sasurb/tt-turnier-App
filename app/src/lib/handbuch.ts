@@ -669,7 +669,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Turnierkennung',
         text: [
-          'Die App vergibt eine zufällige Kennung aus 8 Zeichen ohne verwechselbare Zeichen (z. B. „K7QM 3XRP“). Du kannst auch eine Wunschkennung wählen (4–12 Zeichen, z. B. „VM-2027“) – leichter anzusagen, aber auch leichter zu erraten; bei Jugendturnieren besser die Zufallskennung. Groß/klein ist egal. Gelöschte Kennungen sind 180 Tage gesperrt.',
+          'Die App vergibt eine zufällige Turnierkennung aus 8 Zeichen ohne verwechselbare Zeichen (z. B. „K7QM 3XRP“). Du kannst auch eine Wunschkennung wählen (4–12 Zeichen, z. B. „VM-2027“) – leichter anzusagen, aber auch leichter zu erraten; bei Jugendturnieren besser die Zufallskennung. Groß/klein ist egal. Gelöschte Turnierkennungen sind 180 Tage gesperrt.',
         ],
       },
     ],
