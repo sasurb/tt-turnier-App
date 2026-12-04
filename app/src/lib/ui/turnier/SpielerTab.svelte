@@ -213,12 +213,24 @@
   {/if}
 
   {#if modus && offeneKonkurrenzen.length}
-    <fieldset class="melden-in">
-      <legend>{T.tspieler.meldenIn}<Hilfe text={T.tspieler.meldenInHilfe} /></legend>
-      {#each offeneKonkurrenzen as id (id)}
-        <label class="haken"><input type="checkbox" value={id} bind:group={meldenIn} />{z.konkurrenzen[id]!.einst.name}</label>
-      {/each}
-    </fieldset>
+    {#if modus === 'pool'}
+      <details class="melden-dropdown" data-testid="pool-konkurrenz-auswahl">
+        <summary>{T.tspieler.meldenIn} ({meldenIn.filter((id) => offeneKonkurrenzen.includes(id)).length} ausgewählt)</summary>
+        <fieldset class="melden-in">
+          <legend>Direkt in Konkurrenzen melden <Hilfe text={T.tspieler.meldenInHilfe} /></legend>
+          {#each offeneKonkurrenzen as id (id)}
+            <label class="haken"><input type="checkbox" value={id} bind:group={meldenIn} />{z.konkurrenzen[id]!.einst.name}</label>
+          {/each}
+        </fieldset>
+      </details>
+    {:else}
+      <fieldset class="melden-in">
+        <legend>{T.tspieler.meldenIn}<Hilfe text={T.tspieler.meldenInHilfe} /></legend>
+        {#each offeneKonkurrenzen as id (id)}
+          <label class="haken"><input type="checkbox" value={id} bind:group={meldenIn} />{z.konkurrenzen[id]!.einst.name}</label>
+        {/each}
+      </fieldset>
+    {/if}
   {/if}
 
   {#if modus === 'pool'}
@@ -324,6 +336,9 @@
   .haken { display: flex; gap: 10px; align-items: center; font-weight: 400; margin: 6px 0; }
   .haken input { width: 22px; height: 22px; min-height: 0; flex: none; }
   .haken.aus { opacity: 0.55; }
+  .melden-dropdown { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--linie); border-radius: 10px; }
+  .melden-dropdown summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
+  .melden-dropdown summary:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
   .pool { margin-top: 12px; }
   .melden-in { border: 0; padding: 0; margin: 12px 0 0; }
   .melden-in legend { font-weight: 700; display: flex; align-items: center; gap: 6px; padding: 0; }
