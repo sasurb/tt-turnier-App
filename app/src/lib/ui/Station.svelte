@@ -173,7 +173,7 @@
       await neuLaden();
       const a=await api.stationPruefen(aktiv.token,code);
       const person=z.spieler[a.spieler];
-      if(!person||person.begleitung)throw new Error('Diese Kennung kann hier noch keine Pause anmelden.');
+      if(!person||person.begleitung)throw new Error('Diese PIN kann hier noch keine Pause anmelden.');
       if(inPause(z,a.spieler,Date.now()))throw new Error('Du machst bereits Pause.');
       ersteKennung=code;spieler=a.spieler;code='';minuten=undefined;
     }catch(e){fehler=text(e);pauseReset();}finally{beschaeftigt=false;}
@@ -199,7 +199,7 @@
           r = {...partie, nummer:gespeichert.length+1, satz:einzelSatz};
         } else {
           const [a,b]=await Promise.all([api.stationPruefen(akt.token,code),api.stationPruefen(akt.token,code2)]);
-          if(a.spieler===b.spieler||!spielerVon(k,s.a).includes(a.spieler)||!spielerVon(k,s.b).includes(b.spieler))throw new Error('Die Kennungen passen nicht zu den beiden Spielseiten.');
+          if(a.spieler===b.spieler||!spielerVon(k,s.a).includes(a.spieler)||!spielerVon(k,s.b).includes(b.spieler))throw new Error('Die PINs passen nicht zu den beiden Spielseiten.');
           r = {...partie, codeA:code, codeB:code2, ergebnis:eingabe};
         }
       }
@@ -279,7 +279,7 @@
       <p>Nur auf einem dafür vorgesehenen Gerät. Die gewöhnlichen Anmeldungen dieses Browsers werden entfernt.</p>
       {#if typ==='pausenraum'}<label>Maximale Pause in Minuten <input type="number" min="1" max="120" required bind:value={max}/></label>{/if}
       <div>
-        <label for="station-start-kennung">Leitungs-/Helferkennung</label>
+        <label for="station-start-kennung">Leitungs-/Helfer-PIN</label>
         <PasswortFeld id="station-start-kennung" kennung bind:wert={freigabe} disabled={beschaeftigt} />
       </div>
       <button disabled={beschaeftigt}>Station freigeben</button>
@@ -293,7 +293,7 @@
           <h2 id="station-ende-titel">Station beenden</h2>
           <p>Nur eine berechtigte Person darf diese Eingabestation beenden.</p>
           <div>
-            <label for="station-ende-kennung">Leitungs- oder Helferkennung</label>
+            <label for="station-ende-kennung">Leitungs- oder Helfer-PIN</label>
             <PasswortFeld id="station-ende-kennung" kennung bind:wert={freigabe} disabled={beschaeftigt} />
           </div>
           {#if endeFehler}<p role="alert" class="meldung fehler">{endeFehler}</p>{/if}
@@ -378,8 +378,8 @@
           {#if wertung?.ok}<p class="meldung info">{aufgabe ? "Wertung nach Aufgabe" : "Satzstand"}: {wertung.ergebnis.satzA} : {wertung.ergebnis.satzB}</p>{:else if wertung}<p class="leise">{wertung.fehler}</p>{/if}
           {#if wertung?.ok}
           <div class="paar">
-            <label>Kennung linke Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
-            <label>Kennung rechte Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+            <label>PIN linke Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
+            <label>PIN rechte Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
           </div>
           {/if}
           {#if !aufgabe && !wertung?.ok}
@@ -392,7 +392,7 @@
       {#if !spieler}
         <form class="karte" onsubmit={pauseIdentifizieren}>
           <h2>Pause anmelden</h2><p>Maximal {begrenzung} Minuten.</p>
-          <label>Spielerkennung <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
+          <label>Spieler-PIN <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
           <button disabled={beschaeftigt}>Weiter</button>
         </form>
       {:else}
@@ -402,7 +402,7 @@
           <div class="zeiten">{#each [5,10,15,30] as m}<button type="button" class="zweit" class:gewinner={minuten===m} aria-pressed={minuten===m} disabled={beschaeftigt||m>begrenzung} onclick={()=>minuten=m}>{m} Min.</button>{/each}</div>
           <label>Minuten <input type="number" min="1" max={begrenzung} required disabled={beschaeftigt} bind:value={minuten}/></label>
           {#if rueckkehr}<p class="rueckkehr">Voraussichtlich zurück um <strong>{rueckkehr} Uhr</strong></p>{/if}
-          <label>Spielerkennung erneut eingeben <input type="password" inputmode="numeric" pattern={'[0-9]{8}'} maxlength="8" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+          <label>Spieler-PIN erneut eingeben <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
           <button disabled={beschaeftigt}>Pause bestätigen</button>
           <button type="button" class="zweit" disabled={beschaeftigt} onclick={pauseReset}>Abbrechen</button>
         </form>
