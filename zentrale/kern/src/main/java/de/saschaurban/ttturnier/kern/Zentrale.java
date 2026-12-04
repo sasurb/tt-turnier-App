@@ -994,7 +994,8 @@ public final class Zentrale implements HttpServer.Bearbeiter {
                 }
                 throw new ApiFehler("falsche_zugangsdaten", "Diese PIN passt nicht zu diesem Turnier.");
             }
-            versucheLoeschen(schluessel);
+            // Erfolgreiche PINs setzen den Fehlversuchszähler nicht zurück.
+            // Eine bekannte PIN darf kein beliebiges Durchprobieren ermöglichen.
             String rolle = (String) c.get("rolle");
             boolean helfer = "spieler".equals(rolle) && wahr(c.get("helfer"));
             if ("spieler".equals(station)) {
