@@ -141,7 +141,7 @@ export const T = {
     sicherungWartet: 'Die Sicherung ist vorgemerkt und geht raus, sobald die Zentrale Internet hat.',
     neuText: 'Alle Geräte im WLAN der Zentrale tragen mit ein. Kein Internet nötig.',
     neuTitel: 'Mehrere Geräte (Zentrale)',
-    nurZentraleGeraet: 'Neue Turniere legt man am Gerät der Zentrale an. Andere Geräte treten mit einer Kennung bei.',
+    nurZentraleGeraet: 'Neue Turniere legt man am Gerät der Zentrale an. Andere Geräte treten mit der Turnierkennung bei.',
   },
   darstellung: {
     titel: 'Darstellung',
@@ -165,7 +165,7 @@ export const T = {
     hallo: (name: string) => `Hallo ${name}!`,
     neuesTurnier: 'Neues Turnier',
     meineTurniere: 'Meine Turniere',
-    turnierSuche: 'Turniername oder Kennung',
+    turnierSuche: 'Turniername oder Turnierkennung',
     sucheLeeren: 'Suche zurücksetzen',
     sucheLeer: 'Für diese Suche gibt es keine Turniere.',
     aufDiesemGeraet: 'Auf diesem Gerät',
@@ -179,7 +179,7 @@ export const T = {
     beitretenTitel: 'Mitspielen, helfen, zuschauen',
     beitreten: 'Turnier beitreten',
     beitretenHinweis: 'Du hast eine Turnierkennung, einen Link oder einen QR-Code bekommen? Hier geht es ins Turnier.',
-    zentraleBeitreten: 'Andere Geräte im WLAN der Zentrale treten hier mit ihrer Kennung bei.',
+    zentraleBeitreten: 'Andere Geräte im WLAN der Zentrale treten hier mit der Turnierkennung bei.',
     demo: 'Demo: Dieser Stand hat keinen Server. Turniere bleiben nur auf diesem Gerät – zum Ausprobieren.',
     keinServer: 'Kein Server erreichbar – Online-Turniere sind ausgeschaltet. Turniere „nur auf diesem Gerät“ gehen trotzdem.',
     einrichten: 'Server einrichten',
@@ -468,7 +468,7 @@ export const T = {
     kennungFormat: 'Buchstaben und Ziffern, z. B. K7QM 3XRP – Groß/klein egal.',
     linkEinfuegen: 'Oder Link einfügen',
     kennungHinweis: 'Bitte die Turnierkennung eingeben (mindestens 4 Zeichen).',
-    nichtGefunden: 'Zu dieser Kennung gibt es kein Turnier. Bitte die Zeichen prüfen.',
+    nichtGefunden: 'Zu dieser Turnierkennung gibt es kein Turnier. Bitte die Zeichen prüfen.',
     schritt2: '2. Deine PIN',
     eigeneHilfe:
       'Deine persönliche PIN (4 Ziffern) sagt der App, wer du bist: Spieler tragen damit ihre eigenen Ergebnisse ein, Helfer alle Ergebnisse, die Turnierleitung alles. Ohne PIN kannst du zuschauen.',
@@ -485,8 +485,8 @@ export const T = {
     teilenHinweis:
       'Mit der Turnierkennung oder diesem Link öffnen andere das Turnier und schauen zu. Zum Eintragen bekommt jede Person zusätzlich ihre eigene PIN (unten).',
     kennung: 'Turnierkennung',
-    kennungHilfe: 'Die Kennung dieses Turniers (Groß/klein egal). Mit ihr findet man das Turnier unter „Turnier beitreten“.',
-    kennungKopieren: 'Kennung kopieren',
+    kennungHilfe: 'Die Turnierkennung dieses Turniers (Groß/klein egal). Mit ihr findet man das Turnier unter „Turnier beitreten“.',
+    kennungKopieren: 'Turnierkennung kopieren',
     linkKopieren: 'Link kopieren',
     linkTeilen: 'Link teilen',
     kopiert: 'Kopiert',
@@ -2297,7 +2297,7 @@ export const T = {
     wunsch: 'Wunschkennung',
     wunschFeld: 'Gewünschte PIN',
     hilfe:
-      'Mit der Turnierkennung finden andere das Turnier unter „Turnier beitreten“. Die Zufallskennung ist schwer zu erraten. Eine Wunschkennung (4–12 Zeichen: Buchstaben, Ziffern, Bindestrich, z. B. „VM-2027“) lässt sich leichter ansagen; ist sie vergeben, sagt die App Bescheid. Gelöschte Kennungen sind 180 Tage gesperrt.',
+      'Mit der Turnierkennung finden andere das Turnier unter „Turnier beitreten“. Die Zufallskennung ist schwer zu erraten. Eine Wunschkennung (4–12 Zeichen: Buchstaben, Ziffern, Bindestrich, z. B. „VM-2027“) lässt sich leichter ansagen; ist sie vergeben, sagt die App Bescheid. Gelöschte Turnierkennungen sind 180 Tage gesperrt.',
     ungueltig: 'Wunschkennung: 4 bis 12 Zeichen, nur Buchstaben A–Z, Ziffern und Bindestriche (nicht am Anfang oder Ende).',
   },
   loeschfrist: {
