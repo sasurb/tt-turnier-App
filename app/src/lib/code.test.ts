@@ -16,7 +16,8 @@ describe('Persönliche vierstellige PINs', () => {
 
   it('bereinigt die Eingabe auf maximal vier Stellen und zeigt PINs ohne Trennung', () => {
     expect(codeEingabe(' 00 42 ')).toBe('0042');
-    expect(codeEingabe('12-34 5678')).toBe('1234');
+    expect(codeEingabe('12-34')).toBe('1234');
+    expect(codeEingabe('12-34 5678')).toBe('');
     expect(codeAnzeige('0042')).toBe('0042');
   });
 
