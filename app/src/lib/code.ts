@@ -54,7 +54,7 @@ export function wunschKennungGueltig(text: string): boolean {
 /** Turnierkennung aus freier Eingabe (Kennung mit/ohne Leerzeichen, Link …/#/t/<id> oder …/#/c/<id>/<code>) */
 export function turnierKennungLesen(text: string): { turnier: string; code: string | null } | null {
   const t = text.trim();
-  const mitCode = t.match(/#\/c\/([0-9A-Za-z-]{4,16})\/([0-9]{4})/);
+  const mitCode = t.match(/#\/c\/([0-9A-Za-z-]{4,16})\/([0-9]{4})\/?$/);
   if (mitCode) return { turnier: turnierIdNorm(mitCode[1]!), code: mitCode[2]! };
   const ausLink = t.match(/#\/t\/([0-9A-Za-z-]{4,16})/);
   if (ausLink) return { turnier: turnierIdNorm(ausLink[1]!), code: null };
