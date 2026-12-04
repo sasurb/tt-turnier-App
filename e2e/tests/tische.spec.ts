@@ -132,6 +132,13 @@ test('V-010: Tische als Tischtennistisch, Funktionen per Antippen, letztes Ergeb
   await bild(page, '62-tische-390');
   await page.setViewportSize(vorher);
 
+  await reiterOeffnen(page, /Check-in|Kasse/);
+  const abwesend = page.getByTestId('kasse-liste').getByTestId('checkin').and(page.getByRole('button', { pressed: false }));
+  const zahl = await abwesend.count();
+  for (let i = 0; i < zahl; i++) await abwesend.first().click();
+  await expect(abwesend).toHaveCount(0);
+  await reiterOeffnen(page, 'Tische');
+
   // Automatik versehentlich eingeschaltet: Aufrufe bleiben, lassen sich aber gesammelt zurücknehmen
   const einst = page.getByTestId('aufruf-einstellungen');
   await einst.locator('summary').click();

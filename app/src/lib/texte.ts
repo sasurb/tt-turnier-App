@@ -2524,9 +2524,9 @@ export const T = {
     anpassen: 'Stufen und Grenzen anpassen',
   },
   leitstand: {
-    fortschritt: 'Fortschritt der angelegten Spiele',
+    fortschritt: 'Turnierfortschritt',
     teilnehmerZahl: 'Teilnehmer',
-    spieleOffen: 'Offen',
+    spieleOffen: 'Offene Spiele',
     spieleLaufend: 'Laufende Spiele',
     spieleAufgerufen: 'Aufgerufene Spiele',
     tischeFrei: 'Freie Tische',

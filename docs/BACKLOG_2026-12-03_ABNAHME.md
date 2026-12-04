@@ -38,6 +38,8 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 
 ## Paket 3 – Mannschaftsleitung, Check-in und Helfer
 
+**Ergänzung vom 04.12.:** Berechtigte Turnierleitungen können nach dem Check-in die persönliche PIN direkt ausgeben, kopieren und ausblenden. Die bestehende serverseitige PIN-Verwaltung legt bei Bedarf den Zugang an. Ein gesperrter Zugang wird nicht neu ausgegeben. Der Handytest mit PIN-Ausgabe, Kopieren und Anmeldung in einem separaten Profil war erfolgreich. Weitere Browser und die granularen Helferrechte bleiben gesonderte Abnahmefälle.
+
 Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 
 - Der Check-in schlägt die Spieler der ausgewählten Mannschaft vor. Hat eine Mannschaft eine Führung, werden die Spieler aller von dieser Person geführten Mannschaften vorgeschlagen. Doppelungen und Begleitpersonen sind bei der Übernahme ausgeschlossen. Die Laufzettelprüfung in `e2e/tests/etappe18.spec.ts` bestätigt auf Handy, Tablet und PC, dass bei zwei vorgeschlagenen Spielern nach Abwahl zunächst genau einer als anwesend erfasst wird. Danach wird der zweite Spieler eingecheckt.
@@ -73,7 +75,12 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 
 ## Paket 7 – Leitstand-Layout
 
-Die Anforderungen und Abnahmefälle des ursprünglichen Backlogs gelten.
+Status: **Teilweise getestet**.
+
+- Turnierfortschritt und Kennzahlen stehen gemeinsam oberhalb von Tisch- und Spielbetrieb. Der Fortschrittsbalken bleibt bei geschlossener Übersicht sichtbar. Ergebniskonflikte erscheinen bei mindestens einem Konflikt.
+- Tischkopf zeigt Tischnummer, Status und Konkurrenz. Auf der Spielfläche im Leitstand entfällt die wiederholte Tischnummer. Start und Zurück stehen nebeneinander. Konkurrenzen lassen sich einzeln ein- und ausklappen.
+- Die verfügbare Breite entscheidet, ob Tisch- und Spielbetrieb nebeneinander stehen. Einblenden der Spielerliste kann den Spielbetrieb unter die Tische verschieben. Getestet wird auf Handy, Tablet und PC in `e2e/tests/leitstand.spec.ts`.
+- Die lokale Browserprüfung vor Integration des neuen Check-ins war auf allen drei Formaten erfolgreich (12 Fälle). Danach wurden ältere Automatiktests auf den ausdrücklich verlangten Check-in vor dem Aufruf ausgerichtet. Die Portierungsabnahme auf dem Stand vom 04.12. läuft separat.
 
 ## Paket 8 – Urkundendruck
 
@@ -141,6 +148,8 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 - Abnahme: Helfer auswählbar, bestehende Optionen unverändert, Verlierer bei Eignung zuerst, bei laufendem/aufgerufenem Spiel kein Vorschlag, identische Auswahl im Leitstand und unter Tische, keine Doppelbelegung durch Parallelzugriffe.
 
 ### 10.6 – Spielerbezogene Planung im Leitstand (Paket 7)
+- **Umsetzung vom 04.12.:** Über das Uhrensymbol in der Spielerliste lässt sich je Spieler ein Datum mit Uhrzeit für die nächste automatische Zuteilung speichern und entfernen. Die Zeit bezieht sich bei der Eingabe auf das Gerät und wird als UTC-Zeit im Turnier synchronisiert. Die automatische Tischwahl und das Nachspielen der Ereignisse berücksichtigen sie. Die Planung ändert weder angesetzte Spiele noch bereits laufende Aufrufe. Diese Begegnungen erscheinen zur Prüfung im Dialog. Eine manuelle Tischzuweisung bleibt zulässig.
+- Die Unit-Prüfung deckt Ablaufzeit, manuelle Zuweisung und Löschen ab. Die praktische Prüfung von Dialog, Hinweis und Entfernen der Planung erfolgt in `leitstand.spec.ts`.
 - Zusätzlich zur bestehenden Spielplanung je Spieler einen Button mit Uhrensymbol und verständlichem Tooltip/Touch-Hinweis anbieten. Spielerbezogenen Planungsablauf mit vorausgewähltem Spieler öffnen. Nutzerentscheidung vom 04.12.2026: Ausschließlich die Verfügbarkeit des Spielers planen, nicht seine einzelnen Spiele. Beispiel: Spieler erst ab 14:30 Uhr wieder aufrufbar. Die geplante Nichtverfügbarkeit bei der automatischen Spiel-/Tischvergabe berücksichtigen; bestehende Spielplanung und Termine nicht unbeabsichtigt ändern. Konflikte mit bereits geplanten oder aufgerufenen Spielen sichtbar machen. Konkrete Eingabefelder und Regeln für manuelle Übersteuerung sind noch nicht ausdrücklich festgelegt.
 
 ### 10.7 – Darstellung (Paket 7)
@@ -178,3 +187,8 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 - Abnahme: 0000/führende Null, 4 vs. 3/5/8 Ziffern, einfache Muster, Eindeutigkeit unter Last, Erneuerung/Sperre, Spieler/Helfer/Leitung, QR-/Link-/Mailversand, Kassen- und Kioskabläufe, Zwei-Geräte-Synchronisation, Migration mit vorhandenen Turnieren und zugehörigen aktiven Sessions, Authentifizierungsdrosselung, PHP/Java-Parität, Druck, responsives Layout und Barrierefreiheit.
 
 **Status:** Umsetzung und Regressionen in Arbeit; **nicht veröffentlicht**, kein Merge ohne vollständige Freigabe. Die vierstellige PIN ist weniger widerstandsfähig gegen Erraten als die bisherige achtstellige Kennung; Sicherheitsprüfung ist ein Release-Blocker.
+
+## Integrierter Abnahmestand vom 04.12.2026
+
+- Grundlage ist PR #27 mit dem zwischenzeitlich hinzugekommenen Check-in und den vierstelligen PINs. Im [GitHub-Lauf 47306731756](https://github.com/sasurb/tt-turnier-App/actions/runs/47306731756) bestanden App, PHP 8.1 und 8.3, Java und der Zwei-Geräte-Abgleich. Der Browserjob hatte zunächst 26 fehlgeschlagene Fälle. Im neuen Code wird das PIN-Feld in der Barrierefreiheitsansicht einmal benannt. Automatikabläufe testen zunächst die Anwesenheit.
+- Die ausdrückliche Freigabe zur Veröffentlichung der fertigen Anwendung liegt vor. Der Abnahmestatus ist weiterhin offen. Die fehlenden Rollenfälle der Stationsfreigabe, differenzierte Helferrechte und die Frist- und Widerrufsabläufe für optionale E-Mail-Adressen sind vor Veröffentlichung zu vervollständigen. Reale iPad-PWA- und Mehrmonitor-Tests sind noch nicht belegt.

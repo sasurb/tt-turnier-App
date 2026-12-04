@@ -90,10 +90,25 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await reiterOeffnen(page, 'Leitstand');
   const ls = page.getByTestId('leitstand');
   await expect(ls).toBeVisible();
-  await expect(page.getByTestId('ls-tischzahlen')).toHaveText('4 frei · 0 aufgerufen · 0 laufen');
   const kennzahlen = ls.getByTestId('ls-kennzahlen');
   await expect(kennzahlen.locator('progress')).toHaveAttribute('value', '0');
   await expect(kennzahlen.locator('progress')).toHaveAttribute('max', '9');
+  await expect(kennzahlen.getByText('Ergebniskonflikte')).toHaveCount(0);
+  await expect(ls.getByTestId('ls-tisch-1').getByTestId('tischflaeche').locator('.nr')).toHaveCount(0);
+  const betriebsSpalten = () => ls.getByTestId('ls-betrieb').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  if (breit) {
+    const viewport = page.viewportSize()!;
+    const spielerliste = ls.getByTestId('ls-liste-umschalten');
+    await page.setViewportSize({ width: 1400, height: viewport.height });
+    await expect.poll(betriebsSpalten).toBe(1);
+    await spielerliste.click();
+    await expect.poll(betriebsSpalten).toBe(2);
+    await bild(page, 'backlog7-leitstand-nebeneinander');
+    await spielerliste.click();
+    await page.setViewportSize(viewport);
+  } else {
+    await expect.poll(betriebsSpalten).toBe(1);
+  }
   await expect(kennzahlen.locator('dl > div').filter({ hasText: 'Freie Tische' }).locator('dd')).toHaveText('4');
   // Spalten je Konkurrenz mit offenen Spielen, Kürzel vorgeschlagen bzw. eingestellt
   const herren = ls.getByTestId(/^ls-spalte-/).filter({ hasText: 'Herren A' });
@@ -102,6 +117,16 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await expect(damen.getByRole('heading')).toHaveText('Damen (D)');
   await expect(herren.getByTestId('ls-spiel')).toHaveCount(6);
   await expect(damen.getByTestId('ls-spiel')).toHaveCount(3);
+  await herren.locator('summary').click();
+  await expect(herren.getByTestId('ls-spiel').first()).toBeHidden();
+  await expect(damen.getByTestId('ls-spiel').first()).toBeVisible();
+  await herren.locator('summary').click();
+  await expect(herren.getByTestId('ls-spiel').first()).toBeVisible();
+  const uebersicht = kennzahlen.locator('summary');
+  await uebersicht.click();
+  await expect(kennzahlen.locator('dl')).toBeHidden();
+  await expect(kennzahlen.locator('progress')).toBeVisible();
+  await uebersicht.click();
   await layoutPruefen(page, ls);
   await bild(page, '70-leitstand-start');
   // Direkt geladen (Neuladen bzw. Turnier ohne Reiter öffnen): am PC ist der Leitstand der Einstieg der Leitung
@@ -117,6 +142,15 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   if (!breit) await ls.getByTestId('ls-liste-umschalten').click();
   await expect(liste).toBeVisible();
   await expect(liste.getByTestId('ls-spieler')).toContainText('TTC Husum (3)');
+  await liste.getByRole('button', { name: 'Verfügbarkeit planen: Gesa G.' }).click();
+  const verfuegbar = page.getByRole('dialog', { name: 'Verfügbarkeit: Gesa Groth' });
+  await expect(verfuegbar).toBeVisible();
+  await verfuegbar.getByRole('button', { name: 'Speichern' }).click();
+  await expect(liste.locator('.sp').filter({ hasText: 'Gesa G.' })).toContainText('Verfügbar ab');
+  await expect(damen.getByText(/Geplant ab: Gesa G./).first()).toBeVisible();
+  await liste.getByRole('button', { name: 'Verfügbarkeit planen: Gesa G.' }).click();
+  await verfuegbar.getByRole('button', { name: 'Planung entfernen' }).click();
+  await expect(liste.locator('.sp').filter({ hasText: 'Gesa G.' })).not.toContainText('Verfügbar ab');
   await liste.getByRole('button', { name: 'SV Schleswig – nur diese zeigen' }).click();
   await expect(liste.locator('.sp')).toHaveCount(2);
   await liste.getByRole('button', { name: 'Alle', exact: true }).click();
@@ -217,6 +251,12 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await bild(page, '73-leitstand-pause');
 
   // Tisch 1 bleibt für manuelle Aufrufe frei, während Tisch 4 das spielbare Damenspiel automatisch erhält.
+  await reiterOeffnen(page, /Check-in|Kasse/);
+  const checkin = page.getByTestId('kasse-liste');
+  for (const name of ['Frida', 'Gesa']) {
+    await checkin.locator('li.zeile').filter({ hasText: name }).getByTestId('checkin').click();
+  }
+  await reiterOeffnen(page, 'Leitstand');
   const tisch1Automatik = ls.getByRole('checkbox', { name: 'Automatik für Tisch 1' });
   await tisch1Automatik.uncheck();
   await page.getByTestId('ls-automatik').click();
@@ -225,7 +265,7 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await expect(t1).toHaveClass(/\bfrei\b/);
   await expect(t4).toContainText('Frida F.');
   await expect(t4).toContainText('Gesa G.');
-  await expect(page.getByTestId('ls-tischzahlen')).toHaveText(/aufgerufen/);
+  await expect(kennzahlen.locator('dl > div').filter({ hasText: 'Aufgerufene Spiele' }).locator('dd')).not.toHaveText('0');
   await page.getByTestId('ls-automatik').click();
   await expect(page.getByTestId('ls-automatik')).toHaveAttribute('aria-pressed', 'false');
 
@@ -244,7 +284,7 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
     const kandidat = damen.getByTestId('ls-spiel').filter({ has: page.getByTestId('ls-griff') }).first();
     const griff = kandidat.getByTestId('ls-griff');
     // Griff muss tatsächlich sichtbar sein. Während des Ziehens darf zum Ziel gescrollt werden.
-    await griff.scrollIntoViewIfNeeded();
+    await griff.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
     const g = (await griff.boundingBox())!;
     const gx = g.x + g.width / 2, gy = g.y + g.height / 2;
     expect(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('[data-testid="ls-griff"]'),{x:gx,y:gy})).toBe(true);

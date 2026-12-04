@@ -446,6 +446,7 @@ export interface Anstehend {
   pausiert: string[];
   /** Geplant oder Konkurrenz beginnt erst um diese Uhrzeit („HH:MM“), sonst null */
   ab: string | null;
+  nichtVerfuegbar: string[];
   /**
    * Ab 0.19: Wartezeit in Minuten des am längsten wartenden Beteiligten (seit Ende seines letzten Spiels);
    * null = noch niemand hat gespielt (wartet seit Turnierbeginn).
@@ -530,7 +531,8 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
     const inMindestpause = z.pause > 0 ? beteiligt.filter((id) => !b.has(id) && !pausiert.includes(id) && (pauseMinuten(ende, id, jetzt) ?? Infinity) < z.pause) : [];
     const spaeter = x.ab !== null && uhrzeitMs(x.ab, jetzt) > jetzt;
     const bereit = !z.tagEnde && new Set(beteiligt).size === beteiligt.length && wartetAuf.length === 0 && inMindestpause.length === 0 && pausiert.length === 0 && !spaeter;
-    return { ...x, beteiligt, lang, kurz, meiste, wartetAuf, pausiert, inMindestpause, spaeter, bereit };
+    const nichtVerfuegbar = beteiligt.filter(id => Date.parse(z.verfuegbarAb[id] ?? '') > jetzt);
+    return { ...x, beteiligt, lang, kurz, meiste, wartetAuf, pausiert, inMindestpause, spaeter, bereit, nichtVerfuegbar };
   });
   const gleich = (a: number, c: number) => a === c;
   const reihe = (x: (typeof daten)[number], y: (typeof daten)[number]) =>
@@ -553,6 +555,7 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
     inPause: x.inMindestpause,
     pausiert: x.pausiert,
     ab: x.spaeter ? x.ab : null,
+    nichtVerfuegbar: x.nichtVerfuegbar,
     wartet: x.lang === Infinity ? null : Math.floor(x.lang / 60_000),
   }));
 }
@@ -626,7 +629,7 @@ export function automatischeAufrufe(
   // Konkurrenzen mit Spielen, die noch auf einen Aufruf warten (auch wenn die Spieler gerade beschäftigt sind)
   const nochAnstehend = new Set(alle.map((a) => a.spiel.konkurrenz));
   const kandidaten = alle.filter((a) => {
-    if (!a.bereit || (checkinErforderlich && fehlendeCheckins(z, a.spiel).length > 0)) return false;
+    if (!a.bereit || a.nichtVerfuegbar.length || (checkinErforderlich && fehlendeCheckins(z, a.spiel).length > 0)) return false;
     const k = z.konkurrenzen[a.spiel.konkurrenz]!;
     const beteiligt = [...spielerVon(k, a.spiel.a), ...spielerVon(k, a.spiel.b)];
     return !(ich && beteiligt.includes(ich)) && !zurueckgestellt.has(`${a.spiel.konkurrenz}/${a.spiel.id}`);

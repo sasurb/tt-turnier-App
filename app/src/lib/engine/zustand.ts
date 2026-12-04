@@ -84,6 +84,7 @@ export interface TurnierZustand {
   tagStart: string | null;
   tagEnde: string | null;
   pauseSeit: Record<string, string>;
+  verfuegbarAb: Record<string, string>;
   /** Ab 0.19: Tisch (Nummer als Text) → Konkurrenz-ID, deren Spiele die Automatik dort bevorzugt (tisch.konkurrenz) */
   tischKonkurrenz: Record<string, string>;
   /** Ab 0.19: Spieler-ID → Pause bis (ISO-Zeit, spieler.pause). Abgelaufene Einträge bleiben stehen, zählen aber nicht. */
@@ -176,6 +177,7 @@ export function leererZustand(): TurnierZustand {
     tagStart: null,
     tagEnde: null,
     pauseSeit: leer(),
+    verfuegbarAb: leer(),
     tischKonkurrenz: leer(),
     pausen: leer(),
     angaben: [...STANDARD_ANGABEN],
@@ -1125,6 +1127,14 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         }
       }
 
+      if (typeof d.verfuegbarSpieler === 'string' && z.spieler[d.verfuegbarSpieler] && !z.spieler[d.verfuegbarSpieler]!.begleitung) {
+        const id = d.verfuegbarSpieler;
+        const ab = d.verfuegbarAb;
+        if (ab === null) delete z.verfuegbarAb[id];
+        else if (typeof ab === 'string' && ISO_UTC.test(ab) && Number.isFinite(Date.parse(ab)) && ab > e.zeit) z.verfuegbarAb[id] = ab;
+        else warnen('Bitte eine gültige Verfügbarkeit in der Zukunft angeben.');
+      }
+
       if (Array.isArray(d.angaben)) z.angaben = ALLE_ANGABEN.filter((a) => (d.angaben as unknown[]).includes(a));
       const vo = veroeffentlichungLesen(d.veroeffentlichung);
       if (vo) z.veroeffentlichung = vo;
@@ -1886,6 +1896,10 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         break;
       }
       const isoZeit = ISO_UTC.test(e.zeit);
+      if (d.auto === true && beteiligt.some(id => (z.verfuegbarAb[id] ?? '') > e.zeit)) {
+        warnen('Ein Spieler ist für den automatischen Aufruf noch nicht verfügbar.');
+        break;
+      }
       const pausiert = beteiligt.find((id) => (isoZeit ? inPause(z, id, e.zeit) : !!z.pausen[id]));
       if (pausiert && s.tisch === null) {
         warnen(`${spielerName(z.spieler[pausiert])} macht gerade Pause.`);

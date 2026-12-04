@@ -69,6 +69,24 @@
   } = $props();
 
   let ersatzSpieler = $state<string | null>(null);
+  let verfuegbarSpieler = $state<string | null>(null);
+  let verfuegbarEingabe = $state('');
+  let verfuegbarDialog = $state<HTMLDialogElement>();
+  $effect(() => {
+    if (verfuegbarDialog && !verfuegbarDialog.open) verfuegbarDialog.showModal();
+  });
+  const verfuegbarTermin = $derived(Date.parse(verfuegbarEingabe));
+  function verfuegbarkeitOeffnen(id: string) {
+    verfuegbarSpieler = id;
+    const zeit = new Date(z.verfuegbarAb[id] ?? Date.now() + 60 * 60_000);
+    verfuegbarEingabe = new Date(zeit.getTime() - zeit.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  }
+  async function verfuegbarkeitSpeichern(loeschen = false) {
+    if (!verfuegbarSpieler || (!loeschen && !(verfuegbarTermin > Date.now()))) return;
+    if (await senden(ART.turnierDaten, {
+      verfuegbarSpieler, verfuegbarAb: loeschen ? null : new Date(verfuegbarTermin).toISOString(),
+    })) verfuegbarSpieler = null;
+  }
   const ersatzKonkurrenzen = $derived(ersatzSpieler ? ersetzbareKonkurrenzen(ersatzSpieler) : []);
   function ersetzbareKonkurrenzen(id: string) {
     return z.konkurrenzReihe.map(kid => z.konkurrenzen[kid]!).filter(k =>
@@ -133,7 +151,8 @@
   const tischZahl = $derived(z.tische ?? tische(z).length);
   async function tischeSetzen(n: number) {
     if (!leitung || n < 1 || n > 200) return;
-    if (await senden(ART.turnierDaten, { tische: n })) melden(n < tischZahl && tischListe.some((t) => t.nr > n && t.spiel) ? T.leitstand.tischeWeniger(n) : T.leitstand.tischeGesetzt(n));
+    const nochBelegt = n < tischZahl && tischListe.some(t => t.nr > n && t.spiel);
+    if (await senden(ART.turnierDaten, { tische: n })) melden(nochBelegt ? T.leitstand.tischeWeniger(n) : '');
   }
 
   /* ---------- Meldungen ---------- */
@@ -241,11 +260,7 @@
   const anordnung = $derived(tischAnordnung(z.tischplan, tischListe, Math.ceil(tischListe.length / ansicht.reihen)));
   const spalten = $derived(anordnung.spalten);
   const mitVerein = $derived(spalten <= 4);
-  const zaehlung = $derived({
-    frei: tischListe.filter((t) => !t.spiel && !t.gesperrt).length,
-    auf: tischListe.filter((t) => t.spiel && !t.spiel.gestartet).length,
-    lauf: tischListe.filter((t) => t.spiel?.gestartet).length,
-  });
+  const freieTische = $derived(tischListe.filter(t => !t.spiel && !t.gesperrt).length);
   function minutenSeit(iso: string | null | undefined): number {
     const t = iso ? Date.parse(iso) : NaN;
     return Number.isFinite(t) ? Math.max(0, Math.floor((jetzt - t) / 60_000)) : 0;
@@ -572,10 +587,10 @@
     { label: T.leitstand.teilnehmerZahl, wert: listeSpieler.length },
     { label: T.leitstand.spieleAufgerufen, wert: laufend.filter((s) => !s.gestartet).length },
     { label: T.leitstand.spieleLaufend, wert: laufend.filter((s) => !!s.gestartet).length },
-    { label: T.leitstand.tischeFrei, wert: zaehlung.frei },
+    { label: T.leitstand.tischeFrei, wert: freieTische },
     { label: T.leitstand.spieleOffen, wert: fortschritt.gesamt - fortschritt.abgeschlossen },
     { label: T.leitstand.ergebnisseFehlen, wert: fehlt.length },
-    { label: T.leitstand.ergebnisKonflikte, wert: fortschritt.konflikte },
+    ...(fortschritt.konflikte ? [{ label: T.leitstand.ergebnisKonflikte, wert: fortschritt.konflikte }] : []),
   ]);
   const MAX_BEENDETE = 40;
   function beendetKopf(s: Spiel): string {
@@ -677,18 +692,19 @@
   {/if}
 
   <section class="fortschritt" aria-label={T.leitstand.fortschritt} data-testid="ls-kennzahlen">
-    {#if fortschritt.gesamt}
-      <div class="fortschrittsbalken">
-        <span>{T.leitstand.fortschritt}</span>
-        <strong>{fortschritt.abgeschlossen} / {fortschritt.gesamt}</strong>
-        <progress value={fortschritt.abgeschlossen} max={fortschritt.gesamt} aria-label={T.leitstand.fortschritt}></progress>
-      </div>
-    {/if}
-    <dl class="kennzahlen">
-      {#each kennzahlen as k (k.label)}
-        <div><dt>{k.label}</dt><dd>{k.wert}</dd></div>
-      {/each}
-    </dl>
+    <div class="fortschrittsbalken">
+      <span>{T.leitstand.fortschritt}</span>
+      <progress value={fortschritt.abgeschlossen} max={fortschritt.gesamt || 1} aria-label={T.leitstand.fortschritt}></progress>
+      <strong>{fortschritt.abgeschlossen} / {fortschritt.gesamt}</strong>
+    </div>
+    <details class="turnieruebersicht" open>
+      <summary>Turnierübersicht</summary>
+      <dl class="kennzahlen">
+        {#each kennzahlen as k (k.label)}
+          <div><dt>{k.label}</dt><dd>{k.wert}</dd></div>
+        {/each}
+      </dl>
+    </details>
   </section>
 
   <div class="flaeche" class:rechts={ansicht.seite === 'rechts'}>
@@ -754,6 +770,8 @@
                       <span class="sp-meta">{#if verein.kurz}<span class="sp-verein" style:--vereinsfarbe={verein.farbe} title={verein.name}>{verein.kurz}</span>{/if}{[lk.gruppen.get(id)?.kurz, z.spieler[id]!.klasse].filter(Boolean).join(' · ')}</span>
                       {#if sp}
                         <span class="chip" class:lauf={!!sp.gestartet} class:auf={!sp.gestartet}>{sp.gestartet ? T.leitstand.chipSpielt(sp.tisch!) : T.leitstand.chipAufgerufen(sp.tisch!)}</span>
+                      {:else if Date.parse(z.verfuegbarAb[id] ?? '') > jetzt}
+                        <span class="chip leise-chip">Verfügbar ab {uhrzeitText(Date.parse(z.verfuegbarAb[id]!))}</span>
                       {:else if pause}
                         <span class="chip pause">{T.leitstand.chipPause(uhrzeitText(Date.parse(z.pausen[id]!)), Math.max(1, Math.ceil((Date.parse(z.pausen[id]!) - jetzt) / 60_000)))}</span>
                       {:else if w !== undefined && laengsteWartezeiten.has(id)}
@@ -761,6 +779,9 @@
                       {/if}
                     </span>
                   </label>
+                  {#if leitung}
+                    <button class="zweit klein verfuegbar-knopf" type="button" aria-label="Verfügbarkeit planen: {kurz(id)}" title="Verfügbarkeit planen" onclick={() => verfuegbarkeitOeffnen(id)}>◷</button>
+                  {/if}
                   {#if leitung && ersetzbareKonkurrenzen(id).length}
                     <button class="zweit klein" type="button" aria-label="Spieler ersetzen: {kurz(id)}" onclick={() => (ersatzSpieler = ersatzSpieler === id ? null : id)}>Spieler ersetzen</button>
                     {#if ersatzSpieler === id}
@@ -793,21 +814,10 @@
     {/if}
 
     <div class="mitte">
-      <details class="gpt-kennzahlen" open>
-        <summary>Turnierübersicht</summary>
-        <div class="gpt-kennzahlen-raster" aria-label="Turnierkennzahlen">
-          <div><span>Spieler</span><strong>{listeSpieler.length}</strong></div>
-          <div class="frei-zahl"><span>Freie Tische</span><strong>{zaehlung.frei}<small> / {tischListe.length}</small></strong></div>
-          <div><span>Laufende Tische</span><strong>{zaehlung.lauf}</strong></div>
-          <div><span>Aufgerufen</span><strong>{zaehlung.auf}</strong></div>
-          <div><span>Beendete Spiele</span><strong>{beendet.length}</strong></div>
-          <div class:pruef-zahl={fehlt.length > 0}><span>Ergebnis fehlt</span><strong>{fehlt.length}</strong></div>
-        </div>
-      </details>
+      <div class="betrieb-raster" data-testid="ls-betrieb">
       <section class="tische-karte" aria-label={T.leitstand.tische}>
         <div class="reihe">
           <h3>{T.leitstand.tische}</h3>
-          <span class="fett leise wachsen" data-testid="ls-tischzahlen">{T.leitstand.tischZahlen(zaehlung.frei, zaehlung.auf, zaehlung.lauf)}</span>
           <Hilfe text={T.leitstand.tischeHilfe} label={T.leitstand.tischeHilfeLabel}>
             {#snippet inhalt()}
               <span class="legende" data-testid="ls-legende">
@@ -883,6 +893,10 @@
             >
               <div class="band">
                 <span class="nr">{t.nr}</span>
+                <div class="status">
+                  {#if zst === 'frei'}<span aria-hidden="true">○</span>{:else if zst === 'auf'}<span aria-hidden="true">🔔</span>{:else if zst === 'lauf'}<span aria-hidden="true">▶</span>{:else}<span aria-hidden="true">🔒</span>{/if}
+                  <span>{zst === 'frei' ? T.leitstand.frei : zst === 'auf' ? T.leitstand.aufgerufen : zst === 'lauf' ? T.leitstand.laeuft : T.leitstand.gesperrt}</span>
+                </div>
                 {#if leitung}
                   <label class="kwahl" title={T.leitstand.konkurrenzAnTisch(t.nr, eigenK?.einst.name ?? null)}>
                     <span aria-hidden="true">{eigenK ? kuerzelVon(eigenK.einst) : T.leitstand.alle}</span>
@@ -897,11 +911,7 @@
                 {/if}
               </div>
               <div class="koerper">
-                <div class="status">
-                  {#if zst === 'frei'}<span aria-hidden="true">○</span>{:else if zst === 'auf'}<span aria-hidden="true">🔔</span>{:else if zst === 'lauf'}<span aria-hidden="true">▶</span>{:else}<span aria-hidden="true">🔒</span>{/if}
-                  <span>{zst === 'frei' ? T.leitstand.frei : zst === 'auf' ? T.leitstand.aufgerufen : zst === 'lauf' ? T.leitstand.laeuft : T.leitstand.gesperrt}</span>
-                </div>
-                <TischFlaeche anzeige={bild} {details} zeitTestId={`ls-seit-${t.nr}`} endeTestId={`ls-tisch-prognose-${t.nr}`} ende={prognose?.laeuft ? prognose.ende : null} label={s ? `${T.tische.tisch(t.nr)}: ${paarText(s)}` : T.tische.tisch(t.nr)} />
+                <TischFlaeche ohneNummer anzeige={bild} {details} zeitTestId={`ls-seit-${t.nr}`} endeTestId={`ls-tisch-prognose-${t.nr}`} ende={prognose?.laeuft ? prognose.ende : null} label={s ? `${T.tische.tisch(t.nr)}: ${paarText(s)}` : T.tische.tisch(t.nr)} />
                 {#if anzeige.hinweis === 'strittig'}
                   <span class="konflikt">{T.leitstand.ergebnisStrittig}</span>
                 {:else if anzeige.hinweis === 'zu_bestaetigen'}
@@ -975,15 +985,14 @@
           <div class="spalten" bind:clientWidth={spaltenBreite} style="--gesamt:{gesamtSpalten}" data-spalten={verteilung.nebeneinander ? gesamtSpalten : (verteilung.je[0] ?? 1)}>
             {#each konkurrenzSpalten as sp, i (sp.k.id)}
               {@const optionen = tischOptionen(sp.k)}
-              <div class="spalte" style="--span:{verteilung.nebeneinander ? (verteilung.je[i] ?? 1) : 1}; --innen:{verteilung.je[i] ?? 1}" data-testid="ls-spalte-{sp.k.id}">
-                <div class="spalte-kopf">
+              <details class="spalte" open style="--span:{verteilung.nebeneinander ? (verteilung.je[i] ?? 1) : 1}; --innen:{verteilung.je[i] ?? 1}" data-testid="ls-spalte-{sp.k.id}">
+                <summary class="spalte-kopf">
                   <h4>{sp.k.einst.name} <span class="leise">({kuerzelVon(sp.k.einst)})</span></h4>
-                  {#if leitung}
-                    <!-- Ab 0.28: Endrunde / Platzierungsrunde direkt unter dem Konkurrenznamen starten, sobald alle nötigen Spiele fertig sind -->
-                    <div class="stufe" data-testid="ls-stufenwechsel-{sp.k.id}"><Stufenwechsel {z} k={sp.k} {eintragen} nurBereit ohneName /></div>
-                  {/if}
                   <span class="leise fett">{T.leitstand.spaltenZahlen(sp.liste.length, sp.amTisch, sp.fertig)}</span>
-                </div>
+                </summary>
+                {#if leitung}
+                  <div class="stufe" data-testid="ls-stufenwechsel-{sp.k.id}"><Stufenwechsel {z} k={sp.k} {eintragen} nurBereit ohneName /></div>
+                {/if}
                 <ul>
                   {#each sp.liste as a (a.spiel.id)}
                     {@const grund = grundVon(a)}
@@ -1012,6 +1021,9 @@
                         </div>
                       </div>
                       {#if grund}<span class="grund {grund.art}">{grund.text}</span>{/if}
+                      {#if a.nichtVerfuegbar.length}
+                        <span class="marke warn">Geplant ab: {a.nichtVerfuegbar.map(id => `${kurz(id)} ${uhrzeitText(Date.parse(z.verfuegbarAb[id]!))}`).join(', ')}</span>
+                      {/if}
                       {#if fehlendeCheckins(z, a.spiel).length && leitung}<span class="marke warn" data-testid="ls-ohne-checkin" title="Manueller Aufruf möglich. Erst der tatsächliche Spielstart bestätigt die Anwesenheit.">Ohne Check-in: {namen(fehlendeCheckins(z, a.spiel))}</span>{/if}
                       <div class="spiel-unten">
                         <select
@@ -1031,7 +1043,7 @@
                     <li class="leer">{T.leitstand.keineOffenen}</li>
                   {/each}
                 </ul>
-              </div>
+              </details>
             {/each}
           </div>
         {:else}
@@ -1062,6 +1074,7 @@
           {#if beendet.length > MAX_BEENDETE}<p class="leise">{T.leitstand.mehrBeendete(beendet.length - MAX_BEENDETE)}</p>{/if}
         {/if}
       </section>
+      </div>
     </div>
   </div>
 </section>
@@ -1074,16 +1087,43 @@
   <div class="geist" style="left:{ziehen.x}px; top:{ziehen.y}px" aria-hidden="true">{paarText(ziehen.spiel)}</div>
 {/if}
 
+{#if verfuegbarSpieler}
+  {@const betroffen = alleSpiele(z).filter(s => {
+    const k = z.konkurrenzen[s.konkurrenz]!;
+    return s.status === 'offen' && (s.tisch !== null || !!s.plan?.zeit) &&
+      [...spielerVon(k, s.a), ...spielerVon(k, s.b)].includes(verfuegbarSpieler!);
+  })}
+  <dialog class="karte verfuegbar-dialog" bind:this={verfuegbarDialog} onclose={() => (verfuegbarSpieler = null)} aria-labelledby="verfuegbar-titel">
+      <h2 id="verfuegbar-titel">Verfügbarkeit: {spielerName(z.spieler[verfuegbarSpieler]!)}</h2>
+      <label for="verfuegbar-eingabe">Automatisch aufrufbar ab</label>
+      <input id="verfuegbar-eingabe" type="datetime-local" bind:value={verfuegbarEingabe} />
+      {#if betroffen.length}
+        <p>Geplante oder bereits aufgerufene Spiele bleiben bestehen. Prüfe diese Begegnungen:</p>
+        <ul>{#each betroffen as s (s.konkurrenz + '/' + s.id)}<li>{paarText(s)}{s.tisch !== null ? ` · Tisch ${s.tisch}` : ` · ${s.plan?.zeit}`}</li>{/each}</ul>
+      {/if}
+      <p class="leise">Die Turnierleitung kann weiterhin manuell aufrufen.</p>
+      <div class="reihe">
+        <button type="button" disabled={!(verfuegbarTermin > jetzt)} onclick={() => verfuegbarkeitSpeichern()}>Speichern</button>
+        {#if z.verfuegbarAb[verfuegbarSpieler]}<button type="button" class="zweit" onclick={() => verfuegbarkeitSpeichern(true)}>Planung entfernen</button>{/if}
+        <button type="button" class="zweit" onclick={() => (verfuegbarSpieler = null)}>Abbrechen</button>
+      </div>
+  </dialog>
+{/if}
+
 {#if startDialogSpiel}
   <SpielstartDialog {z} spiel={startDialogSpiel} {kassenRecht} eintragen={senden} schliessen={() => (startDialogSpiel = null)} />
 {/if}
 
 <style>
+  .verfuegbar-knopf { min-width: 44px; min-height: 44px; }
+  .verfuegbar-dialog::backdrop { background: #0f172a8c; }
+  .verfuegbar-dialog { position: fixed; inset: 0; margin: auto; width: min(calc(100% - 2rem), 30rem); max-height: 90dvh; overflow-y: auto; }
   .sp-verein { margin-inline-end: .4em; border-bottom: 2px solid var(--vereinsfarbe); }
   .fortschritt { padding: clamp(12px, 2vw, 22px); background: var(--grund); border-bottom: 1px solid var(--linie); }
-  .fortschrittsbalken { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; margin-bottom: 14px; align-items: center; }
-  .fortschrittsbalken progress { grid-column: span 2; width: 100%; height: 9px; accent-color: var(--k-ok); }
+  .fortschrittsbalken { display: grid; grid-template-columns: auto minmax(2rem, 1fr) auto; gap: 6px 12px; margin-bottom: 6px; align-items: center; }
+  .fortschrittsbalken progress { width: 100%; height: 9px; accent-color: var(--k-ok); }
   .fortschrittsbalken strong { font-variant-numeric: tabular-nums; }
+  .turnieruebersicht summary { cursor: pointer; font-weight: 700; padding-block: 8px; min-height: 36px; }
   .kennzahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 8px; margin: 0; }
   .kennzahlen > div { min-width: 0; display: flex; flex-direction: column-reverse; gap: 4px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 10px; padding: 10px; }
   .kennzahlen dt { color: var(--leise); font-size: .79rem; overflow-wrap: anywhere; }
@@ -1164,7 +1204,11 @@
 
   .flaeche { display: flex; flex-wrap: wrap; gap: 14px; padding: 14px; align-items: flex-start; }
   .flaeche.rechts .liste { order: 2; }
-  .mitte { order: 1; flex: 999 1 36rem; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+  .mitte { order: 1; flex: 999 1 36rem; min-width: 0; container: leitstand-mitte / inline-size; }
+  .betrieb-raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+  @container leitstand-mitte (min-width: 68rem) {
+    .betrieb-raster { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  }
 
   /* Spielerliste */
   .liste { flex: 1 1 24rem; max-width: 27rem; min-width: 0; display: flex; background: #fff; border: 1px solid var(--ls-linie); border-radius: 12px; overflow: hidden; }
@@ -1231,7 +1275,8 @@
   .kachel.lauf { border-color: #b91c1c; background: #fef2f2; --band: #b91c1c; --band-text: #fff; --status: #991b1b; }
   .kachel.gesperrt { border-color: #64748b; background: #f1f5f9; --band: #64748b; --band-text: #fff; --status: #334155; }
   .band { flex: none; box-sizing: border-box; background: var(--band); color: var(--band-text); display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 6px; }
-  .band .kwahl { width: auto; min-width: 4rem; max-width: 70%; padding: 0 8px; }
+  .band .kwahl { width: auto; min-width: 0; max-width: 43%; padding: 0 6px; }
+  .band .kwahl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nr { font-size: 1.4rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; padding-top: 2px; }
   .kwahl { position: relative; display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; min-height: 44px; margin: 0; border-radius: 8px; background: #fff; color: #0f172a; font-weight: 800; font-size: 0.82rem; cursor: pointer; overflow: hidden; }
   .kwahl:focus-within { outline: 3px solid #1d4ed8; outline-offset: 2px; }
@@ -1241,7 +1286,7 @@
   .tisch-auto { display: flex; gap: .3rem; align-items: center; margin: 0; min-height: 44px; font-size: .75rem; }
   .tisch-auto input { width: 21px; height: 21px; min-height: 0; }
   .koerper { flex: 1; min-width: 0; padding: 4px 6px 6px; display: flex; flex-direction: column; gap: 3px; container-type: inline-size; }
-  .status { display: flex; align-items: center; flex-wrap: wrap; gap: 0 5px; min-height: 20px; font-size: 0.82rem; font-weight: 800; color: var(--status); }
+  .band .status { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 3px; min-height: 20px; font-size: 0.78rem; font-weight: 800; color: inherit; }
   .k-inhalt { display: flex; flex-direction: column; gap: 6px; flex: 1; }
   .namen { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
   .seite { display: flex; align-items: center; gap: 5px; min-width: 0; font-weight: 700; font-size: 0.92rem; line-height: 1.3; }
@@ -1255,15 +1300,9 @@
   .knoepfe { display: flex; gap: 6px; }
   .knoepfe button, .koerper > button { flex: 1; min-width: 0; min-height: 44px; padding: 0 6px; font-size: 0.88rem; }
   .koerper > button { margin-top: auto; }
-  /* Breite Kachel: Knöpfe rechts neben den Namen */
-  @container (min-width: 12rem) {
-    .k-inhalt { flex-direction: row; align-items: center; }
-    .knoepfe { flex-direction: column; width: 5.8rem; flex: none; }
-  }
-  /* Sehr schmale Kachel (Handy): Knöpfe untereinander, ohne Vereinskürzel, Zeit darf umbrechen */
   @container (max-width: 9.9rem) {
-    .knoepfe { flex-direction: column; }
     .seite small { display: none; }
+    .knoepfe button { padding-inline: 3px; font-size: .73rem; overflow-wrap: anywhere; }
   }
   button.start { background: #b91c1c; border-color: #b91c1c; }
   button.start:hover { background: #991b1b; }
@@ -1275,6 +1314,9 @@
   .hinweis-zeile { gap: 2px; }
   .spalten { display: grid; grid-template-columns: repeat(var(--gesamt), minmax(0, 1fr)); gap: 14px; align-items: start; }
   .spalte { grid-column: span var(--span); min-width: 0; border: 2px solid #e2e8f0; border-radius: 12px; background: #f8fafc; display: flex; flex-direction: column; }
+  summary.spalte-kopf { cursor: pointer; position: relative; padding-right: 28px; }
+  summary.spalte-kopf::after { content: '▸'; position: absolute; top: 10px; right: 12px; }
+  .spalte[open] > summary.spalte-kopf::after { content: '▾'; }
   .spalte-kopf { padding: 10px 12px; border-bottom: 2px solid #e2e8f0; display: flex; flex-direction: column; gap: 2px; }
   .stufe:empty { display: none; }
   .stufe { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
@@ -1349,13 +1391,4 @@
   @media (max-width: 360px) {
     .kacheln:not(.plan-raster) { grid-template-columns: minmax(0, 1fr); }
   }
-  .gpt-kennzahlen { background: #fff; border: 1px solid var(--ls-linie); border-radius: 12px; padding: 10px 12px; }
-  .gpt-kennzahlen summary { cursor: pointer; font-weight: 700; color: #334155; min-height: 44px; padding-top: 8px; }
-  .gpt-kennzahlen-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 8px; }
-  .gpt-kennzahlen-raster > div { background: #f1f5f9; border-radius: 8px; padding: 10px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-  .gpt-kennzahlen-raster span { font-size: .78rem; color: #475569; }
-  .gpt-kennzahlen-raster strong { font-size: 1.65rem; line-height: 1.2; color: #14243a; font-variant-numeric: tabular-nums; }
-  .gpt-kennzahlen-raster small { font-size: .8rem; color: #475569; }
-  .gpt-kennzahlen-raster .frei-zahl strong { color: #17733f; }
-  .gpt-kennzahlen-raster .pruef-zahl strong { color: #9a3412; }
 </style>

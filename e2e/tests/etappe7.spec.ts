@@ -77,6 +77,12 @@ test('Online: automatischer Aufruf, Live-Anzeige für Zuschauer, Kurzform, Druck
   await page.getByTestId('starten').click();
   await expect(page.getByTestId('konkurrenz').getByText('Gruppenphase')).toBeVisible();
 
+  await reiterOeffnen(page, /Check-in|Kasse/);
+  for (const checkin of await page.getByTestId('kasse-liste').getByTestId('checkin').all()) {
+    await expect(checkin).toHaveAttribute('aria-pressed', 'false');
+    await checkin.click();
+  }
+
   // Tische: Automatik belegt beide Tische, Mindestpause einstellbar
   await page.getByRole('link', { name: 'Tische', exact: true }).click();
   const einst = page.getByTestId('aufruf-einstellungen');

@@ -444,6 +444,22 @@ describe('Leitstand: turniertagsbezogene Wartezeit und Tischautomatik', () => {
     expect(t.z.konkurrenzen.k!.spiele[spiel.id]!.status).toBe('gespielt');
   });
 
+  it('Beachtet geplante Verfügbarkeit bei automatischem Aufruf und Replay', () => {
+    const { t } = jgj(4);
+    const spiel = spielVon(t, 'k', 'a', 'b');
+    const ab = new Date(START + 60 * MIN).toISOString();
+    t.e(ART.turnierDaten, { verfuegbarSpieler: 'a', verfuegbarAb: ab }, LEITUNG);
+    expect(anstehendeSpiele(t.z, START + MIN).find(x => x.spiel.id === spiel.id)?.nichtVerfuegbar).toEqual(['a']);
+    expect(automatischeAufrufe(t.z, START + MIN, false).every(x => x.spiel.a !== 'a' && x.spiel.b !== 'a')).toBe(true);
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: spiel.id, tisch: 1, auto: true }, LEITUNG, START + MIN);
+    expect(t.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBeNull();
+    expect(anstehendeSpiele(t.z, START + 60 * MIN).find(x => x.spiel.id === spiel.id)?.nichtVerfuegbar).toEqual([]);
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: spiel.id, tisch: 1 }, LEITUNG, START + 2 * MIN);
+    expect(t.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBe(1);
+    t.e(ART.turnierDaten, { verfuegbarSpieler: 'a', verfuegbarAb: null }, LEITUNG);
+    expect(t.z.verfuegbarAb.a).toBeUndefined();
+  });
+
   it('Überspringt ausgeschaltete Tische bei der Automatik, erlaubt manuelles Aufrufen', () => {
     const { t } = jgj(4, 2);
     const spiel = spielVon(t, 'k', 'a', 'b');
