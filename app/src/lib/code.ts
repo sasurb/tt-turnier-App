@@ -28,7 +28,9 @@ export function codeAnzeige(code: string): string {
 
 /** Persönliche PIN: nur Ziffern, höchstens vier */
 export function codeEingabe(text: string): string {
-  return text.replace(/\D/g, '').slice(0, 4);
+  const ziffern = text.replace(/\D/g, '');
+  // Alte Achtsteller nicht als möglicherweise fremde vierstellige PIN übernehmen.
+  return ziffern.length <= 4 ? ziffern : '';
 }
 
 /** Turnierkennung normalisieren: Server-Kennungen ohne Groß/klein (Großbuchstaben); lokale bleiben, wie sie sind */
