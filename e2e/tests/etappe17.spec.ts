@@ -110,7 +110,7 @@ test('Sparte, Einladung einer Turnierleitung, Recht „Turniere anlegen“, Auss
   await p2.getByTestId('kennung-wunsch').check();
   await p2.getByLabel('Gewünschte Kennung').fill(kennung.toLowerCase());
   await expect(p2.getByLabel('Gewünschte Kennung')).toHaveValue(kennung);
-  await expect(p2.getByText(/besser die Zufallskennung/)).toBeVisible();
+  await expect(p2.getByText(/besser die zufällige Turnierkennung/)).toBeVisible();
   await p2.getByLabel('Automatische Löschung').selectOption('24');
   await layoutPruefen(p2, p2.locator('main'));
   await bild(p2, '17-03-neues-turnier-wunschkennung');
