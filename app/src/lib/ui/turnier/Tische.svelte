@@ -13,6 +13,8 @@
   import Hilfe from '../Hilfe.svelte';
   import { mindestpauseWahl } from '../../spielerliste';
   import TischFlaeche from './TischFlaeche.svelte';
+  import SpielstartDialog from './SpielstartDialog.svelte';
+  import { kassenZeile, startgeldKassiert } from '../../engine/kasse';
 
   /**
    * Tische und Spielaufruf. Leitung und Helfer rufen Spiele an freie Tische, wählen einen
@@ -23,6 +25,7 @@
     z,
     turnierId,
     leitung = false,
+    kassenRecht = false,
     ich = null,
     darfAufrufen,
     mitSchiri,
@@ -32,6 +35,7 @@
     z: TurnierZustand;
     turnierId: string;
     leitung?: boolean;
+    kassenRecht?: boolean;
     /** Spieler mit Helfer-Recht: eigene Spiele werden nicht automatisch aufgerufen */
     ich?: string | null;
     darfAufrufen: boolean;
@@ -310,6 +314,14 @@
     }
   }
 
+  let startDialogSpiel = $state<Spiel | null>(null);
+  async function starten(s: Spiel) {
+    if (startgeldKassiert(z) && fehlendeCheckins(z, s).some((id) => kassenZeile(z, id).offen > 0)) {
+      startDialogSpiel = s;
+      return;
+    }
+    await eintragen(ART.spielGestartet, { konkurrenz: s.konkurrenz, spiel: s.id });
+  }
   const SATZ_MINUTEN = [2, 3, 4, 5, 6, 7, 8, 10];
   function namen(ids: string[]) {
     return ids.map((id) => spielerName(z.spieler[id])).join(', ');
@@ -570,7 +582,7 @@
     <div class="dknoepfe">
       {#if s}
         {#if !s.gestartet}
-          <button class="zweit ok" onclick={() => { const sp = s; schliessen(); void eintragen(ART.spielGestartet, { konkurrenz: sp.konkurrenz, spiel: sp.id }); }} data-testid="tisch-start">▶ {T.tische.starten}</button>
+          <button class="zweit ok" onclick={() => { const sp = s; schliessen(); void starten(sp); }} data-testid="tisch-start">▶ {T.tische.starten}</button>
         {:else}
           <button class="zweit ok" onclick={() => { const sp = s; schliessen(); void eintragen(ART.spielZettelZurueck, { konkurrenz: sp.konkurrenz, spiel: sp.id }); }} data-testid="tisch-ende">■ {T.tische.spielende}</button>
         {/if}
@@ -608,6 +620,10 @@
 
 {#if ziehen}
   <div class="geist" style="left:{ziehen.x}px; top:{ziehen.y}px" aria-hidden="true">{name(z, ziehen.spiel.a)} – {name(z, ziehen.spiel.b)}</div>
+{/if}
+
+{#if startDialogSpiel}
+  <SpielstartDialog {z} spiel={startDialogSpiel} {kassenRecht} {eintragen} schliessen={() => (startDialogSpiel = null)} />
 {/if}
 
 <style>
