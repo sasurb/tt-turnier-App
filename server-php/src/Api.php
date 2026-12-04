@@ -1022,7 +1022,7 @@ final class Api
         $this->turnierGezaehlt($s);
         $t = $this->turnierLaden($id);
         $this->empfaengerVormerken($t, array_values(array_filter($empfaenger)), $s);
-        // Leitungskennung für die anlegende Person (weitere legt die Leitung unter „Zugänge“ an)
+        // Leitungs-PIN für die anlegende Person (weitere legt die Leitung unter „Zugänge“ an)
         $leitung = $this->codeAnlegen($t, 'leitung', self::neuerBezug('l'), $s['name'], null, (int)$s['konto_id']);
         $token = $this->neuesToken($s['konto_id'], $id, 'leitung', $s['name']);
         return ['turnier' => self::turnierAusgabe($t), 'token' => $token, 'leitung' => self::codeAusgabe($leitung)];
@@ -1244,10 +1244,10 @@ final class Api
         $aId = '';
         $bId = '';
         if (!$einzelSatz) {
-            if ($pause && $codeA !== $codeB) throw new ApiFehler('ungueltig', 'Die beiden Kennungen stimmen nicht überein.');
+            if ($pause && $codeA !== $codeB) throw new ApiFehler('ungueltig', 'Die beiden PINs stimmen nicht überein.');
             $aId = $this->stationSpieler($a, $codeA)['spieler'];
             $bId = $pause ? $aId : $this->stationSpieler($a, $codeB)['spieler'];
-            if (!$pause && $aId === $bId) throw new ApiFehler('ungueltig', 'Zwei verschiedene Spielerkennungen sind erforderlich.');
+            if (!$pause && $aId === $bId) throw new ApiFehler('ungueltig', 'Zwei verschiedene Spieler-PINs sind erforderlich.');
             $kennungen = $pause ? [[$codeA, $aId]] : [[$codeA, $aId], [$codeB, $bId]];
         }
         $jetzt = $this->jetzt();
@@ -1938,8 +1938,8 @@ final class Api
                 }
                 if ($erlaubt !== null && !in_array(is_array($e) ? ($e['art'] ?? null) : null, $erlaubt, true)) {
                     $abgelehnt[] = ['id' => $eid, 'fehler' => 'keine_berechtigung', 'meldung' => $rolle === 'helfer'
-                        ? 'Diese Aufgabe hat deine Helferkennung nicht.'
-                        : 'Mit dieser Kennung dürfen nur Ergebnisse eingetragen werden.'];
+                        ? 'Diese Aufgabe hat deine Helfer-PIN nicht.'
+                        : 'Mit dieser PIN dürfen nur Ergebnisse eingetragen werden.'];
                     continue;
                 }
                 // Neue Arten (ab 0.19): Gerätezeit ISO in UTC und nicht weit in der Zukunft (vordatierte Pausen u. Ä.)
@@ -2044,7 +2044,7 @@ final class Api
             . "im Turnier „{$t['name']}“ wurde die Bankverbindung für Startgelder geändert.\n\n"
             . "Neue IBAN: " . trim(chunk_split($iban, 4, ' ')) . "\nGeändert von: {$wer}\nZeit: " . gmdate('d.m.Y H:i', $this->jetzt()) . " UTC\n\n"
             . "Warst das nicht du oder jemand aus deiner Turnierleitung? Dann prüfe bitte sofort die Einstellungen\n"
-            . "des Turniers und gib die Leitungskennungen unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
+            . "des Turniers und gib die Leitungs-PINs unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
     }
 
     /** @param list<string>|null $aufgaben Helfer: Aufgaben der Kennung (im Autor gespeichert) */
@@ -2752,7 +2752,7 @@ final class Api
                         . "im Turnier „{$t['name']}“ gehen Sicherungen jetzt auch an:\n\n  " . implode("\n  ", $hinzu) . "\n\n"
                         . 'Geändert von: ' . (string)($s['name'] ?? '') . "\nZeit: " . gmdate('d.m.Y H:i', $this->jetzt()) . " UTC\n\n"
                         . "Die Sicherung enthält alle Angaben des Turniers. War das nicht abgesprochen? Dann entferne die\n"
-                        . "Adressen unter „Einstellungen“ und gib die Leitungskennungen unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
+                        . "Adressen unter „Einstellungen“ und gib die Leitungs-PINs unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
                 }
             }
         }
@@ -3292,7 +3292,7 @@ final class Api
                 return $code;
             }
         }
-        throw new ApiFehler('serverfehler', 'Es konnte keine freie Kennung erzeugt werden.');
+        throw new ApiFehler('serverfehler', 'Es konnte keine freie PIN erzeugt werden.');
     }
 
     /** @return array{0:string,1:string} Rolle und Bezug aus der Anfrage */
@@ -3321,7 +3321,7 @@ final class Api
     {
         $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_codes WHERE turnier_id = ?', [$t['id']])['n'] ?? 0);
         if ($anzahl >= self::MAX_CODES) {
-            throw new ApiFehler('ungueltig', 'Höchstens ' . self::MAX_CODES . ' Kennungen je Turnier.');
+            throw new ApiFehler('ungueltig', 'Höchstens ' . self::MAX_CODES . ' PINs je Turnier.');
         }
         $this->db->ausfuehren(
             'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, gesperrt, angelegt, helfer, aufgaben, konto_id) VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?)',
@@ -3342,7 +3342,7 @@ final class Api
             [$t['id'], $bezug]
         )['n'] ?? 0);
         if ($n === 0) {
-            throw new ApiFehler('konflikt', 'Das ist die letzte gültige Leitungskennung. Bitte zuerst eine weitere anlegen.');
+            throw new ApiFehler('konflikt', 'Das ist die letzte gültige Leitungs-PIN. Bitte zuerst eine weitere anlegen.');
         }
     }
 
@@ -3370,7 +3370,7 @@ final class Api
                 $bezug = $e['bezug'] ?? null;
                 $name = is_string($e['name'] ?? null) ? mb_substr(trim($e['name']), 0, 160) : '';
                 if (!in_array($rolle, self::CODE_ROLLEN, true) || !is_string($bezug) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $bezug) || $name === '') {
-                    throw new ApiFehler('ungueltig', 'Ungültiger Eintrag für eine Kennung.');
+                    throw new ApiFehler('ungueltig', 'Ungültiger Eintrag für eine PIN.');
                 }
                 $alt = $this->db->eine('SELECT name FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
                 if ($alt !== null) {
@@ -3514,7 +3514,7 @@ final class Api
         [$rolle, $bezug] = $this->codeZiel($a);
         $c = $this->codeLaden($t, $rolle, $bezug);
         if ((int)$c['gesperrt'] === 1) {
-            throw new ApiFehler('konflikt', 'Diese Kennung ist gesperrt. Bitte erst entsperren oder neu ausgeben.');
+            throw new ApiFehler('konflikt', 'Diese PIN ist gesperrt. Bitte erst entsperren oder neu ausgeben.');
         }
         $roh = $a->rumpf['email'] ?? null;
         $an = is_string($roh) ? trim($roh) : '';
