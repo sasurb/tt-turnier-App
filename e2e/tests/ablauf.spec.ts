@@ -60,7 +60,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   // Neues Turnier: online, ohne Auswahl „Nur dieses Gerät“ (gibt es nur in der Demo und auf der Zentrale)
   await page.getByTestId('neues-turnier').click();
   await expect(page.getByLabel(/Nur dieses Gerät/)).toHaveCount(0);
-  await expect(page.getByText(/persönliche Leitungskennung/)).toBeVisible();
+  await expect(page.getByText(/persönliche Leitungs-PIN/)).toBeVisible();
   await expect(page.getByRole('radio', { name: /Zufällig vergeben/ })).toBeChecked();
   await expect(page.getByLabel('Automatische Löschung')).toHaveValue('12');
   await page.getByLabel('Name des Turniers').fill(`Herbstpokal ${geraet}`);
