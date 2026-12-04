@@ -169,6 +169,37 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             Map<String, Object> m = Json.alsObjekt(e.getValue());
             if (m != null) warteschlange.put(e.getKey(), m);
         }
+        // Bereits gespeicherte persönliche Achtsteller beim Update erneuern.
+        // Der zentrale Gerätezugang bleibt erhalten, alte persönliche Sitzungen nicht.
+        persoenlichePinsMigrieren();
+    }
+
+    /** Einmalige, idempotente Migration persistierter persönlicher Codes. */
+    private void persoenlichePinsMigrieren() {
+        Set<String> geaenderteTurniere = new HashSet<>();
+        for (Speicher.Turnier t : turniere.values()) {
+            boolean neu = false;
+            for (Map<String, Object> c : t.codes) {
+                String alt = Json.alsText(c.get("code"));
+                if (codeGueltig(alt)) continue;
+                c.put("code", freierCode(t));
+                c.remove("identitaet");
+                neu = true;
+            }
+            if (neu) {
+                speicher.codesSpeichern(t);
+                geaenderteTurniere.add(t.id);
+            }
+        }
+        if (!geaenderteTurniere.isEmpty()) {
+            boolean bereinigt = sitzungen.values().removeIf(x -> {
+                if (!geaenderteTurniere.contains(x.get("turnier"))) return false;
+                String rolle = Json.alsText(x.get("rolle"));
+                return "leitung".equals(rolle) || "helfer".equals(rolle) || "spieler".equals(rolle)
+                    || "station_spielfeld".equals(rolle) || "station_pausenraum".equals(rolle);
+            });
+            if (bereinigt) sitzungenSpeichern();
+        }
     }
 
     public Zentrale(Speicher speicher, Plattform plattform) {
@@ -475,11 +506,11 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         return e.length() <= 190 && P_EMAIL.matcher(e).matches() ? e : null;
     }
 
-    /** Kennung: 8 Ziffern, nicht alle gleich, keine Ziffernfolge */
+    /** Persönliche PIN: vier Ziffern, nicht alle gleich, keine Ziffernfolge */
     static boolean codeGueltig(String code) {
-        if (code == null || !code.matches("^[0-9]{8}$")) return false;
+        if (code == null || !code.matches("^[0-9]{4}$")) return false;
         boolean gleich = true, auf = true, ab = true;
-        for (int i = 1; i < 8; i++) {
+        for (int i = 1; i < 4; i++) {
             int v = code.charAt(i - 1) - '0', c = code.charAt(i) - '0';
             gleich = gleich && c == v;
             auf = auf && c == (v + 1) % 10;
@@ -941,7 +972,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         String code = roh == null ? "" : roh.replaceAll("\\s+", "");
         synchronized (this) {
             Map<String, Object> c = null;
-            if (code.matches("^[0-9]{8}$")) {
+            if (code.matches("^[0-9]{4}$")) {
                 for (Map<String, Object> x : t.codes) {
                     if (gleich(code, String.valueOf(x.get("code"))) && !wahr(x.get("gesperrt"))) { c = x; break; }
                 }
@@ -952,13 +983,13 @@ public final class Zentrale implements HttpServer.Bearbeiter {
                 if (fehl + 1 >= VERSUCHE_MAX * 3 || anzahlVersuche(schluesselTurnier, VERSUCHE_FENSTER) > ZUGANG_TURNIER_MAX) {
                     throw new ApiFehler("zu_viele_versuche", "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.");
                 }
-                throw new ApiFehler("falsche_zugangsdaten", "Diese Kennung passt nicht zu diesem Turnier.");
+                throw new ApiFehler("falsche_zugangsdaten", "Diese PIN passt nicht zu diesem Turnier.");
             }
             versucheLoeschen(schluessel);
             String rolle = (String) c.get("rolle");
             boolean helfer = "spieler".equals(rolle) && wahr(c.get("helfer"));
             if ("spieler".equals(station)) {
-                if (!"spieler".equals(rolle)) throw new ApiFehler("keine_berechtigung", "Eine Spielerkennung ist erforderlich.");
+                if (!"spieler".equals(rolle)) throw new ApiFehler("keine_berechtigung", "Eine Spieler-PIN ist erforderlich.");
                 return Json.obj("spieler", c.get("bezug"));
             }
             if (station != null) {
@@ -967,7 +998,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
                 boolean spielfeld = "spielfeld".equals(stationsModus) && (aufgaben.contains("ergebnisse") || aufgaben.contains("oberschiri"));
                 boolean pausenraum = "pausenraum".equals(stationsModus) && "beenden".equals(station) && aufgaben.contains("aufruf");
                 boolean darf = "leitung".equals(rolle) || ("helfer".equals(rolle) && (spielfeld || pausenraum));
-                if (!darf) throw new ApiFehler("keine_berechtigung", "Diese Kennung darf die Station nicht freigeben oder beenden.");
+                if (!darf) throw new ApiFehler("keine_berechtigung", "Diese PIN darf die Station nicht freigeben oder beenden.");
                 if ("oeffnen".equals(station)) {
                     String token = neuesToken(false, t.id, "station_" + modus, "Station",
                         "pausenraum".equals(modus) ? maxPause.toString() : null);
@@ -2032,7 +2063,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
 
     private String freierCode(Speicher.Turnier t) {
         for (int i = 0; i < 1000; i++) {
-            String code = String.valueOf(10_000_000 + zufall.nextInt(90_000_000));
+            String code = String.format(Locale.ROOT, "%04d", zufall.nextInt(10_000));
             if (!codeGueltig(code) || code.equals(t.id)) continue;
             boolean belegt = false;
             for (Map<String, Object> c : t.codes) if (code.equals(c.get("code"))) { belegt = true; break; }
