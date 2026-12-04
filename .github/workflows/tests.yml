@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# Bei vielen Folgecommits nur den neuesten Stand des jeweiligen Branch-/PR-Laufs prüfen.
+# Der main-Veröffentlichungsworkflow verwendet eine andere Referenz.
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   app:
     name: App (Typen, Tests, Build)
