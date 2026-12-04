@@ -1063,9 +1063,9 @@
       <MitteilungKarte z={zustand} turnierId={id} {ich} bind:einstellung={mitteilung} />
       <SpieleListe z={zustand} leitung={false} {ich} nurMeine mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
     {:else if aktiv === 'leitstand'}
-      <Leitstand z={zustand} turnierId={id} {leitung} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
+      <Leitstand z={zustand} turnierId={id} {leitung} kassenRecht={leitung || darfAufgabe('kasse')} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
     {:else if aktiv === 'tische'}
-      <Tische z={zustand} turnierId={id} {leitung} {ich} darfAufrufen={leitung || darfAufgabe('aufruf')} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
+      <Tische z={zustand} turnierId={id} {leitung} kassenRecht={leitung || darfAufgabe('kasse')} {ich} darfAufrufen={leitung || darfAufgabe('aufruf')} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
     {:else if aktiv === 'spiele'}
       {#if !leitung && rolle !== 'spieler' && zustand.spielerReihe.length}
         <MitteilungKarte z={zustand} turnierId={id} ich={null} bind:einstellung={mitteilung} zugeklappt />
