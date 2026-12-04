@@ -367,21 +367,23 @@ for ($i = 0; $i < 30; $i++) {
 pruefe($s === 429, 'IPv6-Adressen desselben /64 zählen zusammen');
 [$s] = rufe($api, 'GET', 'turnier', null, null, ['id' => '21000099'], '2001:db8:1:3::1');
 pruefe($s === 404, 'anderes /64 ist nicht betroffen');
-// Kennungen durchprobieren: falsche werden ab 30 je Anschluss abgewiesen, richtige kommen immer durch
+// Vierstellige PINs durchprobieren: falsche werden ab sechs je Anschluss abgewiesen, richtige kommen immer durch
 for ($i = 0; $i < 30; $i++) {
-    rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => sprintf('%08d', 30000000 + $i)], null, [], '10.8.8.7');
+    rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '9999'], null, [], '10.8.8.7');
 }
-[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '30000099'], null, [], '10.8.8.7');
-pruefe($s === 429, 'falsche Kennungen nach 30 Fehlversuchen je Anschluss gebremst');
+[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '9999'], null, [], '10.8.8.7');
+pruefe($s === 429, 'falsche vierstellige PINs nach sechs Fehlversuchen je Anschluss gebremst');
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.8.7');
-pruefe($s === 200, 'richtige Kennung trotz Bremse angenommen (kein Aussperren der Halle)');
+pruefe($s === 200, 'richtige PIN trotz Bremse angenommen (kein Aussperren der Halle)');
+[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '9999'], null, [], '10.8.8.7');
+pruefe($s === 429, 'richtige PIN setzt Fehlversuchslimit nicht zurück');
 for ($i = 0; $i < 201; $i++) {
-    rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => sprintf('%08d', 31000000 + $i)], null, [], '10.8.' . ($i % 20) . '.' . intdiv($i, 20));
+    rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '9999'], null, [], '10.8.' . ($i % 20) . '.' . intdiv($i, 20));
 }
-[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '31999999'], null, [], '10.8.100.100');
-pruefe($s === 429, 'nach 200 Fehlversuchen je Turnier sind nur noch richtige Kennungen möglich');
+[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '9999'], null, [], '10.8.100.100');
+pruefe($s === 429, 'nach 30 Fehlversuchen je Turnier sind nur noch richtige PINs möglich');
 [$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.100.100');
-pruefe($s === 200, 'richtige Kennung auch dann noch');
+pruefe($s === 200, 'richtige PIN auch nach turnierweiter Drosselung');
 for ($i = 0; $i < 10; $i++) {
     rufe($api, 'POST', 'login', ['email' => 'v@example.org', 'passwort' => 'falsch'], null, [], '10.9.9.9');
 }
