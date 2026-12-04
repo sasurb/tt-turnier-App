@@ -2289,13 +2289,13 @@ export const T = {
         ? 'Laut Jahrgang spielt hier 1 Person unter 18 mit. Für Minderjährige empfiehlt sich der Schalter „Jugendturnier“ (Kurzform der Namen für Zuschauer).'
         : `Laut Jahrgang spielen hier ${n} Personen unter 18 mit. Für Minderjährige empfiehlt sich der Schalter „Jugendturnier“ (Kurzform der Namen für Zuschauer).`,
     marke: 'Jugend',
-    wunschHinweis: 'Bei Jugendturnieren besser die Zufallskennung verwenden – eine sprechende PIN ist leicht zu erraten.',
+    wunschHinweis: 'Bei Jugendturnieren besser die zufällige Turnierkennung verwenden – eine sprechende Wunschkennung ist leichter zu erraten.',
   },
   kennung: {
     titel: 'Turnierkennung',
     zufall: 'Zufällig vergeben (z. B. K7QM 3XRP)',
     wunsch: 'Wunschkennung',
-    wunschFeld: 'Gewünschte PIN',
+    wunschFeld: 'Gewünschte Kennung',
     hilfe:
       'Mit der Turnierkennung finden andere das Turnier unter „Turnier beitreten“. Die Zufallskennung ist schwer zu erraten. Eine Wunschkennung (4–12 Zeichen: Buchstaben, Ziffern, Bindestrich, z. B. „VM-2027“) lässt sich leichter ansagen; ist sie vergeben, sagt die App Bescheid. Gelöschte Turnierkennungen sind 180 Tage gesperrt.',
     ungueltig: 'Wunschkennung: 4 bis 12 Zeichen, nur Buchstaben A–Z, Ziffern und Bindestriche (nicht am Anfang oder Ende).',
