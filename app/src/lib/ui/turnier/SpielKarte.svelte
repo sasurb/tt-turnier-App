@@ -127,7 +127,9 @@
   .sieger .spielstand { color: var(--gruen); }
   .sieger { color: var(--gruen); font-weight: 750; }
   .ich { text-decoration: underline; text-underline-offset: 3px; }
-  .erg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
+  .erg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; font-variant-numeric: tabular-nums; }
+  /* Check-in-Hinweise mit mehreren Namen dürfen auf schmalen Geräten umbrechen. */
+  .erg .marke { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .marke.warn { color: var(--orange-text); border-color: var(--orange); }
   .marke.plan { color: var(--blau); border-color: var(--blau); }
   .zeit { font-weight: 600; color: var(--blau); }
