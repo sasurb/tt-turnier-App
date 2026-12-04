@@ -1082,10 +1082,10 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         String bId = "";
         List<String[]> kennungen = new ArrayList<>();
         if (!einzelSatz) {
-            if (pause && !codeA.equals(codeB)) throw new ApiFehler("ungueltig", "Die beiden Kennungen stimmen nicht überein.");
+            if (pause && !codeA.equals(codeB)) throw new ApiFehler("ungueltig", "Die beiden PINs stimmen nicht überein.");
             aId = (String) stationSpieler(a, codeA).get("spieler");
             bId = pause ? aId : (String) stationSpieler(a, codeB).get("spieler");
-            if (!pause && aId.equals(bId)) throw new ApiFehler("ungueltig", "Zwei verschiedene Spielerkennungen sind erforderlich.");
+            if (!pause && aId.equals(bId)) throw new ApiFehler("ungueltig", "Zwei verschiedene Spieler-PINs sind erforderlich.");
             kennungen.add(new String[]{codeA, aId});
             if (!pause) kennungen.add(new String[]{codeB, bId});
         }
@@ -1119,7 +1119,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             for (String[] paar : kennungen) {
                 boolean gilt = t.codes.stream().anyMatch(x -> "spieler".equals(x.get("rolle")) && paar[1].equals(x.get("bezug"))
                     && gleich(paar[0], String.valueOf(x.get("code"))) && !wahr(x.get("gesperrt")));
-                if (!gilt) throw new ApiFehler("keine_berechtigung", "Kennung nicht mehr gültig.");
+                if (!gilt) throw new ApiFehler("keine_berechtigung", "PIN nicht mehr gültig.");
             }
             Integer pos = t.index.get(id);
             if (pos != null) {
@@ -1631,7 +1631,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             }
             if (erlaubt != null && !erlaubt.contains(roh.get("art"))) {
                 abgelehnt.add(Json.obj("id", eid, "fehler", "keine_berechtigung", "meldung",
-                    "helfer".equals(rolle) ? "Diese Aufgabe hat deine Helferkennung nicht." : "Mit dieser Kennung dürfen nur Ergebnisse eingetragen werden."));
+                    "helfer".equals(rolle) ? "Diese Aufgabe hat deine Helfer-PIN nicht." : "Mit dieser PIN dürfen nur Ergebnisse eingetragen werden."));
                 continue;
             }
             // Aufstellung von Helfern und Spielern: Inhalt wie die Engine prüfen (wie PHP)
@@ -2069,7 +2069,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             for (Map<String, Object> c : t.codes) if (code.equals(c.get("code"))) { belegt = true; break; }
             if (!belegt) return code;
         }
-        throw new ApiFehler("serverfehler", "Es konnte keine freie Kennung erzeugt werden.");
+        throw new ApiFehler("serverfehler", "Es konnte keine freie PIN erzeugt werden.");
     }
 
     /** Eine Kennung anlegen (Aufruf unter synchronized) */
@@ -2078,7 +2078,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     }
 
     private Map<String, Object> codeAnlegen(Speicher.Turnier t, String rolle, String bezug, String name, List<Object> aufgaben) {
-        if (t.codes.size() >= MAX_CODES) throw new ApiFehler("ungueltig", "Höchstens " + MAX_CODES + " Kennungen je Turnier.");
+        if (t.codes.size() >= MAX_CODES) throw new ApiFehler("ungueltig", "Höchstens " + MAX_CODES + " PINs je Turnier.");
         Map<String, Object> c = Json.obj("rolle", rolle, "bezug", bezug, "name", name, "code", freierCode(t), "gesperrt", false, "angelegt", jetzt(), "helfer", false);
         if ("helfer".equals(rolle) && aufgaben != null) c.put("aufgaben", aufgaben);
         t.codes.add(c);
@@ -2091,7 +2091,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         for (Map<String, Object> c : t.codes) {
             if ("leitung".equals(c.get("rolle")) && !wahr(c.get("gesperrt")) && !bezug.equals(c.get("bezug"))) return;
         }
-        throw new ApiFehler("konflikt", "Das ist die letzte gültige Leitungskennung. Bitte zuerst eine weitere anlegen.");
+        throw new ApiFehler("konflikt", "Das ist die letzte gültige Leitungs-PIN. Bitte zuerst eine weitere anlegen.");
     }
 
     private static String[] codeZiel(Anf a) {
@@ -2130,7 +2130,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
                     String bezug = e == null ? null : Json.alsText(e.get("bezug"));
                     String name = e == null || Json.alsText(e.get("name")) == null ? "" : kuerzen(Json.alsText(e.get("name")).trim(), 160);
                     if (!CODE_ROLLEN.contains(rolle) || bezug == null || !P_BEZUG.matcher(bezug).matches() || name.isEmpty()) {
-                        throw new ApiFehler("ungueltig", "Ungültiger Eintrag für eine Kennung.");
+                        throw new ApiFehler("ungueltig", "Ungültiger Eintrag für eine PIN.");
                     }
                     Map<String, Object> alt = codeSuchen(t, (String) rolle, bezug);
                     if (alt != null) {
@@ -2220,7 +2220,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         synchronized (this) {
             beschreibbar(t);
             Map<String, Object> c = codeSuchen(t, "spieler", bezug);
-            if (c == null) throw new ApiFehler("nicht_gefunden", "Kennung nicht gefunden.");
+            if (c == null) throw new ApiFehler("nicht_gefunden", "PIN nicht gefunden.");
             c.put("helfer", wahr(a.rumpf.get("helfer")));
             speicher.codesSpeichern(t);
             sitzungenEntfernen(t.id, "spieler", bezug);
@@ -2239,7 +2239,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         synchronized (this) {
             beschreibbar(t);
             Map<String, Object> c = codeSuchen(t, "helfer", bezug);
-            if (c == null) throw new ApiFehler("nicht_gefunden", "Kennung nicht gefunden.");
+            if (c == null) throw new ApiFehler("nicht_gefunden", "PIN nicht gefunden.");
             c.put("aufgaben", auf);
             speicher.codesSpeichern(t);
             return Json.obj("code", codeAusgabe(c));
@@ -2969,7 +2969,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     /** Empfänger der Sitzung: {rolle, bezug} einer Kennung oder {"gesendet", ""} für die Leitung am Gerät */
     private String[] empfaengerDerSitzung(Anf a, Speicher.Turnier t) {
         Map<String, Object> s = sitzung(a);
-        if (s == null) throw new ApiFehler("nicht_angemeldet", "Der Posteingang gehört zu einer Kennung. Bitte mit deiner Kennung anmelden.");
+        if (s == null) throw new ApiFehler("nicht_angemeldet", "Der Posteingang gehört zu einer PIN. Bitte mit deiner PIN anmelden.");
         Object r = s.get("rolle");
         if (!istKonto(s) && t.id.equals(s.get("turnier")) && s.get("bezug") instanceof String
             && ("spieler".equals(r) || "helfer".equals(r) || "leitung".equals(r))) {
