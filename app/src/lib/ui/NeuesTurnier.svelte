@@ -253,7 +253,7 @@
         </div>
       </div>
 
-      {#if lokalMoeglich && (onlineMoeglich || app.server.art !== 'keiner')}
+      {#if (lokalMoeglich || wahl === 'lokal') && (onlineMoeglich || app.server.art !== 'keiner')}
         <fieldset>
           <legend>{T.neu.wo}</legend>
           <label class="wahl" class:aktiv={modus === 'online'} class:aus={!onlineMoeglich}>
