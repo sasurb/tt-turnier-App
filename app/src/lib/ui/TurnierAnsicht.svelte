@@ -1135,7 +1135,7 @@
       <p class="leise">{T.pool.textTurnier}</p>
       <PoolVerwaltung imTurnier={poolImTurnier} />
     {:else if aktiv === 'kasse'}
-      <KasseTab z={zustand} turnierId={id} {leitung} {eintragen} />
+      <KasseTab z={zustand} turnierId={id} {leitung} pinToken={leitung && !lokal ? schreibToken : null} {eintragen} />
     {:else if aktiv === 'konkurrenzen'}
       {#if anmeldungMoeglich && freigabeFehler}<p role="alert" class="meldung fehler">{freigabeFehler}</p>{/if}
       <KonkurrenzenTab z={zustand} turnierId={id} {eintragen} ziel={weitere[0] ?? null} ersatz={weitere[1] === 'ersetzen' ? weitere[2] ?? null : null} onlineFreigabe={anmeldungMoeglich ? freigabe : undefined} />

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ART } from '@shared/protokoll';
   import { T } from '../../texte';
+  import { api } from '../../dienste';
   import { linkZu } from '../../router.svelte';
   import { alsEineAktion } from '../../aktion';
   import { kurzId } from '../../engine/ids';
@@ -22,8 +23,9 @@
     z,
     turnierId,
     leitung,
+    pinToken = null,
     eintragen,
-  }: { z: TurnierZustand; turnierId: string; leitung: boolean; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown> } = $props();
+  }: { z: TurnierZustand; turnierId: string; leitung: boolean; pinToken?: string | null; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown> } = $props();
 
   let suche = $state('');
   let filter = $state<'alle' | 'fehlt' | 'offen' | 'da'>('alle');
@@ -33,6 +35,42 @@
   let giro = $state<string | null>(null);
   let fehler = $state('');
   let hinweis = $state('');
+  let pin = $state<{ spieler: string; wert: string } | null>(null);
+  let pinLaedt = $state(false);
+
+  async function pinAusgeben(x: KassenZeile) {
+    if (!leitung || !pinToken || pinLaedt) return;
+    if (pin?.spieler === x.spieler) {
+      pin = null;
+      return;
+    }
+    pin = null;
+    pinLaedt = true;
+    fehler = '';
+    try {
+      const passt = (c: { rolle: string; bezug: string }) => c.rolle === 'spieler' && c.bezug === x.spieler;
+      const vorhanden = (await api.codes(pinToken, turnierId)).codes.find(passt);
+      const eintrag = vorhanden ?? (await api.codesAnlegen(pinToken, turnierId, [
+        { rolle: 'spieler', bezug: x.spieler, name: x.name },
+      ])).codes.find(passt);
+      if (!eintrag || eintrag.gesperrt) throw new Error('Die PIN ist nicht verfügbar. Prüfe den Zugang unter „Zugänge“.');
+      pin = { spieler: x.spieler, wert: eintrag.code };
+    } catch (e) {
+      fehler = e instanceof Error ? e.message : String(e);
+    } finally {
+      pinLaedt = false;
+    }
+  }
+
+  async function pinKopieren() {
+    if (!pin) return;
+    try {
+      await navigator.clipboard.writeText(pin.wert);
+      hinweis = 'PIN kopiert.';
+    } catch {
+      fehler = 'Die PIN konnte nicht kopiert werden. Du kannst sie markieren und selbst kopieren.';
+    }
+  }
 
   const liste = $derived(kassenListeAlphabetisch(z));
   const summe = $derived(kassenSumme(z));
@@ -282,6 +320,17 @@
             <button class="zweit klein geld" aria-expanded={offen === x.spieler} aria-label={T.kasse.kassierenFuer(x.name)} title={T.kasse.kassierenFuer(x.name)} onclick={() => aufklappen(x)} data-testid="kassieren">€</button>
           {/if}
         </div>
+        {#if leitung && pinToken && x.da}
+          <div class="pin-ausgabe">
+            <button type="button" class="zweit klein" aria-expanded={pin?.spieler === x.spieler} disabled={pinLaedt} onclick={() => pinAusgeben(x)}>
+              {pin?.spieler === x.spieler ? 'PIN ausblenden' : 'PIN ausgeben'}
+            </button>
+            {#if pin?.spieler === x.spieler}
+              <strong data-testid="checkin-pin">{pin.wert}</strong>
+              <button type="button" class="zweit klein" onclick={pinKopieren}>PIN kopieren</button>
+            {/if}
+          </div>
+        {/if}
         {#if offen === x.spieler}
           <div class="kassieren">
             {#if x.posten.length}<p class="leise">{x.posten.map((p) => `${p.name} ${euro(p.betrag)}`).join(' · ')}</p>{/if}
@@ -364,6 +413,8 @@
   .werkzeug { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { border-radius: 999px; padding: 0 14px; }
+  .pin-ausgabe { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .5rem; }
+  .pin-ausgabe strong { font-variant-numeric: tabular-nums; }
   .zeile .oben { display: flex; gap: 10px; align-items: center; }
   .name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .geld { flex: none; width: 48px; min-width: 48px; padding: 0; margin-left: auto; font-size: 1.15rem; font-weight: 700; }

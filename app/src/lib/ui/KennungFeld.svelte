@@ -27,7 +27,7 @@
   }
 </script>
 
-<div class="pin" role="group" aria-label={label}>
+<div class="pin">
   <input
     bind:this={feld}
     {id}

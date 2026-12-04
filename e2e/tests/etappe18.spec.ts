@@ -401,3 +401,35 @@ test('Schnelles Spiel, Übernahme in die Sparte, Favorit, Siegprämie', async ({
   await layoutPruefen(page, pr);
   await bild(page, '18-23-praemie');
 });
+
+test('Check-in: Leitung gibt die persönliche PIN direkt aus', async ({ page, browser }, info) => {
+  await alsAdmin(page);
+  await page.getByTestId('neues-turnier').click();
+  await page.getByLabel('Name des Turniers').fill(`Check-in PIN ${info.project.name}`);
+  await page.getByRole('button', { name: 'Turnier anlegen' }).click();
+  await expect(page.getByText('Verbunden')).toBeVisible();
+  const id = page.url().match(/#\/t\/([A-Z0-9-]+)/)![1]!;
+  await spielerAnlegen(page, [['Mara', 'Empfang']]);
+  await reiterOeffnen(page, /Check-in|Kasse/);
+  const zeile = page.getByTestId('kasse-liste').locator('li.zeile').filter({ hasText: 'Empfang' });
+  await expect(zeile.getByRole('button', { name: 'PIN ausgeben' })).toHaveCount(0);
+  await zeile.getByTestId('checkin').click();
+  await zeile.getByRole('button', { name: 'PIN ausgeben' }).click();
+  const pin = zeile.getByTestId('checkin-pin');
+  await expect(pin).toHaveText(/^\d{4}$/);
+  if (info.project.name !== 'webkit') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await zeile.getByRole('button', { name: 'PIN kopieren' }).click();
+    await expect(page.getByText('PIN kopiert.')).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await pin.textContent());
+  }
+  const teilnehmer = await neuerKontext(browser, info);
+  try {
+    await teilnehmer.goto(`./#/c/${id}/${await pin.textContent()}`);
+    await expect(teilnehmer.getByTestId('angemeldet-als')).toContainText('Mara Empfang');
+  } finally {
+    await teilnehmer.context().close();
+  }
+  await zeile.getByRole('button', { name: 'PIN ausblenden' }).click();
+  await expect(pin).toHaveCount(0);
+});
