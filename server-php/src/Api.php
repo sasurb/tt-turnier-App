@@ -3424,7 +3424,7 @@ final class Api
     {
         $c = $this->db->eine('SELECT * FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
         if ($c === null) {
-            throw new ApiFehler('nicht_gefunden', 'Code nicht gefunden.');
+            throw new ApiFehler('nicht_gefunden', 'PIN nicht gefunden.');
         }
         return $c;
     }
