@@ -11,7 +11,7 @@
   }: { id: string; wert?: string; neu?: boolean; min?: number; kennung?: boolean; disabled?: boolean } = $props();
   let sichtbar = $state(false);
   function pinEinfuellen(e: ClipboardEvent) {
-    if (kennung && (e.clipboardData?.getData('text') ?? '').replace(/\\D/g, '').length > 4) {
+    if (kennung && (e.clipboardData?.getData('text') ?? '').replace(/\D/g, '').length > 4) {
       e.preventDefault();
       wert = '';
     }
