@@ -1,6 +1,6 @@
 <script lang="ts">
   import { T } from '../../texte';
-  import { spielNummer, ergebnisHerkunft, spielErgebnisText, name, nameLang, rundeVon, vorgabeVon } from '../../engine/abfragen';
+  import { spielNummer, ergebnisHerkunft, spielErgebnisText, fehlendeCheckins, name, nameLang, rundeVon, vorgabeVon } from '../../engine/abfragen';
   import { spielerName, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
   import { seiteVon, type TurnierZustand } from '../../engine/zustand';
   import { teileVon, zwischenstand } from '../../engine/mannschaft';
@@ -12,6 +12,7 @@
     ich = null,
     mitKonkurrenz = true,
     mitSchiri = false,
+    checkinSichtbar = false,
     zeit = null,
     oeffnen,
   }: {
@@ -21,6 +22,7 @@
     ich?: string | null;
     mitKonkurrenz?: boolean;
     mitSchiri?: boolean;
+    checkinSichtbar?: boolean;
     /** geschätzter Beginn „HH:MM“ (Zeitplan) */
     zeit?: string | null;
     oeffnen: () => void;
@@ -89,6 +91,7 @@
     {#if bitteBestaetigen}<span class="marke warn">{T.spiele.bestaetigenNoetig}</span>
     {:else if spiel.stand === 'angefochten' || spiel.stand === 'konflikt'}<span class="marke warn">{T.spiele[spiel.stand]}</span>
     {:else if ergebnisHerkunft(spiel)}<span class="leise">{ergebnisHerkunft(spiel)}</span>{/if}
+    {#if checkinSichtbar && spiel.status === 'offen' && fehlendeCheckins(z, spiel).length}<span class="marke warn" data-testid="spiel-ohne-checkin">Ohne Check-in: {fehlendeCheckins(z, spiel).map(id => spielerName(z.spieler[id])).join(', ')}</span>{/if}
     {#if spiel.gestrichen}<span class="marke">{T.spiele.gestrichen}</span>{/if}
     {#if spiel.kampflosDurchRueckzug}<span class="marke">{T.spiele.kampflosRueckzug}</span>{/if}
   </span>
