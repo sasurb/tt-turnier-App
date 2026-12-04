@@ -768,7 +768,7 @@ final class Anmeldung
                 return $id;
             }
         }
-        throw new ApiFehler('serverfehler', 'Es konnte keine Kennung erzeugt werden.');
+        throw new ApiFehler('serverfehler', 'Es konnte keine Anmelde-ID erzeugt werden.');
     }
 
     /** Anmeldung zum Schlüssel aus dem Link (gebremst gegen Durchprobieren) */
