@@ -65,7 +65,7 @@ class Lauf {
     for (const [k, bis] of this.zurueckgestellt) if (bis < t) this.zurueckgestellt.delete(k);
     const sperre = new Set([...this.zurueckgestellt.keys(), ...this.unterwegs.keys()]);
     const tischeUnterwegs = new Set([...this.unterwegs.values()].map((u) => u.tisch));
-    for (const p of automatischeAufrufe(z, t, g.schiriVerlierer, ich, sperre)) {
+    for (const p of automatischeAufrufe(z, t, g.schiriVerlierer, ich, sperre, true)) {
       if (tischeUnterwegs.has(p.tisch)) continue;
       const schl = `${p.spiel.konkurrenz}/${p.spiel.id}`;
       this.unterwegs.set(schl, { tisch: p.tisch, seit: t });
