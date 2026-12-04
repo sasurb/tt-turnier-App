@@ -11,7 +11,7 @@
 
   /**
    * Schritt 1: Turnierkennung (ab 0.17 Buchstaben und Ziffern, z. B. „K7QM 3XRP“, oder Wunschkennung) oder Link → Turnier wird gesucht und angezeigt.
-   * Schritt 2: eigene Kennung (Leitung, Helfer, Spieler) oder „Nur zuschauen“.
+   * Schritt 2: eigene PIN (Leitung, Helfer, Spieler) oder „Nur zuschauen“.
    */
   let kennung = $state('');
   let link = $state('');
@@ -110,7 +110,7 @@
     <label for="ek">{T.beitreten.eigene}</label>
     <KennungFeld id="ek" bind:wert={eigene} label={T.beitreten.eigene} autofocus />
     <div class="reihe" style="margin-top:12px">
-      <button type="submit" disabled={eigene.length !== 8} data-testid="mit-kennung">{T.beitreten.mitKennung}</button>
+      <button type="submit" disabled={eigene.length !== 4} data-testid="mit-kennung">{T.beitreten.mitKennung}</button>
       <button type="button" class="zweit" onclick={zuschauen} data-testid="zuschauen">{T.beitreten.zuschauen}</button>
     </div>
   </form>
