@@ -466,6 +466,14 @@ export function aufrufbar(s: Spiel): boolean {
   return s.status === 'offen' && !s.eintrag && s.tisch === null && !s.gesperrt && !s.ende;
 }
 
+/** Spieler, deren Anwesenheit noch nicht durch Check-in oder tatsächlichen Spielstart bestätigt ist. */
+export function fehlendeCheckins(z: TurnierZustand, s: Spiel): string[] {
+  const k = z.konkurrenzen[s.konkurrenz];
+  if (!k) return [];
+  return [...new Set([...spielerVon(k, s.a), ...spielerVon(k, s.b)])]
+    .filter((id) => !!z.spieler[id] && z.checkin[id] !== true);
+}
+
 /** Offene Spiele je Spieler (noch nicht gespielt, inkl. aufgerufener) – für den Vorrang bei gleicher Wartezeit */
 function offeneJeSpieler(z: TurnierZustand): Map<string, number> {
   const aus = new Map<string, number>();
@@ -605,6 +613,8 @@ export function automatischeAufrufe(
   ich: string | null = null,
   /** Spiele, die gerade nicht aufgerufen werden sollen (Schlüssel „konkurrenz/spiel“) */
   zurueckgestellt: ReadonlySet<string> = new Set(),
+  /** Bei tatsächlichem Auto-Aufruf: nur bereits eingecheckte Beteiligte. Andere Aufrufer (z.B. Zeitplan) können ohne diese Sperre simulieren. */
+  checkinErforderlich = false,
 ): { spiel: Spiel; tisch: number; tisch2: number | null; schiri: string | null }[] {
   if (z.tagEnde) return [];
   const frei = tische(z).filter(t => !t.gesperrt && !t.spiel && !z.tischAutomatikAus.includes(t.nr)).map(t => t.nr);
@@ -616,7 +626,7 @@ export function automatischeAufrufe(
   // Konkurrenzen mit Spielen, die noch auf einen Aufruf warten (auch wenn die Spieler gerade beschäftigt sind)
   const nochAnstehend = new Set(alle.map((a) => a.spiel.konkurrenz));
   const kandidaten = alle.filter((a) => {
-    if (!a.bereit) return false;
+    if (!a.bereit || (checkinErforderlich && fehlendeCheckins(z, a.spiel).length > 0)) return false;
     const k = z.konkurrenzen[a.spiel.konkurrenz]!;
     const beteiligt = [...spielerVon(k, a.spiel.a), ...spielerVon(k, a.spiel.b)];
     return !(ich && beteiligt.includes(ich)) && !zurueckgestellt.has(`${a.spiel.konkurrenz}/${a.spiel.id}`);
