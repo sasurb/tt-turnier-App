@@ -14,7 +14,7 @@
   });
   function einfuegen(e: ClipboardEvent) {
     // Alte achtstellige Codes nicht stillschweigend auf eine fremde vierstellige PIN kürzen.
-    if ((e.clipboardData?.getData('text') ?? '').replace(/\\D/g, '').length > 4) {
+    if ((e.clipboardData?.getData('text') ?? '').replace(/\D/g, '').length > 4) {
       e.preventDefault();
       wert = '';
       if (feld) feld.value = '';
