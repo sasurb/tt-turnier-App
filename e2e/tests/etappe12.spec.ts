@@ -209,13 +209,24 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
   await layoutPruefen(page, page.locator('main'));
   await bild(page, '82-spielerpool-reiter');
 
-  // Der neue Pool-Spieler lässt sich unter „Teilnehmer“ übernehmen
+  // Ein Pool-Spieler kann beim Übernehmen mehrere noch offene Einzelkonkurrenzen
+  // im aufklappbaren Dropdown auswählen. Bereits gestartete Konkurrenzen bleiben ausgeschlossen.
+  await reiterOeffnen(page, 'Konkurrenzen');
+  await konkurrenzAnlegen(page, 'Herren 2');
   await reiterOeffnen(page, /^Teilnehmer/);
   await page.getByRole('button', { name: 'Aus dem Spielerpool' }).click();
   await page.getByRole('searchbox', { name: 'Suchen' }).first().fill(verein);
+  const poolWahl = page.getByTestId('pool-konkurrenz-auswahl');
+  await expect(poolWahl.getByRole('checkbox')).toHaveCount(0); // zugeklappt
+  await poolWahl.locator('summary').click();
+  await expect(poolWahl.getByRole('checkbox')).toHaveCount(2);
+  await poolWahl.getByRole('checkbox', { name: 'Damen' }).check();
+  await poolWahl.getByRole('checkbox', { name: 'Herren 2' }).check();
+  await expect(poolWahl.locator('summary')).toContainText('2 ausgewählt');
   await page.getByRole('checkbox', { name: new RegExp(`Paul Pool ${verein}`) }).check();
   await page.getByRole('button', { name: /Ins Turnier übernehmen/ }).click();
   await expect(page.getByTestId('tab-alle')).toContainText('(6)');
+  await expect(zeile('Paul Pool').getByTestId('teilnahmen')).toContainText('Damen, Herren 2');
 
   expect(fehler).toEqual([]);
 });
