@@ -94,7 +94,10 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
 
   // Drei Konkurrenzen: zwei Einzel, ein Doppel
   await reiterOeffnen(page, 'Konkurrenzen');
+  await expect(page.getByTestId('konkurrenz-anlage-umschalten')).toHaveAttribute('aria-expanded', 'true');
   await konkurrenzAnlegen(page, 'Herren');
+  await expect(page.getByTestId('konkurrenz-anlage-umschalten')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: '+ Neue Konkurrenz' })).toBeVisible();
   await konkurrenzAnlegen(page, 'Damen');
   await konkurrenzAnlegen(page, 'Doppel', 'Doppel');
 
