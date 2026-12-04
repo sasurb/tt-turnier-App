@@ -199,6 +199,40 @@
 <section class="karte">
   <h2>{T.konk.titel}</h2>
   <button type="button" class="zweit klein" data-testid="konkurrenz-anlage-umschalten" aria-expanded={formularOffen} onclick={() => { if (!formularOffen) { neu = true; assistent = false; } formularOffen = !formularOffen; }}>{formularOffen ? '▾ Konkurrenzanlage einklappen' : '+ Neue Konkurrenz'}</button>
+  {#if zusammenlegbar.length >= 2}
+      <span class="mit-hilfe">
+      <button class="zweit" onclick={() => (zlOffen = !zlOffen)} aria-expanded={zlOffen} data-testid="zusammenlegen">{T.konk.zusammenlegen}</button>
+      <span data-testid="zusammenlegen-hilfe"><Hilfe text={T.konk.zusammenlegenHilfe} /></span>
+      </span>
+    {/if}
+    {#if zlOffen}
+      <div class="zusammen" data-testid="zusammenlegen-form">
+        <h3>{T.konk.zusammenlegen}</h3>
+        <div class="zl-raster">
+          <div>
+            <label for="zlv">{T.konk.zusammenlegenVon}</label>
+            <select id="zlv" bind:value={zlVon} onchange={() => (zlNach = '')}>
+              <option value="">–</option>
+              {#each zusammenlegbar as k (k.id)}<option value={k.id}>{k.einst.name} ({k.meldungen.length})</option>{/each}
+            </select>
+          </div>
+          <div>
+            <label for="zln">{T.konk.zusammenlegenNach}</label>
+            <select id="zln" bind:value={zlNach} disabled={!zlVon}>
+              <option value="">–</option>
+              {#each zlZiele as k (k.id)}<option value={k.id}>{k.einst.name} ({k.meldungen.length})</option>{/each}
+            </select>
+          </div>
+        </div>
+        <label for="zlname">{T.konk.zusammenlegenName}</label>
+        <input id="zlname" bind:value={zlName} maxlength="80" placeholder={z.konkurrenzen[zlNach]?.einst.name ?? ''} />
+        <div class="reihe" style="margin-top:12px">
+          <button class="ok" disabled={!zlVon || !zlNach || laeuft} onclick={zusammenlegen} data-testid="zusammenlegen-knopf">{T.konk.zusammenlegenKnopf}</button>
+          <button class="zweit neutral" onclick={() => (zlOffen = false)}>{T.app.abbrechen}</button>
+        </div>
+      </div>
+    {/if}
+    {#if zlHinweis}<p class="meldung ok" role="status">{zlHinweis}</p>{/if}
   {#if formularOffen}
   <p class="leise">{T.konk.text}</p>
   {#if neu}
@@ -256,41 +290,9 @@
     <div class="reihe">
       <button class="ok" onclick={() => (neu = true)}>+ {T.konk.neu}</button>
       <button class="zweit" onclick={() => (assistent = true)} data-testid="klassen-assistent">{T.konk.klassenAssistent}</button>
-      {#if zusammenlegbar.length >= 2}
-        <span class="mit-hilfe">
-          <button class="zweit" onclick={() => (zlOffen = !zlOffen)} aria-expanded={zlOffen} data-testid="zusammenlegen">{T.konk.zusammenlegen}</button>
-          <span data-testid="zusammenlegen-hilfe"><Hilfe text={T.konk.zusammenlegenHilfe} /></span>
-        </span>
-      {/if}
+
     </div>
-    {#if zlOffen}
-      <div class="zusammen" data-testid="zusammenlegen-form">
-        <h3>{T.konk.zusammenlegen}</h3>
-        <div class="zl-raster">
-          <div>
-            <label for="zlv">{T.konk.zusammenlegenVon}</label>
-            <select id="zlv" bind:value={zlVon} onchange={() => (zlNach = '')}>
-              <option value="">–</option>
-              {#each zusammenlegbar as k (k.id)}<option value={k.id}>{k.einst.name} ({k.meldungen.length})</option>{/each}
-            </select>
-          </div>
-          <div>
-            <label for="zln">{T.konk.zusammenlegenNach}</label>
-            <select id="zln" bind:value={zlNach} disabled={!zlVon}>
-              <option value="">–</option>
-              {#each zlZiele as k (k.id)}<option value={k.id}>{k.einst.name} ({k.meldungen.length})</option>{/each}
-            </select>
-          </div>
-        </div>
-        <label for="zlname">{T.konk.zusammenlegenName}</label>
-        <input id="zlname" bind:value={zlName} maxlength="80" placeholder={z.konkurrenzen[zlNach]?.einst.name ?? ''} />
-        <div class="reihe" style="margin-top:12px">
-          <button class="ok" disabled={!zlVon || !zlNach || laeuft} onclick={zusammenlegen} data-testid="zusammenlegen-knopf">{T.konk.zusammenlegenKnopf}</button>
-          <button class="zweit neutral" onclick={() => (zlOffen = false)}>{T.app.abbrechen}</button>
-        </div>
-      </div>
-    {/if}
-    {#if zlHinweis}<p class="meldung ok" role="status">{zlHinweis}</p>{/if}
+
   {/if}
   {/if}
 </section>
