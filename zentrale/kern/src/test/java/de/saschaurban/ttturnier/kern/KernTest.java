@@ -120,7 +120,16 @@ public final class KernTest {
         alt.codes.add(Json.obj("rolle", "leitung", "bezug", "l1", "name", "Leitung", "code", "58392174", "gesperrt", false, "angelegt", 1L));
         alt.codes.add(Json.obj("rolle", "spieler", "bezug", "sp1", "name", "Anna", "code", "73910482", "gesperrt", false, "angelegt", 1L));
         daten.turnierAnlegen(alt);
+        daten.speichereObjekt("sitzungen.json", Json.obj(
+            "altes-spielertoken", Json.obj("turnier", "PINTEST1", "rolle", "spieler", "bezug", "sp1"),
+            "altes-stationstoken", Json.obj("turnier", "PINTEST1", "rolle", "station_spielfeld", "bezug", "spielfeld"),
+            "zentrale-konto", Json.obj("turnier", "PINTEST1", "rolle", "konto", "bezug", "verwaltung")
+        ));
         Zentrale z = new Zentrale(daten, new PlattformJvm(null), new Online(2000), () -> uhr);
+        Map<String, Object> sitzungen = daten.ladeObjekt("sitzungen.json");
+        pruefe(!sitzungen.containsKey("altes-spielertoken") && !sitzungen.containsKey("altes-stationstoken")
+            && sitzungen.containsKey("zentrale-konto"),
+            "PIN-Migration: alte Spieler-/Stationstokens vor dem Wechsel widerrufen, Zentrale-Konto erhalten");
         Speicher.Turnier neu = daten.ladeTurniere().get("PINTEST1");
         String pinLeitung = (String) neu.codes.get(0).get("code");
         String pinSpielerin = (String) neu.codes.get(1).get("code");
