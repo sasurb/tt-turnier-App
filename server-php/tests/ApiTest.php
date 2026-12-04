@@ -130,6 +130,11 @@ if (!getenv('TT_TEST_DSN')) {
         'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, angelegt) VALUES (?, ?, ?, ?, ?, ?)',
         ['PINTEST1', 'spieler', 'sp1', 'Anna', '73910482', 1]
     );
+    // Eine bereits gültige vierstellige PIN darf bei Teilmigration nicht wechseln.
+    $altDb->ausfuehren(
+        'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, angelegt) VALUES (?, ?, ?, ?, ?, ?)',
+        ['PINTEST1', 'spieler', 'sp2', 'Ben', '0042', 1]
+    );
     $altDb->ausfuehren(
         'INSERT INTO gpt_sitzungen (token_hash, konto_id, turnier_id, rolle, name, ablauf, bezug) VALUES (?, NULL, ?, ?, ?, ?, ?)',
         [str_repeat('c', 64), 'PINTEST1', 'spieler', 'Anna', 9000000000, 'sp1']
@@ -140,11 +145,12 @@ if (!getenv('TT_TEST_DSN')) {
     $altDb->migrieren();
     $alteNeu = $altDb->alle("SELECT rolle, code FROM gpt_codes WHERE turnier_id = 'PINTEST1'");
     $pins = array_column($alteNeu, 'code');
-    pruefe(count($pins) === 2 && count(array_unique($pins)) === 2
+    pruefe(count($pins) === 3 && count(array_unique($pins)) === 3
         && preg_match('/^[0-9]{4}$/', $pins[0]) === 1
         && preg_match('/^[0-9]{4}$/', $pins[1]) === 1
+        && preg_match('/^[0-9]{4}$/', $pins[2]) === 1 && in_array('0042', $pins, true)
         && !in_array('58392174', $pins, true) && !in_array('73910482', $pins, true),
-        'PIN-Migration: zwei unterschiedliche vierstellige persönliche PINs statt Achtstellern');
+        'PIN-Migration: drei eindeutige vierstellige PINs, bestehende 0042 bleibt erhalten');
     pruefe(count($altDb->alle("SELECT * FROM gpt_sitzungen WHERE turnier_id = 'PINTEST1'")) === 0,
         'PIN-Migration: bisherige persönliche Sitzung abgemeldet');
     $altDb->migrieren();
