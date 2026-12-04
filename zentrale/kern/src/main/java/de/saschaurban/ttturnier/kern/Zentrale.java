@@ -175,31 +175,39 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         persoenlichePinsMigrieren();
     }
 
-    /** Einmalige, idempotente Migration persistierter persönlicher Codes. */
+    /**
+     * Einmalige, idempotente Migration persistierter persönlicher Codes.
+     * Zuerst werden die alten persönlichen und Stationssitzungen DAUERHAFT ungültig
+     * gemacht. Bei Stromausfall mitten in der Migration darf kein Alt-Token
+     * mit einer neuen PIN weiterverwendet werden.
+     */
     private void persoenlichePinsMigrieren() {
-        Set<String> geaenderteTurniere = new HashSet<>();
         for (Speicher.Turnier t : turniere.values()) {
-            boolean neu = false;
+            boolean brauchtMigration = false;
             for (Map<String, Object> c : t.codes) {
-                String alt = Json.alsText(c.get("code"));
-                if (codeGueltig(alt)) continue;
-                c.put("code", freierCode(t));
-                c.remove("identitaet");
-                neu = true;
+                if (!codeGueltig(Json.alsText(c.get("code")))) {
+                    brauchtMigration = true;
+                    break;
+                }
             }
-            if (neu) {
-                speicher.codesSpeichern(t);
-                geaenderteTurniere.add(t.id);
-            }
-        }
-        if (!geaenderteTurniere.isEmpty()) {
+            if (!brauchtMigration) continue;
+
+            // Die Zentrale bleibt über ihr lokales Konto erreichbar; nur die
+            // personen- und stationsgebundenen Tokens werden zurückgenommen.
             boolean bereinigt = sitzungen.values().removeIf(x -> {
-                if (!geaenderteTurniere.contains(x.get("turnier"))) return false;
+                if (!t.id.equals(x.get("turnier"))) return false;
                 String rolle = Json.alsText(x.get("rolle"));
                 return "leitung".equals(rolle) || "helfer".equals(rolle) || "spieler".equals(rolle)
                     || "station_spielfeld".equals(rolle) || "station_pausenraum".equals(rolle);
             });
             if (bereinigt) sitzungenSpeichern();
+
+            for (Map<String, Object> c : t.codes) {
+                if (codeGueltig(Json.alsText(c.get("code")))) continue;
+                c.put("code", freierCode(t));
+                c.remove("identitaet");
+            }
+            speicher.codesSpeichern(t);
         }
     }
 
