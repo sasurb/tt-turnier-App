@@ -929,7 +929,7 @@
   {#if anmeldungMoeglich}<OeffentlicheAnmeldung {id} />{/if}
   <details class="karte mitmachen" open={!!zugangFehler}>
     <summary>{T.zugang.titel}</summary>
-    <p class="leise kennungsrollen">Spieler nutzen ihre persönliche Kennung. Helfer übernehmen je nach Freigabe Check-in, Kasse, Spielaufruf, Ergebnisse oder Pausen. Die Turnierleitung verwaltet das Turnier.</p>
+    <p class="leise kennungsrollen">Spieler nutzen ihre persönliche PIN. Helfer übernehmen je nach Freigabe Check-in, Kasse, Spielaufruf, Ergebnisse oder Pausen. Die Turnierleitung verwaltet das Turnier.</p>
     <Mitmachen anmelden={mitCodeAnmelden} fehler={zugangFehler} />
   </details>
 {:else}
