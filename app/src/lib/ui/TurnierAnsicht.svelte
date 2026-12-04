@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setzeAktiveSparte } from '../sparte.svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
-  import { ALLE_AUFGABEN, ART, HELFER_STANDARD, type Aufgabe, type Rolle, type AnmeldungEinstellungen, type TurnierEinstellungen as Einstellungen } from '@shared/protokoll';
+  import { ALLE_AUFGABEN, ART, hatAufgabe, HELFER_STANDARD, type Aufgabe, type Rolle, type AnmeldungEinstellungen, type TurnierEinstellungen as Einstellungen } from '@shared/protokoll';
   import { T } from '../texte';
   import { ersetze, linkZu } from '../router.svelte';
   import { api, serverPruefen, speicher } from '../dienste';
@@ -186,7 +186,7 @@
   const aufgaben = $derived<readonly Aufgabe[]>(
     leitung ? ALLE_AUFGABEN : rolle === 'helfer' ? (eintrag?.aufgaben ?? HELFER_STANDARD) : rolle === 'spieler' && eintrag?.helfer ? HELFER_STANDARD : [],
   );
-  const darfAufgabe = (a: Aufgabe) => aufgaben.includes(a);
+  const darfAufgabe = (a: Aufgabe) => hatAufgabe(aufgaben, a);
   /** Fremde Ergebnisse eintragen (amtlich) */
   const helferRecht = $derived(!leitung && (darfAufgabe('ergebnisse') || darfAufgabe('oberschiri')));
   /** Posteingang je Kennung und Rundmail (ab Server 0.18) */
@@ -245,7 +245,7 @@
   const teilenNativ = typeof navigator !== 'undefined' && (!!navigator.share || !!nativ());
   const verdeckt = $derived(!!zustand && etwasVerdeckt(zustand));
   /** Ab 0.25: ohne „Startgeld kassieren“ heißt der Bereich nur „Check-in“ */
-  const reiterText = (r: keyof typeof T.reiter): string => (r === 'kasse' && zustand && !startgeldKassiert(zustand) ? T.reiter.checkin : T.reiter[r]);
+  const reiterText = (r: keyof typeof T.reiter): string => (r === 'kasse' && zustand && (!darfAufgabe('startgeld') || !startgeldKassiert(zustand)) ? T.reiter.checkin : T.reiter[r]);
   /** Online: Turnier liegt auf einer Zentrale. Zentrale: Turnier wurde zurückgegeben. */
   let sperre = $state<{ zentrale: string | null; abgegeben: boolean } | null>(null);
   const erinnerung = $derived(
@@ -258,7 +258,7 @@
   /** „Tische“ erscheint, sobald eine Konkurrenz läuft */
   const mitTischen = $derived(!!zustand && Object.values(zustand.konkurrenzen).some((k) => k.gestartet.gruppen || k.gestartet.ko));
   /** Leitstand (ab 0.19) für Leitung und Helfer mit „Spielaufruf“, sobald eine Konkurrenz läuft */
-  const mitLeitstand = $derived(mitTischen && (leitung || darfAufgabe('aufruf')));
+  const mitLeitstand = $derived((mitTischen && (leitung || darfAufgabe('tischaufruf'))) || (rolle === 'helfer' && darfAufgabe('pause')));
   const reiterListe = $derived<Reiter[]>(
     leitung
       ? [
@@ -279,7 +279,7 @@
       : rolle === 'spieler'
         ? ['meine', ...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(eintrag?.helfer ? ['drucken' as const] : [])]
         : rolle === 'helfer'
-          ? [...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(spielfeldStation ? ['stationen' as const] : []), ...(darfAufgabe('kasse') ? ['kasse' as const] : []), 'drucken']
+          ? [...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(spielfeldStation ? ['stationen' as const] : []), ...((darfAufgabe('startgeld') || darfAufgabe('checkin')) ? ['kasse' as const] : []), 'drucken']
           : ['tabellen', 'spiele', ...(mitTischen ? ['tische' as const] : [])],
   );
   /** Reiterleiste am Handy: aktiven Reiter in die Mitte rollen (Schatten an den Rändern zeigen „hier geht es weiter“) */
@@ -322,10 +322,10 @@
       : rolle === 'spieler'
         ? 'meine'
         : rolle === 'helfer'
-          ? aufgaben.length === 1 && aufgaben[0] === 'kasse'
+          ? aufgaben.length > 0 && aufgaben.every(a => a === 'startgeld' || a === 'checkin' || a === 'kasse')
             ? 'kasse'
-            : aufgaben.length === 1 && aufgaben[0] === 'aufruf' && mitTischen
-              ? breit
+            : aufgaben.length === 1 && (darfAufgabe('tischaufruf') || darfAufgabe('pause')) && mitLeitstand
+              ? breit || !darfAufgabe('tischaufruf')
                 ? 'leitstand'
                 : 'tische'
               : 'spiele'
@@ -599,7 +599,7 @@
   $effect(() => {
     const z = zustand;
     void automatikTakt;
-    if (!z || laedt || wechsel || !mitTischen || !(leitung || darfAufgabe('aufruf')) || sperre?.zentrale || sperre?.abgegeben || !geraetVon(id).automatisch) return;
+    if (!z || laedt || wechsel || !mitTischen || !(leitung || darfAufgabe('tischaufruf')) || sperre?.zentrale || sperre?.abgegeben || !geraetVon(id).automatisch) return;
     const meinSpieler = ich;
     untrack(() => automatik(id).schritt(z, meinSpieler, eintragen));
   });
@@ -1063,9 +1063,9 @@
       <MitteilungKarte z={zustand} turnierId={id} {ich} bind:einstellung={mitteilung} />
       <SpieleListe z={zustand} leitung={false} {ich} nurMeine mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
     {:else if aktiv === 'leitstand'}
-      <Leitstand z={zustand} turnierId={id} {leitung} kassenRecht={leitung || darfAufgabe('kasse')} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
+      <Leitstand z={zustand} turnierId={id} {leitung} darfAufrufen={leitung || darfAufgabe('tischaufruf')} darfPause={leitung || darfAufgabe('pause')} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
     {:else if aktiv === 'tische'}
-      <Tische z={zustand} turnierId={id} {leitung} kassenRecht={leitung || darfAufgabe('kasse')} {ich} darfAufrufen={leitung || darfAufgabe('aufruf')} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
+      <Tische z={zustand} turnierId={id} {leitung} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} darfAufrufen={leitung || darfAufgabe('tischaufruf')} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
     {:else if aktiv === 'spiele'}
       {#if !leitung && rolle !== 'spieler' && zustand.spielerReihe.length}
         <MitteilungKarte z={zustand} turnierId={id} ich={null} bind:einstellung={mitteilung} zugeklappt />
@@ -1093,7 +1093,7 @@
           {/each}
         </section>
       {/if}
-      <SpieleListe z={zustand} leitung={leitung || helferRecht} auslosungLink={leitung ? `t/${id}/konkurrenzen` : null} stufeEintragen={leitung ? eintragen : undefined} tischLink={mitTischen && (leitung || darfAufgabe('aufruf')) ? `t/${id}/tische` : null} {ich} mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
+      <SpieleListe z={zustand} leitung={leitung || helferRecht} auslosungLink={leitung ? `t/${id}/konkurrenzen` : null} stufeEintragen={leitung ? eintragen : undefined} tischLink={mitTischen && (leitung || darfAufgabe('tischaufruf')) ? `t/${id}/tische` : null} {ich} mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
     {:else if aktiv === 'tabellen'}
       {#if leitung && verdeckt}
         <div class="meldung info reihe" role="status">
@@ -1135,7 +1135,7 @@
       <p class="leise">{T.pool.textTurnier}</p>
       <PoolVerwaltung imTurnier={poolImTurnier} />
     {:else if aktiv === 'kasse'}
-      <KasseTab z={zustand} turnierId={id} {leitung} pinToken={leitung && !lokal ? schreibToken : null} {eintragen} />
+      <KasseTab z={zustand} turnierId={id} {leitung} darfCheckin={leitung || darfAufgabe('checkin')} darfZahlung={leitung || darfAufgabe('startgeld')} pinToken={leitung && !lokal ? schreibToken : null} {eintragen} />
     {:else if aktiv === 'konkurrenzen'}
       {#if anmeldungMoeglich && freigabeFehler}<p role="alert" class="meldung fehler">{freigabeFehler}</p>{/if}
       <KonkurrenzenTab z={zustand} turnierId={id} {eintragen} ziel={weitere[0] ?? null} ersatz={weitere[1] === 'ersetzen' ? weitere[2] ?? null : null} onlineFreigabe={anmeldungMoeglich ? freigabe : undefined} />

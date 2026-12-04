@@ -45,7 +45,9 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 
 - Der Check-in schlägt die Spieler der ausgewählten Mannschaft vor. Hat eine Mannschaft eine Führung, werden die Spieler aller von dieser Person geführten Mannschaften vorgeschlagen. Doppelungen und Begleitpersonen sind bei der Übernahme ausgeschlossen. Die Laufzettelprüfung in `e2e/tests/etappe18.spec.ts` bestätigt auf Handy, Tablet und PC, dass bei zwei vorgeschlagenen Spielern nach Abwahl zunächst genau einer als anwesend erfasst wird. Danach wird der zweite Spieler eingecheckt.
-- Betroffen ist `app/src/lib/ui/turnier/KasseTab.svelte`. Zum Abschluss gehören weiterhin optionale Mailadressen, Kennungsausgabe, Pausen für Spieler einer betreuten Gruppe, automatische Anwesenheit und Startgeld beim Spielstart sowie die fünf getrennten Helferrechte.
+- Betroffen sind `KasseTab.svelte`, die Helferzugänge, Leitstand, Tischauswahl sowie die App-, PHP- und Java-Berechtigungsprüfungen. Fünf einzeln wählbare Helferrechte sind verfügbar: Tischaufruf, Startgeld, Check-in, Pause und Ergebnisse. Die Leitungsrechte „Oberschiedsrichter“ bleiben separat. Check-in- und Aufrufrechte sehen die Anwesenheit, nicht aber Buchungen oder Bankdaten. Beim Spielstart wird Anwesenheit erst nach Bestätigung eingetragen; für offene Startgeldforderungen fragt der Dialog je Spieler nach der Zahlung.
+- Mannschaftsführungen mit eigener Spieler-PIN können Pausen nur für Spieler verwalten, die in einer aktuell gemeldeten, von ihnen geführten Mannschaft stehen. PHP und Java prüfen die Mannschaftszugehörigkeit am Server; die Ereigniswiedergabe prüft sie nochmals. Fremde Spieler werden serverseitig abgelehnt.
+- Einzelrechte und Team-Pausen sind durch PHP- und Java-Prüffälle abgedeckt. Die Rollenansichten und der Spielstartdialog wurden im Chromium-Browser auf Handy, Tablet und PC geprüft. Ein zusätzlicher Test mit zwei gleichzeitig geöffneten Turnieransichten auf gemeinsamem Browserprofil bestätigt eine einmalige Buchung. Die Abnahme über zwei getrennte Geräte gegen denselben Online-Datenbestand bleibt offen.
 
 ## Paket 4 – Spielnummern und Ergebnisse
 
@@ -193,15 +195,17 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 
 **Status:** Umsetzung und Regressionen in Arbeit; **nicht veröffentlicht**, kein Merge ohne vollständige Freigabe. Die vierstellige PIN ist weniger widerstandsfähig gegen Erraten als die bisherige achtstellige Kennung; Sicherheitsprüfung ist ein Release-Blocker.
 
-## Integrierter Abnahmestand vom 04.12.2026
+## Integrierter Abnahmestand vom 05.12.2026
 
 - Grundlage ist PR #27 mit dem zwischenzeitlich hinzugekommenen Check-in und den vierstelligen PINs. Im [GitHub-Lauf 47306731756](https://github.com/sasurb/tt-turnier-App/actions/runs/47306731756) bestanden App, PHP 8.1 und 8.3, Java und der Zwei-Geräte-Abgleich. Der Browserjob hatte zunächst 26 fehlgeschlagene Fälle. Im neuen Code wird das PIN-Feld in der Barrierefreiheitsansicht einmal benannt. Automatikabläufe testen zunächst die Anwesenheit.
-- Die ausdrückliche Freigabe zur Veröffentlichung der fertigen Anwendung liegt vor. Der Abnahmestatus ist weiterhin offen. Die fehlenden Rollenfälle der Stationsfreigabe, differenzierte Helferrechte und die Zielserverprüfung der Fristwartung für optionale E-Mail-Adressen sind vor Veröffentlichung zu vervollständigen. Reale iPad-PWA- und Mehrmonitor-Tests sind noch nicht belegt.
+- Die Freigabe zur Veröffentlichung gilt für den abgeschlossenen Backlogstand. Der Backlog ist noch nicht abgenommen; deshalb erfolgt aktuell kein Merge und kein Produktivupload. Offen bleiben unter anderem die Rollenmatrix der Stationen, Zwei-Geräte-Abnahmen, die echten iPad-/Mehrmonitorprüfungen, einzelne Mannschafts- und Doppelabläufe sowie Zielserverprüfungen.
 
-- Aktueller lokaler Prüfstand: App-Typprüfung und Build sowie 363 Unit-Tests (zwei Integrationsfälle im Standardlauf übersprungen). PHP/SQLite mit und ohne Maildienst: 677 Prüfungen bestanden. Java mit PHP-Abgleich: 221 Prüfungen bestanden.
+- Aktueller lokaler Prüfstand: Svelte-Typprüfung ohne Fehler oder Warnungen; 365 Unit-Tests bestanden, zwei Integrationsfälle im Standardlauf übersprungen. PHP/SQLite: 698 Prüfungen ohne Fehler. Java mit PHP-Abgleich: 225 Prüfungen ohne Fehler.
 - Sechs Leitstandfälle auf Handy, Tablet und PC bestanden nach Korrektur der Testreihenfolge. Der frühere Lauf hatte nach einem Seitenwechsel auf dem Handy die ausgeblendete Spielerliste vorausgesetzt. Tische, öffentliche Anmeldung und Einzelmeldung ohne E-Mail: sechs Browserfälle bestanden. Die Dreier-Gruppenmeldung und die Einzelmeldung wurden zusätzlich auf einem PHP-Testserver ohne eingerichteten Mailversand in allen drei Formaten bestätigt.
 - Die Tischkarte konnte am Handy durch gleichzeitig angezeigte Check-in- und Aufrufhinweise über die Bildschirmbreite hinausragen. Die Meldungen umbrechen jetzt. Anschließend bestand der V-010-Tischtest auf allen drei Formaten.
 - Die iPad-PWA und Mehrmonitor-Vollbildprüfung benötigen die realen Geräte. Der lokale Chromium-Lauf ersetzt diese Tests nicht. Der vollständige GitHub-Lauf des neuen Entwicklungsstands bleibt Teil der weiteren Abnahme.
+
+- Der GitHub-Lauf 47444667571 auf PR-Head `540127f` war im Browserjob rot. Lokale Wiederholung und Fehleranalyse ergaben drei Ursachen: die PIN-Beitrittsaktion navigierte im Browser nicht zuverlässig, die Tischsteuerung stand im breiten PC-Layout unter statt neben den Spielernamen, und der Platzrunden-Test suchte den Startknopf im falschen DOM-Abschnitt. Diese Punkte sind lokal korrigiert. Die betroffenen Abläufe bestanden anschließend in 39 Chromium-Browserfällen auf Handy, Tablet und PC. WebKit und ein neuer vollständiger GitHub-Lauf stehen noch aus.
 
 - Ursache des gescheiterten 128-Spieler-Tests auf dem Smartphone war die Lage des langen Ergebnisdialogs am unteren Rand des mobilen Browserfensters. Der Dialog ist dort jetzt oben verankert und scrollt in sich. Im Wiederholungslauf bestanden die Ergebniseingabe für 128 Spieler in 32 Gruppen und der Urkundentest für lange Doppelnamen auf Handy, Tablet und PC.
 - [GitHub-Abnahme 47314945346](https://github.com/sasurb/tt-turnier-App/actions/runs/47314945346) für `8a2d6ba`: App, PHP 8.1 und 8.3, Java und der Zwei-Geräte-Abgleich bestanden. [Windows](https://github.com/sasurb/tt-turnier-App/actions/runs/47314945270) und [Android](https://github.com/sasurb/tt-turnier-App/actions/runs/47314945348) bestanden für diesen Stand. Der Browserjob lief bei der letzten Prüfung noch. Folgecommits haben eigene Läufe.
@@ -212,7 +216,7 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 | --- | --- |
 | 1 | Alte Turnierdaten und vollständige Browser-Matrix zum aktuellen Stand erneut prüfen. |
 | 2 | WebKit-Durchlauf und lokale Ansicht ohne Online-Berechtigung im aktuellen Stand bestätigen. |
-| 3 | Helferrechte in fünf getrennten Aufgaben. Mannschaftsleitung mit eigener PIN darf ausschließlich die eigenen Spieler zur Pause melden. Startgeldprüfung für zwei gleichzeitig arbeitende Geräte. |
+| 3 | Fünf getrennte Helferrechte und eigene Team-Pausen sind umgesetzt. Der Cross-Tab-Test bucht dieselbe offene Forderung nur einmal. Noch offen: zwei getrennte Geräte am gemeinsamen Online-Datenbestand. |
 | 4 | Alle Rollenfälle zur Herkunft und zu widersprüchlichen Meldungen im aktuellen Stand prüfen. |
 | 5 | Mannschaftsfortsetzung und reale Fortsetzungs- und Ersatzfälle bei belegtem Tisch sowie Doppel abnehmen. |
 | 6 | Lokale Browser- und Unit-Abnahmen bestanden. WebKit-Abgleich für den Leitstand steht aus. |
@@ -224,3 +228,5 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 | 12 | Aktuellen Gesamtstand mit Bestandsmigration, Sitzungsentzug, PIN-Neuausgabe und Offline-Abgleich abnehmen. |
 
 - Nach Umstellung auf vierstellige PINs bestanden sechs reale Chromium-Testläufe am isolierten PHP-Testserver für die Einzel- und Gesamtsatzeingabe, beidseitige PIN-Bestätigung, Pausenlimit und geschütztes Stationsende. Die erwarteten Ablehnungen nach Beenden wurden am Server bestätigt. Die vollständige Kiosk-Rollenmatrix bleibt offen.
+
+- Paket 3, aktualisiert am 05.12.: fünf Helferrechte sind einzeln wählbar. Check-in und Tischaufruf erhalten keine Einsicht in Kassenbuchungen oder Bankdaten. Startgeld wird bei manueller Bestätigung während des Spielstarts gebucht; die Anwesenheit wird erst nach Bestätigung gesetzt. Die fünf einzelnen Rechte bestanden in 698 PHP-Prüfungen; die Java-Zentrale mit Online-Abgleich bestand 225 Prüfungen. Gezielte Chromium-Fälle für Helferzugänge und den Spielstartdialog bestanden je einmal auf Handy, Tablet und PC. Der Cross-Tab-Fall bestätigt auf Handy, Tablet und PC, dass ein doppelt ausgelöster Spielstart dieselbe offene Forderung nicht doppelt bucht. Mannschaftsführungen dürfen laut PIN nur eigene Teammitglieder pausieren; Akzeptanz und Ablehnung fremder Teams sind in PHP und Java geprüft. Der Test mit zwei getrennten Geräten am gemeinsamen Online-Datenbestand ist noch offen.

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { angabenSetzen, reiterOeffnen, namensform } from './hilfen';
+import { angabenSetzen, reiterOeffnen, namensform, kassierenEinschalten } from './hilfen';
 import { mkdirSync } from 'node:fs';
 
 /**
@@ -34,7 +34,7 @@ async function layoutPruefen(page: Page, bereich?: Locator) {
   expect(zuKlein, 'Touch-Ziele unter 44 px').toEqual([]);
 }
 
-async function turnierAnlegen(page: Page) {
+async function turnierAnlegen(page: Page, mitStartgeld = false) {
   await page.route(/api\/index\.php/, (r) => r.abort());
   await page.goto('./');
   await page.getByTestId('neues-turnier').click();
@@ -42,6 +42,10 @@ async function turnierAnlegen(page: Page) {
   await page.getByLabel(/^Dein Name/).fill('Sascha');
   await page.getByRole('button', { name: 'Turnier anlegen' }).click();
   await angabenSetzen(page, { tische: '4' });
+  if (mitStartgeld) {
+    await kassierenEinschalten(page);
+    await reiterOeffnen(page, /^Teilnehmer/);
+  }
   await page.getByRole('button', { name: '+ Neuer Teilnehmer' }).click();
   const spieler: [string, string, string][] = [
     ['Arne', 'Asmussen', 'TTC Husum'],
@@ -69,6 +73,7 @@ async function turnierAnlegen(page: Page) {
     await page.getByLabel('Name', { exact: true }).fill(name);
     if (kuerzel) await page.getByTestId('kuerzel').fill(kuerzel);
     await page.getByLabel(/Jeder gegen jeden/).check();
+    if (mitStartgeld) await page.getByTestId('startgeld').fill('8');
     await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
     const konk = page.getByTestId('konkurrenz').filter({ hasText: name }).last();
     for (const n of wer) await konk.getByRole('checkbox', { name: n }).check();
@@ -386,4 +391,67 @@ test('Turniertag: drei von zwölf Wartezeiten an Spielen und fünf in der Spiele
   const liste = ls.getByTestId('ls-spielerliste');
   await expect(liste.locator('.sp')).toHaveCount(12);
   await expect(liste.locator('.leise-chip').filter({ hasText: /wartet/i })).toHaveCount(5);
+});
+
+
+test('Spielstart fragt offenes Startgeld ab und bestätigt die Anwesenheit erst beim Start', async ({ page }) => {
+  await turnierAnlegen(page, true);
+  await reiterOeffnen(page, 'Leitstand');
+  const ls = page.getByTestId('leitstand');
+  const tisch = ls.getByTestId('ls-tisch-1');
+  await ls.getByTestId('ls-spiel').first().getByTestId('ls-auf-tisch').selectOption({ label: 'Tisch 1' });
+  await tisch.getByTestId('ls-start-1').click();
+  const dialog = page.getByTestId('spielstart-checkin');
+  await expect(dialog.getByRole('group')).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(tisch).toHaveClass(/\bauf\b/);
+  await tisch.getByTestId('ls-start-1').click();
+  await dialog.getByRole('group').nth(0).getByRole('radio', { name: /Ja/ }).check();
+  await dialog.getByRole('group').nth(1).getByRole('radio', { name: /Nein/ }).check();
+  await dialog.getByTestId('spielstart-bestaetigen').click();
+  await expect(tisch).toHaveClass(/\blauf\b/);
+  await reiterOeffnen(page, 'Kasse & Check-in');
+  const kasse = page.getByTestId('kasse-liste');
+  await expect(kasse.getByRole('button', { name: '✓ Da', exact: true })).toHaveCount(2);
+  await expect(kasse.getByText(/Bezahlt 8,00/)).toHaveCount(1);
+});
+
+test('zwei gleichzeitig offene Turnieransichten buchen dieselbe Startgeldforderung höchstens einmal', async ({ page }) => {
+  await turnierAnlegen(page, true);
+  await reiterOeffnen(page, 'Leitstand');
+
+  const zweitseite = await page.context().newPage();
+  await zweitseite.setViewportSize({ width: 1024, height: 768 });
+  await zweitseite.route(/api\/index\.php/, (r) => r.abort());
+  try {
+    await zweitseite.goto(page.url());
+    await reiterOeffnen(zweitseite, 'Leitstand');
+
+    const ls1 = page.getByTestId('leitstand');
+    const ls2 = zweitseite.getByTestId('leitstand');
+    const tisch1 = ls1.getByTestId('ls-tisch-1');
+    const tisch2 = ls2.getByTestId('ls-tisch-1');
+    await ls1.getByTestId('ls-spiel').first().getByTestId('ls-auf-tisch').selectOption({ label: 'Tisch 1' });
+    await expect(tisch1.getByTestId('ls-start-1')).toBeVisible();
+    await zweitseite.reload();
+    await reiterOeffnen(zweitseite, 'Leitstand');
+    await expect(tisch2.getByTestId('ls-start-1')).toBeVisible();
+
+    await Promise.all([tisch1.getByTestId('ls-start-1').click(), tisch2.getByTestId('ls-start-1').click()]);
+    const dialog1 = page.getByTestId('spielstart-checkin');
+    const dialog2 = zweitseite.getByTestId('spielstart-checkin');
+    await expect(dialog1.getByRole('group')).toHaveCount(2);
+    await expect(dialog2.getByRole('group')).toHaveCount(2);
+    for (const dialog of [dialog1, dialog2]) {
+      for (let n = 0; n < 2; n++) await dialog.getByRole('group').nth(n).getByRole('radio', { name: /Ja/ }).click();
+    }
+    await Promise.all([dialog1.getByTestId('spielstart-bestaetigen').click(), dialog2.getByTestId('spielstart-bestaetigen').click()]);
+
+    await expect(tisch1).toHaveClass(/\blauf\b/);
+    await reiterOeffnen(page, 'Kasse & Check-in');
+    const kasse = page.getByTestId('kasse-liste');
+    await expect(kasse.getByText(/Bezahlt 8,00/)).toHaveCount(2);
+  } finally {
+    await zweitseite.close();
+  }
 });

@@ -48,10 +48,13 @@
     }
   }
 
-  function mitKennung(e: SubmitEvent) {
+  function mitKennung(e: Event) {
     e.preventDefault();
-    if (!turnier || eigene.length !== 4) return;
-    gehe(`c/${turnier.id}/${eigene}`);
+    // Read the live field value at submit time as well as its bound state. This
+    // keeps PIN entry reliable in browsers that defer child-component bindings.
+    const pin = (document.getElementById('ek') as HTMLInputElement | null)?.value.replace(/\D/g, '').slice(0, 4) ?? eigene;
+    if (!turnier || !/^\d{4}$/.test(pin)) return;
+    gehe(`c/${turnier.id}/${pin}`);
   }
   function zuschauen() {
     if (turnier) gehe('t/' + turnier.id);
@@ -110,7 +113,7 @@
     <label for="ek">{T.beitreten.eigene}</label>
     <KennungFeld id="ek" bind:wert={eigene} label={T.beitreten.eigene} autofocus />
     <div class="reihe" style="margin-top:12px">
-      <button type="submit" disabled={eigene.length !== 4} data-testid="mit-kennung">{T.beitreten.mitKennung}</button>
+      <button type="button" onclick={mitKennung} disabled={eigene.length !== 4} data-testid="mit-kennung">{T.beitreten.mitKennung}</button>
       <button type="button" class="zweit" onclick={zuschauen} data-testid="zuschauen">{T.beitreten.zuschauen}</button>
     </div>
   </form>

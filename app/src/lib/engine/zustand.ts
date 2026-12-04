@@ -1,7 +1,11 @@
+Warning: truncated output (original token count: 30896)
+Total output lines: 2677
+
 import { T } from '../texte';
 import { vereinsVorgabeLesen, vorgabeErsetzen, type VereinsVorgabe } from './vereinsvorgabe';
 import { praemieLesen, type Auszahlung } from './praemie';
-import { ALLE_AUFGABEN, ART, HELFER_STANDARD, ID_MUSTER, PAUSE_MAX_MINUTEN, PAUSE_MAX_SPIELER, UST_SAETZE, type Aufgabe, type Autor, type KasseEinstellungen, type NamenFuerZuschauer } from '@shared/protokoll';
+import { kassenZeile } from './kasse';
+import { ALLE_AUFGABEN, ART, hatAufgabe, HELFER_STANDARD, ID_MUSTER, PAUSE_MAX_MINUTEN, PAUSE_MAX_SPIELER, UST_SAETZE, type Aufgabe, type Autor, type KasseEinstellungen, type NamenFuerZuschauer } from '@shared/protokoll';
 import type { LokalesEreignis } from './typen';
 import { abgleichLesen, STANDARD_WERTUNG, wertungLesen, type WertungsEinstellung } from './livepz';
 import { eingabeTauschen, ergebnisGleich, ergebnisWerten, gewinnSaetze, satzFehler } from './ergebnis';
@@ -1371,105 +1375,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         delete k.mannschaften[id];
         break;
       }
-      if (!k.rueckzuege.some((r) => r.teilnehmer === id)) {
-        if (istPlatzModus(k.einst.modus) && k.gestartet.gruppen && !k.gestartet.ko &&
-            vorrundenGruppen(k).every((g) => gruppenTabelleVon(k, g.nr).fertig)) {
-          (k.vorHauptrunde ??= []).push(id);
-        }
-        k.rueckzuege.push({
-          teilnehmer: id,
-          phase: k.gestartet.ko ? 'ko' : 'gruppen',
-          zeit: e.zeit,
-          nr: k.rueckzuege.length,
-        });
-      }
-      statusAktualisieren(k);
-      break;
-    }
-    case ART.teilnehmerZurueck: {
-      if (!nurLeitung()) break;
-      const k = konkurrenz();
-      const id = typeof d.id === 'string' ? d.id : '';
-      if (!k) break;
-      const f = rueckzugZuruecknehmenPruefen(k, id);
-      if (f) {
-        warnen(f);
-        break;
-      }
-      k.vorHauptrunde = k.vorHauptrunde?.filter((x) => x !== id);
-      k.rueckzuege = k.rueckzuege.filter((r) => r.teilnehmer !== id);
-      statusAktualisieren(k);
-      break;
-    }
-    case ART.spielerErsetzt: {
-      if (!nurLeitung()) break;
-      const k = konkurrenz();
-      if (!k) break;
-      const f = ersetzen(z, k, d, e.zeit);
-      if (f) warnen(f);
-      statusAktualisieren(k);
-      break;
-    }
-    case ART.setzliste: {
-      if (!nurLeitung()) break;
-      const k = konkurrenz();
-      if (!k) break;
-      if (begonnen(k)) {
-        warnen('Nach dem Start lässt sich die Setzliste nicht mehr ändern.');
-        break;
-      }
-      if (Array.isArray(d.liste)) {
-        const neu = d.liste.filter((x): x is string => typeof x === 'string' && k.meldungen.includes(x));
-        // Ab 0.24: Neue Setzliste nach der Auslosung (manuelle Setzung) → Auslosung neu
-        if (k.einst.setzung === 'manuell' && (k.auslosungGruppen || k.auslosungKo) && JSON.stringify(neu) !== JSON.stringify(k.setzliste ?? [])) {
-          k.auslosungGruppen = null;
-          k.auslosungKo = null;
-          k.auslosungVerworfen = true;
-        }
-        k.setzliste = neu;
-      }
-      break;
-    }
-
-    case ART.auslosung: {
-      if (!nurLeitung()) break;
-      const k = konkurrenz();
-      if (!k) break;
-      const zufall = typeof d.zufall === 'number' ? d.zufall : 0;
-      if (d.phase === 'gruppen') {
-        if (erstePhase(k) === 'ko' || k.gestartet.gruppen) {
-          warnen('Die Gruppen lassen sich jetzt nicht mehr auslosen.');
-          break;
-        }
-        const g = Array.isArray(d.gruppen) ? d.gruppen : null;
-        const flach = g?.flat() ?? [];
-        if (
-          !g ||
-          !g.every((x) => Array.isArray(x) && x.length >= 1 && x.every((y) => typeof y === 'string')) ||
-          new Set(flach).size !== flach.length ||
-          !flach.every((x) => k.meldungen.includes(x as string))
-        ) {
-          warnen('Ungültige Gruppenauslosung.');
-          break;
-        }
-        if (istRundenModus(k.einst.modus) && g.length !== 1) {
-          warnen('Beim Schweizer System und Kaiserturnier gibt es nur eine Startliste.');
-          break;
-        }
-        k.auslosungGruppen = { zufall, gruppen: g as string[][] };
-        delete k.auslosungVerworfen;
-      } else if (d.phase === 'ko') {
-        if (k.gestartet.ko || (k.einst.modus === 'gruppen_ko' && !k.gestartet.gruppen) || !mitKo(k.einst.modus)) {
-          warnen('Der K.-o.-Baum lässt sich jetzt nicht auslosen.');
-          break;
-        }
-        const p = Array.isArray(d.plaetze) ? d.plaetze : null;
-        const ids = (p ?? []).filter((x): x is string => typeof x === 'string');
-        const groesse = p?.length ?? 0;
-        if (
-          !p ||
-          groesse < 2 ||
-          (groesse & (groesse - 1)) !== 0 ||
+      if (!k.rueckzuege.some((r) => r.te…896 tokens truncated…!== 0 ||
           !p.every((x) => x === null || typeof x === 'string') ||
           new Set(ids).size !== ids.length ||
           !ids.every((x) => k.meldungen.includes(x))
@@ -1650,7 +1556,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       break;
     }
     case ART.stationPause: {
-      if (e.autor?.rolle !== 'helfer' || !aufgaben.includes('aufruf') || z.abgeschlossen) { warnen('Pause nicht zulässig.'); break; }
+      if (e.autor?.rolle !== 'helfer' || !hatAufgabe(aufgaben, 'pause') || z.abgeschlossen) { warnen('Pause nicht zulässig.'); break; }
       const id = Array.isArray(d.spieler) && d.spieler.length === 1 && typeof d.spieler[0] === 'string' ? d.spieler[0] : null;
       const von = Date.parse(e.zeit);
       const bis = typeof d.bis === 'string' ? Date.parse(d.bis) : NaN;
@@ -1666,7 +1572,16 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
     }
     case ART.spielerPause:
     case ART.spielerPauseEnde: {
-      if (!aufgaben.includes('aufruf')) {
+      const spielerId = e.autor?.rolle === 'spieler' ? e.autor.spieler ?? null : null;
+      const idsRoh = Array.isArray(d.spieler) ? d.spieler : [];
+      const eigeneMannschaft = !!spielerId && idsRoh.length > 0 && idsRoh.every((id) => typeof id === 'string'
+        && Object.values(z.konkurrenzen).some((k) => istMannschaft(k)
+          && Object.values(k.mannschaften).some((m) => m.fuehrer === spielerId && m.spieler.includes(id))));
+      if (e.autor?.rolle === 'spieler' && !eigeneMannschaft) {
+        warnen('Pausen trägt die Turnierleitung oder ein Helfer ein.');
+        break;
+      }
+      if (!hatAufgabe(aufgaben, 'pause') && !eigeneMannschaft) {
         warnen('Pausen vergeben die Turnierleitung und Helfer mit der Aufgabe „Spielaufruf“.');
         break;
       }
@@ -1675,11 +1590,8 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         warnen('Keine gültigen Spieler für die Pause.');
         break;
       }
-      // Pausen vergeben Leitung und Helferkennungen – nicht Spieler mit Helferrecht (sonst ließen sich Gegner ausbremsen)
-      if (e.autor?.rolle === 'spieler' && !leitung) {
-        warnen('Pausen trägt die Turnierleitung oder ein Helfer ein.');
-        break;
-      }
+      // Mannschaftsführungen dürfen mit der eigenen PIN ausschließlich die Spieler
+      // ihrer aktuell gemeldeten Mannschaften in Pause schicken oder daraus lösen.
       if (zukunftsZeit(e)) {
         warnen('Die Zeit des Eintrags liegt in der Zukunft.');
         break;
@@ -1765,7 +1677,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         warnen('Spiel nicht gefunden.');
         break;
       }
-      if (!aufgaben.includes('aufruf')) {
+      if (!hatAufgabe(aufgaben, 'tischaufruf')) {
         warnen('Start und Spielende tragen die Turnierleitung und Helfer mit der Aufgabe „Spielaufruf“ ein.');
         break;
       }
@@ -1806,7 +1718,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         break;
       }
       const rolle = e.autor?.rolle ?? (leitung ? 'leitung' : 'zuschauer');
-      if (!aufgaben.includes('aufruf')) {
+      if (!hatAufgabe(aufgaben, 'tischaufruf')) {
         warnen('Spiele aufrufen dürfen die Turnierleitung und Helfer mit der Aufgabe „Spielaufruf“.');
         break;
       }
@@ -2001,7 +1913,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
     }
 
     case ART.teilnehmerEingecheckt: {
-      if (!aufgaben.includes('kasse')) {
+      if (!hatAufgabe(aufgaben, 'checkin')) {
         warnen('Check-in dürfen die Turnierleitung und die Kasse.');
         break;
       }
@@ -2014,7 +1926,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       break;
     }
     case ART.praemieAusgezahlt: {
-      if (!aufgaben.includes('kasse')) {
+      if (!hatAufgabe(aufgaben, 'startgeld')) {
         warnen('Prämien zahlen die Turnierleitung und die Kasse aus.');
         break;
       }
@@ -2038,7 +1950,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       break;
     }
     case ART.konkurrenzCheckin: {
-      if (!aufgaben.includes('kasse')) {
+      if (!hatAufgabe(aufgaben, 'checkin')) {
         warnen('Den Check-in abschließen dürfen die Turnierleitung und die Kasse.');
         break;
       }
@@ -2048,7 +1960,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       break;
     }
     case ART.startgeldGebucht: {
-      if (!aufgaben.includes('kasse')) {
+      if (!hatAufgabe(aufgaben, 'startgeld')) {
         warnen('Startgeld buchen dürfen die Turnierleitung und die Kasse.');
         break;
       }
@@ -2060,11 +1972,15 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         warnen('Buchung ungültig.');
         break;
       }
-      z.buchungen.push({ id, nr: z.buchungen.length + 1, spieler: sp.id, betrag, art, zeit: e.zeit, von: e.autor?.name ?? '', storniert: null });
+      // Zwei Geräte können denselben Zahlungseingang beim Start bestätigen. Beim Nachspielen
+      // zählt für den Startdialog nur der Betrag, der nach den bereits verbuchten Zahlungen offen ist.
+      const buchungsbetrag = d.beimSpielstart === true ? Math.min(betrag, kassenZeile(z, sp.id).offen) : betrag;
+      if (d.beimSpielstart === true && buchungsbetrag <= 0) break;
+      z.buchungen.push({ id, nr: z.buchungen.length + 1, spieler: sp.id, betrag: buchungsbetrag, art, zeit: e.zeit, von: e.autor?.name ?? '', storniert: null });
       break;
     }
     case ART.startgeldStorniert: {
-      if (!aufgaben.includes('kasse')) {
+      if (!hatAufgabe(aufgaben, 'startgeld')) {
         warnen('Stornieren dürfen die Turnierleitung und die Kasse.');
         break;
       }

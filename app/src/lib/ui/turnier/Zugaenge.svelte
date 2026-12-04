@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ALLE_AUFGABEN, HELFER_STANDARD, type Aufgabe, type CodeEintrag, type CodeRolle } from '@shared/protokoll';
+  import { hatAufgabe, HELFER_AUFGABEN, HELFER_STANDARD, type Aufgabe, type CodeEintrag, type CodeRolle } from '@shared/protokoll';
   import { T } from '../../texte';
   import { api } from '../../dienste';
   import { app } from '../../app.svelte';
@@ -30,7 +30,10 @@
   let leitungName = $state('');
   let helferName = $state('');
   let vorlage = $state(0);
+  let neueAufgaben = $state<Aufgabe[]>([...HELFER_AUFGABEN]);
+  const bearbeitbareAufgaben = [...HELFER_AUFGABEN, 'oberschiri'] as const;
   let aufgabenHinweis = $state('');
+  let aufgabenSpeichern = $state(false);
   let ausSpielern = $state(false);
   let spielerSuche = $state('');
   let spielerWahl = $state('');
@@ -138,7 +141,7 @@
       return;
     }
     try {
-      const aufgaben = rolle === 'helfer' ? [...T.aufgaben.vorlagen[vorlage]!.aufgaben] : undefined;
+      const aufgaben = rolle === 'helfer' ? [...neueAufgaben] : undefined;
       const bezug = (rolle === 'leitung' ? 'l-' : 'h-') + kurzId();
       codes = (await api.codesAnlegen(token, id, [{ rolle, bezug, name: n.trim(), ...(aufgaben ? { aufgaben } : {}) }])).codes;
       if (rolle === 'leitung') (leitungName = ''), (leitungMail = '');
@@ -170,18 +173,22 @@
     }
   }
   /** Aufgabe einer Helfer-PIN an- oder abschalten (gilt sofort) */
-  async function aufgabeUmschalten(c: CodeEintrag, a: Aufgabe) {
-    const alt = c.aufgaben ?? [...HELFER_STANDARD];
+  async function aufgabeUmschalten(c: CodeEintrag, a: (typeof bearbeitbareAufgaben)[number]) {
+    if (aufgabenSpeichern) return;
+    const alt = bearbeitbareAufgaben.filter(recht => hatAufgabe(c.aufgaben ?? HELFER_STANDARD, recht));
     const neu = alt.includes(a) ? alt.filter((x) => x !== a) : [...alt, a];
     if (!neu.length) {
       aufgabenHinweis = T.aufgaben.mindestensEine;
       return;
     }
+    aufgabenSpeichern = true;
     try {
-      ersetzen((await api.codeAufgaben(token, id, c.bezug, ALLE_AUFGABEN.filter((x) => neu.includes(x)))).code);
+      ersetzen((await api.codeAufgaben(token, id, c.bezug, neu)).code);
       aufgabenHinweis = T.aufgaben.geaendert;
     } catch (x) {
       melden(x);
+    } finally {
+      aufgabenSpeichern = false;
     }
   }
   async function kopieren(c: string) {
@@ -258,9 +265,12 @@
       {#if c.rolle === 'helfer'}
         <div class="aufgaben" role="group" aria-label={T.aufgaben.titel} data-testid="aufgaben">
           <span class="leise">{T.aufgaben.titel}:</span>
-          {#each ALLE_AUFGABEN as a (a)}
-            {@const an = (c.aufgaben ?? HELFER_STANDARD).includes(a)}
-            <button class="chip" class:aktiv={an} aria-pressed={an} onclick={() => aufgabeUmschalten(c, a)}>{an ? '✓ ' : ''}{T.aufgaben.namen[a]}</button>
+          {#each bearbeitbareAufgaben as a (a)}
+            {@const an = hatAufgabe(c.aufgaben ?? HELFER_STANDARD, a)}
+            <label class="haken"><input type="checkbox" checked={an} disabled={aufgabenSpeichern} onchange={(e) => {
+              e.currentTarget.checked = an;
+              void aufgabeUmschalten(c, a);
+            }} />{T.aufgaben.namen[a]}</label>
           {/each}
         </div>
       {/if}
@@ -321,10 +331,16 @@
       <form class="reihe" onsubmit={(e) => (e.preventDefault(), anlegen('helfer', helferName))}>
         <input class="wachsen" bind:value={helferName} placeholder={T.codes.helferName} aria-label={T.codes.helferName} maxlength="120" autocomplete="off" />
         {#if mailMoeglich}<input class="wachsen" type="email" bind:value={helferMail} placeholder={T.codes.mailOptional} aria-label={T.codes.mailOptionalLabel(T.codes.helfer)} maxlength="254" autocomplete="off" />{/if}
-        <select bind:value={vorlage} aria-label={T.aufgaben.vorlage} data-testid="helfer-vorlage">
+        <select bind:value={vorlage} onchange={() => (neueAufgaben = bearbeitbareAufgaben.filter(recht => hatAufgabe(T.aufgaben.vorlagen[vorlage]!.aufgaben, recht)))} aria-label={T.aufgaben.vorlage} data-testid="helfer-vorlage">
           {#each T.aufgaben.vorlagen as v, i (v.name)}<option value={i}>{v.name}</option>{/each}
         </select>
-        <button type="submit" class="zweit ok" disabled={!helferName.trim()}>{helferMail.trim() && mailMoeglich ? T.codes.anlegenUndMail : T.codes.helferAnlegen}</button>
+        <fieldset class="aufgaben">
+          <legend>{T.aufgaben.titel}</legend>
+          {#each bearbeitbareAufgaben as a (a)}
+            <label class="haken"><input type="checkbox" value={a} bind:group={neueAufgaben} />{T.aufgaben.namen[a]}</label>
+          {/each}
+        </fieldset>
+        <button type="submit" class="zweit ok" disabled={!helferName.trim() || !neueAufgaben.length}>{helferMail.trim() && mailMoeglich ? T.codes.anlegenUndMail : T.codes.helferAnlegen}</button>
       </form>
     {/if}
     {#if helfer.length || spielerHelfer.length}<button class="zweit klein drucken" onclick={() => drucken('helfer')}>{T.codes.drucken}</button>{/if}
@@ -382,8 +398,6 @@
   .mail-stand.fehler { color: var(--rot); }
   .neu-form input[type='email'] { min-width: 12rem; }
   .aufgaben { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
-  .chip { min-height: 44px; border-radius: 999px; padding: 0 12px; background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); font-weight: 600; }
-  .chip.aktiv { background: var(--k-primaer); color: var(--k-primaer-text); border-color: var(--k-primaer); }
   .qr-gross { margin-top: 10px; }
   .drucken { margin-top: 10px; }
   .haken { display: flex; gap: 10px; align-items: center; font-weight: 400; margin: 12px 0 6px; }

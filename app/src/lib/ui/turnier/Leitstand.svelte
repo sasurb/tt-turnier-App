@@ -51,6 +51,8 @@
     turnierId,
     leitung = false,
     kassenRecht = false,
+    darfAufrufen = true,
+    darfPause = true,
     ich = null,
     eintragen,
     oeffnen,
@@ -60,6 +62,8 @@
     turnierId: string;
     leitung?: boolean;
     kassenRecht?: boolean;
+    darfAufrufen?: boolean;
+    darfPause?: boolean;
     /** Spieler mit Helfer-Recht: eigene Spiele ruft die Leitung auf */
     ich?: string | null;
     eintragen: (art: string, d: Record<string, unknown>, opt?: { still?: boolean }) => Promise<unknown>;
@@ -318,7 +322,7 @@
   }
   let startDialogSpiel = $state<Spiel | null>(null);
   async function starten(s: Spiel) {
-    if (startgeldKassiert(z) && fehlendeCheckins(z, s).some((id) => kassenZeile(z, id).offen > 0)) {
+    if (kassenRecht && startgeldKassiert(z) && fehlendeCheckins(z, s).some((id) => kassenZeile(z, id).offen > 0)) {
       startDialogSpiel = s;
       return;
     }
@@ -608,11 +612,11 @@
       {#if titel}{@render titel()}{:else}<span class="titel" aria-hidden="true">{T.leitstand.titel}</span>{/if}
       <Hilfe text={T.leitstand.hilfe} label={T.leitstand.hilfeLabel} />
     </div>
-    <button class="kopf-knopf" aria-expanded={ansicht.liste} aria-controls="ls-liste" aria-label={ansicht.liste ? T.leitstand.listeAusblenden : T.leitstand.listeEinblenden} title={ansicht.liste ? T.leitstand.listeAusblenden : T.leitstand.listeEinblenden} onclick={() => ansichtSetzen({ liste: !ansicht.liste })} data-testid="ls-liste-umschalten">
+    {#if darfAufrufen}<button class="kopf-knopf" aria-expanded={ansicht.liste} aria-controls="ls-liste" aria-label={ansicht.liste ? T.leitstand.listeAusblenden : T.leitstand.listeEinblenden} title={ansicht.liste ? T.leitstand.listeAusblenden : T.leitstand.listeEinblenden} onclick={() => ansichtSetzen({ liste: !ansicht.liste })} data-testid="ls-liste-umschalten">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"></path><circle cx="4.5" cy="6" r="1.4"></circle><circle cx="4.5" cy="12" r="1.4"></circle><circle cx="4.5" cy="18" r="1.4"></circle></svg>
       <!-- ab 0.23 kurz, damit der Balken mit dem Turniernamen in eine Zeile passt -->
       {T.leitstand.spielerliste}
-    </button>
+    </button>{/if}
     <div class="kopf-rechts">
       {#if leitung}
         <div class="auto">
@@ -627,7 +631,7 @@
         <button type="button" class="kopf-knopf" aria-label={z.tagEnde ? 'Nächsten Turniertag starten' : 'Turniertag beenden'} title={z.tagEnde ? 'Nächsten Turniertag starten' : 'Turniertag beenden'} onclick={turniertagUmschalten} disabled={!z.tagEnde && laufend.length > 0}>
           {z.tagEnde ? 'Tag starten' : 'Tag beenden'}
         </button>
-      {:else if geraet.automatisch}
+      {:else if darfAufrufen && geraet.automatisch}
         <span class="marke-auto">{T.leitstand.automatik}: {T.leitstand.automatikAn}</span>
       {/if}
       <div class="zahnrad-ort" bind:this={menueOrt}>
@@ -708,10 +712,10 @@
   </section>
 
   <div class="flaeche" class:rechts={ansicht.seite === 'rechts'}>
-    {#if ansicht.liste}
+    {#if ansicht.liste || !darfAufrufen}
       <aside class="liste" id="ls-liste" aria-label={T.leitstand.spielerliste} data-testid="ls-spielerliste">
         <div class="liste-inhalt">
-          {#if !ich}
+          {#if darfPause && !ich}
             <div class="pause-kopf">
               <div class="pause-zeile">
                 <h3>{T.leitstand.pause}<Hilfe text={T.leitstand.pauseHilfe} /></h3>
@@ -792,7 +796,7 @@
                       </ul>
                     {/if}
                   {/if}
-                  {#if pause && !ich}
+                  {#if darfPause && pause && !ich}
                     <button class="x" aria-label={T.leitstand.pauseEndeVon(spielerName(z.spieler[id]))} title={T.leitstand.pauseEndeVon(spielerName(z.spieler[id]))} onclick={() => pauseBeenden([id], spielerName(z.spieler[id]))}>×</button>
                   {/if}
                 </li>
@@ -813,7 +817,7 @@
       </aside>
     {/if}
 
-    <div class="mitte">
+    {#if darfAufrufen}<div class="mitte">
       <div class="betrieb-raster" data-testid="ls-betrieb">
       <section class="tische-karte" aria-label={T.leitstand.tische}>
         <div class="reihe">
@@ -1075,7 +1079,7 @@
         {/if}
       </section>
       </div>
-    </div>
+    </div>{/if}
   </div>
 </section>
 
@@ -1309,6 +1313,12 @@
   button.ende { background: #15803d; border-color: #15803d; }
   button.ende:hover { background: #166534; }
   .kachel button.zweit { background: #fff; color: #0f172a; border: 2px solid #94a3b8; }
+  @container (min-width: 17rem) {
+    .k-inhalt { flex-direction: row; align-items: center; gap: 8px; }
+    .namen { flex: 1 1 58%; }
+    .knoepfe { flex: 0 1 42%; }
+    .knoepfe button { padding-inline: 4px; font-size: .78rem; }
+  }
 
   /* Offene Spiele: mehrere Spalten je Konkurrenz, je nach Breite */
   .hinweis-zeile { gap: 2px; }

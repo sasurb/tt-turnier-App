@@ -212,11 +212,14 @@ test('Online-Anmeldung, Warteliste, Übernahme, Kasse mit Quittung, Helfer mit A
   const helfer = page.getByTestId('zugaenge-helfer');
   await helfer.locator('summary').click();
   await helfer.getByLabel('Name des Helfers').fill('Eva Kasse');
+  const neueAufgaben = helfer.locator('fieldset').getByRole('checkbox', { checked: true });
+  await expect(neueAufgaben).toHaveCount(5);
   await helfer.getByTestId('helfer-vorlage').selectOption({ label: 'Kasse (Check-in und Startgeld)' });
   await helfer.getByRole('button', { name: 'Helfer hinzufügen' }).click();
   const eva = helfer.locator('li', { hasText: 'Eva Kasse' });
-  await expect(eva.getByTestId('aufgaben').getByRole('button', { name: '✓ Kasse & Check-in' })).toBeVisible();
-  await expect(eva.getByTestId('aufgaben').getByRole('button', { name: 'Ergebnisse', exact: true })).toBeVisible();
+  await expect(eva.getByTestId('aufgaben').getByRole('checkbox', { name: 'Kasse (Startgeld)' })).toBeChecked();
+  await expect(eva.getByTestId('aufgaben').getByRole('checkbox', { name: 'Check-in' })).toBeChecked();
+  await expect(eva.getByTestId('aufgaben').getByRole('checkbox', { name: 'Ergebnisse', exact: true })).not.toBeChecked();
   const evaCode = (await eva.getByTestId('code').innerText()).replace(/\s/g, '');
   await layoutPruefen(page, helfer);
   await bild(page, '96-helfer-aufgaben');
@@ -236,6 +239,27 @@ test('Online-Anmeldung, Warteliste, Übernahme, Kasse mit Quittung, Helfer mit A
   await expect(cemZeile.getByTestId('checkin')).toHaveText('✓ Da');
   await expect(h.getByTestId('kasse-checkin')).toContainText('2 von 2');
   await bild(h, '97-helfer-kasse');
+  // Check-in allein: Anwesenheit bleibt bedienbar, Buchung und Kassenbeträge verschwinden.
+  await eva.getByTestId('aufgaben').getByRole('checkbox', { name: 'Kasse (Startgeld)' }).click();
+  await expect(eva.getByTestId('aufgaben').getByRole('checkbox', { name: 'Kasse (Startgeld)' })).not.toBeChecked();
+  await h.reload();
+  await reiterOeffnen(h, 'Check-in');
+  await expect(cemZeile.getByTestId('checkin')).toHaveText('✓ Da');
+  await expect(h.getByTestId('kassieren')).toHaveCount(0);
+  await expect(h.getByTestId('kasse-betraege')).toHaveCount(0);
+  await cemZeile.getByTestId('checkin').click();
+  await expect(cemZeile.getByTestId('checkin')).not.toHaveText('✓ Da');
+  await cemZeile.getByTestId('checkin').click();
+  await expect(cemZeile.getByTestId('checkin')).toHaveText('✓ Da');
+  const aufgaben = eva.getByTestId('aufgaben');
+  await aufgaben.getByRole('checkbox', { name: 'Pausen erfassen' }).click();
+  await expect(aufgaben.getByRole('checkbox', { name: 'Pausen erfassen' })).toBeChecked();
+  await aufgaben.getByRole('checkbox', { name: 'Check-in' }).click();
+  await expect(aufgaben.getByRole('checkbox', { name: 'Check-in' })).not.toBeChecked();
+  await h.reload();
+  await reiterOeffnen(h, 'Leitstand');
+  await expect(h.getByTestId('ls-pause')).toBeVisible();
+  await expect(h.getByTestId('ls-betrieb')).toHaveCount(0);
   await k2.close();
 
   // Spieler Cem: Aufruf aufs Handy, sobald sein Spiel an den Tisch kommt

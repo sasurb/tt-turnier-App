@@ -4,6 +4,7 @@ import { Baukasten, HELFER, LEITUNG, saetze } from './test/baukasten';
 import { anstehendeSpiele, automatischeAufrufe, beendeteSpiele, ergebnisFehlt, letztesSpielEnde, tische, wartezeiten } from './abfragen';
 import { kuerzelVon, kuerzelVorschlag, type Spiel } from './modell';
 import { tischAnzeige } from './tischanzeige';
+import { kassenZeile } from './kasse';
 import { zeitplan } from './zeitplan';
 import { berechnen, inPause, spielerVon } from './zustand';
 import { rueckgaengigPruefen } from './verlauf';
@@ -122,6 +123,23 @@ describe('0.19 Leitstand: Start und Spielende (Spielzettel)', () => {
     t.e(ART.spielZettelZurueck, { konkurrenz: 'k', spiel: s.id }, { rolle: 'spieler', name: 'c', spieler: 'c' });
     expect(t.z.konkurrenzen.k!.spiele[s.id]!.tisch).toBe(1);
   });
+});
+
+it('Zwei Geräte bestätigen das Startgeld beim Spielstart, der offene Betrag wird nur einmal gebucht', () => {
+  const t = new Baukasten(START);
+  t.e(ART.turnierDaten, { tische: 1, startgeldKassieren: true }, LEITUNG);
+  for (const id of ['a', 'b']) t.spieler(id);
+  t.konkurrenz('k', { modus: 'jgj', startgeld: 800 }, ['a', 'b']);
+  t.auslosen('k');
+  t.starten('k', 'gruppen');
+  expect(kassenZeile(t.z, 'a').offen).toBe(800);
+  const spiel = spielVon(t, 'k', 'a', 'b');
+  t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: spiel.id, tisch: 1 }, LEITUNG);
+  t.e(ART.startgeldGebucht, { id: 'geb1', spieler: 'a', betrag: 800, art: 'bar', beimSpielstart: true }, LEITUNG);
+  t.e(ART.spielGestartet, { konkurrenz: 'k', spiel: spiel.id }, LEITUNG);
+  t.e(ART.startgeldGebucht, { id: 'geb2', spieler: 'a', betrag: 800, art: 'bar', beimSpielstart: true }, LEITUNG);
+  expect(kassenZeile(t.z, 'a')).toMatchObject({ da: true, offen: 0, bezahlt: 800 });
+  expect(t.z.buchungen.map(b => b.id)).toEqual(['geb1']);
 });
 
 describe('0.19 Leitstand: Pause', () => {

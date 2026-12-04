@@ -608,6 +608,10 @@ public final class KernTest {
         String a2 = spielerToken(z, tid, leit, "a2");
         String b1 = spielerToken(z, tid, leit, "b1");
         String spiel = "g0-m-aaaa-m-bbbb";
+        a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-pause-eigen", "spieler.pause", Json.obj("spieler", liste("a2"), "bis", "2027-01-15T10:10:00Z")))), a1, q("turnier", tid), false);
+        pruefe(a.s == 200 && a.l("angenommen").size() == 1, "Mannschaftsführung mit eigener PIN pausiert einen Spieler des eigenen Teams");
+        a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-pause-fremd", "spieler.pause", Json.obj("spieler", liste("b1"), "bis", "2027-01-15T10:10:00Z")))), a1, q("turnier", tid), false);
+        pruefe(a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 1, "Mannschaftsführung kann Spieler eines fremden Teams nicht pausieren");
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-0000006", "mannschaft.aufgestellt", Json.obj("konkurrenz", "m", "spiel", spiel, "mannschaft", "m-aaaa", "gegner", "m-bbbb", "einzel", liste("a1", "a2"))))), a2, q("turnier", tid), false);
         pruefe(abgelehnt(a, "ungueltig"), "Spieler ohne Führung: Aufstellung abgelehnt");
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-0000016", "mannschaft.aufgestellt", Json.obj("konkurrenz", "m", "spiel", spiel, "mannschaft", "m-aaaa", "gegner", "m-bbbb", "einzel", liste())))), a1, q("turnier", tid), false);
@@ -736,6 +740,24 @@ public final class KernTest {
         pruefe(a.s == 200 && a.l("angenommen").isEmpty(), "Leitstand: Spielerkennung ohne Helferrecht abgelehnt");
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("k-0000109", "tisch.konkurrenz", Json.obj("tisch", 1L, "konkurrenz", "k")))), leit, q("turnier", tid), false);
         pruefe(a.s == 200 && a.l("angenommen").size() == 1, "Leitstand: Leitung ordnet Tisch zu");
+        a = rufe(z, "POST", "codes.anlegen", Json.obj("turnier", tid, "eintraege", liste(
+            Json.obj("rolle", "helfer", "bezug", "h-checkin", "name", "Empfang", "aufgaben", liste("checkin")))), leit);
+        String checkinCode = null;
+        for (Object eintrag : a.l("codes")) {
+            Map<String, Object> e = Json.alsObjekt(eintrag);
+            if ("h-checkin".equals(e.get("bezug"))) checkinCode = (String)e.get("code");
+        }
+        String checkin = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", checkinCode), null).t("token");
+        a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(
+            ev("k-0000300", "teilnehmer.eingecheckt", Json.obj("spieler", "sp1", "da", true)),
+            ev("k-0000301", "startgeld.gebucht", Json.obj("id", "b3001", "spieler", "sp1", "betrag", 100L, "art", "bar")),
+            ev("k-0000302", "spieler.pause_ende", Json.obj("spieler", liste("sp1"))))), checkin, q("turnier", tid), false);
+        pruefe(a.s == 200 && a.l("angenommen").size() == 1 && a.l("abgelehnt").size() == 2, "Einzelrecht Check-in: keine Buchung und keine Pause");
+        a = rufe(z, "GET", "events", null, checkin, q("turnier", tid), false);
+        String sichtbar = Json.schreiben(a.g("ereignisse"));
+        pruefe(sichtbar.contains("teilnehmer.eingecheckt") && !sichtbar.contains("startgeld.gebucht") && !sichtbar.contains("DE89370400440532013000"),
+            "Einzelrecht Check-in: keine Bankdaten oder Buchungen");
+
         Map<String, Object> vor = ev("k-0000110", "spieler.pause", Json.obj("spieler", liste("sp1"), "bis", "2099-01-01T01:00:00Z"));
         vor.put("zeit", Instant.now().plusSeconds(3600).toString());
         Map<String, Object> ohneZone = ev("k-0000111", "spiel.gestartet", Json.obj("konkurrenz", "k", "spiel", "x"));

@@ -46,12 +46,24 @@ export interface Autor {
  * - oberschiri: Ergebnisse eintragen, Anfechtungen/Konflikte entscheiden, Ergebnisse zurücksetzen (Oberschiedsrichter)
  * Spieler-PINs mit Helfer-Recht haben immer HELFER_STANDARD.
  */
-export type Aufgabe = 'ergebnisse' | 'aufruf' | 'kasse' | 'oberschiri';
-export const ALLE_AUFGABEN: readonly Aufgabe[] = ['ergebnisse', 'aufruf', 'kasse', 'oberschiri'];
+export type Aufgabe = 'ergebnisse' | 'tischaufruf' | 'startgeld' | 'checkin' | 'pause' | 'oberschiri' | 'aufruf' | 'kasse';
+export const HELFER_AUFGABEN = ['startgeld', 'checkin', 'tischaufruf', 'ergebnisse', 'pause'] as const;
+export const ALLE_AUFGABEN: readonly Aufgabe[] = [...HELFER_AUFGABEN, 'oberschiri', 'aufruf', 'kasse'];
 export const HELFER_STANDARD: readonly Aufgabe[] = ['ergebnisse', 'aufruf'];
+
+/** Alte PINs und Ereignisse behalten die bis dahin gemeinsam vergebenen Rechte. */
+export function hatAufgabe(aufgaben: readonly Aufgabe[], aufgabe: Aufgabe): boolean {
+  return aufgaben.includes(aufgabe)
+    || ((aufgabe === 'tischaufruf' || aufgabe === 'pause') && aufgaben.includes('aufruf'))
+    || ((aufgabe === 'startgeld' || aufgabe === 'checkin') && aufgaben.includes('kasse'));
+}
 /** Ereignis-Arten je Aufgabe (Server-Whitelist und Prüfung in der Engine) */
 export const ARTEN_JE_AUFGABE: Record<Aufgabe, readonly string[]> = {
   ergebnisse: ['spiel.ergebnis', 'mannschaft.aufgestellt'],
+  tischaufruf: ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck'],
+  startgeld: ['startgeld.gebucht', 'startgeld.storniert', 'praemie.ausgezahlt'],
+  checkin: ['teilnehmer.eingecheckt', 'konkurrenz.checkin'],
+  pause: ['spieler.pause', 'spieler.pause_ende'],
   aufruf: ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende'],
   kasse: ['startgeld.gebucht', 'startgeld.storniert', 'teilnehmer.eingecheckt', 'konkurrenz.checkin', 'praemie.ausgezahlt'],
   oberschiri: ['spiel.ergebnis', 'spiel.entschieden', 'spiel.zurueckgesetzt', 'mannschaft.aufgestellt'],
@@ -888,8 +900,9 @@ export const ART = {
   spielZettelZurueck: 'spiel.zettel_zurueck',
   spielFortgesetzt: 'spiel.fortgesetzt',
   /**
-   * Ab 0.19: Spieler in Pause schicken (Daten: { spieler: [IDs, ≤ 200], bis: ISO-Zeit, höchstens 120 Minuten nach
-   * dem Eintrag }). Bis dahin ruft niemand ihre Spiele auf (Engine). Rechte wie spiel.gestartet, nicht für sich selbst.
+   * Spieler in Pause schicken (Daten: { spieler: [IDs, ≤ 200], bis: ISO-Zeit, höchstens 120 Minuten nach
+   * dem Eintrag }). Leitung/Helfer benötigen Pausenrecht. Mannschaftsführungen dürfen nur Spieler ihrer eigenen
+   * gemeldeten Mannschaften verwalten. Bis dahin ruft niemand ihre Spiele auf (Engine).
    */
   spielerPause: 'spieler.pause',
   /** Ab 0.19: Pause vorzeitig beenden (Daten: { spieler: [IDs] }) */

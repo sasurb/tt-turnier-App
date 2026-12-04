@@ -51,7 +51,7 @@
       for (const x of zahlungen) {
         if (!auswahl[x.spieler]) continue;
         const gebucht = await eintragen(ART.startgeldGebucht, {
-          id: kurzId(), spieler: x.spieler, betrag: x.offen, art: 'bar',
+          id: kurzId(), spieler: x.spieler, betrag: x.offen, art: 'bar', beimSpielstart: true,
         });
         if (gebucht === false) throw new Error('Zahlung konnte nicht gespeichert werden. Das Spiel wurde nicht gestartet.');
       }

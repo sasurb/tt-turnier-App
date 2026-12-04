@@ -316,7 +316,7 @@
 
   let startDialogSpiel = $state<Spiel | null>(null);
   async function starten(s: Spiel) {
-    if (startgeldKassiert(z) && fehlendeCheckins(z, s).some((id) => kassenZeile(z, id).offen > 0)) {
+    if (kassenRecht && startgeldKassiert(z) && fehlendeCheckins(z, s).some((id) => kassenZeile(z, id).offen > 0)) {
       startDialogSpiel = s;
       return;
     }

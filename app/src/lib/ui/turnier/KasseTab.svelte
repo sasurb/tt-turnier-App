@@ -24,8 +24,10 @@
     turnierId,
     leitung,
     pinToken = null,
+    darfCheckin = true,
+    darfZahlung = true,
     eintragen,
-  }: { z: TurnierZustand; turnierId: string; leitung: boolean; pinToken?: string | null; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown> } = $props();
+  }: { z: TurnierZustand; turnierId: string; leitung: boolean; pinToken?: string | null; darfCheckin?: boolean; darfZahlung?: boolean; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown> } = $props();
 
   let suche = $state('');
   let filter = $state<'alle' | 'fehlt' | 'offen' | 'da'>('alle');
@@ -75,7 +77,7 @@
   const liste = $derived(kassenListeAlphabetisch(z));
   const summe = $derived(kassenSumme(z));
   /** Ab 0.25: Kassieren, Beträge, Quittungen und Siegprämien nur, wenn „Startgeld kassieren“ an ist und es ein Startgeld gibt */
-  const mitStartgeld = $derived(startgeldKassiert(z));
+  const mitStartgeld = $derived(darfZahlung && startgeldKassiert(z));
   const gefiltert = $derived(
     liste.filter((x) => {
       const q = suche.trim().toLowerCase();
@@ -165,7 +167,7 @@
         for (const sid of spieler) {
           if (z.checkin[sid] !== true) await eintragen(ART.teilnehmerEingecheckt, { spieler: sid, da: true });
           const offen = kassenZeile(z, sid).offen;
-          if (offen > 0) await eintragen(ART.startgeldGebucht, { id: kurzId(), spieler: sid, betrag: offen, art: 'bar' });
+          if (mitStartgeld && offen > 0) await eintragen(ART.startgeldGebucht, { id: kurzId(), spieler: sid, betrag: offen, art: 'bar' });
         }
       });
       hinweis = T.checkin.gebucht(name);
@@ -213,7 +215,7 @@
   <div class="titel-zeile">
     <h2>{mitStartgeld ? T.kasse.titel : T.kasse.titelCheckin}<Hilfe text={mitStartgeld ? T.kasse.hilfe : T.kasse.hilfeCheckin} /></h2>
     <div class="titel-knoepfe">
-      <a class="knopf zweit" href={linkZu(`druck/${turnierId}/kasse`)} data-testid="kasse-druck">{mitStartgeld ? T.kasse.kassenliste : T.kasse.checkinListe}</a>
+      {#if darfZahlung}<a class="knopf zweit" href={linkZu(`druck/${turnierId}/kasse`)} data-testid="kasse-druck">{mitStartgeld ? T.kasse.kassenliste : T.kasse.checkinListe}</a>{/if}
       {#if leitung}
         <span class="streichen"><button class="gefahr" onclick={streichen} data-testid="kasse-streichen">{T.kasse.streichen}</button><Hilfe text={T.kasse.streichenHilfe} /></span>
       {/if}
@@ -228,7 +230,7 @@
   {/if}
 </section>
 
-{#if (z.checkinPflicht && offeneKonkurrenzen.length) || mannschaften.length}
+{#if darfCheckin && ((z.checkinPflicht && offeneKonkurrenzen.length) || mannschaften.length)}
 <div class="neben raster-pc">
 {#if z.checkinPflicht && offeneKonkurrenzen.length}
   <section class="karte" data-testid="checkin-konkurrenzen">
@@ -246,7 +248,7 @@
     <ul class="liste">
       {#each mannschaften as { k, m } (`${k.id}|${m.id}`)}
         {@const a = mannschaftAnwesend(z, k, m.id)}
-        {@const offen = offenFuer(m.spieler)}
+        {@const offen = mitStartgeld ? offenFuer(m.spieler) : 0}
         <li class="reihe">
           <span class="wachsen"><strong>{m.name}</strong> <span class="leise">· {k.einst.name}</span><br /><span class="leise" class:warn={a.da < a.min}>{T.checkin.mannschaftStand(a.da, m.spieler.length)}{a.da < a.min ? ` – ${T.mannschaft.unterbesetzt(a.da, a.min)}` : ''}</span></span>
           {#if a.da < m.spieler.length || offen > 0}
@@ -302,7 +304,8 @@
     {#each spalte as x (x.spieler)}
       <li class="zeile" class:da={x.da}>
         <div class="oben">
-          <button class="checkin" class:an={x.da} aria-pressed={x.da} onclick={() => checkin(x)} data-testid="checkin">{x.da ? `✓ ${T.kasse.da}` : T.kasse.nichtDa}</button>
+          {#if darfCheckin}<button class="checkin" class:an={x.da} aria-pressed={x.da} onclick={() => checkin(x)} data-testid="checkin">{x.da ? `✓ ${T.kasse.da}` : T.kasse.nichtDa}</button>
+          {:else}<span class="marke">{x.da ? T.kasse.da : T.kasse.nichtDa}</span>{/if}
           <div class="wachsen name">
             <strong>{x.sortName}</strong>
             {#if x.verein}<span class="leise"> · {x.verein}</span>{/if}
