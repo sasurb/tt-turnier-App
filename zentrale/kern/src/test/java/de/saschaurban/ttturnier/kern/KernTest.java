@@ -97,6 +97,7 @@ public final class KernTest {
         Zentrale.ohneWarten = true;
         json();
         gptOnlineAdresse();
+        pinMigration();
         protokoll();
         ergebnisfrist();
         etappe9();
@@ -109,6 +110,27 @@ public final class KernTest {
         System.out.println();
         System.out.println(anzahl + " Prüfungen, " + fehler + " Fehler");
         System.exit(fehler == 0 ? 0 : 1);
+    }
+
+    /** Gespeicherte achtstellige Zugangscodes werden beim Start einmalig erneuert. */
+    static void pinMigration() throws Exception {
+        Path verzeichnis = neuerOrdner();
+        Speicher daten = new Speicher(verzeichnis);
+        Speicher.Turnier alt = new Speicher.Turnier("PINTEST1", Json.obj("id", "PINTEST1", "name", "Pin-Test"));
+        alt.codes.add(Json.obj("rolle", "leitung", "bezug", "l1", "name", "Leitung", "code", "58392174", "gesperrt", false, "angelegt", 1L));
+        alt.codes.add(Json.obj("rolle", "spieler", "bezug", "sp1", "name", "Anna", "code", "73910482", "gesperrt", false, "angelegt", 1L));
+        daten.turnierAnlegen(alt);
+        Zentrale z = new Zentrale(daten, new PlattformJvm(null), new Online(2000), () -> uhr);
+        Speicher.Turnier neu = daten.ladeTurniere().get("PINTEST1");
+        String pinLeitung = (String) neu.codes.get(0).get("code");
+        String pinSpielerin = (String) neu.codes.get(1).get("code");
+        pruefe(Zentrale.codeGueltig(pinLeitung) && Zentrale.codeGueltig(pinSpielerin)
+            && !pinLeitung.equals(pinSpielerin) && !"58392174".equals(pinLeitung) && !"73910482".equals(pinSpielerin),
+            "PIN-Migration: vierstellige, unterschiedliche PINs für alte Zugänge");
+        Zentrale zweiteInstanz = new Zentrale(daten, new PlattformJvm(null), new Online(2000), () -> uhr);
+        Speicher.Turnier unveraendert = daten.ladeTurniere().get("PINTEST1");
+        pruefe(pinLeitung.equals(unveraendert.codes.get(0).get("code")) && pinSpielerin.equals(unveraendert.codes.get(1).get("code")),
+            "PIN-Migration: Wiederanlauf verändert die neuen PINs nicht");
     }
 
     static void gptOnlineAdresse() throws Exception {
