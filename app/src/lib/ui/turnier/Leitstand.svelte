@@ -184,6 +184,31 @@
   /* ---------- Spielerliste ---------- */
   let suche = $state('');
   let filter = $state<string | null>(null);
+  let verfuegbarSpieler = $state<string | null>(null);
+  let verfuegbarWert = $state('');
+  function lokaleZeit(ms: number): string {
+    const d = new Date(ms);
+    return new Date(ms - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  }
+  function verfuegbarOeffnen(id: string) {
+    verfuegbarSpieler = id;
+    verfuegbarWert = lokaleZeit(z.verfuegbarAb[id] ? Date.parse(z.verfuegbarAb[id]!) : Date.now() + 60 * 60_000);
+  }
+  async function verfuegbarSpeichern(id: string, ab: string | null) {
+    const t = ab === null ? null : Date.parse(ab);
+    if (t !== null && (!Number.isFinite(t) || t <= Date.now() || t > Date.now() + 7 * 86400_000)) {
+      melden('Wähle einen Zeitpunkt innerhalb der nächsten sieben Tage.');
+      return;
+    }
+    const ok = await senden(ART.spielerVerfuegbarAb, { spieler: id, ab: t === null ? null : new Date(t).toISOString() });
+    if (ok) verfuegbarSpieler = null;
+  }
+  function hatGeplanteSpiele(id: string): boolean {
+    return alleSpiele(z).some((s) => {
+      const k = z.konkurrenzen[s.konkurrenz]!;
+      return (s.tisch !== null || !!s.plan?.zeit) && [...spielerVon(k, s.a), ...spielerVon(k, s.b)].includes(id) && s.status === 'offen';
+    });
+  }
   let auswahl = $state<Record<string, boolean>>({});
   const listeSpieler = $derived(z.spielerReihe.filter((id) => z.spieler[id] && !z.spieler[id]!.begleitung));
   const kategorien = $derived(kategorienVon(lk, listeSpieler));
@@ -442,6 +467,10 @@
     if (a.pausiert.length) {
       const id = a.pausiert[0]!;
       return { text: T.leitstand.grundPause(kurz(id), uhrzeitText(Date.parse(z.pausen[id]!))), art: 'pause' };
+    }
+    if (a.nichtVerfuegbar.length) {
+      const id = a.nichtVerfuegbar[0]!;
+      return { text: 'Nicht verfügbar bis ' + uhrzeitText(Date.parse(z.verfuegbarAb[id]!)) + ': ' + kurz(id), art: 'hinweis' };
     }
     if (a.wartetAuf.length) {
       const id = a.wartetAuf[0]!;
@@ -754,6 +783,8 @@
                       <span class="sp-meta">{#if verein.kurz}<span class="sp-verein" style:--vereinsfarbe={verein.farbe} title={verein.name}>{verein.kurz}</span>{/if}{[lk.gruppen.get(id)?.kurz, z.spieler[id]!.klasse].filter(Boolean).join(' · ')}</span>
                       {#if sp}
                         <span class="chip" class:lauf={!!sp.gestartet} class:auf={!sp.gestartet}>{sp.gestartet ? T.leitstand.chipSpielt(sp.tisch!) : T.leitstand.chipAufgerufen(sp.tisch!)}</span>
+                      {:else if z.verfuegbarAb[id] && Date.parse(z.verfuegbarAb[id]!) > jetzt}
+                        <span class="chip pause" data-testid="ls-bis-verfuegbar">Nicht verfügbar bis {uhrzeitText(Date.parse(z.verfuegbarAb[id]!))}</span>
                       {:else if pause}
                         <span class="chip pause">{T.leitstand.chipPause(uhrzeitText(Date.parse(z.pausen[id]!)), Math.max(1, Math.ceil((Date.parse(z.pausen[id]!) - jetzt) / 60_000)))}</span>
                       {:else if w !== undefined && laengsteWartezeiten.has(id)}
@@ -761,6 +792,24 @@
                       {/if}
                     </span>
                   </label>
+                  {#if id !== ich}
+                    <button class="zweit klein" type="button" aria-label="Verfügbarkeit von {spielerName(z.spieler[id])} planen" title="Uhrzeit planen, ab der der Spieler wieder für Spielaufrufe verfügbar ist" onclick={() => verfuegbarOeffnen(id)} data-testid="ls-verfuegbarkeit">◷</button>
+                    {#if verfuegbarSpieler === id}
+                      <div class="verfuegbar-form" data-testid="ls-verfuegbarkeit-form">
+                        <label for={'verfuegbar-' + id}>Nicht verfügbar bis</label>
+                        <input id={'verfuegbar-' + id} type="datetime-local" bind:value={verfuegbarWert} />
+                        {#if hatGeplanteSpiele(id)}
+                          <p class="meldung info">Achtung: Bereits geplante oder aufgerufene Spiele bleiben bestehen. Prüfe die bestehenden Termine und Tische.</p>
+                        {/if}
+                        <p class="leise klein">Die Automatik berücksichtigt die Verfügbarkeit; einzelne Spiele werden nicht umgeplant.</p>
+                        <div class="reihe">
+                          <button type="button" class="ok klein" onclick={() => verfuegbarSpeichern(id, verfuegbarWert)}>Speichern</button>
+                          {#if z.verfuegbarAb[id]}<button type="button" class="zweit klein" onclick={() => verfuegbarSpeichern(id, null)}>Verfügbarkeit freigeben</button>{/if}
+                          <button type="button" class="zweit klein neutral" onclick={() => (verfuegbarSpieler = null)}>Abbrechen</button>
+                        </div>
+                      </div>
+                    {/if}
+                  {/if}
                   {#if leitung && ersetzbareKonkurrenzen(id).length}
                     <button class="zweit klein" type="button" aria-label="Spieler ersetzen: {kurz(id)}" onclick={() => (ersatzSpieler = ersatzSpieler === id ? null : id)}>Spieler ersetzen</button>
                     {#if ersatzSpieler === id}
@@ -1079,6 +1128,8 @@
 {/if}
 
 <style>
+  .verfuegbar-form { flex-basis: 100%; width: 100%; padding: 10px 12px; border: 1px solid var(--linie); border-radius: 8px; background: var(--grund); }
+  .verfuegbar-form input { width: min(100%, 20rem); }
   .sp-verein { margin-inline-end: .4em; border-bottom: 2px solid var(--vereinsfarbe); }
   .fortschritt { padding: clamp(12px, 2vw, 22px); background: var(--grund); border-bottom: 1px solid var(--linie); }
   .fortschrittsbalken { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; margin-bottom: 14px; align-items: center; }
