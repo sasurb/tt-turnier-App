@@ -3,7 +3,7 @@
   import { ART } from '@shared/protokoll';
   import { spielNummer } from '../../engine/abfragen';
   import { T } from '../../texte';
-  import { anstehendeSpiele, beschaeftigt, freierTisch, name, rundeVon, tischeNachPlan, tische, verliererAmTisch } from '../../engine/abfragen';
+  import { anstehendeSpiele, beschaeftigt, fehlendeCheckins, freierTisch, name, rundeVon, tischeNachPlan, tische, verliererAmTisch } from '../../engine/abfragen';
   import { autoNochAmTisch, autoSchreiben, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { spielerName, uhrzeitText, type Spiel } from '../../engine/modell';
   import { gelernteSatzMinuten, zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
@@ -337,6 +337,7 @@
           <span class="zustaende">
             {#if s && a.hinweis === 'strittig'}<span class="marke strittig">{T.tische.strittig}</span>
             {:else if s && a.hinweis === 'zu_bestaetigen'}<span class="marke offen">{T.tische.zuBestaetigen}</span>{/if}
+            {#if s && darfAufrufen && fehlendeCheckins(z, s).length}<span class="marke warn" data-testid="tisch-ohne-checkin" title="Anwesenheit wird erst beim Spielstart bestätigt.">Ohne Check-in: {namen(fehlendeCheckins(z, s))}</span>{/if}
             {#if a.zustand === 'gesperrt'}<span class="marke">{T.tische.gesperrt}</span>
             {:else if a.zustand === 'frei'}<span class="marke frei">{T.tische.frei}</span>
             {:else if a.aufgerufen}<span class="marke aufgerufen">{T.tische.aufgerufen}</span>
@@ -454,7 +455,7 @@
           <div class="wachsen">
             <strong>{name(z, a.spiel.a)} – {name(z, a.spiel.b)}</strong>
             <div class="leise klein">
-              {ort(a.spiel)}{a.wartetAuf.length ? ` · ${T.tische.wartetAuf(namen(a.wartetAuf))}` : ''}{a.inPause.length ? ` · ${T.tische.inPause(namen(a.inPause))}` : ''}{a.ab ? ` · ${T.tische.ab(a.ab)}` : ''}
+              {ort(a.spiel)}{darfAufrufen && fehlendeCheckins(z, a.spiel).length ? ` · Ohne Check-in: ${namen(fehlendeCheckins(z, a.spiel))}` : ''}{a.wartetAuf.length ? ` · ${T.tische.wartetAuf(namen(a.wartetAuf))}` : ''}{a.inPause.length ? ` · ${T.tische.inPause(namen(a.inPause))}` : ''}{a.ab ? ` · ${T.tische.ab(a.ab)}` : ''}
               {#if a.spiel.plan?.tisch} · <span class="geplant">{T.spiele.tisch(a.spiel.plan.tisch)}</span>{/if}
               {#if geschaetzt && !geschaetzt.laeuft} · <span class="geplant">{T.spiele.ca(uhrzeitText(geschaetzt.start))}</span>{/if}
             </div>
