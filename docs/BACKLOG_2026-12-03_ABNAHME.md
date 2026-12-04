@@ -112,3 +112,44 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung. Die gemein
 - „Station beenden“ öffnet verpflichtend ein Popup mit Kennung eines berechtigten Helfers oder der Turnierleitung und „Abbrechen“. Nur nach erfolgreicher Autorisierung Sitzung beenden und Fenster schließen (Browser-Fallback wie oben). Bei Abbruch, falscher oder unberechtigter Kennung bleibt Kiosk offen. Bestehende Stationsrechte serverseitig prüfen.
 
 **Zusätzliche Abnahmefälle:** Smartphone, Tablet, Desktop: Abstände, 30 Tasten, Umschalten 0/29/30/59, keine numerische Tastatur, gültige und ungültige Satzstände; Satz 1 speichern ohne Kennung, anderes Spiel bearbeiten, zurückkehren und auf zweitem Gerät fortsetzen; endgültige Beendigung erst mit gültiger Freigabe. Einzel und Doppel mit beiden Seiten als erster Bestätiger; fremder Spieler, zwei Spieler desselben Doppels, identische Kennung zweimal und eigener Helfer allein ablehnen; berechtigter außenstehender Helfer/Leitung allein sowie beteiligter Helfer mit Gegner oder anderem berechtigten Helfer/Leitung akzeptieren; zweiten Eingabebereich und Beschriftungen kontrollieren. Station beenden (jeweils Spielfeld UND Pausenraum): Abbrechen, falsche Kennung, Spieler ohne Rechte, berechtigter Helfer/Leitung, kein verbleibender Stationszugriff. Testturnier und Ergebnisse dokumentieren.
+
+## Zusatzpaket 10 – Praxisfeedback iPad, Check-in und Leitstand (03.12.2026)
+
+Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgenommen.** Ergänzt die Pakete 1–3, 6 und 7; bestehende Anforderungen und Tests bleiben gültig.
+
+### 10.1 – Vollständiger Offline-Einzelgerätebetrieb (Ergänzung Offline-Downloads)
+- Realer Nutzertest am iPad: Offline-Neuanlage nicht möglich. Turnier online angelegt, WLAN abgeschaltet, Auslosung und erste Spiele offline durchgeführt; nach Wiederverbindung wurden Ergebnisse auf den Server übertragen und waren online einsehbar. Das bestätigt diesen konkreten Ablauf, nicht sämtliche Offline-Funktionen.
+- Installierte Web-App soll auch ohne Netz ein neues, vollständig lokal gespeichertes Turnier anlegen und durchführen können, ohne Serveranmeldung vorauszusetzen. Eindeutige Auswahl/Status des lokalen Modus, keine stillschweigende Umschaltung eines bestehenden Online-Turniers. Offline-Neuanlage, erneuter App-Start, Auslosung, Ergebnisse, lokale Sicherung und Wiederherstellung auf echtem iPad prüfen. Eine spätere optionale Online-Übernahme muss getrennt und konfliktfrei geprüft werden; lokale Daten nicht verlieren. Bereits funktionierende Online-Turnier-Synchronisation regressionsprüfen.
+
+### 10.2 – Spielerpool und Konkurrenzen (Pakete 1/3/7)
+- Bei der Übernahme aus dem Spielerpool, sofern Konkurrenzen existieren, Dropdown mit Mehrfachauswahl der Konkurrenzen anzeigen. Ausgewählte Spieler direkt in alle ausgewählten, zulässigen Konkurrenzen melden. Ohne Auswahl reine Übernahme weiterhin ermöglichen; bei fehlenden Konkurrenzen kein leeres Dropdown. Bestehende Regeln für Doppel, Mannschaften, Mehrfachmeldungen, Eignung und Dubletten beachten; keine unbemerkten Teilmeldungen.
+- Im Abschnitt „Konkurrenzen“ den Bereich zum Anlegen neuer Konkurrenzen einklappbar machen. Standardmäßig geöffnet, solange keine Konkurrenz existiert; standardmäßig geschlossen, sobald Konkurrenzen existieren, damit die Spielermeldung im Vordergrund steht. Manuelles Öffnen/Schließen jederzeit möglich; keine Meldedaten verlieren.
+
+### 10.3 – Touch-Tischzuweisung (Pakete 6/7)
+- Nutzerfehler auf echtem iPad: Spiele lassen sich weder im Leitstand noch unter „Tische“ auf Tische ziehen. Beide Ansichten mit Touch/Pointer-Eingabe funktionsfähig machen; bestehende Mausbedienung erhalten. Scrollen und Ziehen dürfen sich nicht gegenseitig blockieren. Zusätzlich vorhandene direkte Tischwahl als zugängliche Alternative erhalten. Reale iPadOS-WebKit-/Touch-Prüfung in Hoch-/Querformat, freie/belegte Tische, Abbruch, Konflikte, keine doppelten Zuweisungen.
+
+### 10.4 – Check-in und Spielaufruf (Pakete 3/6)
+- Tischautomatik vergibt nur Spiele, deren beteiligte Spieler sämtlich eingecheckt sind (Einzel, Doppel, Mannschaftsteilspiele nach tatsächlicher Beteiligung). Nicht eingecheckte Spieler in Leitstand, Spielübersicht und Tischansicht sichtbar markieren. Auch bei mehreren Geräten und Offline-Replay dieselbe Regel anwenden.
+- Turnierleitung darf auch nicht eingecheckte Spieler manuell aufrufen und einem Tisch zuweisen. Erst beim tatsächlichen Spielstart die beteiligten, bisher nicht eingecheckten Spieler automatisch einchecken; nicht schon beim Planen, Zuweisen oder Aufrufen. Bereits vorhandenen Check-in nicht überschreiben, Startgeld nicht als bezahlt fingieren. Info-i/aufrufbarer Infokasten erklärt Ausnahme und automatische Anwesenheit.
+- Abnahme: fehlender Check-in auf einer/beiden Seiten verhindert Automatik; manuelle Zuweisung und Aufruf möglich; Start setzt Check-in einmalig, Abbruch vor Start nicht. Bestehende Pausen-, Verfügbarkeits- und Berechtigungsregeln bleiben gültig.
+
+### 10.5 – Schiedsrichter bei Tischzuweisung (Pakete 6/7)
+- Bei Tischzuweisung unter „Tische“ Helfer zusätzlich zu allen vorhandenen Optionen anbieten (z. B. ohne Schiedsrichter, verfügbarer Spieler). Dieselbe Auswahl auch bei Zuweisung im Leitstand bereitstellen; gemeinsame Fachlogik und Auswahlkomponente bevorzugen.
+- Wenn ein Spieler als Schiedsrichter gewählt werden soll, den Verlierer der vorherigen Partie am betreffenden Tisch vorrangig vorschlagen, sofern er weder spielt noch aufgerufen ist und sonstige Verfügbarkeitsregeln erfüllt. Bei Doppel/Mannschaft, mehreren geeigneten Verlierern oder keinem geeigneten Kandidaten vorhandene Auswahlregeln erhalten; nicht ungefragt mehrere Personen verpflichten. Vorschlag bleibt änderbar.
+- Abnahme: Helfer auswählbar, bestehende Optionen unverändert, Verlierer bei Eignung zuerst, bei laufendem/aufgerufenem Spiel kein Vorschlag, identische Auswahl im Leitstand und unter Tische, keine Doppelbelegung durch Parallelzugriffe.
+
+### 10.6 – Spielerbezogene Planung im Leitstand (Paket 7)
+- Zusätzlich zur bestehenden Spielplanung je Spieler einen Button mit Uhrensymbol und verständlichem Tooltip/Touch-Hinweis anbieten. Spielerbezogenen Planungsablauf mit vorausgewähltem Spieler öffnen. Konkrete Planungswirkung (z. B. Zeitfenster/Verfügbarkeit oder gezielte Planung seiner Spiele) vor fachlicher Umsetzung mit Nutzeranforderung abgleichen; keine unbeabsichtigte Änderung bestehender Spieltermine. Konflikte sichtbar machen, bestehende Planung erhalten.
+
+### 10.7 – Darstellung (Paket 7)
+- Ständig sichtbaren Fußbereich „Darstellung“ entfernen; automatische Anpassung an System/Display beibehalten. Bestehende responsive Darstellung, Kontrast, Zugänglichkeit und Systemwechsel prüfen. Keine sonstigen Fußbereichsinhalte entfernen.
+
+### 10.8 – Öffentliche Online-Anmeldung (Paket 2)
+- Bereits erfassten Punkt nicht doppelt anlegen: öffentliche Online-Anmeldung mit Freigabe je Konkurrenz und zentral unter „Zugänge“, separatem Anmeldelink und bestehenden Anmelderegeln weiterführen und abnehmen. Noch nicht freigegeben. Nicht mit dem Online-Login eines Leitungskontos oder Offline-Neuanlage verwechseln.
+
+### 10.9 – Bedienungsblocker nach Beamer-/TV-Vollbildanzeige (Priorität hoch)
+- Nutzerbericht Desktop: Im Browserfenster auf rechtem Monitor reagieren Automatik-Schalter, Einstellungszahnrad, Spielerpool, „Meine Turniere“ und Einträge des geöffneten Namens-Dropdowns nicht auf Mausklick. Verschieben desselben Tabs in eine andere Browserinstanz auf dem linken Monitor stellt Bedienbarkeit wieder her. Zuvor war im problematischen Browser die Vollbildanzeige für Beamer/TV geöffnet. Zusammenhang vermutet, Ursache unbestätigt; Monitor allein nicht als Ursache festlegen.
+- Reproduktion: Chrome/Windows mit zwei Monitoren, Live-/Beameransicht öffnen, Vollbild betreten/verlassen, zur Turnierleitung zurückkehren, Tab/Fenster verschieben; auch Fensterwechsel, unterschiedliche Skalierung, Escape/F11, Popups und Klicks/Touch/Tastatur prüfen. DOM-Overlay, Pointer-Events, Dialog/Backdrop, Fokus-/Fullscreen-Zustand, Listener/Cleanup, Browser-/Fensterzustand und ggf. Hardwarebeschleunigung als Hypothesen untersuchen. Nicht ohne Reproduktion eine Ursache behaupten.
+- Abnahme: sämtliche genannten Steuerelemente nach Live-Ansicht und Vollbildwechsel auf beiden Monitoren zuverlässig bedienbar, ohne Browserwechsel; keine Regression der Beameransicht oder normalen Navigation. Reale Mehrmonitorprüfung zusätzlich zu automatisierten Browserprüfungen.
+
+**Abnahme und Veröffentlichung:** Neue Anforderungen in bestehende Entwurfs-PR-Arbeit einordnen; keine Freigabe, kein Merge auf main und kein produktiver Upload allein durch diesen Backlog-Eintrag. iPadOS- und Mehrmonitor-Praxisprüfungen explizit dokumentieren.
