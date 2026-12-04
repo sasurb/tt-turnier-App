@@ -50,7 +50,7 @@
 
   function mitKennung(e: SubmitEvent) {
     e.preventDefault();
-    if (!turnier || eigene.length !== 8) return;
+    if (!turnier || eigene.length !== 4) return;
     gehe(`c/${turnier.id}/${eigene}`);
   }
   function zuschauen() {
