@@ -41,6 +41,17 @@ test('Offline-Web-App kann ein neues Einzelgerät-Turnier anlegen und nach Wiede
   await expect(page.getByRole('radio', { name: /Nur dieses Gerät/ })).toBeChecked();
   await expect(page.getByRole('radio', { name: /Mehrere Geräte \(online\)/ })).toBeDisabled();
   await expect(page.getByTestId('lokal-offline-hinweis')).toContainText('nicht automatisch');
+
+  // Auch wenn das Netz mitten im Formular zurückkommt, bleibt die lokale Wahl bestehen.
+  await page.unroute(endpunkt);
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect(page.getByTestId('offline')).toBeHidden();
+  await expect(page.getByRole('radio', { name: /Nur dieses Gerät/ })).toBeChecked();
+  await expect(page.getByTestId('lokal-offline-hinweis')).toBeVisible();
+  await page.route(endpunkt, (route) => route.abort('internetdisconnected'));
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect(page.getByTestId('offline')).toBeVisible();
+
   await page.getByLabel('Name des Turniers').fill('Offline-Pokal');
   await page.getByRole('button', { name: 'Turnier anlegen' }).click();
   await expect(page.getByRole('heading', { name: 'Offline-Pokal' })).toBeVisible();
