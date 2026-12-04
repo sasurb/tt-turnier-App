@@ -488,11 +488,13 @@ public final class KernTest {
         rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("d-0000007", "turnier.wiedereroeffnet", Json.obj()))), leitB, q("turnier", tid), false);
 
         System.out.println("Zugriffsschutz");
-        for (int i = 0; i < 30; i++) rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "99999999"), null);
-        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "99999998"), null);
-        pruefe(a.s == 429, "falsche Kennungen nach 30 Fehlversuchen gebremst");
+        for (int i = 0; i < 30; i++) rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "9999"), null);
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "9999"), null);
+        pruefe(a.s == 429, "falsche vierstellige PINs nach sechs Fehlversuchen gebremst");
         a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung), null);
-        pruefe(a.s == 200, "richtige Kennung trotz Bremse angenommen (Hallen-WLAN)");
+        pruefe(a.s == 200, "richtige PIN trotz Bremse angenommen (Hallen-WLAN)");
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "9999"), null);
+        pruefe(a.s == 429, "richtige PIN setzt Fehlversuchslimit nicht zurück");
         for (int i = 0; i < 30; i++) rufe(z, "GET", "turnier", null, null, q("id", String.valueOf(20000000 + i)), false);
         a = rufe(z, "GET", "turnier", null, null, q("id", "20000099"), false);
         pruefe(a.s == 429, "Durchprobieren von Turnierkennungen wird gebremst");
