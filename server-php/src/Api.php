@@ -1169,7 +1169,8 @@ final class Api
             }
             throw new ApiFehler('falsche_zugangsdaten', 'Diese PIN passt nicht zu diesem Turnier.');
         }
-        $this->versucheLoeschen($schluessel);
+        // Ein korrekter PIN-Aufruf darf die Fehlversuchs-Bremse nicht zurücksetzen:
+        // sonst könnte ein Angreifer mit einer einzigen bekannten PIN fortwährend raten.
         if ($station === 'spieler') return ['spieler' => (string)$c['bezug']];
         if ($station === 'beenden') return ['ok' => true];
         if ($station === 'oeffnen') return ['token' => $token, 'turnier' => $t['id'], 'modus' => $modus,
