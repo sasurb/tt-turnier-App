@@ -13,13 +13,13 @@ Basis: main f186119493454f5e0bbb6f08e432946df3eba8c3. Veröffentlichung erst nac
 
 ### Weiterentwicklung und Prüfung
 
-Status: **Teilweise getestet**. Der Entwurfs-PR [#27](https://github.com/sasurb/tt-turnier-App/pull/27) bleibt die Grundlage. Die Freigabe zur Veröffentlichung steht aus.
+Status: **Teilweise getestet**. Der Pull Request [#27](https://github.com/sasurb/tt-turnier-App/pull/27) bleibt die Grundlage. Die Freigabe zur Veröffentlichung steht aus.
 
 - Vereinsvorgaben werden im jeweiligen Leitungskonto gespeichert. Ein neues Gerät erhält sie beim Laden der Kontovorgaben. Änderungen ohne Netz bleiben dem Konto zugeordnet und gehen bei wiederhergestellter Verbindung an die Zentrale bzw. den PHP-Server. Bisherige lokale Vorgaben bleiben als Vorschlag verfügbar.
 - Im Turnier verwenden Teilnehmerliste, kompakte Spielerliste und Tischdarstellung die synchronisierten Vorgaben. Bei gleichzeitig vergebenen gleichen Kürzeln bleibt die Farbe des jeweiligen Vereins erhalten. Die Darstellung vergibt das Kürzel alphabetisch an einen Verein und bildet für den anderen ein eindeutiges Kürzel.
 - Feldvergleich: Spielerpool und Turnier verwenden dasselbe Formular für Vorname, Nachname, Verein, Kürzel, Farbe, TTR, geschätzte Einstufung, Leistungsklasse, Geschlecht und Jahrgang. Im Pool stehen alle Datenfelder zur Verfügung. Beim Turnier gelten die gewählten Teilnehmerangaben, damit bereits gespeicherte Turniere ihre bisherige Datenerfassung behalten. Der Jahrgang bleibt dort wählbar. Im Turnier kann der Spieler zusätzlich im Pool gespeichert und für Konkurrenzen gemeldet werden.
 - Die öffentliche Einzelanmeldung verwendet die persönliche Skala des anlegenden Leitungskontos. Wenn dieses Konto keine Skala gespeichert hat, greift die bisherige Spartenskala. Bewusst gespeicherte Standardwerte gelten als persönliche Entscheidung. Diese Zuordnung verhindert, dass die öffentliche Einstufung von der jeweils zuletzt beteiligten Leitung abhängt. Bereits gespeicherte Konkurrenzgrenzen bleiben bei Skalenänderungen erhalten.
-- Betroffen sind `app/src/lib/klassen.svelte.ts`, die Vereinsdarstellung und Spielerformulare, die öffentliche Einstufung, `shared/protokoll.ts`, PHP `Api.php` und `Anmeldung.php` sowie Java `Zentrale.java`. Die Tests liegen in `e2e/tests/backlog-paket1.spec.ts`, `app/src/lib/spielerliste.test.ts`, `server-php/tests/ApiTest.php` und `KernTest.java`. Die Commits zum Arbeitspaket stehen im Entwurfs-PR.
+- Betroffen sind `app/src/lib/klassen.svelte.ts`, die Vereinsdarstellung und Spielerformulare, die öffentliche Einstufung, `shared/protokoll.ts`, PHP `Api.php` und `Anmeldung.php` sowie Java `Zentrale.java`. Die Tests liegen in `e2e/tests/backlog-paket1.spec.ts`, `app/src/lib/spielerliste.test.ts`, `server-php/tests/ApiTest.php` und `KernTest.java`. Die Commits zum Arbeitspaket stehen im Pull Request.
 - Lokale Prüfung mit isoliertem PHP/SQLite-Server und Chromium: Serienanlage, Vereinswechsel, Fokus und gespeicherte Werte, anderes Gerät mit neuem Turnier, Offline-Erfassung und Abgleich, persönliche Skala in zwei getrennten Browserkontexten. Alle sechs Fälle (zwei Abläufe je Handy, Tablet und PC) bestanden. Die gezielten Regressionen für Wertung, Mailversand, Leitstand und Kasse bestanden in einem separaten Lauf auf denselben drei Formaten. Ein erster lokaler Maillauf scheiterte am vom Testserver abweichenden Ordner für Testmails. Mit übereinstimmendem Verzeichnis war der Lauf erfolgreich.
 - PHP/SQLite: 659 Prüfungen bestanden, einschließlich Kontotrennung und öffentlicher Skala. Java mit PHP-Abgleich: 217 Prüfungen bestanden. Typprüfung ohne Warnungen und 351 App-Tests erfolgreich, zwei reguläre Integrationsprüfungen im Standardlauf übersprungen.
 - GitHub-Ausgangsläufe für `15386eb`: [PR](https://github.com/sasurb/tt-turnier-App/actions/runs/47114048708), [Push](https://github.com/sasurb/tt-turnier-App/actions/runs/47114062848). [Windows](https://github.com/sasurb/tt-turnier-App/actions/runs/47114062847) und [Android](https://github.com/sasurb/tt-turnier-App/actions/runs/47114062979) waren für den Ausgangscommit erfolgreich. Für den Folgecommit die [aktuellen Actions](https://github.com/sasurb/tt-turnier-App/actions) prüfen.
@@ -91,7 +91,7 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 - Fünf Vorlagen stehen in der Druckansicht zur Auswahl: klassischer Vereinsrahmen, Schläger und Ball, Tisch in Draufsicht, Ballwechsel und Siegerpodest. Das ausgewählte Motiv erscheint sofort auf der konkreten Urkunde mit Turnier, Namen, Konkurrenz und Platzierung. Die Auswahl bleibt je Gerät und Turnier gespeichert.
 - In der PDF-Prüfung wurde ein vorhandener Fehler gefunden: Die Druckregel für Teilnahme-Kennungen verbarg auch andere Druckansichten. Die Regel gilt nun nur bei einer angezeigten Kennungsliste.
 - `druck.ts`, `DruckAnsicht.svelte`, `UrkundenMotiv.svelte` und `Zugaenge.svelte` enthalten die Änderung. `e2e/tests/etappe7.spec.ts` prüft alle Vorlagen mit demselben Endstand in Chromium auf Handy, Tablet und PC. Alle drei Abläufe bestanden. Fünf erzeugte PDFs enthalten je vier A4-Seiten mit Turnier-, Konkurrenz- und Platzierungsdaten. Vorschau und PDF-Ausgaben werden im CI-Artefakt der Oberflächenprüfung gesichert.
-- Abnahme mit besonders langen Namen und Doppeln sowie WebKit stehen noch aus.
+- Die fünf Vorlagen wurden zusätzlich mit langen Doppelnamen geprüft. Die Vorschau bestand auf Handy, Tablet und PC. Die fünf Desktop-PDFs haben je zwei A4-Seiten und enthalten nach Textprüfung alle vier Namen, Turniername sowie Platz 1 und 2. WebKit steht als eigenständige Druckprüfung aus.
 
 ## Zusatzpaket 9 – Geschützte Eingabestationen
 
@@ -196,6 +196,26 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 - Die ausdrückliche Freigabe zur Veröffentlichung der fertigen Anwendung liegt vor. Der Abnahmestatus ist weiterhin offen. Die fehlenden Rollenfälle der Stationsfreigabe, differenzierte Helferrechte und die Frist- und Widerrufsabläufe für optionale E-Mail-Adressen sind vor Veröffentlichung zu vervollständigen. Reale iPad-PWA- und Mehrmonitor-Tests sind noch nicht belegt.
 
 - Aktueller lokaler Prüfstand: App-Typprüfung und Build sowie 363 Unit-Tests (zwei Integrationsfälle im Standardlauf übersprungen). PHP/SQLite mit und ohne Maildienst: 677 Prüfungen bestanden. Java mit PHP-Abgleich: 221 Prüfungen bestanden.
-- Sechs Leitstandfälle auf Handy, Tablet und PC bestanden nach Korrektur der Testreihenfolge. Der frühere Lauf hatte nach einem Seitenwechsel auf dem Handy die ausgeblendete Spielerliste vorausgesetzt. Tische, öffentliche Anmeldung und Einzelmeldung ohne E-Mail: sechs Browserfälle bestanden. Die neue Dreier-Gruppenmeldung ohne Mail wird separat geprüft.
+- Sechs Leitstandfälle auf Handy, Tablet und PC bestanden nach Korrektur der Testreihenfolge. Der frühere Lauf hatte nach einem Seitenwechsel auf dem Handy die ausgeblendete Spielerliste vorausgesetzt. Tische, öffentliche Anmeldung und Einzelmeldung ohne E-Mail: sechs Browserfälle bestanden. Die Dreier-Gruppenmeldung und die Einzelmeldung wurden zusätzlich auf einem PHP-Testserver ohne eingerichteten Mailversand in allen drei Formaten bestätigt.
 - Die Tischkarte konnte am Handy durch gleichzeitig angezeigte Check-in- und Aufrufhinweise über die Bildschirmbreite hinausragen. Die Meldungen umbrechen jetzt. Anschließend bestand der V-010-Tischtest auf allen drei Formaten.
 - Die iPad-PWA und Mehrmonitor-Vollbildprüfung benötigen die realen Geräte. Der lokale Chromium-Lauf ersetzt diese Tests nicht. Der vollständige GitHub-Lauf des neuen Entwicklungsstands bleibt Teil der weiteren Abnahme.
+
+- Ursache des gescheiterten 128-Spieler-Tests auf dem Smartphone war die Lage des langen Ergebnisdialogs am unteren Rand des mobilen Browserfensters. Der Dialog ist dort jetzt oben verankert und scrollt in sich. Im Wiederholungslauf bestanden die Ergebniseingabe für 128 Spieler in 32 Gruppen und der Urkundentest für lange Doppelnamen auf Handy, Tablet und PC.
+- [GitHub-Abnahme 47314945346](https://github.com/sasurb/tt-turnier-App/actions/runs/47314945346) für `8a2d6ba`: App, PHP 8.1 und 8.3, Java und der Zwei-Geräte-Abgleich bestanden. [Windows](https://github.com/sasurb/tt-turnier-App/actions/runs/47314945270) und [Android](https://github.com/sasurb/tt-turnier-App/actions/runs/47314945348) bestanden für diesen Stand. Der Browserjob lief bei der letzten Prüfung noch. Folgecommits haben eigene Läufe.
+
+### Offene Abnahme vor dem Strato-Upload
+
+| Paket | Verbleibende Arbeit |
+| --- | --- |
+| 1 | Alte Turnierdaten und vollständige Browser-Matrix zum aktuellen Stand erneut prüfen. |
+| 2 | WebKit-Durchlauf und lokale Ansicht ohne Online-Berechtigung im aktuellen Stand bestätigen. |
+| 3 | Helferrechte in fünf getrennten Aufgaben. Mannschaftsleitung mit eigener PIN darf ausschließlich die eigenen Spieler zur Pause melden. Startgeldprüfung für zwei gleichzeitig arbeitende Geräte. |
+| 4 | Alle Rollenfälle zur Herkunft und zu widersprüchlichen Meldungen im aktuellen Stand prüfen. |
+| 5 | Mannschaftsfortsetzung und reale Fortsetzungs- und Ersatzfälle bei belegtem Tisch sowie Doppel abnehmen. |
+| 6 | Zwölf Wartende, Doppelpriorität und Tageswechsel im vollständigen Browserablauf abnehmen. |
+| 7 | Separater WebKit-/Laptop-Durchlauf mit Konfliktanzeige. |
+| 8 | WebKit-Druck der fünf Vorlagen abnehmen. |
+| 9 | Helfer- und Leitungs-PIN zur endgültigen Freigabe mit serverseitiger Prüfung der tatsächlichen Spielbeteiligung. Einzel-/Doppelmatrix und konkurrierende Eingaben vervollständigen. |
+| 10 | Gemeinsame Schiedsrichterauswahl, echte iPad-PWA und Mehrmonitor-Vollbildprüfung. |
+| 11 | Turnierbezogene Einwilligung, Zeitpunkt und Textversion, 28-Tage-Frist ab tatsächlichem Ende, Widerruf sowie Löschung aus Versandlisten. |
+| 12 | Aktuellen Gesamtstand mit Bestandsmigration, Sitzungsentzug, PIN-Neuausgabe und Offline-Abgleich abnehmen. |

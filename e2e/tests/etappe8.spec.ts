@@ -217,7 +217,11 @@ test('Lasttest: 128 Spieler in 32 Gruppen bleiben bedienbar', async ({ page }) =
   await page.getByTestId('spiel').first().click();
   const dlg = page.getByRole('dialog');
   for (const sz of [1, 2, 3]) {
-    await dlg.getByTestId(`satz-${sz}`).getByRole('radio').first().click();
+    const gewinner = dlg.getByTestId(`satz-${sz}`).getByRole('radio').first();
+    // Wie bei der Bedienung per Touch zum nächsten Satz im langen Dialog scrollen.
+    await gewinner.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await gewinner.click();
+    await expect(gewinner).toHaveAttribute('aria-checked', 'true');
     await dlg.getByLabel(`Punkte des Verlierers Satz ${sz}`).fill('7');
   }
   await dlg.getByRole('button', { name: 'Ergebnis speichern' }).click();

@@ -291,6 +291,66 @@ test('Einzelgerät: K.-o.-Baum, Urkunden und Endstand drucken, Live-Anzeige im z
   expect(csv.split('\r\n').filter((z) => z.startsWith('Pokal;'))).toHaveLength(4);
 });
 
+test('Urkunden: langnamige Doppel passen in alle fünf Vorlagen', async ({ page }) => {
+  await page.route(/api\/index\.php/, r => r.abort());
+  await page.goto('./');
+  await page.getByTestId('neues-turnier').click();
+  await page.getByLabel('Name des Turniers').fill('Doppelpokal mit langen Namen');
+  await page.getByLabel(/^Dein Name/).fill('Testleitung');
+  await page.getByRole('button', { name: 'Turnier anlegen' }).click();
+  await page.getByRole('button', { name: '+ Neuer Teilnehmer' }).click();
+  for (const [vorname, nachname] of [
+    ['Alexandra-Margarethe', 'von der Elmshorner Schlossallee'],
+    ['Christopher-Matthias', 'Winterfeldt-Neuenschwander'],
+    ['Annemarie-Sophia', 'Westergaard-Lindenstrauch'],
+    ['Maximilian-Johannes', 'Bergmann-Sommerfeld'],
+  ]) {
+    await page.getByLabel('Vorname').fill(vorname!);
+    await page.getByLabel('Nachname').fill(nachname!);
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await expect(page.getByText(`${vorname} ${nachname} ✓`)).toBeVisible();
+  }
+  await reiterOeffnen(page, 'Konkurrenzen');
+  await page.getByLabel('Name', { exact: true }).fill('Doppel');
+  await page.getByRole('radio', { name: 'Doppel', exact: true }).check();
+  await page.getByRole('radio', { name: /^K\.-o\.-System/ }).check();
+  await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
+  await page.getByRole('button', { name: /zufällig zu Paaren/ }).click();
+  await page.getByRole('button', { name: 'Auslosen' }).click();
+  page.once('dialog', d => void d.accept());
+  await page.getByTestId('starten').click();
+  await reiterOeffnen(page, 'Spiele');
+  await page.locator('[data-testid="spiel"]:not(.fertig):not(:disabled)').first().click();
+  const dialog = page.getByRole('dialog');
+  for (const sz of [1, 2, 3]) {
+    const gewinner = dialog.getByTestId(`satz-${sz}`).getByRole('radio').first();
+    await gewinner.press('Space');
+    await expect(gewinner).toHaveAttribute('aria-checked', 'true');
+    await dialog.getByLabel(`Punkte des Verlierers Satz ${sz}`).fill('7');
+  }
+  await dialog.getByRole('button', { name: 'Ergebnis speichern' }).press('Enter');
+  await expect(dialog).toBeHidden();
+
+  await reiterOeffnen(page, 'Drucken');
+  await page.getByRole('link', { name: /^Urkunden/ }).click();
+  const urkunden = page.getByTestId('druck-dokument').locator('.urkunde');
+  await expect(urkunden).toHaveCount(2);
+  const vorlage = page.getByLabel('Urkundenvorlage');
+  for (const motiv of ['klassisch', 'schlaeger', 'tisch', 'ballwechsel', 'podium']) {
+    await vorlage.selectOption(motiv);
+    await expect(urkunden.first()).toHaveAttribute('data-vorlage', motiv);
+    await expect(urkunden.first().locator('.name')).toContainText(' / ');
+    expect((await urkunden.allTextContents()).join(' ')).toContain('Winterfeldt-Neuenschwander');
+    for (const u of await urkunden.all()) {
+      expect(await u.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    }
+    if (test.info().project.name === 'pc') {
+      const pdf = await page.pdf({ path: `bilder/pc/backlog8-doppel-${motiv}.pdf`, preferCSSPageSize: true, printBackground: true });
+      expect(pdf.byteLength).toBeGreaterThan(8_000);
+    }
+  }
+});
+
 test('F-030: Ein Offline-Ergebnis bleibt bei erneuter Anmeldung mit derselben Kennung', async ({ page, browser }, info) => {
   await page.goto('./#/anmelden');
   await page.getByLabel('E-Mail').fill(ADMIN.email);

@@ -493,6 +493,11 @@
 
 <style>
   dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     width: min(34rem, 100vw);
     max-height: 100dvh;
     border: 0;
@@ -504,7 +509,7 @@
   }
   dialog::backdrop { background: rgb(0 0 0 / 45%); }
   @media (max-width: 600px) {
-    dialog { margin: auto 0 0; width: 100vw; max-width: 100vw; border-radius: var(--radius) var(--radius) 0 0; padding-bottom: calc(var(--abstand) + env(safe-area-inset-bottom)); }
+    dialog { inset: 0 0 auto; margin: 0; width: 100vw; max-width: 100vw; border-radius: 0 0 var(--radius) var(--radius); padding-bottom: calc(var(--abstand) + env(safe-area-inset-bottom)); }
   }
   .kopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
   .kopf h2 { margin: 0; overflow-wrap: anywhere; }
