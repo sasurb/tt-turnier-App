@@ -199,8 +199,12 @@
           r = {...partie, nummer:gespeichert.length+1, satz:einzelSatz};
         } else {
           const [a,b]=await Promise.all([api.stationPruefen(akt.token,code),api.stationPruefen(akt.token,code2)]);
-          if(a.spieler===b.spieler||!spielerVon(k,s.a).includes(a.spieler)||!spielerVon(k,s.b).includes(b.spieler))throw new Error('Die PINs passen nicht zu den beiden Spielseiten.');
-          r = {...partie, codeA:code, codeB:code2, ergebnis:eingabe};
+          const direkt = spielerVon(k,s.a).includes(a.spieler) && spielerVon(k,s.b).includes(b.spieler);
+          const vertauscht = spielerVon(k,s.a).includes(b.spieler) && spielerVon(k,s.b).includes(a.spieler);
+          if(a.spieler===b.spieler||(!direkt&&!vertauscht))throw new Error('Die PINs gehören nicht zu beiden Spielseiten.');
+          // Spieler dürfen ihre PINs unabhängig von der linken/rechten Spielseite eingeben.
+          // An den Server gehen sie wieder in der Reihenfolge des Spielplans.
+          r = {...partie, codeA:direkt?code:code2, codeB:direkt?code2:code, ergebnis:eingabe};
         }
       }
       const antwort=await api.stationMelden(akt.token,r);
@@ -378,8 +382,8 @@
           {#if wertung?.ok}<p class="meldung info">{aufgabe ? "Wertung nach Aufgabe" : "Satzstand"}: {wertung.ergebnis.satzA} : {wertung.ergebnis.satzB}</p>{:else if wertung}<p class="leise">{wertung.fehler}</p>{/if}
           {#if wertung?.ok}
           <div class="paar">
-            <label>PIN linke Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
-            <label>PIN rechte Spielseite <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+            <label>Spieler-PIN 1 (Reihenfolge beliebig) <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
+            <label>Spieler-PIN 2 (Reihenfolge beliebig) <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
           </div>
           {/if}
           {#if !aufgabe && !wertung?.ok}
