@@ -98,17 +98,22 @@
     if (vorgabe && turnierVorgaben.some(v => vereinSchluessel(v.verein) !== vereinSchluessel(vorgabe.verein) && v.kurz === vorgabe.kurz)) {
       fehler = 'Dieses Vereinskürzel ist im Turnier bereits vergeben.'; return;
     }
+    // Während einer asynchronen Speicherung kann bereits die nächste Person eingetippt
+    // werden. Deren Eingaben dürfen beim Abschluss des alten Vorgangs nicht verschwinden.
+    const gespeicherteEingabe = JSON.stringify(d);
+    const serienVerein = gleicherVerein;
     sendet = true;
     fehler = '';
     try {
-      await speichern(daten, mitPool && inPool, neu && gleicherVerein, vorgabe ?? undefined);
+      await speichern(daten, mitPool && inPool, neu && serienVerein, vorgabe ?? undefined);
       if (vorgabe) await vereinsVorgabeMerken(vorgabe);
       if (angaben.includes('klasse')) klassenMerken(daten.klasse);
       vereinMerken(daten.verein);
-      if (neu) {
-        // Felder leeren; mit Häkchen „gleicher Verein“ bleibt der Verein stehen
-        d = leer(gleicherVerein ? daten.verein : '');
-        if (!gleicherVerein) eigeneVorgabe = null;
+      if (neu && JSON.stringify(d) === gespeicherteEingabe) {
+        // Nur den gerade gespeicherten Entwurf zurücksetzen. Bereits begonnene
+        // Eingaben für die nächste Person bleiben unverändert.
+        d = leer(serienVerein ? daten.verein : '');
+        if (!serienVerein) eigeneVorgabe = null;
         else if (vorgabe) eigeneVorgabe = vorgabe;
         erstesFeld?.focus();
       }
