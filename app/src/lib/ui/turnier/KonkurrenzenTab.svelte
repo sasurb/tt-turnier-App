@@ -24,6 +24,7 @@
   let assistent = $state(false);
   // Bei vorhandenen Konkurrenzen die Anlage standardmäßig einklappen.
   // Die Entscheidung bleibt danach während der Ansicht manuell änderbar.
+  // svelte-ignore state_referenced_locally
   let formularOffen = $state(z.konkurrenzReihe.length === 0);
   // Vorgabe aus dem Startassistenten (Leistungsklassen des Turniers)
   // svelte-ignore state_referenced_locally
