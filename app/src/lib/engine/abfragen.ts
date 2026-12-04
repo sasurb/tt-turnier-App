@@ -25,7 +25,7 @@ import { ergebnisText } from './ergebnis';
 import { istRundenModus, rundenPlatzierungen } from './runden';
 import { mischen, zufallAus } from './zufall';
 import { systemVon } from './mannschaft';
-import { alleOffenenAufgerufenen, begonnen, inPause, nichtVerfuegbar, erstePhase, gruppenTabelleVon, spielerVon, teilnehmerVon, vorrundenGruppen, zurueckgezogen, type TurnierZustand } from './zustand';
+import { alleOffenenAufgerufenen, begonnen, inPause, nichtVerfuegbar as spielerNichtVerfuegbar, erstePhase, gruppenTabelleVon, spielerVon, teilnehmerVon, vorrundenGruppen, zurueckgezogen, type TurnierZustand } from './zustand';
 import { abzugleichen, geprueft } from './livepz';
 
 /** Abfragen für die Oberfläche (rechnen nur, ändern nichts). */
@@ -529,7 +529,7 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
     const meiste = beteiligt.reduce((m, id) => Math.max(m, offen.get(id) ?? 0), 0);
     const wartetAuf = beteiligt.filter((id) => b.has(id));
     const pausiert = beteiligt.filter((id) => !b.has(id) && inPause(z, id, jetzt));
-    const nichtVerfuegbar = beteiligt.filter((id) => nichtVerfuegbar(z, id, jetzt));
+    const nichtVerfuegbar = beteiligt.filter((id) => spielerNichtVerfuegbar(z, id, jetzt));
     const inMindestpause = z.pause > 0 ? beteiligt.filter((id) => !b.has(id) && !pausiert.includes(id) && (pauseMinuten(ende, id, jetzt) ?? Infinity) < z.pause) : [];
     const spaeter = x.ab !== null && uhrzeitMs(x.ab, jetzt) > jetzt;
     const bereit = !z.tagEnde && new Set(beteiligt).size === beteiligt.length && wartetAuf.length === 0 && inMindestpause.length === 0 && pausiert.length === 0 && nichtVerfuegbar.length === 0 && !spaeter;
