@@ -258,7 +258,7 @@
   }
 
   /* ---------- Ziehen auf einen Tisch (Finger, Maus, Stift) ---------- */
-  let ziehen = $state<{ spiel: Spiel; x: number; y: number; ziel: number | null } | null>(null);
+  let ziehen = $state<{ spiel: Spiel; pointerId: number; x: number; y: number; ziel: number | null } | null>(null);
   let ablageHinweis = $state('');
   function zielUnter(x: number, y: number): number | null {
     const el = document.elementFromPoint(x, y)?.closest('[data-tisch]') as HTMLElement | null;
@@ -272,10 +272,10 @@
     } catch {
       /* ohne Capture geht es auch: Bewegungen kommen weiter am Griff an */
     }
-    ziehen = { spiel: s, x: e.clientX, y: e.clientY, ziel: null };
+    ziehen = { spiel: s, pointerId: e.pointerId, x: e.clientX, y: e.clientY, ziel: null };
   }
   function griffBewegen(e: PointerEvent) {
-    if (!ziehen) return;
+    if (!ziehen || ziehen.pointerId !== e.pointerId) return;
     ziehen.x = e.clientX;
     ziehen.y = e.clientY;
     ziehen.ziel = zielUnter(e.clientX, e.clientY);
@@ -284,11 +284,14 @@
     else if (e.clientY > innerHeight - 70) scrollBy(0, 14);
   }
   async function griffHoch(e: PointerEvent) {
-    if (!ziehen) return;
+    if (!ziehen || ziehen.pointerId !== e.pointerId) return;
     const z0 = ziehen;
     ziehen = null;
     const nr = zielUnter(e.clientX, e.clientY) ?? z0.ziel;
     if (nr !== null) await ablegen(z0.spiel, nr);
+  }
+  function griffAbbrechen(e: PointerEvent) {
+    if (ziehen?.pointerId === e.pointerId) ziehen = null;
   }
   async function ablegen(s: Spiel, nr: number) {
     fehler = '';
@@ -312,6 +315,9 @@
     return ids.map((id) => spielerName(z.spieler[id])).join(', ');
   }
 </script>
+
+<!-- Auf dem iPad erfolgt das Loslassen oft außerhalb des Griff-Elements. -->
+<svelte:window onpointermove={griffBewegen} onpointerup={griffHoch} onpointercancel={griffAbbrechen} />
 
 
 
@@ -441,9 +447,7 @@
               aria-label={T.tische.griff(`${name(z, a.spiel.a)} – ${name(z, a.spiel.b)}`)}
               title={T.tische.ziehenHilfe}
               onpointerdown={(e) => griffRunter(e, a.spiel)}
-              onpointermove={griffBewegen}
-              onpointerup={griffHoch}
-              onpointercancel={() => (ziehen = null)}
+
               data-testid="griff">⠿</button
             >
           {/if}
