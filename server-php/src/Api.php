@@ -35,9 +35,11 @@ final class Api
     /** Unbekannte Turnierkennungen je Anschluss und Viertelstunde, bevor gebremst wird (gegen Durchprobieren) */
     private const SUCHE_MAX = 30;
     /** Fehlversuche je Turnier (über alle Anschlüsse) in 15 Minuten, danach werden nur noch richtige Kennungen angenommen */
-    private const ZUGANG_TURNIER_MAX = 200;
+    private const ZUGANG_TURNIER_MAX = 30;
+    /** Vierstellige PINs: höchstens sechs Fehlversuche je Anschluss und Viertelstunde. */
+    private const ZUGANG_IP_MAX = 6;
     /** Ab so vielen Fehlversuchen je Anschluss und Turnier wird jede weitere Anmeldung verzögert (statt alle auszusperren) */
-    private const ZUGANG_VERZOEGERN_AB = 5;
+    private const ZUGANG_VERZOEGERN_AB = 2;
     private const CODE_ROLLEN = ['leitung', 'helfer', 'spieler'];
     private const MAX_KLASSEN = 40;
     private const TAG = 86400;
@@ -1113,7 +1115,7 @@ final class Api
         }
         // Zwei Bremsen, ohne richtige Kennungen auszusperren (im Hallen-WLAN teilen sich alle eine Adresse):
         // je Anschluss und Turnier wächst ab dem 5. Fehlversuch eine Wartezeit, ab 30 gibt es für falsche
-        // Kennungen 429; je Turnier insgesamt sind nach 200 Fehlversuchen nur noch richtige Kennungen möglich.
+        // Kennungen 429; je Turnier insgesamt sind nach 30 Fehlversuchen nur noch richtige PINs möglich.
         $schluessel = 'zugang|' . $t['id'] . '|' . $a->ip;
         $schluesselTurnier = 'zugang-turnier|' . $t['id'];
         $fehl = $this->anzahlVersuche($schluessel, self::VERSUCHE_FENSTER);
@@ -1162,7 +1164,7 @@ final class Api
         if ($c === null) {
             $this->fehlversuch($schluessel);
             $this->fehlversuch($schluesselTurnier);
-            if ($fehl + 1 >= self::VERSUCHE_MAX * 3 || $this->anzahlVersuche($schluesselTurnier, self::VERSUCHE_FENSTER) > self::ZUGANG_TURNIER_MAX) {
+            if ($fehl + 1 >= self::ZUGANG_IP_MAX || $this->anzahlVersuche($schluesselTurnier, self::VERSUCHE_FENSTER) > self::ZUGANG_TURNIER_MAX) {
                 throw new ApiFehler('zu_viele_versuche', 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.');
             }
             throw new ApiFehler('falsche_zugangsdaten', 'Diese PIN passt nicht zu diesem Turnier.');
