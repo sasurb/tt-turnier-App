@@ -101,9 +101,10 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     /** Unbekannte Turnierkennungen je Anschluss und Viertelstunde, bevor gebremst wird */
     private static final int SUCHE_MAX = 30;
     /** Fehlversuche je Turnier (alle Anschlüsse) in 15 Minuten; danach nur noch richtige Kennungen */
-    private static final int ZUGANG_TURNIER_MAX = 200;
+    private static final int ZUGANG_TURNIER_MAX = 30;
+    private static final int ZUGANG_IP_MAX = 6;
     /** ab so vielen Fehlversuchen je Anschluss und Turnier wird verzögert statt ausgesperrt */
-    private static final int ZUGANG_VERZOEGERN_AB = 5;
+    private static final int ZUGANG_VERZOEGERN_AB = 2;
     /** Wartezeiten abschaltbar (Tests) */
     static volatile boolean ohneWarten = false;
     private static final Pattern P_DATUM = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
@@ -957,7 +958,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             throw new ApiFehler("keine_berechtigung", "Diese Station gehört zu einem anderen Turnier.");
         }
         // Bremsen ohne Aussperren richtiger Kennungen (siehe PHP-Server): Verzögerung ab dem 5. Fehlversuch je
-        // Anschluss, 429 für falsche Kennungen ab 30 je Anschluss bzw. 200 je Turnier.
+        // Anschluss, 429 für falsche PINs ab 6 je Anschluss bzw. 30 je Turnier.
         String schluessel = "zugang|" + t.id + "|" + a.http.ip;
         String schluesselTurnier = "zugang-turnier|" + t.id;
         int fehl = anzahlVersuche(schluessel, VERSUCHE_FENSTER);
@@ -980,7 +981,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             if (c == null) {
                 fehlversuch(schluessel);
                 fehlversuch(schluesselTurnier);
-                if (fehl + 1 >= VERSUCHE_MAX * 3 || anzahlVersuche(schluesselTurnier, VERSUCHE_FENSTER) > ZUGANG_TURNIER_MAX) {
+                if (fehl + 1 >= ZUGANG_IP_MAX || anzahlVersuche(schluesselTurnier, VERSUCHE_FENSTER) > ZUGANG_TURNIER_MAX) {
                     throw new ApiFehler("zu_viele_versuche", "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.");
                 }
                 throw new ApiFehler("falsche_zugangsdaten", "Diese PIN passt nicht zu diesem Turnier.");
