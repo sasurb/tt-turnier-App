@@ -72,7 +72,7 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
     await mehr.press('Enter');
     await expect(mehr).toHaveAttribute('aria-expanded', 'true');
     await expect(nav(page).getByRole('link')).toHaveText([
-      'Spiele', 'Teilnehmer', 'Check-in', 'Konkurrenzen',
+      'Spiele', 'Eingabestationen', 'Teilnehmer', 'Check-in', 'Konkurrenzen',
       'Zugänge', 'Drucken', 'Spielerpool', 'Einstellungen',
     ]);
     await mehr.press('Space');
