@@ -28,6 +28,40 @@ const spielVon = (t: Baukasten, k: string, a: string, b: string): Spiel =>
   Object.values(t.z.konkurrenzen[k]!.spiele).find((s) => [s.a, s.b].sort().join() === [a, b].sort().join())!;
 const warnungen = (t: Baukasten) => t.z.warnungen.map((w) => w.text);
 
+describe('Check-in und automatische Tischvergabe (Backlog 10.4)', () => {
+  it('nur eingecheckte Beteiligte dürfen automatisch an Tische, manuelle Aufrufe bleiben erlaubt', () => {
+    const { t } = jgj(4, 2);
+    const ab = spielVon(t, 'k', 'a', 'b');
+    const jetzt = START + 2 * MIN;
+    expect(automatischeAufrufe(t.z, jetzt, false, null, new Set(), true)).toEqual([]);
+    t.e(ART.teilnehmerEingecheckt, { spieler: 'a', da: true }, LEITUNG, START + MIN);
+    expect(automatischeAufrufe(t.z, jetzt, false, null, new Set(), true)).toEqual([]);
+    t.e(ART.teilnehmerEingecheckt, { spieler: 'b', da: true }, LEITUNG, START + MIN);
+    const auf = automatischeAufrufe(t.z, jetzt, false, null, new Set(), true);
+    expect(auf).toHaveLength(1);
+    expect(auf[0]!.spiel.id).toBe(ab.id);
+    // Ein manuell zugewiesenes Spiel ist trotz fehlendem Check-in sichtbar.
+    const cd = spielVon(t, 'k', 'c', 'd');
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: cd.id, tisch: 2 }, LEITUNG, START + 3 * MIN);
+    expect(t.z.konkurrenzen.k!.spiele[cd.id]!.tisch).toBe(2);
+    expect(t.z.checkin.c).toBeUndefined();
+    expect(t.z.checkin.d).toBeUndefined();
+    t.e(ART.spielGestartet, { konkurrenz: 'k', spiel: cd.id }, LEITUNG, START + 4 * MIN);
+    expect(t.z.checkin.c).toBe(true);
+    expect(t.z.checkin.d).toBe(true);
+    expect(t.z.checkin.a).toBe(true);
+  });
+
+  it('ein zurückgenommener Aufruf trägt keinen Check-in ein', () => {
+    const { t } = jgj(4);
+    const ab = spielVon(t, 'k', 'a', 'b');
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: ab.id, tisch: 1 }, LEITUNG, START + MIN);
+    t.e(ART.spielAufrufZurueck, { konkurrenz: 'k', spiel: ab.id }, LEITUNG, START + 2 * MIN);
+    expect(t.z.checkin.a).toBeUndefined();
+    expect(t.z.checkin.b).toBeUndefined();
+  });
+});
+
 describe('0.19 Leitstand: Start und Spielende (Spielzettel)', () => {
   it('Aufruf → Start → Spielende: Tisch frei, Spiel unter „Ergebnis fehlt“, wird nicht neu aufgerufen', () => {
     const { t } = jgj(4);
