@@ -441,7 +441,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         }
         for (String f : new String[] {"konkurrenz", "alt", "neu"}) {
             Object v = d.get(f);
-            if (!(v instanceof String) || !((String) v).matches("[a-z0-9]{1,16}")) return "Ersetzung: Kennung ungültig.";
+            if (!(v instanceof String) || !((String) v).matches("[a-z0-9]{1,16}")) return "Ersetzung: ID ungültig.";
         }
         if (d.get("alt").equals(d.get("neu"))) return "Ersetzung: Bisheriger und neuer Spieler sind gleich.";
         return null;
@@ -899,7 +899,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         Speicher.Turnier t;
         synchronized (this) {
             if (wunsch != null && turniere.containsKey(wunsch)) {
-                throw new ApiFehler("konflikt", "Die Kennung „" + wunsch + "“ ist schon vergeben. Bitte eine andere wählen.");
+                throw new ApiFehler("konflikt", "Die Turnierkennung „" + wunsch + "“ ist schon vergeben. Bitte eine andere wählen.");
             }
             String id = wunsch != null ? wunsch : neueTurnierId();
             long j = jetzt();
@@ -1827,7 +1827,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         if (id == null || !P_EREIGNIS_ID.matcher(id).matches()) throw new ApiFehler("ungueltig", "Ereignis-ID ungültig.");
         if (art == null || !P_ART.matcher(art).matches()) throw new ApiFehler("ungueltig", "Ereignis-Art ungültig.");
         if (zeit == null || zeit.length() > 40 || !P_ZEIT.matcher(zeit).matches()) throw new ApiFehler("ungueltig", "Ereignis-Zeit ungültig.");
-        if (geraet == null || !P_GERAET.matcher(geraet).matches()) throw new ApiFehler("ungueltig", "Geräte-Kennung ungültig.");
+        if (geraet == null || !P_GERAET.matcher(geraet).matches()) throw new ApiFehler("ungueltig", "Geräte-ID ungültig.");
         if (daten == null) throw new ApiFehler("ungueltig", "Ereignis-Daten müssen ein Objekt sein.");
         if (Json.schreiben(daten).getBytes(StandardCharsets.UTF_8).length > MAX_DATEN_BYTES) {
             throw new ApiFehler("ungueltig", "Ereignis-Daten sind zu groß.");
@@ -3038,7 +3038,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         if (l == null || l.size() > 2000) throw new ApiFehler("ungueltig", "Feld „" + feld + "“ muss eine Liste sein (höchstens 2000).");
         Set<String> aus = new LinkedHashSet<>();
         for (Object o : l) {
-            if (!(o instanceof String) || !P_ID.matcher((String) o).matches()) throw new ApiFehler("ungueltig", "Ungültige Kennung in „" + feld + "“.");
+            if (!(o instanceof String) || !P_ID.matcher((String) o).matches()) throw new ApiFehler("ungueltig", "Ungültige ID in „" + feld + "“.");
             aus.add((String) o);
         }
         return new ArrayList<>(aus);
