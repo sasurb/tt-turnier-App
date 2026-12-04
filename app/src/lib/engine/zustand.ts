@@ -1773,6 +1773,11 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       }
       if (e.art === ART.spielGestartet) {
         s.gestartet ??= e.zeit; // zwei Geräte gleichzeitig: der erste Start zählt
+        // Erst der tatsächliche Start bestätigt die Anwesenheit. Dieser Zustand wird
+        // aus dem Start-Ereignis auf allen Geräten identisch rekonstruiert.
+        for (const id of [...spielerVon(k, s.a), ...spielerVon(k, s.b)]) {
+          if (z.spieler[id] && z.checkin[id] !== true) z.checkin[id] = true;
+        }
         break;
       }
       s.gestartet ??= s.aufgerufen ?? e.zeit;
