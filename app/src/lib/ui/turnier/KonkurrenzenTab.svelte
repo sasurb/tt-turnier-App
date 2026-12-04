@@ -197,7 +197,7 @@
 
 <section class="karte">
   <h2>{T.konk.titel}</h2>
-  <button type="button" class="zweit klein" data-testid="konkurrenz-anlage-umschalten" aria-expanded={formularOffen} onclick={() => (formularOffen = !formularOffen)}>{formularOffen ? '▾ Konkurrenzanlage einklappen' : '▸ Konkurrenz anlegen / verwalten'}</button>
+  <button type="button" class="zweit klein" data-testid="konkurrenz-anlage-umschalten" aria-expanded={formularOffen} onclick={() => { if (!formularOffen) { neu = true; assistent = false; } formularOffen = !formularOffen; }}>{formularOffen ? '▾ Konkurrenzanlage einklappen' : '+ Neue Konkurrenz'}</button>
   {#if formularOffen}
   <p class="leise">{T.konk.text}</p>
   {#if neu}
