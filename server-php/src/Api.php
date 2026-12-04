@@ -63,17 +63,17 @@ final class Api
     /** shared/protokoll.ts ARTEN_SPIELER / ARTEN_HELFER */
     private const ARTEN_SPIELER = ['spiel.ergebnis', 'spiel.bestaetigt', 'spiel.angefochten', 'mannschaft.aufgestellt'];
     /** shared/protokoll.ts ARTEN_NICHT_FUER_SPIELER, ARTEN_MIT_ZEITPRUEFUNG (ab 0.19) */
-    private const ARTEN_NICHT_FUER_SPIELER = ['spieler.pause', 'spieler.pause_ende'];
-    private const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spiel.fortgesetzt', 'spieler.pause', 'spieler.pause_ende', 'tisch.konkurrenz'];
+    private const ARTEN_NICHT_FUER_SPIELER = ['spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab'];
+    private const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spiel.fortgesetzt', 'spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab', 'tisch.konkurrenz'];
     private const ZEIT_TOLERANZ_SEKUNDEN = 600;
-    private const ARTEN_HELFER = ['spiel.ergebnis', 'spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'mannschaft.aufgestellt'];
+    private const ARTEN_HELFER = ['spiel.ergebnis', 'spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab', 'mannschaft.aufgestellt'];
     private const MAX_CODES = 400;
     /** shared/protokoll.ts ALLE_AUFGABEN, HELFER_STANDARD, ARTEN_JE_AUFGABE, NUR_VOLLE_SICHT */
     private const AUFGABEN = ['ergebnisse', 'aufruf', 'kasse', 'oberschiri'];
     private const HELFER_STANDARD = ['ergebnisse', 'aufruf'];
     private const ARTEN_JE_AUFGABE = [
         'ergebnisse' => ['spiel.ergebnis', 'mannschaft.aufgestellt'],
-        'aufruf' => ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende'],
+        'aufruf' => ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab'],
         'kasse' => ['startgeld.gebucht', 'startgeld.storniert', 'teilnehmer.eingecheckt', 'konkurrenz.checkin', 'praemie.ausgezahlt'],
         'oberschiri' => ['spiel.ergebnis', 'spiel.entschieden', 'spiel.zurueckgesetzt', 'mannschaft.aufgestellt'],
     ];
