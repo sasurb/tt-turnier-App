@@ -32,7 +32,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
     id: 'start',
     titel: 'Erste Schritte',
     fuer: ['leitung', 'helfer', 'spieler', 'zuschauer'],
-    einleitung: 'Die App läuft im Browser auf Handy, Tablet und PC – ohne Installation. Wer welche Rechte hat, entscheidet die PIN, mit der man ein Turnier öffnet.',
+    einleitung: 'Die App läuft im Browser auf Handy, Tablet und PC – ohne Installation. Mit der Turnierkennung öffnest du ein Turnier; die persönliche PIN bestimmt, ob du als Spieler, Helfer oder Leitung mitarbeiten darfst.',
     abschnitte: [
       {
         titel: 'Rollen',
