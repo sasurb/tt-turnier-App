@@ -117,6 +117,41 @@ function ereignis(string $id, string $art = 'test.notiz', array|object $daten = 
     return ['id' => $id, 'art' => $art, 'daten' => (object)$daten, 'zeit' => '2026-11-13T10:00:00.000Z', 'geraet' => 'geraet-a'];
 }
 
+// Reale Datenmigration von persönlichen Achtstellern auf vierstellige PINs.
+if (!getenv('TT_TEST_DSN')) {
+    $altPdo = new PDO('sqlite::memory:');
+    $altDb = new Datenbank($altPdo);
+    $altDb->migrieren();
+    $altDb->ausfuehren(
+        'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, angelegt) VALUES (?, ?, ?, ?, ?, ?)',
+        ['PINTEST1', 'leitung', 'leiter', 'Leitung', '58392174', 1]
+    );
+    $altDb->ausfuehren(
+        'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, angelegt) VALUES (?, ?, ?, ?, ?, ?)',
+        ['PINTEST1', 'spieler', 'sp1', 'Anna', '73910482', 1]
+    );
+    $altDb->ausfuehren(
+        'INSERT INTO gpt_sitzungen (token_hash, konto_id, turnier_id, rolle, name, ablauf, bezug) VALUES (?, NULL, ?, ?, ?, ?, ?)',
+        [str_repeat('c', 64), 'PINTEST1', 'spieler', 'Anna', 9000000000, 'sp1']
+    );
+    // Das gesamte Schema ist identisch zu Version 11; nur die Versionsmarke ist
+    // für diesen expliziten Daten-Upgrade-Test auf den alten Stand gesetzt.
+    $altDb->ausfuehren("UPDATE gpt_meta SET wert = '11' WHERE schluessel = 'schema'");
+    $altDb->migrieren();
+    $alteNeu = $altDb->alle("SELECT rolle, code FROM gpt_codes WHERE turnier_id = 'PINTEST1'");
+    $pins = array_column($alteNeu, 'code');
+    pruefe(count($pins) === 2 && count(array_unique($pins)) === 2
+        && preg_match('/^[0-9]{4}$/', $pins[0]) === 1
+        && preg_match('/^[0-9]{4}$/', $pins[1]) === 1
+        && !in_array('58392174', $pins, true) && !in_array('73910482', $pins, true),
+        'PIN-Migration: zwei unterschiedliche vierstellige persönliche PINs statt Achtstellern');
+    pruefe(count($altDb->alle("SELECT * FROM gpt_sitzungen WHERE turnier_id = 'PINTEST1'")) === 0,
+        'PIN-Migration: bisherige persönliche Sitzung abgemeldet');
+    $altDb->migrieren();
+    pruefe($pins === array_column($altDb->alle("SELECT rolle, code FROM gpt_codes WHERE turnier_id = 'PINTEST1'"), 'code'),
+        'PIN-Migration: erneuter Start verändert die neuen PINs nicht');
+}
+
 echo "GPT-Konfigurationspfad\n";
 $konfigVorher = getenv('TT_CONFIG');
 $konfigGpt = tempnam(sys_get_temp_dir(), 'ttgpt-cfg-');
