@@ -36,7 +36,7 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', PINs u
     await page.goto('./#/station/'+tid+'/'+typ);
     await expect(kiosk).toBeVisible();
     if(max!==undefined)await kiosk.getByLabel('Maximale Pause in Minuten').fill(String(max));
-    await kiosk.getByLabel('Leitungs-/Helferkennung').fill(lead);
+    await kiosk.getByLabel('Leitungs-/Helfer-PIN').fill(lead);
     const startAntwort = page.waitForResponse(r => r.url().includes('r=station.oeffnen') && r.ok());
     await kiosk.getByRole('button',{name:'Station freigeben',exact:true}).click();
     stationToken = (await (await startAntwort).json()).token;
@@ -49,7 +49,7 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', PINs u
     await expect(dialog).toHaveCount(0);
     await expect(kiosk).toBeVisible();
     await beenden.click();
-    const kennung = dialog.getByLabel('Leitungs- oder Helferkennung');
+    const kennung = dialog.getByLabel('Leitungs- oder Helfer-PIN');
     const bestaetigen = dialog.getByRole('button', { name: 'Station beenden', exact: true });
     await kennung.fill(code('a'));
     await bestaetigen.click();
