@@ -286,7 +286,7 @@ final class Datenbank
                 $neu = null;
                 for ($i = 0; $i < 3000; $i++) {
                     $kandidat = str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT);
-                    if (self::pinGueltig($kandidat) && !isset($belegt[$turnier][$kandidat])) {
+                    if ($kandidat !== $turnier && self::pinGueltig($kandidat) && !isset($belegt[$turnier][$kandidat])) {
                         $neu = $kandidat;
                         break;
                     }
