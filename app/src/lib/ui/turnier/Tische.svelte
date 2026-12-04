@@ -654,7 +654,8 @@
   .kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .marke.frei { color: var(--blau); border-color: var(--blau); }
   .ort { min-width: 0; font-size: 0.85rem; color: var(--leise); overflow-wrap: anywhere; }
-  .zustaende { display: flex; gap: 4px; flex: none; }
+  .zustaende { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; min-width: 0; }
+  .zustaende .marke.warn { white-space: normal; overflow-wrap: anywhere; }
   .marke.laeuft { color: var(--gruen); border-color: var(--gruen); }
   .marke.aufgerufen { color: #1c1917; background: #facc15; border-color: #ca8a04; }
   .marke.offen { color: var(--orange-text); border-color: var(--orange); }

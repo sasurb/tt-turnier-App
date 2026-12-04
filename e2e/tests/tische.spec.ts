@@ -16,11 +16,15 @@ async function bild(page: Page, name: string) {
 }
 
 async function layoutPruefen(page: Page, bereich?: Locator) {
-  const breit = await page.evaluate(() => {
+  const layout = await page.evaluate(() => {
     const el = document.scrollingElement!;
-    return el.scrollWidth - el.clientWidth;
+    const breit = el.scrollWidth - el.clientWidth;
+    const elemente = breit <= 1 ? [] : [...document.querySelectorAll('body *')]
+      .filter(x => x.getBoundingClientRect().right > el.clientWidth + 1 && x.getBoundingClientRect().height > 0)
+      .map(x => `${x.tagName}.${x.getAttribute('class') ?? ''}`);
+    return { breit, elemente };
   });
-  expect(breit, 'waagerechter Scrollbalken').toBeLessThanOrEqual(1);
+  expect(layout.breit, `waagerechter Scrollbalken: ${layout.elemente.join(', ')}`).toBeLessThanOrEqual(1);
   if (!bereich) return;
   const zuKlein = await bereich.locator('button:visible:not(.knopf-hilfe), select:visible, a.knopf:visible').evaluateAll((els) =>
     els.filter((e) => { const h = e.getBoundingClientRect().height; return h > 0 && h < 44; }).map((e) => `${e.tagName} ${(e.textContent ?? '').trim().slice(0, 30)} ${Math.round(e.getBoundingClientRect().height)}px`),
@@ -133,10 +137,12 @@ test('V-010: Tische als Tischtennistisch, Funktionen per Antippen, letztes Ergeb
   await page.setViewportSize(vorher);
 
   await reiterOeffnen(page, /Check-in|Kasse/);
-  const abwesend = page.getByTestId('kasse-liste').getByTestId('checkin').and(page.getByRole('button', { pressed: false }));
-  const zahl = await abwesend.count();
-  for (let i = 0; i < zahl; i++) await abwesend.first().click();
-  await expect(abwesend).toHaveCount(0);
+  const kasse = page.getByTestId('kasse-liste');
+  await expect(kasse.getByTestId('checkin')).toHaveCount(4);
+  for (const checkin of await kasse.getByTestId('checkin').all()) {
+    if (await checkin.getAttribute('aria-pressed') === 'false') await checkin.click();
+    await expect(checkin).toHaveAttribute('aria-pressed', 'true');
+  }
   await reiterOeffnen(page, 'Tische');
 
   // Automatik versehentlich eingeschaltet: Aufrufe bleiben, lassen sich aber gesammelt zurücknehmen

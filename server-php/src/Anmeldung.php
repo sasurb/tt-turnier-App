@@ -256,6 +256,7 @@ final class Anmeldung
             'bank' => $z['bestaetigt'] !== null ? ($e['bank'] ?? null) : null,
             'zweck' => self::zweck($t, $z),
             'abmeldbar' => $this->abmeldbar($t),
+            'hatMail' => $z['email'] !== '',
             'bestaetigt' => $z['bestaetigt'] !== null,
             'gruppe' => self::istGruppe($z),
         ] + (self::istGruppe($z) && $z['bestaetigt'] !== null ? [
@@ -297,7 +298,9 @@ final class Anmeldung
 
     private function mailen(array $t, string $an, string $betreff, string $text): void
     {
-        $this->api->mail($an, $betreff, $text, null, null, $this->leitungMail($t));
+        if ($an !== '' && $this->api->mailBereit()) {
+            $this->api->mail($an, $betreff, $text, null, null, $this->leitungMail($t));
+        }
     }
 
     /** Höchstens so viele Hinweis-Mails „Neue Anmeldung“ je Turnier und Tag */
@@ -309,7 +312,7 @@ final class Anmeldung
      */
     private function leitungHinweisen(array $t, array $e, array $z, array $zeilen, bool $geaendert = false): void
     {
-        if (($e['hinweisMail'] ?? true) === false) {
+        if (!$this->api->mailBereit() || ($e['hinweisMail'] ?? true) === false) {
             return;
         }
         $an = $this->leitungMail($t);
@@ -376,22 +379,35 @@ final class Anmeldung
         return [
             'turnier' => ['id' => (string)$t['id'], 'name' => (string)$t['name'], 'datum' => $t['datum'], 'veranstalter' => (string)($t['veranstalter'] ?? '')],
             'einstellungen' => self::ausgabe($e),
-            'moeglich' => $this->moeglich($t, $e) && count(array_filter($e['konkurrenzen'], self::freigegeben(...))) > 0 && $this->api->mailBereit() && (!$this->api->jugendturnier((string)$t['id']) || ($e['gruppen'] ?? true) !== false),
+            'moeglich' => $this->moeglich($t, $e) && count(array_filter($e['konkurrenzen'], self::freigegeben(...))) > 0 && (!$this->api->jugendturnier((string)$t['id']) || ($e['gruppen'] ?? true) !== false),
             // ab 0.17: Jugendturnier – keine Einzelanmeldung online (Frage 8C), ab 0.18 aber Gruppenanmeldung
             'jugend' => $this->api->jugendturnier((string)$t['id']),
             'einzel' => !$this->api->jugendturnier((string)$t['id']),
             'gruppe' => ($e['gruppen'] ?? true) !== false,
+            'mail' => $this->api->mailBereit(),
             'belegung' => self::belegung($e, $this->zeilen((string)$t['id'])),
             // Persönliche Skala des anlegenden Kontos, ersatzweise die Skala der Sparte.
             'skala' => $this->api->skalaDesTurniers($t),
         ];
     }
 
+    private function optionaleAdresse(Anfrage $a): string
+    {
+        $roh = $a->rumpf['email'] ?? '';
+        if (is_string($roh) && trim($roh) === '') {
+            return '';
+        }
+        if (!$this->api->mailBereit()) {
+            throw new ApiFehler('nicht_eingerichtet', 'Hier ist nur die Anmeldung ohne E-Mail möglich.');
+        }
+        if (!$this->api->mailBereit()) {
+            throw new ApiFehler('nicht_eingerichtet', 'Auf diesem Server gibt es keinen Mailversand. Bitte die E-Mail-Adresse frei lassen.');
+        }
+        return $this->api->email($a);
+    }
+
     public function senden(Anfrage $a): array
     {
-        if (!$this->api->mailBereit()) {
-            throw new ApiFehler('nicht_eingerichtet', 'Auf diesem Server ist kein Mailversand eingerichtet.');
-        }
         $this->api->begrenzen('anmeldung|' . $a->ip, 30, 3600, 'Von diesem Anschluss kamen gerade viele Anmeldungen. Bitte später erneut versuchen.');
         $this->api->fangfeld($a);
         $t = $this->api->turnierLaden((string)($a->rumpf['turnier'] ?? ''));
@@ -413,7 +429,7 @@ final class Anmeldung
             'verein' => is_string($r['verein'] ?? null) ? mb_substr(trim($r['verein']), 0, 120) : '',
             'ttr' => null, 'klasse' => null, 'geschlecht' => null, 'jahrgang' => null,
         ];
-        $email = $this->api->email($a);
+        $email = $this->optionaleAdresse($a);
         $pflicht = $e['angaben'] ?? [];
         // Datensparsamkeit: nur die Angaben speichern, die die Leitung verlangt (sonst verwerfen)
         foreach (['ttr', 'klasse', 'geschlecht', 'jahrgang'] as $f) {
@@ -459,7 +475,7 @@ final class Anmeldung
         }
         $d['volljaehrig'] = true;
         // Ab 0.18: Einwilligung in Ankündigungen der Sparte (Verteiler); bestätigt mit dem Link der Anmeldung
-        if (($r['verteiler'] ?? false) === true) {
+        if ($email !== '' && ($r['verteiler'] ?? false) === true) {
             $d['verteiler'] = true;
         }
         $wahl = $r['konkurrenzen'] ?? null;
@@ -490,6 +506,9 @@ final class Anmeldung
             $eintrag = ['id' => $kid, 'status' => null, 'partner' => $partner === '' ? null : $partner, 'seit' => null];
             // Ab 0.17 (Frage 11B): Partner/in bestätigt selbst per Mail – Adresse nur dafür, nie in der Liste der Leitung
             if ($partner !== '') {
+                if ($email === '') {
+                    throw new ApiFehler('ungueltig', 'Für eine Einladung an deine Doppelpartnerin oder deinen Doppelpartner brauchen wir auch deine bestätigte E-Mail-Adresse. Eine Paarmeldung ohne E-Mail ist über die Gruppenanmeldung möglich.');
+                }
                 $pm = is_string($w['partnerEmail'] ?? null) ? mb_strtolower(trim($w['partnerEmail'])) : '';
                 if (!filter_var($pm, FILTER_VALIDATE_EMAIL) || mb_strlen($pm) > 190) {
                     throw new ApiFehler('ungueltig', 'Bitte die E-Mail-Adresse von ' . $partner . ' angeben – die Partnerin bzw. der Partner bestätigt die Meldung selbst.');
@@ -510,14 +529,16 @@ final class Anmeldung
         $zeilen = $this->zeilen((string)$t['id']);
         // Je Adresse höchstens 5 Mails pro Stunde. Die Antwort ist immer gleich – sie verrät nicht, ob und wer
         // angemeldet ist; über der Grenze geht nur keine Mail mehr raus.
-        $mailSchluessel = 'anmeldung-mail|' . hash('sha256', $email);
-        if ($this->api->anzahlVersuche($mailSchluessel, 3600) >= 5) {
-            return ['ok' => true, 'mail' => true];
+        if ($email !== '') {
+            $mailSchluessel = 'anmeldung-mail|' . hash('sha256', $email);
+            if ($this->api->anzahlVersuche($mailSchluessel, 3600) >= 5) {
+                return ['ok' => true, 'mail' => true];
+            }
+            $this->api->fehlversuch($mailSchluessel);
         }
-        $this->api->fehlversuch($mailSchluessel);
         // Gleiche Person nochmals: keine zweite Anmeldung, sondern eine Mail mit neuem Link
         foreach ($zeilen as $z) {
-            if ($z['email'] === $email && mb_strtolower(self::name($z)) === mb_strtolower(trim($d['vorname'] . ' ' . $d['nachname']))) {
+            if ($email !== '' && $z['email'] === $email && mb_strtolower(self::name($z)) === mb_strtolower(trim($d['vorname'] . ' ' . $d['nachname']))) {
                 $schluessel = $this->neuerSchluessel($z);
                 $this->mailen($t, $email, "Anmeldung: {$t['name']}", "Hallo,\n\n"
                     . "für diese E-Mail-Adresse gibt es bei „{$t['name']}“ schon eine Anmeldung. Über diesen Link siehst du den Stand"
@@ -538,6 +559,10 @@ final class Anmeldung
             'INSERT INTO gpt_anmeldungen (turnier_id, id, email, daten, schluessel_hash, angelegt, bestaetigt, spieler) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)',
             [$t['id'], $id, $email, json_encode($d, JSON_UNESCAPED_UNICODE), hash('sha256', $schluessel), $this->api->jetzt()]
         );
+        if ($email === '') {
+            // Der individuelle Stand-Link wird ausschließlich an die neu anmeldende Sitzung zurückgegeben.
+            return ['ok' => true, 'mail' => false, 'schluessel' => $schluessel];
+        }
         // Erste Mail ohne frei eingegebenen Text (Namen) – sie geht an eine noch unbestätigte Adresse
         $this->mailen($t, $email, "Bitte bestätigen: Anmeldung {$t['name']}", "Hallo,\n\n"
             . "bitte bestätige die Anmeldung zu „{$t['name']}“ (" . self::datumText($t) . ") über diesen Link:\n\n"
@@ -613,7 +638,7 @@ final class Anmeldung
             throw new ApiFehler('abgelaufen', 'Für dieses Turnier gibt es keine Gruppenanmeldung.');
         }
         $r = $a->rumpf ?? [];
-        $email = $this->api->email($a);
+        $email = $this->optionaleAdresse($a);
         $d = [
             'typ' => 'gruppe',
             'vorname' => $this->api->text($a, 'vorname', 1, 80),
@@ -628,7 +653,7 @@ final class Anmeldung
         }
         $d['volljaehrig'] = true;
         $d['eltern'] = true;
-        if (($r['verteiler'] ?? false) === true) {
+        if ($email !== '' && ($r['verteiler'] ?? false) === true) {
             $d['verteiler'] = true;
         }
         $d += $this->gruppeLesen($r, $e, $d['verein']);
@@ -636,11 +661,13 @@ final class Anmeldung
             $d['konkurrenzen'][$i]['nr'] = $i; // feste Nummer je Meldung (IDs im Turnier „m-<Anmeldung><nr>“)
         }
         $zeilen = $this->zeilen((string)$t['id']);
-        $mailSchluessel = 'anmeldung-mail|' . hash('sha256', $email);
-        if ($this->api->anzahlVersuche($mailSchluessel, 3600) >= 5) {
-            return ['ok' => true, 'mail' => true];
+        if ($email !== '') {
+            $mailSchluessel = 'anmeldung-mail|' . hash('sha256', $email);
+            if ($this->api->anzahlVersuche($mailSchluessel, 3600) >= 5) {
+                return ['ok' => true, 'mail' => true];
+            }
+            $this->api->fehlversuch($mailSchluessel);
         }
-        $this->api->fehlversuch($mailSchluessel);
         $bestaetigt = count(array_filter($zeilen, static fn(array $z): bool => $z['bestaetigt'] !== null));
         if ($bestaetigt >= self::MAX_JE_TURNIER || count($zeilen) - $bestaetigt >= self::MAX_UNBESTAETIGT) {
             throw new ApiFehler('zu_viele_versuche', 'Für dieses Turnier sind gerade keine weiteren Anmeldungen möglich. Bitte später erneut versuchen.');
@@ -653,6 +680,9 @@ final class Anmeldung
             'INSERT INTO gpt_anmeldungen (turnier_id, id, email, daten, schluessel_hash, angelegt, bestaetigt, spieler) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)',
             [$t['id'], $id, $email, json_encode($d, JSON_UNESCAPED_UNICODE), hash('sha256', $schluessel), $this->api->jetzt()]
         );
+        if ($email === '') {
+            return ['ok' => true, 'mail' => false, 'schluessel' => $schluessel];
+        }
         $this->mailen($t, $email, "Bitte bestätigen: Gruppenanmeldung {$t['name']}", "Hallo,\n\n"
             . "bitte bestätige die Gruppenanmeldung zu „{$t['name']}“ (" . self::datumText($t) . ") über diesen Link:\n\n"
             . $this->link($t, $schluessel) . "\n\n"
@@ -1385,9 +1415,6 @@ final class Anmeldung
         $offen = ($r['offen'] ?? false) === true;
         if ($offen && $t['datum'] === null) {
             throw new ApiFehler('ungueltig', 'Bitte zuerst ein Turnierdatum eintragen – Anmeldungen werden 30 Tage danach gelöscht.');
-        }
-        if ($offen && !$this->api->mailBereit()) {
-            throw new ApiFehler('nicht_eingerichtet', 'Auf diesem Server ist kein Mailversand eingerichtet.');
         }
         $schluss = $r['schluss'] ?? null;
         if ($schluss !== null && (!is_string($schluss) || strlen($schluss) > 40 || strtotime($schluss) === false)) {

@@ -2354,6 +2354,40 @@ pruefe((int)$pdo18->eine("SELECT COUNT(*) AS n FROM gpt_nachrichten WHERE bezug 
 $api->turnierEntfernen($nt);
 pruefe((int)$pdo18->eine('SELECT COUNT(*) AS n FROM gpt_nachrichten WHERE turnier_id = ?', [$nt])['n'] === 0, 'Turnier gelöscht: Nachrichten gelöscht');
 
+echo "Anmeldungen ohne E-Mail\n";
+$mailfrei = new TestMailer();
+$freieApi = neueApi($mailfrei, ['app_url' => '']);
+[, $d] = rufe($freieApi, 'GET', 'info');
+pruefe($d['anmeldung'] === true && $d['mail'] === false, 'Online-Anmeldung bleibt ohne Maildienst verfügbar');
+rufe($freieApi, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Sascha', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = rufe($freieApi, 'POST', 'login', ['email' => 'admin@example.org', 'passwort' => 'geheim123']);
+$freierAdmin = $d['token'];
+[, $d] = rufe($freieApi, 'POST', 'turnier.anlegen', ['name' => 'Ohne E-Mail', 'datum' => gmdate('Y-m-d', $zeit + 30 * 86400)], $freierAdmin);
+$freieId = $d['turnier']['id'];
+[$s] = rufe($freieApi, 'POST', 'anmeldung.einstellungen', ['turnier' => $freieId, 'offen' => true, 'angaben' => [], 'konkurrenzen' => [
+    ['id' => 'einzel', 'name' => 'Einzel', 'art' => 'einzel', 'max' => 3],
+]], $freierAdmin);
+pruefe($s === 200, 'Mailfreie Testanmeldung geöffnet');
+[, $d] = rufe($freieApi, 'GET', 'anmeldung', null, null, ['turnier' => $freieId]);
+pruefe($d['moeglich'] === true && $d['mail'] === false, 'Anmeldeformular kennt fehlenden Maildienst');
+$basis = ['turnier' => $freieId, 'vorname' => 'Marie', 'nachname' => 'C', 'verein' => 'TTC Muster', 'volljaehrig' => true, 'datenschutz' => true];
+[$s] = rufe($freieApi, 'POST', 'anmeldung.senden', $basis + ['email' => 'test@example.org', 'konkurrenzen' => [['id' => 'einzel']]], null, [], '10.91.2.1');
+pruefe($s === 503, 'Ohne Maildienst kein scheinbar versendeter Bestätigungslink');
+[$s, $antwort] = rufe($freieApi, 'POST', 'anmeldung.senden', $basis + ['konkurrenzen' => [['id' => 'einzel']]], null, [], '10.91.2.1');
+pruefe($s === 200 && $antwort['mail'] === false && preg_match('/^[a-f0-9]{64}$/D', $antwort['schluessel']), 'Einzel ohne E-Mail erhält individuellen Stand-Link');
+$zugang = ['turnier' => $freieId, 'schluessel' => $antwort['schluessel']];
+[, $stand] = rufe($freieApi, 'POST', 'anmeldung.stand', $zugang);
+pruefe($stand['bestaetigt'] === false && $stand['hatMail'] === false, 'Stand abrufen bestätigt nicht');
+[$s, $stand] = rufe($freieApi, 'POST', 'anmeldung.bestaetigen', $zugang);
+pruefe($s === 200 && $stand['bestaetigt'] && $stand['konkurrenzen'][0]['status'] === 'platz', 'Explizite Einzelbestätigung ohne E-Mail');
+[$s, $antwort] = rufe($freieApi, 'POST', 'anmeldung.senden', ['vorname' => 'Nora', 'typ' => 'gruppe', 'erziehungsberechtigte' => true,
+    'personen' => [['vorname' => 'Lou', 'nachname' => 'A'], ['vorname' => 'Tam', 'nachname' => 'B']],
+    'meldungen' => [['konkurrenz' => 'einzel', 'personen' => [0]], ['konkurrenz' => 'einzel', 'personen' => [1]]],
+] + $basis, null, [], '10.91.2.2');
+pruefe($s === 200 && $antwort['mail'] === false, 'Mannschaftsleitung kann mehrere Spieler ohne E-Mail anmelden');
+[$s, $stand] = rufe($freieApi, 'POST', 'anmeldung.bestaetigen', ['turnier' => $freieId, 'schluessel' => $antwort['schluessel']]);
+pruefe($s === 200 && $stand['gruppe'] && $stand['hatMail'] === false && count($stand['gruppeDaten']['personen']) === 2, 'Gruppenbestätigung ohne E-Mail liefert den eigenen Meldestand');
+
 echo "Paket 0.18b: Anmeldeform, Gruppen- und Mannschaftsanmeldung, Ersatzregel und Wechsel\n";
 $mailerB = new TestMailer();
 $api = neueApi($mailerB);

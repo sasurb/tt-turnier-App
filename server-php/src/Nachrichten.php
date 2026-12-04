@@ -256,7 +256,7 @@ final class Nachrichten
             return $aus;
         }
         $zeilen = [];
-        foreach ($this->db->alle('SELECT id, email, bestaetigt FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL', [$turnier]) as $z) {
+        foreach ($this->db->alle('SELECT id, email, bestaetigt FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL AND email <> ?', [$turnier, '']) as $z) {
             $zeilen[(string)$z['id']] = mb_strtolower((string)$z['email']);
         }
         foreach ($spieler as $id) {
@@ -276,7 +276,7 @@ final class Nachrichten
             return $aus;
         }
         $will = array_fill_keys($konkurrenzen, true);
-        foreach ($this->db->alle('SELECT email, daten FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL', [$turnier]) as $z) {
+        foreach ($this->db->alle('SELECT email, daten FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL AND email <> ?', [$turnier, '']) as $z) {
             $d = json_decode((string)$z['daten'], true);
             foreach (is_array($d['konkurrenzen'] ?? null) ? $d['konkurrenzen'] : [] as $k) {
                 if (isset($will[$k['id'] ?? '']) && ($k['status'] ?? '') === 'warteliste') {

@@ -5,7 +5,7 @@
   import { T } from '../texte';
   import { api, serverPruefen } from '../dienste';
   import { fehlerText } from '../app.svelte';
-  import { linkZu } from '../router.svelte';
+  import { gehe, linkZu } from '../router.svelte';
   import { euro } from '../engine/modell';
   import { giroCode, ibanAnzeige } from '../engine/girocode';
   import Hilfe from './Hilfe.svelte';
@@ -40,7 +40,7 @@
   /** Ab 0.18: selbst anmelden oder als Mannschaftsleitung eine Gruppe */
   let art = $state<'einzel' | 'gruppe'>('einzel');
   /** Konkurrenzen, für die man sich einzeln anmelden kann (ganze Mannschaften nur über die Gruppenanmeldung) */
-  const einzelKonkurrenzen = $derived((info?.einstellungen.konkurrenzen ?? []).filter((k) => !(k.art === 'mannschaft' && (k.form ?? 'gruppe') === 'gruppe')));
+  const einzelKonkurrenzen = $derived((info?.einstellungen.konkurrenzen ?? []).filter((k) => !(k.art === 'mannschaft' && (k.form ?? 'gruppe') === 'gruppe') && !(info?.mail === false && k.art !== 'einzel' && k.form === 'gruppe')));
 
   const pflicht = $derived(new Set(info?.einstellungen.angaben ?? []));
   const datum = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
@@ -48,7 +48,7 @@
   const vollstaendig = $derived(
     !!f.vorname.trim() &&
       !!f.nachname.trim() &&
-      /.+@.+\..+/.test(f.email.trim()) &&
+      (!f.email.trim() || /.+@.+\..+/.test(f.email.trim())) &&
       gewaehlt.length > 0 &&
       datenschutz &&
       volljaehrig &&
@@ -100,7 +100,7 @@
     fehler = '';
     try {
       const zahl = (t: string) => (t.trim() === '' ? null : Number(t));
-      await api.anmeldungSenden({
+      const antwort = await api.anmeldungSenden({
         turnier,
         vorname: f.vorname.trim(),
         nachname: f.nachname.trim(),
@@ -116,9 +116,10 @@
           .map(([id, w]) => ({ id, ...(w.partner.trim() && info?.einstellungen.konkurrenzen.find((k) => k.id === id)?.form !== 'einzel' ? { partner: w.partner.trim(), partnerEmail: w.partnerEmail.trim() } : {}) })),
         volljaehrig,
         datenschutz,
-        ...(verteiler ? { verteiler: true } : {}),
+        ...(f.email.trim() && verteiler ? { verteiler: true } : {}),
         website,
       });
+      if (antwort.schluessel) { gehe(`meldung/${turnier}/${antwort.schluessel}`); return; }
       gesendet = true;
       scrollTo(0, 0);
     } catch (x) {
@@ -178,7 +179,7 @@
 {:else if stand}
   {#if stand.turnier.datum}<p class="leise">{datum(stand.turnier.datum)}</p>{/if}
   {#if !stand.bestaetigt}
-    <div class="meldung info" role="status">{T.meldung.bitteBestaetigen}</div>
+    <div class="meldung info" role="status">{stand.hatMail === false ? 'Bitte bestätige die Anmeldung direkt hier.' : T.meldung.bitteBestaetigen}</div>
     {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
     <button class="breit ok" disabled={sendet} onclick={bestaetigen} data-testid="meldung-jetzt-bestaetigen">{T.meldung.jetztBestaetigen}</button>
   {:else}
@@ -231,7 +232,7 @@
       {/if}
     </section>
   {/if}
-  <p class="leise">{T.meldung.linkAufheben}</p>
+  <p class="leise">{stand.hatMail === false ? 'Speichere die Adresse dieser Seite, um später den Stand zu prüfen oder die Anmeldung zu ändern. Gib den persönlichen Link nicht weiter.' : T.meldung.linkAufheben}</p>
 {:else if fehler && !info}
   <div class="meldung fehler" role="alert">{fehler}</div>
   <a class="knopf zweit" href={linkZu('')}>{T.app.zurueck}</a>
@@ -267,8 +268,11 @@
       <label>{T.meldung.nachname}<input bind:value={f.nachname} autocomplete="family-name" maxlength="80" required /></label>
       <label>{T.meldung.verein}<input bind:value={f.verein} autocomplete="organization" maxlength="120" list="meldung-vereine" data-testid="meldung-verein" /></label>
       <datalist id="meldung-vereine">{#each vereinsVorschlaege() as v (v)}<option value={v}></option>{/each}</datalist>
+      {#if info.mail !== false}
       <div class="label-zeile"><label for="m-email">{T.meldung.email}</label><Hilfe text={T.meldung.emailHilfe} /></div>
-      <input id="m-email" type="email" bind:value={f.email} autocomplete="email" maxlength="190" required />
+      <input id="m-email" type="email" bind:value={f.email} autocomplete="email" maxlength="190" aria-describedby="m-email-hinweis" />
+      <p class="leise" id="m-email-hinweis">Die Angabe ist freiwillig. Ohne E-Mail bestätigst du die Anmeldung direkt im Browser.</p>
+      {:else}<p class="leise">Du bestätigst die Anmeldung direkt im Browser.</p>{/if}
       {#if pflicht.has('ttr')}
         <fieldset class="ttr-frage">
           <legend>{T.einstufung.hatTtr}</legend>
@@ -295,7 +299,7 @@
             <input type="checkbox" bind:checked={wahl[k.id]!.an} data-testid="meldung-konkurrenz" />
             <span>{k.name} <span class="leise">· {frei(k.id)}{k.startgeld ? ` · ${T.meldung.startgeld(euro(k.startgeld))}` : ''}</span></span>
           </label>
-          {#if (k.art === 'doppel' || k.art === 'mixed') && k.form !== 'einzel' && wahl[k.id]!.an}
+          {#if info.mail !== false && (k.art === 'doppel' || k.art === 'mixed') && k.form !== 'einzel' && wahl[k.id]!.an}
             <label class="einzug">{T.meldung.partner}<input bind:value={wahl[k.id]!.partner} maxlength="80" /></label>
             {#if wahl[k.id]!.partner.trim()}
               <div class="einzug">
@@ -314,10 +318,10 @@
       {#if zuJung}<div class="meldung info">{T.meldung.zuJung}</div>{/if}
       <p class="leise textbaustein">{T.textbaustein.text(info.turnier.veranstalter)}</p>
       <label class="haken"><input type="checkbox" bind:checked={datenschutz} data-testid="meldung-datenschutz" /> <span>{T.meldung.datenschutz} <a href={linkZu('datenschutz')} target="_blank" rel="noopener">{T.meldung.datenschutzLink}</a></span></label>
-      <div class="label-zeile">
+      {#if f.email.trim()}<div class="label-zeile">
         <label class="haken"><input type="checkbox" bind:checked={verteiler} data-testid="meldung-verteiler" /> {T.verteiler.ausAnmeldung}</label>
         <Hilfe text={T.verteiler.hilfe} />
-      </div>
+      </div>{/if}
       <div class="fang" aria-hidden="true"><label for="mw">Website</label><input id="mw" bind:value={website} tabindex="-1" autocomplete="off" /></div>
       {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
       <button type="submit" class="breit ok" disabled={sendet || !vollstaendig} data-testid="meldung-senden">{T.meldung.senden}</button>

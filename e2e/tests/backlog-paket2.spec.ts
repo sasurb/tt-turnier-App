@@ -65,6 +65,35 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
     await gast.goto(anmelden);
     await expect(gast.getByRole('checkbox', { name: /Einzel Blau/ })).toBeVisible();
     await expect(gast.getByRole('checkbox', { name: /Einzel Rot/ })).toHaveCount(0);
+    await gast.getByLabel('Vorname', { exact: true }).fill('Elli');
+    await gast.getByLabel('Nachname', { exact: true }).fill('Ohne Mail');
+    await gast.getByTestId('meldung-volljaehrig').check();
+    await gast.getByTestId('meldung-datenschutz').check();
+    await gast.getByTestId('meldung-senden').click();
+    await expect(gast.getByTestId('meldung-jetzt-bestaetigen')).toBeVisible();
+    await expect(gast.getByText('Bitte bestätige die Anmeldung direkt hier.')).toBeVisible();
+    await gast.getByTestId('meldung-jetzt-bestaetigen').click();
+    await expect(gast.getByTestId('meldung-bestaetigt')).toBeVisible();
+
+    await gast.goto(anmelden.replace(/\/einzel$/, '') + '/gruppe');
+    const formular = gast.getByTestId('gruppen-meldung');
+    await formular.getByLabel('Vorname', { exact: true }).first().fill('Mara');
+    await formular.getByLabel('Nachname', { exact: true }).first().fill('Mannschaftsleitung');
+    await formular.getByLabel('Verein', { exact: true }).fill('TTC Blau');
+    await formular.getByTestId('g-person-neu').click();
+    for (const [i, vorname] of ['Tim', 'Tina', 'Tom'].entries()) {
+      await formular.getByTestId('g-vorname').nth(i).fill(vorname);
+      await formular.getByTestId('g-nachname').nth(i).fill('Test');
+      await formular.getByRole('checkbox', { name: vorname + ' Test' }).check();
+    }
+    await formular.getByTestId('g-volljaehrig').check();
+    await formular.getByTestId('g-eltern').check();
+    await formular.getByTestId('g-datenschutz').check();
+    await formular.getByTestId('g-senden').click();
+    await gast.getByTestId('meldung-jetzt-bestaetigen').click();
+    await expect(gast.getByTestId('meldung-bestaetigt')).toBeVisible();
+    await expect(gast.getByTestId('meldung-stand').getByRole('listitem')).toHaveCount(3);
+    await expect(gast.getByTestId('meldung-stand')).toContainText('Einzel Blau');
   } finally {
     await zuschauer.close();
   }

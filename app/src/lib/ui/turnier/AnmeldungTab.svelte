@@ -286,7 +286,7 @@
             </div>
             <div class="leise">
               {[a.verein, a.ttr !== null ? `TTR ${a.ttr}` : '', a.klasse ?? '', a.jahrgang ? String(a.jahrgang) : ''].filter(Boolean).join(' · ')}
-              {#if a.verein || a.ttr !== null} · {/if}<a href="mailto:{a.email}">{a.email}</a>
+              {#if a.email}{#if a.verein || a.ttr !== null} · {/if}<a href="mailto:{a.email}">{a.email}</a>{/if}
             </div>
             {#if a.typ === 'gruppe' && a.personen}
               <p class="leise personen">{a.personen.map((p) => [`${p.vorname} ${p.nachname}`, p.ttr !== null ? `TTR ${p.ttr}` : '', p.klasse ?? '', p.jahrgang ? String(p.jahrgang) : ''].filter(Boolean).join(' · ')).join('; ')}</p>

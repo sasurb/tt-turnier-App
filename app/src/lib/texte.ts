@@ -1939,7 +1939,7 @@ export const T = {
     nachname: 'Nachname',
     verein: 'Verein (freiwillig)',
     email: 'E-Mail-Adresse',
-    emailHilfe: 'An diese Adresse kommt der Bestätigungslink. Sie sieht nur die Turnierleitung; 30 Tage nach dem Turnier wird sie gelöscht.',
+    emailHilfe: 'Mit E-Mail bekommst du den Bestätigungslink per Mail. Ohne E-Mail bestätigst du direkt im Browser und speicherst den persönlichen Link selbst.',
     ttr: 'TTR-Wert',
     klasse: 'Leistungsklasse',
     geschlecht: 'Geschlecht',

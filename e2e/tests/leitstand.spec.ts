@@ -84,6 +84,11 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   const fehler: string[] = [];
   page.on('pageerror', (e) => fehler.push(e.message));
   await turnierAnlegen(page);
+  await reiterOeffnen(page, /Check-in|Kasse/);
+  const checkin = page.getByTestId('kasse-liste');
+  for (const name of ['Frida', 'Gesa']) {
+    await checkin.locator('li.zeile').filter({ hasText: name }).getByTestId('checkin').click();
+  }
   const handy = (page.viewportSize()?.width ?? 0) < 700;
   const breit = (page.viewportSize()?.width ?? 0) >= 1100;
 
@@ -251,12 +256,6 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await bild(page, '73-leitstand-pause');
 
   // Tisch 1 bleibt für manuelle Aufrufe frei, während Tisch 4 das spielbare Damenspiel automatisch erhält.
-  await reiterOeffnen(page, /Check-in|Kasse/);
-  const checkin = page.getByTestId('kasse-liste');
-  for (const name of ['Frida', 'Gesa']) {
-    await checkin.locator('li.zeile').filter({ hasText: name }).getByTestId('checkin').click();
-  }
-  await reiterOeffnen(page, 'Leitstand');
   const tisch1Automatik = ls.getByRole('checkbox', { name: 'Automatik für Tisch 1' });
   await tisch1Automatik.uncheck();
   await page.getByTestId('ls-automatik').click();

@@ -1314,9 +1314,8 @@
   .hinweis-zeile { gap: 2px; }
   .spalten { display: grid; grid-template-columns: repeat(var(--gesamt), minmax(0, 1fr)); gap: 14px; align-items: start; }
   .spalte { grid-column: span var(--span); min-width: 0; border: 2px solid #e2e8f0; border-radius: 12px; background: #f8fafc; display: flex; flex-direction: column; }
-  summary.spalte-kopf { cursor: pointer; position: relative; padding-right: 28px; }
-  summary.spalte-kopf::after { content: '▸'; position: absolute; top: 10px; right: 12px; }
-  .spalte[open] > summary.spalte-kopf::after { content: '▾'; }
+  summary.spalte-kopf { position: relative; padding-right: 28px; align-items: flex-start; }
+  summary.spalte-kopf::after { position: absolute; top: 15px; right: 9px; }
   .spalte-kopf { padding: 10px 12px; border-bottom: 2px solid #e2e8f0; display: flex; flex-direction: column; gap: 2px; }
   .stufe:empty { display: none; }
   .stufe { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }

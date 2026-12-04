@@ -403,7 +403,7 @@ export class Api {
     return this.rufe<AnmeldungInfo>('GET', 'anmeldung', { query: { turnier } });
   }
   anmeldungSenden(a: AnmeldungSendenAnfrage | GruppenAnmeldungAnfrage) {
-    return this.rufe<{ ok: true; mail: boolean }>('POST', 'anmeldung.senden', { rumpf: a });
+    return this.rufe<{ ok: true; mail: boolean; schluessel?: string }>('POST', 'anmeldung.senden', { rumpf: a });
   }
   anmeldungBestaetigen(turnier: string, schluessel: string) {
     return this.rufe<AnmeldungStand>('POST', 'anmeldung.bestaetigen', { rumpf: { turnier, schluessel } });

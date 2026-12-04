@@ -1013,6 +1013,8 @@ export interface AnmeldungInfo {
   /** Ab 0.18: Einzelanmeldung möglich (nicht bei Jugendturnieren) bzw. Gruppenanmeldung angeboten */
   einzel?: boolean;
   gruppe?: boolean;
+  /** Ohne Mailversand wird die Anmeldung direkt im Browser bestätigt. */
+  mail?: boolean;
   /** Je Konkurrenz: vergebene Plätze und Länge der Warteliste (ohne Namen) */
   belegung: Record<string, { plaetze: number; warteliste: number }>;
   /** Ab 0.23: Wertungsskala der Sparte für die Einstufung (null = Standard) */
@@ -1024,7 +1026,7 @@ export interface AnmeldungSendenAnfrage {
   vorname: string;
   nachname: string;
   verein: string;
-  email: string;
+  email?: string;
   ttr?: number | null;
   /** TTR aus der Einstufung (kein Q-TTR) – ab 0.15 */
   ttrGeschaetzt?: boolean;
@@ -1046,6 +1048,7 @@ export interface AnmeldungSendenAnfrage {
 }
 /** Sicht der angemeldeten Person auf ihre Anmeldung (nach Bestätigung bzw. über den Link aus der Mail) */
 export interface AnmeldungStand {
+  hatMail?: boolean;
   turnier: { id: string; name: string; datum: string | null };
   vorname: string;
   nachname: string;
@@ -1093,7 +1096,7 @@ export interface GruppenAnmeldungAnfrage {
   vorname: string;
   nachname: string;
   verein: string;
-  email: string;
+  email?: string;
   volljaehrig: boolean;
   erziehungsberechtigte: boolean;
   datenschutz: boolean;

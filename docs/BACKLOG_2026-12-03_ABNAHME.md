@@ -38,6 +38,8 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 
 ## Paket 3 – Mannschaftsleitung, Check-in und Helfer
 
+**Ergänzung vom 04.12.:** Einzel- und Gruppenmeldungen können ohne E-Mail im Browser bestätigt werden. In diesem Fall liefert der Server nach der Registrierung ausschließlich an die anmeldende Person einen zufälligen Statuslink. Das bloße Öffnen bestätigt die Anmeldung nicht. Die bisherige Bestätigung per Mail bleibt bei angegebener Adresse bestehen. Das PHP-Formular kann auch ohne eingerichteten Mailversand geöffnet werden. Doppelpartnereinladungen per E-Mail setzen weiterhin die bestätigte Adresse der meldenden Person voraus. Eine Paarmeldung ohne E-Mail ist über die Gruppenanmeldung möglich.
+
 **Ergänzung vom 04.12.:** Berechtigte Turnierleitungen können nach dem Check-in die persönliche PIN direkt ausgeben, kopieren und ausblenden. Die bestehende serverseitige PIN-Verwaltung legt bei Bedarf den Zugang an. Ein gesperrter Zugang wird nicht neu ausgegeben. Der Handytest mit PIN-Ausgabe, Kopieren und Anmeldung in einem separaten Profil war erfolgreich. Weitere Browser und die granularen Helferrechte bleiben gesonderte Abnahmefälle.
 
 Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
@@ -171,7 +173,7 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 - Umsetzungsspezifikation und Abnahmekriterien: [GitHub-Issue #28](https://github.com/sasurb/tt-turnier-App/issues/28).
 - Die E-Mail ist freiwillig; eine separate, nicht vorangekreuzte Einwilligung regelt die weitere Nutzung für turnierbezogene Spielaufrufe, Turnieraufrufe und Nachrichten.
 - Ohne zusätzliche Einwilligung automatische Löschung 28 Tage nach dem tatsächlichen Turnierende. Mit Einwilligung Widerruf und Löschantrag per E-Mail oder App-Nachricht ermöglichen; datenschutzrechtliche Speicherbegrenzung beachten.
-- Status: **Offen, noch nicht implementiert oder veröffentlicht**. Vor Freigabe Mailversand, Identitätsprüfung, Löschroutine, Datenschutzhinweise und Tests abnehmen.
+- Status: **Teilweise getestet**. Das freiwillige Feld und die Bestätigung ohne Mail sind implementiert. Die Bestätigung einer angegebenen E-Mail erfolgt weiter über den Mail-Link. Ausdrückliche turnierbezogene Einwilligung, ihre Protokollierung, berechnete 28-Tage-Frist und Widerruf bzw. Löschantrag sind offen. Die bisherige Aufbewahrung bleibt bis zur Umsetzung dieser Regeln bestehen.
 
 
 ## Zusatzanforderung 12 – Persönliche Zugangs-PIN statt „Kennung“ (04.12.2026)
@@ -192,3 +194,8 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 
 - Grundlage ist PR #27 mit dem zwischenzeitlich hinzugekommenen Check-in und den vierstelligen PINs. Im [GitHub-Lauf 47306731756](https://github.com/sasurb/tt-turnier-App/actions/runs/47306731756) bestanden App, PHP 8.1 und 8.3, Java und der Zwei-Geräte-Abgleich. Der Browserjob hatte zunächst 26 fehlgeschlagene Fälle. Im neuen Code wird das PIN-Feld in der Barrierefreiheitsansicht einmal benannt. Automatikabläufe testen zunächst die Anwesenheit.
 - Die ausdrückliche Freigabe zur Veröffentlichung der fertigen Anwendung liegt vor. Der Abnahmestatus ist weiterhin offen. Die fehlenden Rollenfälle der Stationsfreigabe, differenzierte Helferrechte und die Frist- und Widerrufsabläufe für optionale E-Mail-Adressen sind vor Veröffentlichung zu vervollständigen. Reale iPad-PWA- und Mehrmonitor-Tests sind noch nicht belegt.
+
+- Aktueller lokaler Prüfstand: App-Typprüfung und Build sowie 363 Unit-Tests (zwei Integrationsfälle im Standardlauf übersprungen). PHP/SQLite mit und ohne Maildienst: 677 Prüfungen bestanden. Java mit PHP-Abgleich: 221 Prüfungen bestanden.
+- Sechs Leitstandfälle auf Handy, Tablet und PC bestanden nach Korrektur der Testreihenfolge. Der frühere Lauf hatte nach einem Seitenwechsel auf dem Handy die ausgeblendete Spielerliste vorausgesetzt. Tische, öffentliche Anmeldung und Einzelmeldung ohne E-Mail: sechs Browserfälle bestanden. Die neue Dreier-Gruppenmeldung ohne Mail wird separat geprüft.
+- Die Tischkarte konnte am Handy durch gleichzeitig angezeigte Check-in- und Aufrufhinweise über die Bildschirmbreite hinausragen. Die Meldungen umbrechen jetzt. Anschließend bestand der V-010-Tischtest auf allen drei Formaten.
+- Die iPad-PWA und Mehrmonitor-Vollbildprüfung benötigen die realen Geräte. Der lokale Chromium-Lauf ersetzt diese Tests nicht. Der vollständige GitHub-Lauf des neuen Entwicklungsstands bleibt Teil der weiteren Abnahme.

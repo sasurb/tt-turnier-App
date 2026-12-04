@@ -739,7 +739,7 @@ final class Api
             'codes' => true,
             'kennungen' => true,
             'aufgaben' => true,
-            'anmeldung' => $this->mailBereit(),
+            'anmeldung' => true,
             'sparten' => true,
             'bedingungen' => self::BEDINGUNGEN_FASSUNG,
             // ab 0.18: Posteingang je Kennung, Rundmail, Ergebnis-Mail, Verteiler
