@@ -88,6 +88,8 @@ export interface TurnierZustand {
   tischKonkurrenz: Record<string, string>;
   /** Ab 0.19: Spieler-ID → Pause bis (ISO-Zeit, spieler.pause). Abgelaufene Einträge bleiben stehen, zählen aber nicht. */
   pausen: Record<string, string>;
+  /** Verfügbarkeit: pro Spieler frühester neuer Aufrufzeitpunkt (ISO, unabhängig von Pausen). */
+  verfuegbarAb: Record<string, string>;
   /** Angaben neben Name und Verein, die im Turnier geführt werden */
   angaben: Angabe[];
   vereinsvorgaben?: VereinsVorgabe[];
@@ -195,6 +197,7 @@ export function leererZustand(): TurnierZustand {
     klassenVorgabe: null,
     tischplan: null,
     checkin: leer(),
+    verfuegbarAb: leer(),
     checkinPflicht: false,
     startgeldKassieren: false,
     buchungen: [],
@@ -1654,6 +1657,29 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       z.pausen[id] = new Date(bis).toISOString();
       break;
     }
+    case ART.spielerVerfuegbarAb: {
+      if (!aufgaben.includes('aufruf') || (e.autor?.rolle === 'spieler' && !leitung)) {
+        warnen('Verfügbarkeit planen dürfen die Turnierleitung und Helfer mit der Aufgabe „Spielaufruf“.');
+        break;
+      }
+      const id = typeof d.spieler === 'string' ? d.spieler : null;
+      if (!id || !z.spieler[id] || z.spieler[id]!.begleitung) {
+        warnen('Spieler für die Verfügbarkeit nicht gefunden.');
+        break;
+      }
+      if (d.ab === null) {
+        delete z.verfuegbarAb[id];
+        break;
+      }
+      const ab = typeof d.ab === 'string' && ISO_UTC.test(d.ab) ? Date.parse(d.ab) : NaN;
+      const von = ISO_UTC.test(e.zeit) ? Date.parse(e.zeit) : NaN;
+      if (!Number.isFinite(ab) || !Number.isFinite(von) || ab <= von || ab - von > 7 * 86400_000 || zukunftsZeit(e)) {
+        warnen('Verfügbarkeit muss innerhalb der nächsten sieben Tage liegen.');
+        break;
+      }
+      z.verfuegbarAb[id] = new Date(ab).toISOString();
+      break;
+    }
     case ART.spielerPause:
     case ART.spielerPauseEnde: {
       if (!aufgaben.includes('aufruf')) {
@@ -2421,6 +2447,14 @@ function zukunftsZeit(e: LokalesEreignis): boolean {
   const t = Date.parse(e.zeit);
   const ein = Date.parse(e.empfangen);
   return Number.isFinite(t) && Number.isFinite(ein) && t - ein > ZEIT_TOLERANZ_MS;
+}
+
+/** Spieler kann erst ab dem angegebenen Zeitpunkt wieder aufgerufen werden. */
+export function nichtVerfuegbar(z: TurnierZustand, spieler: string, zeit: string | number): boolean {
+  const ab = z.verfuegbarAb[spieler];
+  if (!ab) return false;
+  const t = typeof zeit === 'number' ? zeit : Date.parse(zeit);
+  return Number.isFinite(t) && Date.parse(ab) > t;
 }
 
 /** Ab 0.19: Spieler ist zu diesem Zeitpunkt (ISO bzw. ms) in einer vergebenen Pause */
