@@ -1,3 +1,32 @@
+# Aktuelle Übergabe – 04.12.2026 (Testbetrieb, verbindlich vor älteren Einträgen)
+
+**Betreiberklärung:** Die Anwendung wird ausschließlich mit Testdaten betrieben. Keine öffentliche Nutzung. Veröffentlichung und Testmigration dürfen bei bestandenen technischen Prüfungen zügiger erfolgen; echte Strato-Deployment-Prüfungen nicht umgehen. Der Betreiber wünscht die Fertigstellung und Veröffentlichung **sämtlicher** Backlogpunkte. Beim Übergang in einen neuen Chat diese Übergabe und `docs/BACKLOG_2026-12-03_ABNAHME.md` zuerst lesen, anschließend GitHub-Zustand aktuell neu prüfen.
+
+**Repository:** `sasurb/tt-turnier-App` (GitHub: https://github.com/sasurb/tt-turnier-App); öffentliche Testadresse https://www.saschaurban.de/tt-turnier-app/.
+
+**Release-Linie PR #27:** `app/backlog-paket-1` @ `9abd688e6d1b07ea3d09e5f4d79911ab7df973fc`. https://github.com/sasurb/tt-turnier-App/pull/27. PR ist seit dem 04.12.2026 **ready for review**, vorher Entwurf. Enthält viele UI-/Kiosk-/PIN-/Offline-/Check-in-Arbeiten, inklusive PHP-Schema-Migration 12 und Java-Zentrale. Die sechs Prüfbereiche des Testlaufs https://github.com/sasurb/tt-turnier-App/actions/runs/47306731756: PHP 8.1/8.3, App-Build und Tests, Java-Zentrale und Zwei-Geräte-Abgleich bisher erfolgreich; der Browserjob war noch in Arbeit. Android und Windows bauten erfolgreich. **Merge-Versuch am 04.12.2026 wurde von GitHub mit HTTP 405 abgewiesen: erforderliche Statusprüfungen fehlten. Kein Merge, kein Upload.** Es gibt ältere, auf derselben SHA abgebrochene Prüfläufe von Branch-Neuanlagen; die Branchschutz-Regeln sehen neuere abgebrochene Checks möglicherweise als fehlend. Nach Abschluss der Browserprüfung benötigte Checks prüfen, ggf. den PR-Testlauf erneut ausführen (keine Schutzregeln abschalten), dann PR 27 mergen. Der Main-Workflow `.github/workflows/veroeffentlichen.yml` lädt erst nach den Main-Tests über die gesicherten GPT-SFTP-Pfade auf Strato und bestätigt `version.txt` und API HTTP 200.
+
+**Folgelinie PR #29:** `app/backlog-paket-2` auf Basis des PR-27-Tips, https://github.com/sasurb/tt-turnier-App/pull/29, Entwurf. Die Änderungen dürfen nicht vor PR #27 auf main integriert werden. Neue eigenständige Funktion „Verfügbarkeit des Spielers“ mit Uhr-Knopf im Leitstand, Datum/Uhrzeit, Konflikthinweis und Auto-Sperre; getrennt von Spielplanung und Pause; eigenes Ereignis `spieler.verfuegbar_ab`, einheitlich in Shared-Contract/PHP-/Java-Zentrale/Engine und Unit-Tests. Der jüngste Stand muss nach allen Commits vollständig CI-geprüft werden. Nach PR-27-Merge PR-29-Base und Diff erneut prüfen, grüne CI, dann veröffentlichen.
+
+**Zuletzt direkt in PR #27 umgesetzt:**
+- Persönliche **vierstellige PINs** statt achtstelliger „Kennungen“, inklusive Ausgabe, Texten, Testmigration, Quittungen/Mails/QR, Kiosken und reduzierten Fehlversuchen. Turnierkennung separat.
+- Offline-Neuanlage auf einer zuvor bekannten gehosteten Web-App bei fehlender API als **rein lokales Turnier** mit stabiler Moduswahl und eigenem Speicher. **Kein automatischer Upload**. Reales iPadOS-PWA-Offline-Starten noch prüfen.
+- Konkurrenz-Neuanlage einklappbar; Übernahme aus Spielerpool mit Mehrfachauswahl; Zusammenlegen trotz eingeklappter Neuanlage zugänglich.
+- iPad-Pointer-Fixes bei Tischzuweisungen, automatische Displayauswahl ohne „Darstellung“-Fußleiste.
+- Check-in-Regel: tatsächliche Tischautomatik verlangt Anwesenheit, manuelles Zuweisen bleibt möglich, Spielstart ergänzt Check-in, Markierungen in Leitstand/Tische/Spiele. Bei offenem Startgeld vor Start gemeinsamer Dialog mit „Ja, Zahlung buchen“ / „Nein, offen lassen“ / „Abbrechen“, Kassenberechtigung notwendig. **Noch Praxis- und UI-Abnahme nötig.**
+- Offener Sicherheits-/Praxisfall: Desktop-Klickblockade nach Beamer-/Vollbildmodus, nicht diagnostiziert.
+
+**Offene Anforderungen:** Siehe `docs/BACKLOG_2026-12-03_ABNAHME.md`: vor allem 10.5 Helfer-Schiedsrichter bei Tischzuweisung in Tische und Leitstand, 10.6 vollständige Verfügbarkeitsabnahme, 10.8 öffentliche Anmeldung, 10.9 Vollbild-Klickblocker, **Zusatzanforderung 11 optionale E-Mail und echte 28-Tage-Löschung/Widerruf**, Zusatzanforderung 12 vollständige PIN-Sicherheits-/Migrationsabnahme und sämtliche früheren Pakete 1–9. Nichts nur wegen eines vorhandenen UI-Elements als abgenommen markieren.
+
+**Nächste Schritte in der korrekten Reihenfolge:**
+1. PR #27 Tests und Required Checks prüfen und bei bestehenden Verstößen gezielt reparieren. Nicht die Branch-Regeln deaktivieren. Merge/Upload erst nach erforderlichen Checks; Veröffentlichung per `main`-Workflow einschließlich HTTP/Version bestätigen.
+2. PR #29 vollständig testen (Web/Java/Browser), Backend-Parität und Verfügbarkeits-Kollisionen prüfen und später mergen.
+3. Issue #28 (optionale E-Mail und Datenspeicherung), Schiedsrichtervorschläge einschließlich Helfer, Startgeld-/Check-in-E2E, Kiosk-Sonderfälle, Mehrmonitor-Fehler, Offline-iPad-Praxisfall iterativ umsetzen.
+4. Bei jedem Release-Teilstand neuen GitHub-Branch mit CI / PR statt unprüfbarer lokaler Änderungen. Keine Zugangsdaten veröffentlichen. Nach jedem erfolgreichen Main-Workflow `version.txt`, API und Browser prüfen.
+
+---
+## Historischer Verlauf (ältere Stände, bei Widerspruch gilt der aktuelle Block oben)
+
 # GPT-Übergabe
 
 Stand 02.12.2026 · P0: API erstmals nachgewiesen erreichbar; P1–P6 integriert, Veröffentlichung in Prüfung
