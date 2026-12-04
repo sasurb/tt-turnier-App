@@ -52,7 +52,7 @@ export const HELFER_STANDARD: readonly Aufgabe[] = ['ergebnisse', 'aufruf'];
 /** Ereignis-Arten je Aufgabe (Server-Whitelist und Prüfung in der Engine) */
 export const ARTEN_JE_AUFGABE: Record<Aufgabe, readonly string[]> = {
   ergebnisse: ['spiel.ergebnis', 'mannschaft.aufgestellt'],
-  aufruf: ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende'],
+  aufruf: ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab'],
   kasse: ['startgeld.gebucht', 'startgeld.storniert', 'teilnehmer.eingecheckt', 'konkurrenz.checkin', 'praemie.ausgezahlt'],
   oberschiri: ['spiel.ergebnis', 'spiel.entschieden', 'spiel.zurueckgesetzt', 'mannschaft.aufgestellt'],
 };
@@ -651,9 +651,9 @@ export const PAUSE_WAHL = [10, 15, 30] as const;
  * Aufgaben (ARTEN_JE_AUFGABE); ARTEN_HELFER entspricht HELFER_STANDARD.
  */
 /** Ab 0.19: Diese Helfer-Arten darf eine Spieler-PIN mit Helferrecht nicht senden (Pausen nur durch Leitung/Helfer-PIN) */
-export const ARTEN_NICHT_FUER_SPIELER = ['spieler.pause', 'spieler.pause_ende'] as const;
+export const ARTEN_NICHT_FUER_SPIELER = ['spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab'] as const;
 /** Ab 0.19: Neue Arten, deren Gerätezeit die Server prüfen (höchstens ZEIT_TOLERANZ_MINUTEN in der Zukunft, ISO in UTC) */
-export const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'tisch.konkurrenz'] as const;
+export const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'spieler.verfuegbar_ab', 'tisch.konkurrenz'] as const;
 export const ZEIT_TOLERANZ_MINUTEN = 10;
 export const ARTEN_SPIELER = ['spiel.ergebnis', 'spiel.bestaetigt', 'spiel.angefochten', 'mannschaft.aufgestellt'] as const;
 export const ARTEN_HELFER = [
@@ -894,6 +894,8 @@ export const ART = {
   spielerPause: 'spieler.pause',
   /** Ab 0.19: Pause vorzeitig beenden (Daten: { spieler: [IDs] }) */
   spielerPauseEnde: 'spieler.pause_ende',
+  /** Spieler ist bis zu einem Zeitpunkt nicht verfügbar (Daten: { spieler: ID, ab: ISO | null }). Die Spielplanung bleibt unverändert. */
+  spielerVerfuegbarAb: 'spieler.verfuegbar_ab',
   /**
    * Ab 0.19: Tisch einer Konkurrenz zuordnen (Daten: { tisch, konkurrenz: ID | null }) – nur Leitung. Das automatische
    * Belegen nimmt an diesem Tisch nur Spiele dieser Konkurrenz, solange sie noch anstehende Spiele hat.
