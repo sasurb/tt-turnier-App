@@ -75,7 +75,7 @@ export const KENNUNG_MUSTER = /^[0-9]{4}$/;
 /**
  * Turnierkennung auf dem Server (ab 0.17): Zufall aus 8 Zeichen ohne Verwechsler (TURNIER_KENNUNG_ZEICHEN, Anzeige
  * „K7QM 3XRP“) oder Wunschkennung 4–12 Zeichen A–Z, 0–9, Bindestrich (nicht am Rand). Ohne Groß/klein: Server und
- * App wandeln in Großbuchstaben. Ältere PINs aus 4 Ziffern passen ebenfalls.
+ * App wandeln in Großbuchstaben. Ältere Turnierkennungen aus 8 Ziffern passen ebenfalls.
  */
 export const TURNIER_KENNUNG_MUSTER = /^[A-Z0-9][A-Z0-9-]{2,10}[A-Z0-9]$/;
 export const TURNIER_KENNUNG_ZEICHEN = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
