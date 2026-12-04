@@ -10,6 +10,7 @@
     anstehendeSpiele,
     beendeteSpiele,
     ergebnisFehlt,
+    fehlendeCheckins,
     name,
     rundeVon,
     spielErgebnisText,
@@ -1002,6 +1003,7 @@
                         </div>
                       </div>
                       {#if grund}<span class="grund {grund.art}">{grund.text}</span>{/if}
+                      {#if fehlendeCheckins(z, a.spiel).length && leitung}<span class="marke warn" data-testid="ls-ohne-checkin" title="Manueller Aufruf möglich. Erst der tatsächliche Spielstart bestätigt die Anwesenheit.">Ohne Check-in: {namen(fehlendeCheckins(z, a.spiel))}</span>{/if}
                       <div class="spiel-unten">
                         <select
                           value=""
