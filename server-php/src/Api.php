@@ -405,17 +405,17 @@ final class Api
         }
     }
 
-    /** Kennung: 8 Ziffern, nicht alle gleich, keine Ziffernfolge (12345678, 87654321) */
+    /** Persönliche PIN: vier Ziffern, nicht alle gleich, keine Ziffernfolge (1234, 8765) */
     private static function codeGueltig(string $code): bool
     {
-        if (!preg_match('/^[0-9]{8}$/', $code)) {
+        if (!preg_match('/^[0-9]{4}$/', $code)) {
             return false;
         }
         if (count(array_unique(str_split($code))) === 1) {
             return false; // 00000000, 11111111 …
         }
         $auf = $ab = true;
-        for ($i = 1; $i < 8; $i++) {
+        for ($i = 1; $i < 4; $i++) {
             $auf = $auf && (int)$code[$i] === ((int)$code[$i - 1] + 1) % 10;
             $ab = $ab && (int)$code[$i] === ((int)$code[$i - 1] + 9) % 10;
         }
@@ -1123,7 +1123,7 @@ final class Api
         $code = preg_replace('/\s+/', '', (string)($a->rumpf['code'] ?? ''));
         $c = null;
         $token = null;
-        if (preg_match('/^[0-9]{8}$/', $code)) {
+        if (preg_match('/^[0-9]{4}$/', $code)) {
             $this->db->anfangen();
             try {
                 $sperre = $this->db->treiber === 'mysql' ? ' FOR UPDATE' : '';
@@ -1132,14 +1132,14 @@ final class Api
                     $rolle = (string)$c['rolle'];
                     $helfer = $rolle === 'spieler' && (int)$c['helfer'] === 1;
                     if ($station === 'spieler') {
-                        if ($rolle !== 'spieler') throw new ApiFehler('keine_berechtigung', 'Eine Spielerkennung ist erforderlich.');
+                        if ($rolle !== 'spieler') throw new ApiFehler('keine_berechtigung', 'Eine Spieler-PIN ist erforderlich.');
                     } elseif ($station !== null) {
                         $aufgaben = $rolle === 'helfer' ? self::aufgabenLesen($c['aufgaben'] ?? null) : [];
                         $spielfeld = $modus === 'spielfeld' && (in_array('ergebnisse', $aufgaben, true) || in_array('oberschiri', $aufgaben, true));
                         $pausenraum = $modus === 'pausenraum' && $station === 'beenden' && in_array('aufruf', $aufgaben, true);
                         $darf = $rolle === 'leitung' || ($rolle === 'helfer' && ($spielfeld || $pausenraum));
                         if (!$darf) {
-                            throw new ApiFehler('keine_berechtigung', 'Diese Kennung darf die Station nicht freigeben oder beenden.');
+                            throw new ApiFehler('keine_berechtigung', 'Diese PIN darf die Station nicht freigeben oder beenden.');
                         }
                         if ($station === 'oeffnen') {
                             $token = $this->neuesToken(null, (string)$t['id'], 'station_' . $modus, 'Station',
@@ -1165,7 +1165,7 @@ final class Api
             if ($fehl + 1 >= self::VERSUCHE_MAX * 3 || $this->anzahlVersuche($schluesselTurnier, self::VERSUCHE_FENSTER) > self::ZUGANG_TURNIER_MAX) {
                 throw new ApiFehler('zu_viele_versuche', 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.');
             }
-            throw new ApiFehler('falsche_zugangsdaten', 'Diese Kennung passt nicht zu diesem Turnier.');
+            throw new ApiFehler('falsche_zugangsdaten', 'Diese PIN passt nicht zu diesem Turnier.');
         }
         $this->versucheLoeschen($schluessel);
         if ($station === 'spieler') return ['spieler' => (string)$c['bezug']];
@@ -1278,7 +1278,7 @@ final class Api
             // Revalidate both codes under lock; rotation/revocation between validation and write is not accepted.
             foreach ($kennungen as [$code, $bezug]) {
                 $c = $this->db->eine("SELECT bezug FROM gpt_codes WHERE turnier_id = ? AND code = ? AND rolle = 'spieler' AND gesperrt = 0" . $sperre, [$t['id'], $code]);
-                if ($c === null || $c['bezug'] !== $bezug) throw new ApiFehler('keine_berechtigung', 'Kennung nicht mehr gültig.');
+                if ($c === null || $c['bezug'] !== $bezug) throw new ApiFehler('keine_berechtigung', 'PIN nicht mehr gültig.');
             }
             $this->stationSitzung($a, true);
             $alt = $this->db->eine('SELECT seq, geraet, art FROM gpt_ereignisse WHERE turnier_id = ? AND event_id = ?', [$t['id'], $id]);
@@ -3280,11 +3280,11 @@ final class Api
         return $aus;
     }
 
-    /** Zufällige gültige Kennung (8 Ziffern), im Turnier noch nicht vergeben */
+    /** Zufällige gültige PIN (vier Ziffern), im Turnier noch nicht vergeben */
     private function freierCode(array $t): string
     {
         for ($i = 0; $i < 1000; $i++) {
-            $code = (string)random_int(10000000, 99999999);
+            $code = str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT);
             if (!self::codeGueltig($code) || $code === (string)$t['id']) {
                 continue;
             }
@@ -3557,8 +3557,8 @@ final class Api
         $datum = $t['datum'] !== null ? ' am ' . gmdate('d.m.Y', (int)strtotime((string)$t['datum'] . 'T12:00:00Z')) : '';
         $text = "Hallo,\n\nfür „{$name}“ ist ein persönlicher Zugang zum Turnier „{$tname}“{$datum} eingerichtet ({$rollenText}).\n\n"
             . "Direkt öffnen: " . $this->appUrl() . "#/c/{$tid}/{$code}\n\n"
-            . "Oder in der App „Turnier beitreten“ wählen und eingeben:\nTurnierkennung: {$tidText}\nPersönliche Kennung: {$codeText}\n\n"
-            . "Bitte gib Link und Kennung nicht weiter – wer sie hat, kann unter diesem Namen eintragen. "
+            . "Oder in der App „Turnier beitreten“ wählen und eingeben:\nTurnierkennung: {$tidText}\nPersönliche PIN: {$codeText}\n\n"
+            . "Bitte gib Link und PIN nicht weiter – wer sie hat, kann unter diesem Namen eintragen. "
             . "Diese Mail-Adresse hat die App nur für den Versand benutzt und nicht gespeichert. "
             . "Datenschutzhinweis: " . $this->appUrl() . "#/datenschutz";
         $antwort = $this->nachrichten->antwortAdresse($a, $t);
