@@ -507,7 +507,7 @@
   }
 
   /* ---------- Ziehen (Finger, Maus, Stift) wie im Reiter „Tische“ ---------- */
-  let ziehen = $state<{ spiel: Spiel; x: number; y: number; ziel: number | null } | null>(null);
+  let ziehen = $state<{ spiel: Spiel; pointerId: number; x: number; y: number; ziel: number | null } | null>(null);
   function zielUnter(x: number, y: number): number | null {
     const el = document.elementFromPoint(x, y)?.closest('[data-ls-tisch]') as HTMLElement | null;
     return el ? Number(el.dataset.lsTisch) : null;
@@ -520,10 +520,10 @@
     } catch {
       /* ohne Capture geht es auch */
     }
-    ziehen = { spiel: s, x: e.clientX, y: e.clientY, ziel: null };
+    ziehen = { spiel: s, pointerId: e.pointerId, x: e.clientX, y: e.clientY, ziel: null };
   }
   function griffBewegen(e: PointerEvent) {
-    if (!ziehen) return;
+    if (!ziehen || ziehen.pointerId !== e.pointerId) return;
     ziehen.x = e.clientX;
     ziehen.y = e.clientY;
     ziehen.ziel = zielUnter(e.clientX, e.clientY);
@@ -531,11 +531,14 @@
     else if (e.clientY > innerHeight - 70) scrollBy(0, 14);
   }
   async function griffHoch(e: PointerEvent) {
-    if (!ziehen) return;
+    if (!ziehen || ziehen.pointerId !== e.pointerId) return;
     const z0 = ziehen;
     ziehen = null;
     const nr = zielUnter(e.clientX, e.clientY) ?? z0.ziel;
     if (nr !== null) await zuweisen(z0.spiel, nr);
+  }
+  function griffAbbrechen(e: PointerEvent) {
+    if (ziehen?.pointerId === e.pointerId) ziehen = null;
   }
 
   const SEITEN = ['a', 'b'] as const;
@@ -571,7 +574,7 @@
   }
 </script>
 
-<svelte:window onclick={menueAussen} onkeydown={menueTaste} />
+<svelte:window onclick={menueAussen} onkeydown={menueTaste} onpointermove={griffBewegen} onpointerup={griffHoch} onpointercancel={griffAbbrechen} />
 
 <section class="ls" data-testid="leitstand" aria-label={T.leitstand.titel}>
   <header class="kopf">
@@ -987,9 +990,7 @@
                             class="griff zweit"
                             aria-label={T.leitstand.griff(paarText(a.spiel))}
                             onpointerdown={(e) => griffRunter(e, a.spiel)}
-                            onpointermove={griffBewegen}
-                            onpointerup={griffHoch}
-                            onpointercancel={() => (ziehen = null)}
+
                             data-testid="ls-griff">⠿</button
                           >
                         {/if}
