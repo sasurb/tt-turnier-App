@@ -122,9 +122,9 @@ public final class KernTest {
         alt.codes.add(Json.obj("rolle", "spieler", "bezug", "sp2", "name", "Ben", "code", "0042", "gesperrt", false, "angelegt", 1L));
         daten.turnierAnlegen(alt);
         daten.speichereObjekt("sitzungen.json", Json.obj(
-            "altes-spielertoken", Json.obj("turnier", "PINTEST1", "rolle", "spieler", "bezug", "sp1"),
-            "altes-stationstoken", Json.obj("turnier", "PINTEST1", "rolle", "station_spielfeld", "bezug", "spielfeld"),
-            "zentrale-konto", Json.obj("turnier", "PINTEST1", "rolle", "konto", "bezug", "verwaltung")
+            "altes-spielertoken", Json.obj("turnier", "PINTEST1", "rolle", "spieler", "bezug", "sp1", "ablauf", 20000000000L),
+            "altes-stationstoken", Json.obj("turnier", "PINTEST1", "rolle", "station_spielfeld", "bezug", "spielfeld", "ablauf", 20000000000L),
+            "zentrale-konto", Json.obj("turnier", "PINTEST1", "rolle", "konto", "bezug", "verwaltung", "ablauf", 20000000000L)
         ));
         Zentrale z = new Zentrale(daten, new PlattformJvm(null), new Online(2000), () -> uhr);
         Map<String, Object> sitzungen = daten.ladeObjekt("sitzungen.json");
