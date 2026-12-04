@@ -10,6 +10,12 @@
     disabled = false,
   }: { id: string; wert?: string; neu?: boolean; min?: number; kennung?: boolean; disabled?: boolean } = $props();
   let sichtbar = $state(false);
+  function pinEinfuellen(e: ClipboardEvent) {
+    if (kennung && (e.clipboardData?.getData('text') ?? '').replace(/\\D/g, '').length > 4) {
+      e.preventDefault();
+      wert = '';
+    }
+  }
 </script>
 
 <div class="pw">
@@ -17,6 +23,7 @@
     {id}
     type={sichtbar ? 'text' : 'password'}
     bind:value={wert}
+    onpaste={pinEinfuellen}
     autocomplete={kennung ? 'off' : neu ? 'new-password' : 'current-password'}
     inputmode={kennung ? 'numeric' : undefined}
     maxlength={kennung ? 4 : undefined}
