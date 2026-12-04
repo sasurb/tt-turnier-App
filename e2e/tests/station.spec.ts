@@ -3,7 +3,7 @@ import { ADMIN } from './einrichten';
 import { reiterOeffnen } from './hilfen';
 
 for (const satzweise of [false,true]) {
-test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennungen und Pausenlimit', async ({page}) => {
+test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', PINs und Pausenlimit', async ({page}) => {
   const post=async(route:string,data:unknown,token?:string,query='')=>{
     const a=await page.request.post('./api/index.php?r='+route+query,{data,headers:token?{'X-TT-Token':token}:{}});
     expect(a.ok(),route+' HTTP '+a.status()).toBe(true);
@@ -126,7 +126,7 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennun
   await expect(kiosk.getByText('Wertung nach Aufgabe: 1 : 2')).toBeVisible();
   await kiosk.getByLabel('Aufgabe während des Spiels').uncheck();
   if (satzweise) {
-    await expect(kiosk.getByLabel('Kennung linke Spielseite')).toHaveCount(0);
+    await expect(kiosk.getByLabel('PIN linke Spielseite')).toHaveCount(0);
     await kiosk.getByRole('button',{name:'Satz 1 speichern'}).click();
     await expect(kiosk.getByRole('status')).toContainText('Der Tisch bleibt belegt');
     await page.reload();
@@ -138,15 +138,15 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennun
   await kiosk.getByRole('button',{name:/Anna.*gewinnt/}).last().click();
   await zahl(10).click();
   await expect(kiosk.getByText('12 : 10',{exact:true})).toBeVisible();
-  await kiosk.getByLabel('Kennung linke Spielseite').fill(code('a'));
-  await kiosk.getByLabel('Kennung rechte Spielseite').fill(code('c'));
+  await kiosk.getByLabel('PIN linke Spielseite').fill(code('a'));
+  await kiosk.getByLabel('PIN rechte Spielseite').fill(code('c'));
   await kiosk.getByRole('button',{name:'Ergebnis verbindlich bestätigen'}).click();
-  await expect(kiosk.getByRole('alert')).toContainText('Kennungen passen nicht');
+  await expect(kiosk.getByRole('alert')).toContainText('PINs passen nicht');
   const zweiteAnsicht = await page.context().newPage();
   await zweiteAnsicht.goto('./#/station/'+tid+'/spielfeld');
   await zweiteAnsicht.getByRole('button',{name:/Tisch 1/}).click();
-  await kiosk.getByLabel('Kennung linke Spielseite').fill(code('a'));
-  await kiosk.getByLabel('Kennung rechte Spielseite').fill(code('b'));
+  await kiosk.getByLabel('PIN linke Spielseite').fill(code('a'));
+  await kiosk.getByLabel('PIN rechte Spielseite').fill(code('b'));
   await kiosk.getByRole('button',{name:'Ergebnis verbindlich bestätigen'}).click();
   await expect(kiosk.getByRole('status')).toContainText('Der Tisch ist wieder frei');
   await expect(kiosk.getByText('Derzeit keine laufenden Einzel- oder Doppelspiele.')).toBeVisible();
@@ -166,7 +166,7 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennun
   await expect(kiosk.getByText(/Voraussichtlich zurück um/)).toBeVisible();
   await kiosk.getByLabel('Spielerkennung erneut eingeben').fill(code('b'));
   await kiosk.getByRole('button',{name:'Pause bestätigen'}).click();
-  await expect(kiosk.getByRole('alert')).toContainText('Kennungen stimmen nicht überein');
+  await expect(kiosk.getByRole('alert')).toContainText('PINs stimmen nicht überein');
   await kiosk.getByLabel('Spielerkennung',{exact:true}).fill(code('c'));
   await kiosk.getByRole('button',{name:'Weiter',exact:true}).click();
   await kiosk.getByRole('button',{name:'10 Min.'}).click();
