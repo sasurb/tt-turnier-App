@@ -596,8 +596,8 @@
         </div>
       {/if}
       {#if leitung}
-        <button type="button" class="kopf-knopf" onclick={turniertagUmschalten} disabled={!z.tagEnde && laufend.length > 0}>
-          {z.tagEnde ? 'Nächsten Turniertag starten' : 'Turniertag beenden'}
+        <button type="button" class="kopf-knopf" aria-label={z.tagEnde ? 'Nächsten Turniertag starten' : 'Turniertag beenden'} title={z.tagEnde ? 'Nächsten Turniertag starten' : 'Turniertag beenden'} onclick={turniertagUmschalten} disabled={!z.tagEnde && laufend.length > 0}>
+          {z.tagEnde ? 'Tag starten' : 'Tag beenden'}
         </button>
       {:else if geraet.automatisch}
         <span class="marke-auto">{T.leitstand.automatik}: {T.leitstand.automatikAn}</span>
@@ -1288,6 +1288,20 @@
   .erg-text { font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 
   .geist { position: fixed; z-index: 40; transform: translate(-50%, -130%); pointer-events: none; padding: 8px 12px; border-radius: 10px; background: #1d4ed8; color: #fff; font-weight: 700; box-shadow: 0 6px 20px rgb(0 0 0 / 30%); max-width: 80vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Auf breiten Bildschirmen soll die Steuerleiste trotz neuer Tagessteuerung einzeilig bleiben.
+     Lange Turniernamen kürzen sich visuell, bleiben aber als Überschrift vollständig im DOM. */
+  @media (min-width: 1100px) {
+    .kopf { flex-wrap: nowrap; column-gap: 6px; }
+    .ls-titel { flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; gap: 6px; }
+    .ls-titel :global(h1) { min-width: 4rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; }
+    .ls-titel :global([data-testid='angemeldet-als']) { flex: 0 1 8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kopf-rechts { flex-wrap: nowrap; flex: 0 0 auto; gap: 6px; margin-left: 0; }
+    .kopf-knopf { padding-inline: 8px; gap: 5px; }
+    .kopf-knopf.rund { padding: 0; }
+    .schalter { padding-inline: 6px 9px; gap: 6px; }
+    .uhr { font-size: 1.2rem; white-space: nowrap; }
+  }
 
   /* Tablet und Handy: Bereiche untereinander, Liste über die volle Breite, Kacheln 3 bzw. 2 Spalten */
   @media (max-width: 1099px) {
