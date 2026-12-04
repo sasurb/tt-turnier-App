@@ -2178,7 +2178,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         synchronized (this) {
             beschreibbar(t);
             Map<String, Object> c = codeSuchen(t, z[0], z[1]);
-            if (c == null) throw new ApiFehler("nicht_gefunden", "Code nicht gefunden.");
+            if (c == null) throw new ApiFehler("nicht_gefunden", "PIN nicht gefunden.");
             c.put("code", freierCode(t));
             c.remove("identitaet");
             c.put("gesperrt", false);
@@ -2195,7 +2195,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         synchronized (this) {
             beschreibbar(t);
             Map<String, Object> c = codeSuchen(t, z[0], z[1]);
-            if (c == null) throw new ApiFehler("nicht_gefunden", "Code nicht gefunden.");
+            if (c == null) throw new ApiFehler("nicht_gefunden", "PIN nicht gefunden.");
             boolean gesperrt = wahr(a.rumpf.get("gesperrt"));
             if (gesperrt) letzteLeitungPruefen(t, z[0], z[1]);
             c.put("gesperrt", gesperrt);
