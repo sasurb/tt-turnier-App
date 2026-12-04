@@ -54,7 +54,7 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennun
     await kennung.fill(code('a'));
     await bestaetigen.click();
     await expect(dialog.getByRole('alert')).toBeVisible();
-    await kennung.fill('00000000');
+    await kennung.fill('0000');
     await bestaetigen.click();
     await expect(dialog.getByRole('alert')).toBeVisible();
     await kennung.fill(code('kasse'));
