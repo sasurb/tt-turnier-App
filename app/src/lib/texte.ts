@@ -1478,7 +1478,7 @@ export const T = {
   },
   codes: {
     titel: 'Zugänge',
-    text: 'Jede Person bekommt ihre eigene 8-stellige PIN. Damit meldet sie sich im Turnier an; im Protokoll steht, wer was eingetragen hat. PINs lassen sich einzeln sperren oder neu ausgeben – am einfachsten verteilt man sie als Zettel mit QR-Code.',
+    text: 'Jede Person bekommt ihre eigene vierstellige PIN. Damit meldet sie sich im Turnier an; im Protokoll steht, wer was eingetragen hat. PINs lassen sich einzeln sperren oder neu ausgeben – am einfachsten verteilt man sie als Zettel mit QR-Code.',
     leer: 'Lege zuerst unter „Teilnehmer“ die Teilnehmer an.',
     nurOnline: 'PINs gibt es bei Online-Turnieren und auf der Zentrale. Bei „Nur dieses Gerät“ trägt die Leitung alles selbst ein.',
     leitung: 'Turnierleitung',
