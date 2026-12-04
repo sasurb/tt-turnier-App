@@ -36,6 +36,8 @@
   let datenschutz = $state(false);
   /** Ab 0.18: Ankündigungen künftiger Turniere (Verteiler der Sparte) */
   let verteiler = $state(false);
+  let emailEinwilligung = $state(false);
+  let emailGeloescht = $state(false);
   let website = $state(''); // Fangfeld für Bots
   /** Ab 0.18: selbst anmelden oder als Mannschaftsleitung eine Gruppe */
   let art = $state<'einzel' | 'gruppe'>('einzel');
@@ -116,12 +118,27 @@
           .map(([id, w]) => ({ id, ...(w.partner.trim() && info?.einstellungen.konkurrenzen.find((k) => k.id === id)?.form !== 'einzel' ? { partner: w.partner.trim(), partnerEmail: w.partnerEmail.trim() } : {}) })),
         volljaehrig,
         datenschutz,
+        ...(f.email.trim() && emailEinwilligung ? { emailEinwilligung: true } : {}),
         ...(f.email.trim() && verteiler ? { verteiler: true } : {}),
         website,
       });
       if (antwort.schluessel) { gehe(`meldung/${turnier}/${antwort.schluessel}`); return; }
       gesendet = true;
       scrollTo(0, 0);
+    } catch (x) {
+      fehler = fehlerText(x, T.app.fehlerAllgemein);
+    } finally {
+      sendet = false;
+    }
+  }
+
+  async function emailLoeschen() {
+    if (!schluessel || sendet || !confirm('Die E-Mail-Adresse für dieses Turnier löschen? Deine Anmeldung bleibt bestehen.')) return;
+    sendet = true;
+    fehler = '';
+    try {
+      stand = await api.anmeldungEmailLoeschen(turnier, schluessel);
+      emailGeloescht = true;
     } catch (x) {
       fehler = fehlerText(x, T.app.fehlerAllgemein);
     } finally {
@@ -185,6 +202,7 @@
   {:else}
     <div class="meldung ok" role="status" data-testid="meldung-bestaetigt">{abgemeldet ? T.meldung.abgemeldetText : T.meldung.bestaetigt}</div>
   {/if}
+  {#if stand.bestaetigt && fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
   <section class="karte">
     <h2>{T.meldung.stand}</h2>
     <p><strong>{stand.vorname} {stand.nachname}</strong></p>
@@ -232,6 +250,18 @@
       {/if}
     </section>
   {/if}
+  {#if stand.emailLoeschbar || emailGeloescht}
+    <section class="karte">
+      <h2>E-Mail für dieses Turnier</h2>
+      {#if emailGeloescht}
+        <p role="status">Die E-Mail-Adresse wurde entfernt. Deine Anmeldung bleibt bestehen.</p>
+      {:else}
+        <p>{stand.emailEinwilligung ? 'Deine Einwilligung für weitere Nachrichten zu diesem Turnier ist aktiv.' : 'Deine Adresse wird vier Wochen nach Turnierende entfernt.'}</p>
+        <button type="button" class="zweit" disabled={sendet} onclick={emailLoeschen}>{stand.emailEinwilligung ? 'Widerrufen und E-Mail löschen' : 'E-Mail löschen'}</button>
+        <p class="leise">Alternativ erreichst du die Turnierleitung per Antwort auf die Bestätigungs-E-Mail. Den Betreiber erreichst du über <a href={linkZu('kontakt')}>Kontakt</a>.</p>
+      {/if}
+    </section>
+  {/if}
   <p class="leise">{stand.hatMail === false ? 'Speichere die Adresse dieser Seite, um später den Stand zu prüfen oder die Anmeldung zu ändern. Gib den persönlichen Link nicht weiter.' : T.meldung.linkAufheben}</p>
 {:else if fehler && !info}
   <div class="meldung fehler" role="alert">{fehler}</div>
@@ -271,7 +301,13 @@
       {#if info.mail !== false}
       <div class="label-zeile"><label for="m-email">{T.meldung.email}</label><Hilfe text={T.meldung.emailHilfe} /></div>
       <input id="m-email" type="email" bind:value={f.email} autocomplete="email" maxlength="190" aria-describedby="m-email-hinweis" />
-      <p class="leise" id="m-email-hinweis">Die Angabe ist freiwillig. Ohne E-Mail bestätigst du die Anmeldung direkt im Browser.</p>
+      <p class="leise" id="m-email-hinweis">Die Angabe deiner E-Mail-Adresse ist freiwillig. Ohne zusätzliche Einwilligung löschen wir sie automatisch vier Wochen (28 Tage) nach Turnierende.</p>
+      {#if f.email.trim()}
+        <label class="haken">
+          <input type="checkbox" bind:checked={emailEinwilligung} data-testid="meldung-email-einwilligung" />
+          <span>Ich bin einverstanden, dass meine E-Mail-Adresse über das Turnierende hinaus gespeichert und für spätere Spielaufrufe, Turnieraufrufe und Nachrichten zu diesem Turnier verwendet wird. Ich kann die Einwilligung auf meiner Anmeldeseite widerrufen oder der Turnierleitung per E-Mail schreiben.</span>
+        </label>
+      {/if}
       {:else}<p class="leise">Du bestätigst die Anmeldung direkt im Browser.</p>{/if}
       {#if pflicht.has('ttr')}
         <fieldset class="ttr-frage">

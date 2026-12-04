@@ -200,6 +200,16 @@
       fehler = fehlerText(x, T.app.fehlerAllgemein);
     }
   }
+  async function emailLoeschen(a: AnmeldungEintrag) {
+    if (!confirm(`Hast du den Löschantrag für ${a.vorname} ${a.nachname} geprüft? Die E-Mail-Adresse wird gelöscht. Die Meldung bleibt bestehen.`)) return;
+    try {
+      liste = (await api.anmeldungEmailLoeschenLeitung(token, turnierId, a.id)).anmeldungen;
+      fehler = '';
+    } catch (x) {
+      fehler = fehlerText(x, T.app.fehlerAllgemein);
+    }
+  }
+
   async function loeschen(a: AnmeldungEintrag) {
     if (!confirm(T.anm.loeschenFrage)) return;
     try {
@@ -308,6 +318,9 @@
                   </li>
                 {/each}
               </ul>
+            {/if}
+            {#if a.bestaetigt && a.email && a.typ !== 'gruppe'}
+              <button type="button" class="klein zweit" onclick={() => emailLoeschen(a)}>E-Mail auf Antrag löschen</button>
             {/if}
             <button class="klein gefahr" onclick={() => loeschen(a)}>{T.anm.loeschen}</button>
           </li>

@@ -411,6 +411,12 @@ export class Api {
   anmeldungStand(turnier: string, schluessel: string) {
     return this.rufe<AnmeldungStand>('POST', 'anmeldung.stand', { rumpf: { turnier, schluessel } });
   }
+  anmeldungEmailLoeschen(turnier: string, schluessel: string) {
+    return this.rufe<AnmeldungStand>('POST', 'anmeldung.email_loeschen', { rumpf: { turnier, schluessel } });
+  }
+  anmeldungEmailLoeschenLeitung(token: string, turnier: string, id: string) {
+    return this.rufe<AnmeldungenAntwort>('POST', 'anmeldung.email_loeschen_leitung', { token, rumpf: { turnier, id } });
+  }
   anmeldungGruppeAendern(a: GruppenAenderungAnfrage) {
     return this.rufe<AnmeldungStand>('POST', 'anmeldung.gruppe_aendern', { rumpf: a });
   }

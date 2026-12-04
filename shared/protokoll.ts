@@ -1027,6 +1027,7 @@ export interface AnmeldungSendenAnfrage {
   nachname: string;
   verein: string;
   email?: string;
+  emailEinwilligung?: boolean;
   ttr?: number | null;
   /** TTR aus der Einstufung (kein Q-TTR) – ab 0.15 */
   ttrGeschaetzt?: boolean;
@@ -1049,6 +1050,8 @@ export interface AnmeldungSendenAnfrage {
 /** Sicht der angemeldeten Person auf ihre Anmeldung (nach Bestätigung bzw. über den Link aus der Mail) */
 export interface AnmeldungStand {
   hatMail?: boolean;
+  emailEinwilligung?: boolean;
+  emailLoeschbar?: boolean;
   turnier: { id: string; name: string; datum: string | null };
   vorname: string;
   nachname: string;

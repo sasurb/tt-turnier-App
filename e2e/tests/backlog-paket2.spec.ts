@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN } from './einrichten';
+import { letzteMail } from './mails';
 import { reiterOeffnen, teilnehmerTab } from './hilfen';
 
 test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten', async ({ browser, page }, info) => {
@@ -93,6 +94,38 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
     await gast.getByTestId('meldung-jetzt-bestaetigen').click();
     await expect(gast.getByTestId('meldung-bestaetigt')).toBeVisible();
     await expect(gast.getByTestId('meldung-stand').getByRole('listitem')).toHaveCount(3);
+
+    await gast.goto(anmelden);
+    await expect(gast.getByTestId('meldung-volljaehrig')).toBeVisible();
+    const mail = gast.locator('#m-email');
+    if (await mail.count()) {
+      const adresse = `einwilligung-${info.project.name}@example.org`;
+      await gast.getByLabel('Vorname', { exact: true }).fill('Pia');
+      await gast.getByLabel('Nachname', { exact: true }).fill('Kontakt');
+      await mail.fill(adresse);
+      const einwilligung = gast.getByTestId('meldung-email-einwilligung');
+      await expect(einwilligung).not.toBeChecked();
+      await einwilligung.check();
+      await gast.getByTestId('meldung-volljaehrig').check();
+      await gast.getByTestId('meldung-datenschutz').check();
+      await gast.getByTestId('meldung-senden').click();
+      await expect(gast.getByTestId('meldung-gesendet')).toBeVisible();
+      let link: string | undefined;
+      await expect.poll(() => {
+        link = /#\/meldung\/[A-Z0-9-]+\/[a-f0-9]{64}/.exec(letzteMail(adresse, /Bitte bestätigen/)?.text ?? '')?.[0];
+        return !!link;
+      }).toBe(true);
+      await gast.goto(new URL(link!, gast.url()).toString());
+      await gast.getByTestId('meldung-jetzt-bestaetigen').click();
+      await expect(gast.getByText('Deine Einwilligung für weitere Nachrichten zu diesem Turnier ist aktiv.')).toBeVisible();
+      gast.once('dialog', d => void d.accept());
+      await gast.getByRole('button', { name: 'Widerrufen und E-Mail löschen' }).click();
+      await expect(gast.getByText('Die E-Mail-Adresse wurde entfernt. Deine Anmeldung bleibt bestehen.')).toBeVisible();
+      await expect(gast.getByTestId('meldung-stand')).toContainText('Platz sicher');
+      await gast.reload();
+      await expect(gast.getByRole('button', { name: /E-Mail löschen/ })).toHaveCount(0);
+    }
+
     await expect(gast.getByTestId('meldung-stand')).toContainText('Einzel Blau');
   } finally {
     await zuschauer.close();

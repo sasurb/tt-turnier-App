@@ -135,7 +135,7 @@ final class Api
 
     /** System-Mail an eine Person. Antworten gehen an den Administrator. Scheitert still (protokolliert). */
     /** @param string|null $antwortAn Antworten an diese Adresse (z. B. Turnierleitung) statt an den Betreiber */
-    public function mail(string $an, string $betreff, string $text, ?string $anhangName = null, ?string $anhang = null, ?string $antwortAn = null): bool
+    public function mail(string $an, string $betreff, string $text, ?string $anhangName = null, ?string $anhang = null, ?string $antwortAn = null, ?string $turnier = null): bool
     {
         $antwort = $antwortAn ?? ($this->adminMail() ?: null);
         $ok = $this->mailer->senden(new Mail($an, $betreff, $text . $this->mailFuss($antwortAn !== null), $antwort, $anhangName, $anhang));
@@ -145,7 +145,7 @@ final class Api
             // Mails mit geheimen Links (Passwort, Bestätigung) nicht speichern – die DB kennt sonst nur deren Hashes
             if ($anhang === null && $this->mailer->bereit() && !preg_match('/[a-f0-9]{48,}/', $text)) {
                 try {
-                    $this->nachrichten->vormerken($an, $betreff, $text . $this->mailFuss($antwortAn !== null), $antwort, 'system', null, null, [], 1);
+                    $this->nachrichten->vormerken($an, $betreff, $text . $this->mailFuss($antwortAn !== null), $antwort, 'system', $turnier, null, [], 1);
                     return true;
                 } catch (\Throwable $t) {
                     error_log('tt-turnier: Warteschlange: ' . $t->getMessage());
@@ -283,6 +283,8 @@ final class Api
                 'POST anmeldung.bestaetigen' => $this->anmeldung->bestaetigen($a),
                 'POST anmeldung.partner' => $this->anmeldung->partner($a),
                 'POST anmeldung.stand' => $this->anmeldung->standAbrufen($a),
+                'POST anmeldung.email_loeschen' => $this->anmeldung->emailLoeschen($a),
+                'POST anmeldung.email_loeschen_leitung' => $this->anmeldung->emailLoeschenLeitung($a),
                 'POST anmeldung.abmelden' => $this->anmeldung->abmelden($a),
                 'POST anmeldung.gruppe_aendern' => $this->anmeldung->gruppeAendern($a),
                 'GET anmeldungen' => $this->anmeldung->liste($a),
@@ -2158,6 +2160,27 @@ final class Api
             [$id]
         );
         return $start === null ? 'vor' : 'offen';
+    }
+
+    /** Abschluss am Server; bei mehrtägigen Turnieren berücksichtigt die Frist auch eine verlängerte Spielzeit. */
+    public function turnierEndeFuerAnmeldung(array $t): ?int
+    {
+        $id = (string)$t['id'];
+        $stand = $this->db->eine(
+            "SELECT art, empfangen FROM gpt_ereignisse WHERE turnier_id = ? AND art IN ('turnier.abgeschlossen', 'turnier.wiedereroeffnet') AND autor_rolle IN ('leitung', 'admin', 'veranstalter') ORDER BY seq DESC LIMIT 1",
+            [$id]
+        );
+        if (($stand['art'] ?? null) === 'turnier.wiedereroeffnet') {
+            return null;
+        }
+        $datum = $this->turnierEnddatum($id, (string)($t['datum'] ?? '')) ?? ($t['datum'] ?? null);
+        $zone = new \DateTimeZone('Europe/Berlin');
+        $tag = is_string($datum) && self::enddatumGueltig($datum, '') ? new \DateTimeImmutable($datum . ' 23:59:59', $zone) : null;
+        $abschluss = $stand === null ? 0 : (int)$stand['empfangen'];
+        if ($abschluss && (!$tag || $tag->format('Y-m-d') <= (new \DateTimeImmutable('@' . $abschluss))->setTimezone($zone)->format('Y-m-d'))) {
+            return $abschluss;
+        }
+        return $tag?->getTimestamp();
     }
 
     private function turnierEnddatum(string $id, string $startdatum): ?string

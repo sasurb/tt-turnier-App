@@ -16,6 +16,8 @@ namespace TtTurnier;
 final class Anmeldung
 {
     private const BESTAETIGEN_DAUER = 86400;
+    private const EMAIL_TAGE = 28;
+    private const EMAIL_EINWILLIGUNG_FASSUNG = 'turnierkontakt-1';
     private const LOESCHEN_NACH_TAGEN = 30;          // shared/protokoll.ts ANMELDUNG_LOESCHEN_NACH_TAGEN
     private const MAX_KONKURRENZEN = 30;
     /** Bestätigte Anmeldungen je Turnier */
@@ -257,6 +259,8 @@ final class Anmeldung
             'zweck' => self::zweck($t, $z),
             'abmeldbar' => $this->abmeldbar($t),
             'hatMail' => $z['email'] !== '',
+            'emailEinwilligung' => $z['email'] !== '' && !empty($z['d']['emailEinwilligung']['bestaetigt']),
+            'emailLoeschbar' => $z['email'] !== '' && $z['bestaetigt'] !== null && !self::istGruppe($z),
             'bestaetigt' => $z['bestaetigt'] !== null,
             'gruppe' => self::istGruppe($z),
         ] + (self::istGruppe($z) && $z['bestaetigt'] !== null ? [
@@ -299,7 +303,7 @@ final class Anmeldung
     private function mailen(array $t, string $an, string $betreff, string $text): void
     {
         if ($an !== '' && $this->api->mailBereit()) {
-            $this->api->mail($an, $betreff, $text, null, null, $this->leitungMail($t));
+            $this->api->mail($an, $betreff, $text, null, null, $this->leitungMail($t), (string)$t['id']);
         }
     }
 
@@ -400,9 +404,6 @@ final class Anmeldung
         if (!$this->api->mailBereit()) {
             throw new ApiFehler('nicht_eingerichtet', 'Hier ist nur die Anmeldung ohne E-Mail möglich.');
         }
-        if (!$this->api->mailBereit()) {
-            throw new ApiFehler('nicht_eingerichtet', 'Auf diesem Server gibt es keinen Mailversand. Bitte die E-Mail-Adresse frei lassen.');
-        }
         return $this->api->email($a);
     }
 
@@ -474,6 +475,10 @@ final class Anmeldung
             throw new ApiFehler('ungueltig', 'Online anmelden können sich nur Volljährige. Unter 18 meldet euch bitte über euren Verein bzw. eine Mannschaftsleitung bei der Turnierleitung.');
         }
         $d['volljaehrig'] = true;
+        if ($email !== '' && ($r['emailEinwilligung'] ?? false) === true) {
+            $d['emailEinwilligung'] = ['fassung' => self::EMAIL_EINWILLIGUNG_FASSUNG, 'beantragt' => $this->api->jetzt(), 'herkunft' => 'einzelanmeldung'];
+        }
+
         // Ab 0.18: Einwilligung in Ankündigungen der Sparte (Verteiler); bestätigt mit dem Link der Anmeldung
         if ($email !== '' && ($r['verteiler'] ?? false) === true) {
             $d['verteiler'] = true;
@@ -848,6 +853,48 @@ final class Anmeldung
         return $this->stand2($t, $z);
     }
 
+    public function emailLoeschen(Anfrage $a): array
+    {
+        [$t] = $this->zumSchluessel($a);
+        return $this->gesperrt((string)$t['id'], function () use ($a): array {
+            [$t, $z] = $this->zumSchluessel($a);
+            $z = $this->emailEntfernen($z, 'anmeldelink');
+            return $this->stand2($t, $z);
+        });
+    }
+
+    /** Die Turnierleitung bearbeitet hier einen verifizierten Löschantrag, etwa aus ihrem Postfach. */
+    public function emailLoeschenLeitung(Anfrage $a): array
+    {
+        $t = $this->leitung($a, true);
+        return $this->gesperrt((string)$t['id'], function () use ($a, $t): array {
+            $z = $this->zeile($t, (string)($a->rumpf['id'] ?? ''));
+            $this->emailEntfernen($z, 'turnierleitung');
+            return $this->listeAusgabe($t);
+        });
+    }
+
+    private function emailEntfernen(array $z, string $herkunft): array
+    {
+        if ($z['bestaetigt'] === null || self::istGruppe($z)) {
+            throw new ApiFehler('keine_berechtigung', 'Die E-Mail einer bestätigten Einzelanmeldung kann hier entfernt werden.');
+        }
+        if ($z['email'] === '') {
+            return $z;
+        }
+        $z['d']['emailLoeschung'] = ['zeit' => $this->api->jetzt(), 'herkunft' => $herkunft];
+        $this->db->ausfuehren(
+            'UPDATE gpt_anmeldungen SET email = ?, daten = ? WHERE turnier_id = ? AND id = ?',
+            ['', json_encode($z['d'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $z['turnier_id'], $z['id']]
+        );
+        // Eine Adresse kann mit getrennten Meldungen zum gleichen Turnier gehören.
+        if ($this->db->eine('SELECT id FROM gpt_anmeldungen WHERE turnier_id = ? AND email = ? AND bestaetigt IS NOT NULL LIMIT 1', [$z['turnier_id'], $z['email']]) === null) {
+            $this->db->ausfuehren('DELETE FROM gpt_mail_warteschlange WHERE turnier_id = ? AND an = ?', [$z['turnier_id'], $z['email']]);
+        }
+        $z['email'] = '';
+        return $z;
+    }
+
     private function stand2(array $t, array $z): array
     {
         return $this->stand($t, self::einst($t) ?? self::leer(), $z, $this->zeilen((string)$t['id']));
@@ -862,9 +909,13 @@ final class Anmeldung
             $this->gesperrt((string)$t['id'], function () use ($t, &$e, &$z, &$neu): void {
                 $e = self::einst($this->api->turnierLaden((string)$t['id'])) ?? self::leer();
                 // in der Sperre neu lesen: Doppelklick/zwei Tabs bestätigen nur einmal
-                $frisch = $this->db->eine('SELECT bestaetigt FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
-                if ($frisch === null || $frisch['bestaetigt'] !== null) {
-                    return;
+                $frisch = $this->db->eine('SELECT bestaetigt, schluessel_hash, angelegt FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
+                if ($frisch === null || !hash_equals((string)$frisch['schluessel_hash'], (string)$z['schluessel_hash'])) {
+                    throw new ApiFehler('falsche_zugangsdaten', 'Dieser Bestätigungslink ist nicht mehr gültig.');
+                }
+                if ($frisch['bestaetigt'] !== null) return;
+                if ((int)$frisch['angelegt'] < $this->api->jetzt() - self::BESTAETIGEN_DAUER) {
+                    throw new ApiFehler('abgelaufen', 'Der Bestätigungslink ist abgelaufen. Bitte melde dich neu an.');
                 }
                 $neu = true;
                 $zeilen = $this->zeilen((string)$t['id']);
@@ -889,6 +940,9 @@ final class Anmeldung
                     }
                 }
                 $z['bestaetigt'] = $jetzt;
+                if ($z['email'] !== '' && isset($z['d']['emailEinwilligung'])) {
+                    $z['d']['emailEinwilligung']['bestaetigt'] = $jetzt;
+                }
                 $this->speichern($z);
             });
         }
@@ -1565,16 +1619,56 @@ final class Anmeldung
         $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE bestaetigt IS NULL AND angelegt < ?', [$this->api->jetzt() - self::BESTAETIGEN_DAUER]);
     }
 
-    /** Wartung: unbestätigte nach 24 Stunden, alle 30 Tage nach dem Turniertag */
+    /** Wartung: E-Mail endet nach 28 Tagen; die Anmeldedaten regulär nach 30 Tagen. */
     public function aufraeumen(): void
     {
         $this->unbestaetigteLoeschen();
-        $grenze = gmdate('Y-m-d', $this->api->jetzt() - self::LOESCHEN_NACH_TAGEN * 86400);
-        $this->db->ausfuehren(
-            'DELETE FROM gpt_anmeldungen WHERE turnier_id IN (SELECT id FROM gpt_turniere WHERE datum IS NOT NULL AND datum < ?)',
-            [$grenze]
+        $jetzt = $this->api->jetzt();
+        $zone = new \DateTimeZone('Europe/Berlin');
+        $heute = (new \DateTimeImmutable('@' . $jetzt))->setTimezone($zone);
+        $grenze = $heute->modify('-' . self::EMAIL_TAGE . ' days')->format('Y-m-d');
+        $ersatz = $jetzt - self::LOESCHEN_SPAETESTENS_TAGE * 86400;
+        $turniere = $this->db->alle(
+            "SELECT t.id, t.datum FROM gpt_turniere t WHERE EXISTS (
+                SELECT 1 FROM gpt_anmeldungen a WHERE a.turnier_id = t.id AND a.bestaetigt IS NOT NULL
+                AND (t.datum <= ? OR a.angelegt < ? OR EXISTS (
+                    SELECT 1 FROM gpt_ereignisse e WHERE e.turnier_id = t.id AND e.art = 'turnier.abgeschlossen' AND e.empfangen <= ?
+                ))
+            )",
+            [$grenze, $ersatz, $heute->modify('-' . self::EMAIL_TAGE . ' days')->getTimestamp()]
         );
-        // Ersatzfrist, falls das Turnierdatum weit verschoben wurde
-        $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE angelegt < ?', [$this->api->jetzt() - self::LOESCHEN_SPAETESTENS_TAGE * 86400]);
+        foreach ($turniere as $t) {
+            $this->gesperrt((string)$t['id'], function () use ($t, $jetzt, $zone, $ersatz): void {
+                $frisch = $this->db->eine('SELECT id, datum FROM gpt_turniere WHERE id = ?', [$t['id']]);
+                if ($frisch === null) return;
+                $ende = $this->api->turnierEndeFuerAnmeldung($frisch);
+                $endZeit = $ende === null ? null : (new \DateTimeImmutable('@' . $ende))->setTimezone($zone);
+                $emailFaellig = $endZeit !== null && $endZeit->modify('+' . self::EMAIL_TAGE . ' days')->getTimestamp() <= $jetzt;
+                $anmeldungFaellig = $endZeit !== null && $endZeit->modify('+' . self::LOESCHEN_NACH_TAGEN . ' days')->getTimestamp() <= $jetzt;
+                foreach ($this->zeilen((string)$t['id']) as $z) {
+                    if ($z['bestaetigt'] === null) continue;
+                    $gruppe = self::istGruppe($z);
+                    $einwilligung = $z['email'] !== '' && !empty($z['d']['emailEinwilligung']['bestaetigt']);
+                    if ($einwilligung) {
+                        if ($anmeldungFaellig && !isset($z['d']['nurTurnierkontakt'])) {
+                            unset($z['d']['ttr'], $z['d']['ttrGeschaetzt'], $z['d']['klasse'], $z['d']['jahrgang'], $z['d']['geschlecht']);
+                            foreach ($z['d']['konkurrenzen'] as &$k) {
+                                unset($k['partnerEmail'], $k['partnerHash']);
+                            }
+                            unset($k);
+                            $z['d']['nurTurnierkontakt'] = true;
+                            $this->speichern($z);
+                        }
+                        continue;
+                    }
+                    if (!$gruppe && ($emailFaellig || $anmeldungFaellig || (int)$z['angelegt'] < $ersatz)) {
+                        $z = $this->emailEntfernen($z, 'frist');
+                    }
+                    if ($anmeldungFaellig || (int)$z['angelegt'] < $ersatz) {
+                        $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$z['turnier_id'], $z['id']]);
+                    }
+                }
+            });
+        }
     }
 }

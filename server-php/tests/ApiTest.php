@@ -2388,6 +2388,56 @@ pruefe($s === 200 && $antwort['mail'] === false, 'Mannschaftsleitung kann mehrer
 [$s, $stand] = rufe($freieApi, 'POST', 'anmeldung.bestaetigen', ['turnier' => $freieId, 'schluessel' => $antwort['schluessel']]);
 pruefe($s === 200 && $stand['gruppe'] && $stand['hatMail'] === false && count($stand['gruppeDaten']['personen']) === 2, 'Gruppenbestätigung ohne E-Mail liefert den eigenen Meldestand');
 
+echo "Turnierkontakt: Einwilligung, Frist und Widerruf\n";
+$zeitVorKontakt = $zeit;
+$zeit = strtotime('2027-01-05T12:00:00Z');
+$kontaktMailer = new TestMailer();
+$kontaktApi = neueApi($kontaktMailer);
+rufe($kontaktApi, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Kontakt-Test', 'email' => 'leitung@example.org', 'passwort' => 'geheim123']);
+[, $d] = rufe($kontaktApi, 'POST', 'login', ['email' => 'leitung@example.org', 'passwort' => 'geheim123']);
+$kontaktAdmin = $d['token'];
+[, $d] = rufe($kontaktApi, 'POST', 'turnier.anlegen', ['name' => 'Offener Testpokal', 'datum' => '2027-01-09'], $kontaktAdmin);
+$kontaktTid = $d['turnier']['id'];
+[$s] = rufe($kontaktApi, 'POST', 'anmeldung.einstellungen', ['turnier' => $kontaktTid, 'offen' => true, 'angaben' => [], 'konkurrenzen' => [
+    ['id' => 'e', 'name' => 'Einzel', 'art' => 'einzel', 'max' => 10],
+]], $kontaktAdmin);
+pruefe($s === 200, 'E-Mail-Testturnier eingerichtet');
+$standSchluessel = [];
+foreach (['bea' => false, 'eva' => true, 'lea' => true] as $name => $einwilligung) {
+    $adresse = $name . '@example.org';
+    rufe($kontaktApi, 'POST', 'anmeldung.senden', ['turnier' => $kontaktTid, 'vorname' => $name, 'nachname' => 'Test',
+        'email' => $adresse, 'emailEinwilligung' => $einwilligung, 'volljaehrig' => true, 'datenschutz' => true,
+        'konkurrenzen' => [['id' => 'e']]], null, [], '10.91.3.1');
+    preg_match('~#/meldung/' . $kontaktTid . '/([a-f0-9]{64})~', mailAn($kontaktMailer, $adresse)?->text ?? '', $keys);
+    $link = ['turnier' => $kontaktTid, 'schluessel' => $keys[1]];
+    $standSchluessel[$name] = $link;
+    [, $stand] = rufe($kontaktApi, 'POST', 'anmeldung.stand', $link);
+    pruefe($stand['emailEinwilligung'] === false && !$stand['emailLoeschbar'], 'E-Mail-Opt-in vor Linkbestätigung inaktiv');
+    [, $stand] = rufe($kontaktApi, 'POST', 'anmeldung.bestaetigen', $link);
+    pruefe($stand['emailEinwilligung'] === $einwilligung && $stand['emailLoeschbar'], 'Opt-in nur nach ausdrücklicher Auswahl und Bestätigung aktiv');
+}
+$kontaktApi->nachrichten->vormerken('lea@example.org', 'Test', 'Nachricht', null, 'rundmail', $kontaktTid, null, [], 1);
+[$s, $stand] = rufe($kontaktApi, 'POST', 'anmeldung.email_loeschen', $standSchluessel['lea']);
+pruefe($s === 200 && !$stand['hatMail'] && !$stand['emailEinwilligung'] && $stand['konkurrenzen'][0]['status'] === 'platz'
+    && $kontaktApi->nachrichten->wartend($kontaktTid) === 0, 'Widerruf löscht E-Mail und Versandauftrag, Startplatz bleibt');
+[$s] = rufe($kontaktApi, 'POST', 'anmeldung.email_loeschen_leitung', ['turnier' => $kontaktTid, 'id' => 'fremd']);
+pruefe($s === 401, 'E-Mail-Löschung durch Leitung verlangt eine berechtigte Sitzung');
+[$s] = rufe($kontaktApi, 'POST', 'events', ['ereignisse' => [ereignis('kontakt-ende-1', 'turnier.daten', ['enddatum' => '2027-01-13'])]], $kontaktAdmin, ['turnier' => $kontaktTid]);
+pruefe($s === 200, 'Neues Ende des Testturniers gespeichert');
+$zeit = strtotime('2027-02-07T12:00:00Z');
+rufe($kontaktApi, 'GET', 'info');
+[, $stand] = rufe($kontaktApi, 'POST', 'anmeldung.stand', $standSchluessel['bea']);
+pruefe($stand['hatMail'], 'Verlängertes Ende verschiebt die 28-Tage-Frist');
+$zeit = strtotime('2027-02-11T12:00:00Z');
+rufe($kontaktApi, 'GET', 'info');
+[, $stand] = rufe($kontaktApi, 'POST', 'anmeldung.stand', $standSchluessel['bea']);
+pruefe(!$stand['hatMail'] && $stand['konkurrenzen'][0]['status'] === 'platz', 'Nach 28 Tagen nur E-Mail ohne Einwilligung entfernt');
+$zeit = strtotime('2027-02-14T12:00:00Z');
+rufe($kontaktApi, 'GET', 'info');
+[, $stand] = rufe($kontaktApi, 'POST', 'anmeldung.stand', $standSchluessel['eva']);
+pruefe($stand['hatMail'] && $stand['emailEinwilligung'], 'Bestätigtes Opt-in bleibt nach Ablauf der Anmeldefrist widerrufbar');
+$zeit = $zeitVorKontakt;
+
 echo "Paket 0.18b: Anmeldeform, Gruppen- und Mannschaftsanmeldung, Ersatzregel und Wechsel\n";
 $mailerB = new TestMailer();
 $api = neueApi($mailerB);
