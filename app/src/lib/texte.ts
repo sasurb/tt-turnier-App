@@ -104,7 +104,7 @@ export const T = {
     // Turniere
     onlineTurniereTitel: 'Online vorbereitete Turniere',
     onlineTurniereText:
-      'Holt ein Turnier mit allen Spielern, Auslosungen und Codes auf die Zentrale. Online ist es solange nur lesbar; Spieler-Codes und Leitungscode bleiben gleich.',
+      'Holt ein Turnier mit allen Spielern, Auslosungen und persönlichen PINs auf die Zentrale. Online ist es solange nur lesbar; Spieler- und Leitungs-PINs bleiben gleich.',
     onlineTurniereLaden: 'Liste laden',
     onlineKeine: 'Im Online-Konto gibt es keine Turniere.',
     uebernehmen: 'Auf die Zentrale holen',
@@ -126,7 +126,7 @@ export const T = {
     rueckgabeBrauchtKonto: 'Zum Zurückgeben bzw. Hochladen bitte oben das Online-Konto verbinden.',
     hochladen: 'Zum Online-Server hochladen',
     hochladenFrage:
-      'Turnier zum Online-Server hochladen? Es erscheint dort in deinem Konto, mit denselben Codes. Danach geht es online weiter und hier ist es nur noch lesbar.',
+      'Turnier zum Online-Server hochladen? Es erscheint dort in deinem Konto, mit denselben persönlichen PINs. Danach geht es online weiter und hier ist es nur noch lesbar.',
     loeschen: 'Von der Zentrale entfernen',
     loeschenFrage: 'Turnier von der Zentrale entfernen? Online bleibt es erhalten.',
     // Sicherungen
