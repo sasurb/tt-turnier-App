@@ -153,3 +153,11 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 - Abnahme: sämtliche genannten Steuerelemente nach Live-Ansicht und Vollbildwechsel auf beiden Monitoren zuverlässig bedienbar, ohne Browserwechsel; keine Regression der Beameransicht oder normalen Navigation. Reale Mehrmonitorprüfung zusätzlich zu automatisierten Browserprüfungen.
 
 **Abnahme und Veröffentlichung:** Neue Anforderungen in bestehende Entwurfs-PR-Arbeit einordnen; keine Freigabe, kein Merge auf main und kein produktiver Upload allein durch diesen Backlog-Eintrag. iPadOS- und Mehrmonitor-Praxisprüfungen explizit dokumentieren.
+
+
+## Zusatzanforderung 11 – Nachrichten: optionale E-Mail bei öffentlicher Einzelanmeldung
+
+- Umsetzungsspezifikation und Abnahmekriterien: [GitHub-Issue #28](https://github.com/sasurb/tt-turnier-App/issues/28).
+- Die E-Mail ist freiwillig; eine separate, nicht vorangekreuzte Einwilligung regelt die weitere Nutzung für turnierbezogene Spielaufrufe, Turnieraufrufe und Nachrichten.
+- Ohne zusätzliche Einwilligung automatische Löschung 28 Tage nach dem tatsächlichen Turnierende. Mit Einwilligung Widerruf und Löschantrag per E-Mail oder App-Nachricht ermöglichen; datenschutzrechtliche Speicherbegrenzung beachten.
+- Status: **Offen, noch nicht implementiert oder veröffentlicht**. Vor Freigabe Mailversand, Identitätsprüfung, Löschroutine, Datenschutzhinweise und Tests abnehmen.
