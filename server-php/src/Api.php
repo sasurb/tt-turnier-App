@@ -691,7 +691,7 @@ final class Api
             throw new ApiFehler('ungueltig', 'Die Wunschkennung braucht 4 bis 12 Zeichen: Buchstaben A–Z, Ziffern und Bindestriche (nicht am Anfang oder Ende).');
         }
         if (!$this->kennungFrei($id)) {
-            throw new ApiFehler('konflikt', 'Die Kennung „' . $id . '“ ist schon vergeben. Bitte eine andere wählen.');
+            throw new ApiFehler('konflikt', 'Die Turnierkennung „' . $id . '“ ist schon vergeben. Bitte eine andere wählen.');
         }
         return $id;
     }
@@ -1013,7 +1013,7 @@ final class Api
             );
         } catch (\PDOException $e) {
             if (Datenbank::istEindeutigkeitsFehler($e)) {
-                throw new ApiFehler('konflikt', 'Die Kennung „' . $id . '“ ist schon vergeben. Bitte eine andere wählen.');
+                throw new ApiFehler('konflikt', 'Die Turnierkennung „' . $id . '“ ist schon vergeben. Bitte eine andere wählen.');
             }
             throw $e;
         }
@@ -1399,7 +1399,7 @@ final class Api
         }
         foreach (['konkurrenz', 'alt', 'neu'] as $f) {
             if (!is_string($d[$f]) || !preg_match('/^[a-z0-9]{1,16}$/D', $d[$f])) {
-                return 'Ersetzung: Kennung ungültig.';
+                return 'Ersetzung: ID ungültig.';
             }
         }
         if ($d['alt'] === $d['neu']) {
@@ -2074,7 +2074,7 @@ final class Api
             throw new ApiFehler('ungueltig', 'Ereignis-Zeit ungültig.');
         }
         if (!is_string($geraet) || !preg_match('/^[A-Za-z0-9-]{4,64}$/', $geraet)) {
-            throw new ApiFehler('ungueltig', 'Geräte-Kennung ungültig.');
+            throw new ApiFehler('ungueltig', 'Geräte-ID ungültig.');
         }
         if (is_array($daten) && !array_is_list($daten)) {
             $daten = (object)$daten; // Aufruf aus Tests mit assoziativem Array
@@ -2968,7 +2968,7 @@ final class Api
     {
         $zid = $a->rumpf['zentraleId'] ?? null;
         if (!is_string($zid) || !preg_match('/^[A-Za-z0-9_-]{4,40}$/', $zid)) {
-            throw new ApiFehler('ungueltig', 'Kennung der Zentrale fehlt.');
+            throw new ApiFehler('ungueltig', 'Geräte-ID der Zentrale fehlt.');
         }
         return $zid;
     }
@@ -3006,7 +3006,7 @@ final class Api
         $zid = $this->zentraleIdFeld($a);
         $id = self::turnierId($a->rumpf['turnier'] ?? '');
         if (!preg_match(self::TURNIER_ID_MUSTER, $id)) {
-            throw new ApiFehler('ungueltig', 'Turnier-Kennung ungültig.');
+            throw new ApiFehler('ungueltig', 'Turnierkennung ungültig.');
         }
         $roh = $this->db->eine('SELECT id FROM gpt_turniere WHERE id = ?', [$id]);
         if ($roh === null) {
