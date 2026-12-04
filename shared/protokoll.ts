@@ -6,7 +6,7 @@
  */
 
 export const PROTOKOLL_VERSION = 1;
-/** Server-Version, ab der 8-stellige Kennungen gelten (InfoAntwort.kennungen) */
+/** Historischer Mindeststand der Zugangsschnittstelle (InfoAntwort.kennungen). Persönliche PINs haben vier Ziffern. */
 export const KENNUNGEN_AB = '0.6.0';
 
 /** Höchstzahl Ereignisse je Sende-Aufruf und je Abhol-Antwort. */
@@ -67,12 +67,11 @@ export const NUR_VOLLE_SICHT: readonly string[] = ['startgeld.gebucht', 'startge
 export const ID_MUSTER = /^[a-z0-9]{1,16}$/;
 
 /**
- * Kennungen (ab 0.6): Turnier, Leitung, Helfer und Spieler haben 8-stellige Ziffernkennungen,
- * geschrieben als zwei Viererblöcke („4839 2017“). Turnierkennungen vergibt der Server beim Anlegen,
- * alle anderen Kennungen gelten nur innerhalb ihres Turniers. Weder Leitungs- noch Spielerkennungen
+ * Persönliche PINs für Leitung, Helfer und Spieler: vier Ziffern, nur innerhalb des Turniers gültig.
+ * Die eigenständige Turnierkennung identifiziert das Turnier und bleibt 8 Zeichen oder Wunschkennung. Weder Leitungs- noch Spielerkennungen
  * stehen in den öffentlich lesbaren Ereignissen.
  */
-export const KENNUNG_MUSTER = /^[0-9]{8}$/;
+export const KENNUNG_MUSTER = /^[0-9]{4}$/;
 /**
  * Turnierkennung auf dem Server (ab 0.17): Zufall aus 8 Zeichen ohne Verwechsler (TURNIER_KENNUNG_ZEICHEN, Anzeige
  * „K7QM 3XRP“) oder Wunschkennung 4–12 Zeichen A–Z, 0–9, Bindestrich (nicht am Rand). Ohne Groß/klein: Server und
@@ -463,7 +462,7 @@ export interface TurnierAntwort {
 /** POST turnier.zugang – mit einer Kennung (Leitung, Helfer oder Spieler) anmelden */
 export interface TurnierZugangAnfrage {
   turnier: string;
-  /** Kennung, 8 Ziffern */
+  /** Persönliche PIN, vier Ziffern */
   code: string;
 }
 
@@ -587,7 +586,7 @@ export interface CodeEintrag {
   /** Spieler-ID im Turnier bzw. vom Gerät vergebene Helfer-/Leitungs-ID */
   bezug: string;
   name: string;
-  /** 8 Ziffern */
+  /** Persönliche PIN, vier Ziffern */
   code: string;
   gesperrt: boolean;
   /** Nur bei Spielerkennungen: darf zusätzlich alle Ergebnisse eintragen */
