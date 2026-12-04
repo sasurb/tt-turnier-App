@@ -1539,7 +1539,7 @@ $pdo->exec("INSERT INTO gpt_konten (name, email, passwort_hash, rolle, gesperrt,
 $pdo->exec("INSERT INTO gpt_turniere (id, konto_id, name, datum, leitung_hash, angelegt) VALUES ('altturnier', 1, 'Alt', NULL, '" . password_hash('altesPasswort', PASSWORD_DEFAULT) . "', 1000)");
 $apiAlt = new Api($alt, ['setup_code' => 'einrichtung-123456']);
 [$s, $d] = rufe($apiAlt, 'POST', 'login', ['email' => 'alt@example.org', 'passwort' => 'altpass12']);
-pruefe($s === 200 && $pdo->query("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")->fetchColumn() === '11', 'Schema 1 → 11 angehoben, Anmeldung geht');
+pruefe($s === 200 && $pdo->query("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")->fetchColumn() === '12', 'Schema 1 → 12 angehoben, Anmeldung geht');
 $altTok = $d['token'];
 [$s, $d] = rufe($apiAlt, 'GET', 'turnier', null, $altTok, ['id' => 'altturnier']);
 pruefe($s === 200 && $d['turnier']['rechte'] === 'leitung' && $d['turnier']['id'] === 'ALTTURNIER', 'alte Turnierkennung (10 Zeichen) bleibt erreichbar (ab 0.17 ohne Groß/klein)');
@@ -2194,8 +2194,8 @@ $wartendVorher = $api->nachrichten->wartend(null);
 [$s, $d] = rufe($api, 'POST', 'code.mail', ['turnier' => $nt, 'rolle' => 'spieler', 'bezug' => $oleId, 'email' => 'ole.eltern@example.org'], $adm);
 $zm = mailAn($mailer18, 'ole.eltern@example.org');
 pruefe($s === 200 && $zm !== null && count($mailer18->mails) === $vorherMails + 1 && str_contains($zm->text, 'https://example.org/tt/#/c/' . $nt . '/' . $kennung[$oleId])
-    && str_contains($zm->text, substr($kennung[$oleId], 0, 4) . ' ' . substr($kennung[$oleId], 4)) && str_contains($zm->text, 'Ole Test') && str_contains($zm->text, 'nicht gespeichert')
-    && str_contains($zm->betreff, 'Dein Zugang'), 'Zugang per Mail: Link, Turnier- und persönliche Kennung');
+    && str_contains($zm->text, $kennung[$oleId]) && str_contains($zm->text, 'Ole Test') && str_contains($zm->text, 'nicht gespeichert')
+    && str_contains($zm->betreff, 'Dein Zugang'), 'Zugang per Mail: Link, Turnierkennung und vierstellige PIN');
 pruefe($api->nachrichten->wartend(null) === $wartendVorher, 'Zugangsmail geht direkt, nichts in der Warteschlange');
 $dbX = (fn() => $this->db)->call($api);
 $gespeichert = 0;
