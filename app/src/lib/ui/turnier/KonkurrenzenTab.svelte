@@ -22,6 +22,9 @@
   // svelte-ignore state_referenced_locally
   let neu = $state(z.konkurrenzReihe.length === 0);
   let assistent = $state(false);
+  // Bei vorhandenen Konkurrenzen die Anlage standardmäßig einklappen.
+  // Die Entscheidung bleibt danach während der Ansicht manuell änderbar.
+  let formularOffen = $state(z.konkurrenzReihe.length === 0);
   // Vorgabe aus dem Startassistenten (Leistungsklassen des Turniers)
   // svelte-ignore state_referenced_locally
   let nach = $state<'klasse' | 'ttr'>(z.klassenVorgabe?.nach === 'ttr' ? 'ttr' : 'klasse');
@@ -124,6 +127,7 @@
   async function anlegen(e: KonkurrenzEinstellungen) {
     await eintragen(ART.konkurrenzAngelegt, { id: kurzId(), einst: e });
     neu = false;
+    formularOffen = false;
   }
 
   /** Vorschau des Assistenten: je Klasse die Spieler */
@@ -180,6 +184,7 @@
       });
       assistent = false;
       neu = false;
+      formularOffen = false;
     } finally {
       laeuft = false;
     }
@@ -192,6 +197,8 @@
 
 <section class="karte">
   <h2>{T.konk.titel}</h2>
+  <button type="button" class="zweit klein" data-testid="konkurrenz-anlage-umschalten" aria-expanded={formularOffen} onclick={() => (formularOffen = !formularOffen)}>{formularOffen ? '▾ Konkurrenzanlage einklappen' : '▸ Konkurrenz anlegen / verwalten'}</button>
+  {#if formularOffen}
   <p class="leise">{T.konk.text}</p>
   {#if neu}
     {#if favoriten.length}
@@ -283,6 +290,7 @@
       </div>
     {/if}
     {#if zlHinweis}<p class="meldung ok" role="status">{zlHinweis}</p>{/if}
+  {/if}
   {/if}
 </section>
 </div>
