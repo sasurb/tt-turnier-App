@@ -19,8 +19,8 @@
     bind:value={wert}
     autocomplete={kennung ? 'off' : neu ? 'new-password' : 'current-password'}
     inputmode={kennung ? 'numeric' : undefined}
-    maxlength={kennung ? 8 : undefined}
-    pattern={kennung ? '[0-9]{8}' : undefined}
+    maxlength={kennung ? 4 : undefined}
+    pattern={kennung ? '[0-9]{4}' : undefined}
     data-1p-ignore={kennung ? '' : undefined}
     data-lpignore={kennung ? 'true' : undefined}
     {disabled}
