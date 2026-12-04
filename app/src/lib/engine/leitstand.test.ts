@@ -434,6 +434,7 @@ describe('Leitstand: turniertagsbezogene Wartezeit und Tischautomatik', () => {
     t.ergebnis('k', spiel.id, saetze(5, 5, 5), LEITUNG, START + MIN);
     t.e(ART.spielerPause, { spieler: ['a'], bis: new Date(START + 29 * MIN).toISOString() }, HELFER, START + 19 * MIN);
     expect(wartezeiten(t.z, START + 24 * MIN).get('a')).toBe(5);
+    expect(wartezeiten(t.z, START + 29 * MIN).get('a')).toBe(10);
     expect(wartezeiten(t.z, START + 31 * MIN).get('a')).toBe(12);
     t.e(ART.turnierDaten, { turniertag: 'beenden' }, LEITUNG, START + 32 * MIN);
     expect(wartezeiten(t.z, START + 100 * MIN).get('a')).toBe(13);
@@ -458,6 +459,25 @@ describe('Leitstand: turniertagsbezogene Wartezeit und Tischautomatik', () => {
     expect(t.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBe(1);
     t.e(ART.turnierDaten, { verfuegbarSpieler: 'a', verfuegbarAb: null }, LEITUNG);
     expect(t.z.verfuegbarAb.a).toBeUndefined();
+  });
+
+  it('Gibt dem Doppel mit dem am längsten wartenden Einzelspieler Vorrang', () => {
+    const t = new Baukasten(START);
+    t.e(ART.turnierDaten, { tische: 1 }, LEITUNG, START);
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) t.spieler(id);
+    for (const [k, spieler] of [['frueh', 'abcd'], ['spaet', 'efgh']] as const) {
+      t.konkurrenz(k, { art: 'doppel', modus: 'jgj' }, []);
+      t.e(ART.paarGemeldet, { konkurrenz: k, id: 'p-0001', spieler: spieler.slice(0, 2).split('') });
+      t.e(ART.paarGemeldet, { konkurrenz: k, id: 'p-0002', spieler: spieler.slice(2, 4).split('') });
+      t.auslosen(k);
+      t.starten(k, 'gruppen');
+    }
+    t.e(ART.turnierDaten, { turniertag: 'beenden' }, LEITUNG, START);
+    t.e(ART.turnierDaten, { turniertag: 'starten' }, LEITUNG, START);
+    t.e(ART.spielerPause, { spieler: ['a', 'b', 'c', 'd'], bis: new Date(START + 11 * MIN).toISOString() }, LEITUNG, START + 10 * MIN);
+    t.e(ART.spielerPause, { spieler: ['e', 'f', 'h'], bis: new Date(START + 26 * MIN).toISOString() }, LEITUNG, START + 25 * MIN);
+    expect(anstehendeSpiele(t.z, START + 30 * MIN).filter(x => x.bereit)).toHaveLength(2);
+    expect(automatischeAufrufe(t.z, START + 30 * MIN, false).map(x => x.spiel.konkurrenz)).toEqual(['spaet']);
   });
 
   it('Überspringt ausgeschaltete Tische bei der Automatik, erlaubt manuelles Aufrufen', () => {

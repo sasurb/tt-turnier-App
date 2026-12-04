@@ -359,3 +359,31 @@ test('0.19 Reiter „Tische“: Start und Spielende auch im Tischdialog, aufgeru
   await expect(t1.getByText('frei', { exact: true })).toBeVisible();
   await layoutPruefen(page, page.getByTestId('tische'));
 });
+
+test('Turniertag: drei von zwölf Wartezeiten an Spielen und fünf in der Spielerliste', async ({ page }) => {
+  await page.route(/api\/index\.php/, r => r.abort());
+  await page.goto('./#/schnell');
+  await page.getByTestId('schnell-namen').fill(Array.from({ length: 12 }, (_, i) => `Person ${i + 1}`).join('\n'));
+  await page.getByTestId('schnell-los').click();
+  await reiterOeffnen(page, 'Leitstand');
+  const ls = page.getByTestId('leitstand');
+  const erste = ls.getByTestId('ls-spiel').first();
+  await erste.getByTestId('ls-auf-tisch').selectOption({ label: 'Tisch 1' });
+  await ls.getByTestId('ls-start-1').click();
+  await ls.getByTestId('ls-ende-1').click();
+  await ls.getByTestId('ls-tab-ergebnisse').click();
+  await expect(ls.getByTestId('ls-fehlt')).toHaveCount(1);
+
+  page.once('dialog', d => void d.accept());
+  await ls.getByRole('button', { name: /(?:Turnier)?Tag beenden/i }).click();
+  await expect(ls.getByTestId('ls-tisch-spielwahl-1')).toBeDisabled();
+  await ls.getByRole('button', { name: /Tag starten/i }).click();
+  await expect(ls.getByTestId('ls-fehlt')).toHaveCount(1);
+  await ls.getByTestId('ls-tab-offen').click();
+  await expect(ls.getByTestId('ls-wartezeit')).toHaveCount(3);
+  const spielerliste = ls.getByTestId('ls-liste-umschalten');
+  if (await spielerliste.getAttribute('aria-expanded') === 'false') await spielerliste.click();
+  const liste = ls.getByTestId('ls-spielerliste');
+  await expect(liste.locator('.sp')).toHaveCount(12);
+  await expect(liste.locator('.leise-chip').filter({ hasText: /wartet/i })).toHaveCount(5);
+});

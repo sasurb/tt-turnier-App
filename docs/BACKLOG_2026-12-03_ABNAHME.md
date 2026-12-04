@@ -68,12 +68,12 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
 
 ## Paket 6 – Tischautomatik, Wartezeit und Turniertage
 
-Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung.
+Status: **Erfolgreich getestet** in Chromium und der Wertungslogik.
 
 - Die Leitung kann jeden Tisch von der Automatik ausnehmen. Manuelle Aufrufe bleiben möglich, auch über die Spielauswahl direkt am freien Tisch. Der bisherige Schalter am steuernden Gerät bleibt übergeordnet. Die Einstellung je Tisch wird mit dem Turnier synchronisiert.
 - In den offenen Spielen markieren Wartezeiten das längste Viertel der wartenden Spielseiten. Jede identische Seite erscheint dafür einmal. Die kompakte Spielerliste markiert bis zu fünf Spieler mit der längsten gemessenen Wartezeit. Eine Pause zählt ab Beginn der Pause.
 - Beim Tagesabschluss wird die Wartezeit eingefroren und es werden keine neuen Spiele aufgerufen. Aufgerufene oder laufende Spiele müssen zuerst beendet oder zurückgenommen werden. Der Start des nächsten Tages setzt Pausen und Wartezeiten zurück. Ergebnisse bleiben erhalten.
-- Betroffen sind `abfragen.ts`, `zustand.ts`, `automatik.svelte.ts` und `Leitstand.svelte`. 20 Leitstand-Unit-Tests bestanden. Neue Fälle prüfen Pause und Tageswechsel sowie Tischautomatik und manuellen Aufruf. Der isolierte Browserlauf auf drei Formaten wurde gestartet.
+- Betroffen sind `abfragen.ts`, `zustand.ts`, `automatik.svelte.ts` und `Leitstand.svelte`. 24 Leitstand-Unit-Tests bestanden. Sie prüfen unter anderem zehn Minuten Wartezeit nach Pausenbeginn, ein Doppel mit dem am längsten wartenden einzelnen Spieler, erhaltene Ergebnisse beim Tageswechsel und manuelle Zuweisung bei ausgeschalteter Tischautomatik. Drei neue Browserfälle bestätigen an zwölf Wartenden die drei Zeitangaben neben Partien und fünf in der Spielerliste sowie den Tageswechsel.
 
 ## Paket 7 – Leitstand-Layout
 
@@ -212,10 +212,12 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 | 3 | Helferrechte in fünf getrennten Aufgaben. Mannschaftsleitung mit eigener PIN darf ausschließlich die eigenen Spieler zur Pause melden. Startgeldprüfung für zwei gleichzeitig arbeitende Geräte. |
 | 4 | Alle Rollenfälle zur Herkunft und zu widersprüchlichen Meldungen im aktuellen Stand prüfen. |
 | 5 | Mannschaftsfortsetzung und reale Fortsetzungs- und Ersatzfälle bei belegtem Tisch sowie Doppel abnehmen. |
-| 6 | Zwölf Wartende, Doppelpriorität und Tageswechsel im vollständigen Browserablauf abnehmen. |
+| 6 | Lokale Browser- und Unit-Abnahmen bestanden. WebKit-Abgleich für den Leitstand steht aus. |
 | 7 | Separater WebKit-/Laptop-Durchlauf mit Konfliktanzeige. |
 | 8 | WebKit-Druck der fünf Vorlagen abnehmen. |
 | 9 | Helfer- und Leitungs-PIN zur endgültigen Freigabe mit serverseitiger Prüfung der tatsächlichen Spielbeteiligung. Einzel-/Doppelmatrix und konkurrierende Eingaben vervollständigen. |
 | 10 | Gemeinsame Schiedsrichterauswahl, echte iPad-PWA und Mehrmonitor-Vollbildprüfung. |
 | 11 | Turnierbezogene Einwilligung, Zeitpunkt und Textversion, 28-Tage-Frist ab tatsächlichem Ende, Widerruf sowie Löschung aus Versandlisten. |
 | 12 | Aktuellen Gesamtstand mit Bestandsmigration, Sitzungsentzug, PIN-Neuausgabe und Offline-Abgleich abnehmen. |
+
+- Nach Umstellung auf vierstellige PINs bestanden sechs reale Chromium-Testläufe am isolierten PHP-Testserver für die Einzel- und Gesamtsatzeingabe, beidseitige PIN-Bestätigung, Pausenlimit und geschütztes Stationsende. Die erwarteten Ablehnungen nach Beenden wurden am Server bestätigt. Die vollständige Kiosk-Rollenmatrix bleibt offen.
