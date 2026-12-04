@@ -192,7 +192,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await bild(p2, '09a-beitreten');
   await p2.getByRole('button', { name: 'Weiter' }).click();
   await expect(p2.getByText(`Herbstpokal ${geraet}`)).toBeVisible();
-  await p2.getByRole('textbox', { name: 'Deine PIN' }).fill(karlKennung);
+  await p2.getByLabel('Deine PIN', { exact: true }).fill(karlKennung);
   await bild(p2, '09b-beitreten-kennung');
   await p2.getByTestId('mit-kennung').click();
   await expect(p2.getByText(/Willkommen, Co-Leitung Karl/)).toBeVisible();
