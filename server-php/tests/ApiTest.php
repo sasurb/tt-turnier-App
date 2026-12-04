@@ -214,7 +214,7 @@ pruefe($s === 200 && $d['rolle'] === 'veranstalter', 'ich: Rolle Veranstalter');
 echo "Turnier\n";
 [$s, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Vereinsmeisterschaft', 'datum' => '2027-01-15'], $vTok);
 pruefe($s === 200 && preg_match('/^[A-HJKMNP-Z2-9]{8}$/', $d['turnier']['id']) === 1 && $d['turnier']['veranstalter'] === 'TTC Muster', 'Turnier angelegt, Kennung 8 Zeichen ohne Verwechsler');
-pruefe(preg_match('/^[0-9]{8}$/', $d['leitung']['code'] ?? '') === 1 && $d['leitung']['rolle'] === 'leitung' && $d['leitung']['name'] === 'TTC Muster', 'Leitungskennung für das Konto angelegt');
+pruefe(preg_match('/^[0-9]{4}$/', $d['leitung']['code'] ?? '') === 1 && $d['leitung']['rolle'] === 'leitung' && $d['leitung']['name'] === 'TTC Muster', 'Leitungskennung für das Konto angelegt');
 $tid = $d['turnier']['id'];
 $vLeitung = $d['token'];
 $kontoKennung = $d['leitung']['code'];
@@ -240,7 +240,7 @@ foreach ($d['codes'] ?? [] as $c) {
         $maxKennung = $c['code'];
     }
 }
-pruefe($s === 200 && preg_match('/^[0-9]{8}$/', $maxKennung) === 1 && $d['codes'][0]['rolle'] === 'leitung', 'zweite Leitungskennung angelegt');
+pruefe($s === 200 && preg_match('/^[0-9]{4}$/', $maxKennung) === 1 && $d['codes'][0]['rolle'] === 'leitung', 'zweite Leitungskennung angelegt');
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '00000000']);
 pruefe($s === 401, 'falsche Kennung');
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => substr($maxKennung, 0, 4) . ' ' . substr($maxKennung, 4)]);
@@ -629,7 +629,7 @@ foreach ($d['codes'] ?? [] as $c) {
         $codes[$c['bezug']] = $c['code'];
     }
 }
-pruefe($s === 200 && count($d['codes']) === 4 && count($codes) === 3 && count(array_unique($codes)) === 3 && !in_array($leitKennung, $codes, true) && preg_match('/^[0-9]{8}$/', $codes['sp1']) === 1, 'Kennungen angelegt, 8 Ziffern, eindeutig, nicht die Leitungskennung');
+pruefe($s === 200 && count($d['codes']) === 4 && count($codes) === 3 && count(array_unique($codes)) === 3 && !in_array($leitKennung, $codes, true) && preg_match('/^[0-9]{4}$/', $codes['sp1']) === 1, 'PINs angelegt, 4 Ziffern, eindeutig, nicht die Leitungskennung');
 [$s, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'spieler', 'bezug' => 'sp1', 'name' => 'Anna Neu']]], $leit);
 $sp1 = array_values(array_filter($d['codes'], fn($c) => $c['bezug'] === 'sp1'))[0];
 pruefe($sp1['code'] === $codes['sp1'] && $sp1['name'] === 'Anna Neu', 'erneutes Anlegen: Code bleibt, Name aktualisiert');
@@ -871,20 +871,20 @@ $autoren = array_map(fn($e) => $e['autor']['rolle'] . ':' . $e['autor']['name'] 
 pruefe(count($d['ereignisse']) === 4 && $autoren[2] === 'spieler:Anna:sp1' && $autoren[3] === 'leitung:Zentrale:', 'Rückgabe: Autoren wie auf der Zentrale');
 [$s, $d] = rufe($api, 'POST', 'zentrale.freigeben', ['turnier' => $tid, 'zentraleId' => 'z-abcdefghij',
     'codes' => [['rolle' => 'spieler', 'bezug' => 'sp1', 'name' => 'Anna', 'code' => $c4['sp1'], 'gesperrt' => false, 'helfer' => true],
-                ['rolle' => 'helfer', 'bezug' => 'h9', 'name' => 'Hanna', 'code' => '73910482', 'gesperrt' => false],
-                ['rolle' => 'leitung', 'bezug' => 'l-z', 'name' => 'Leiter Z', 'code' => '58392174', 'gesperrt' => false]],
+                ['rolle' => 'helfer', 'bezug' => 'h9', 'name' => 'Hanna', 'code' => '7391', 'gesperrt' => false],
+                ['rolle' => 'leitung', 'bezug' => 'l-z', 'name' => 'Leiter Z', 'code' => '5839', 'gesperrt' => false]],
     'einstellungen' => ['sicherungAn' => ['z@example.org'], 'sicherungTakt' => 60],
     'uebersicht' => ['text' => 'Stand von der Zentrale']], $zk);
 pruefe($s === 200 && $d['turnier']['zentrale'] === null, 'Freigeben hebt die Sperre auf');
 [$s] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('z4-000003')]], $zl, ['turnier' => $tid]);
 pruefe($s === 200, 'nach der Rückgabe: online wieder beschreibbar');
-[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '73910482']);
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '7391']);
 pruefe($s === 200 && $d['rolle'] === 'helfer' && $d['name'] === 'Hanna', 'Kennungen von der Zentrale gelten online');
 [$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $c4['sp2']]);
 pruefe($s === 401, 'auf der Zentrale entfernte Kennung gilt nicht mehr');
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $c4['sp1']]);
 pruefe($s === 200 && $d['helfer'] === true, 'Helfer-Recht von der Zentrale übernommen');
-[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '58392174']);
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '5839']);
 pruefe($s === 200 && $d['rolle'] === 'leitung' && $d['name'] === 'Leiter Z', 'Leitungskennung von der Zentrale übernommen');
 // Auf der Zentrale angelegtes Turnier hochladen
 $neuId = '47381920';
@@ -2026,12 +2026,12 @@ pruefe($s === 200 && $piaExtra !== '', 'Konto legt Leitungskennung für eine and
 [$s2] = rufe($api, 'POST', 'zentrale.freigeben', ['turnier' => $pc, 'zentraleId' => 'z-pia0000001',
     'codes' => [['rolle' => 'leitung', 'bezug' => $piaBezug, 'name' => 'Pia', 'code' => $piaKennung, 'gesperrt' => false],
                 ['rolle' => 'leitung', 'bezug' => 'l-extra', 'name' => 'Pia 2', 'code' => $piaExtra, 'gesperrt' => false],
-                ['rolle' => 'leitung', 'bezug' => 'l-z', 'name' => 'Zentrale', 'code' => '58392174', 'gesperrt' => false]]], $pia);
+                ['rolle' => 'leitung', 'bezug' => 'l-z', 'name' => 'Zentrale', 'code' => '5839', 'gesperrt' => false]]], $pia);
 pruefe($s === 200 && $s2 === 200, 'Pias Turnier: Übernahme und Rückgabe');
 rufe($api, 'POST', 'mitglied.entfernen', ['sparte' => $lsp, 'konto' => $piaId], $lea);
 [$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $pc, 'code' => $piaKennung]);
 [$s2] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $pc, 'code' => $piaExtra]);
-[$s3] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $pc, 'code' => '58392174']);
+[$s3] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $pc, 'code' => '5839']);
 pruefe($s === 401 && $s2 === 200 && $s3 === 200, 'Nach Rückgabe von der Zentrale: eigene Kennung des entfernten Kontos gesperrt, für andere angelegte gelten weiter');
 // Neue Sparte: fremde Sicherungsempfänger weder beim Anlegen noch über die Zentrale
 [, $d] = registrierungMitMail($api, ['name' => 'Nina', 'email' => 'nina@example.org', 'passwort' => 'ninanina123', 'volljaehrig' => true, 'bedingungen' => true, 'verein' => 'Nina e. V.'], null, [], '10.18.0.5');
