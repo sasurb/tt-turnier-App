@@ -38,7 +38,7 @@
 
 <section data-testid="station-zugaenge">
   <h2>Eingabestationen</h2>
-  <p>Öffne den Stationslink auf dem dafür vorgesehenen Gerät. Die Freigabe erfordert eine berechtigte Kennung und meldet das Gerät von der normalen Turnieransicht ab.</p>
+  <p>Öffne den Stationslink auf dem dafür vorgesehenen Gerät. Die Freigabe erfordert eine berechtigte PIN und meldet das Gerät von der normalen Turnieransicht ab.</p>
   {#each stationen as { modus, name } (modus)}
     {#if modus === 'spielfeld' ? spielfeld : pausenraum}
       {@const url = `${appBasis()}#/station/${id}/${modus}`}
