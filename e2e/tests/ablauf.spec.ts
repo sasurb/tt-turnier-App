@@ -118,13 +118,13 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await leitungZugaenge.getByRole('button', { name: 'Zur Turnierleitung hinzufügen' }).click();
   await expect(leitungZugaenge.getByTestId('code')).toHaveCount(2);
   const karlKennung = (await leitungZugaenge.locator('li', { hasText: 'Co-Leitung Karl' }).getByTestId('code').innerText()).replace(/\s/g, '');
-  expect(karlKennung).toMatch(/^\d{8}$/);
+  expect(karlKennung).toMatch(/^\d{4}$/);
   // Spieler: aufklappen, 4 Kennungen
   const spielerZugaenge = page.getByTestId('zugaenge-spieler');
   await spielerZugaenge.locator('summary').click();
   await expect(spielerZugaenge.getByTestId('code')).toHaveCount(4);
   const annaCode = (await spielerZugaenge.locator('li', { hasText: 'Anna Alpha' }).getByTestId('code').innerText()).replace(/\s/g, '');
-  expect(annaCode).toMatch(/^\d{8}$/);
+  expect(annaCode).toMatch(/^\d{4}$/);
   // Helfer: Ben aus den Spielern wählen – er behält seine Kennung, bekommt aber Helferrecht
   const helferZugaenge = page.getByTestId('zugaenge-helfer');
   await helferZugaenge.locator('summary').click();
@@ -192,8 +192,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await bild(p2, '09a-beitreten');
   await p2.getByRole('button', { name: 'Weiter' }).click();
   await expect(p2.getByText(`Herbstpokal ${geraet}`)).toBeVisible();
-  await p2.getByLabel('Deine Kennung, Block 1').fill(karlKennung.slice(0, 4));
-  await p2.getByLabel('Deine Kennung, Block 2').fill(karlKennung.slice(4));
+  await p2.getByRole('textbox', { name: 'Deine PIN' }).fill(karlKennung);
   await bild(p2, '09b-beitreten-kennung');
   await p2.getByTestId('mit-kennung').click();
   await expect(p2.getByText(/Willkommen, Co-Leitung Karl/)).toBeVisible();
