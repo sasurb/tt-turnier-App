@@ -27,6 +27,8 @@
   import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
   import { tischAnzeige, type TischAnzeige } from '../../engine/tischanzeige';
   import TischFlaeche from './TischFlaeche.svelte';
+  import SpielstartDialog from './SpielstartDialog.svelte';
+  import { kassenZeile, startgeldKassiert } from '../../engine/kasse';
   import { automatik, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { alsEineAktion } from '../../aktion';
   import { dauerText, filtern, kategorienVon, kontext, kurzNamenVon, mindestpauseWahl, seitenWartezeit, spaltenVerteilen, vereinVon, zeilenVon, type Sortierung } from '../../spielerliste';
@@ -48,6 +50,7 @@
     z,
     turnierId,
     leitung = false,
+    kassenRecht = false,
     ich = null,
     eintragen,
     oeffnen,
@@ -56,6 +59,7 @@
     z: TurnierZustand;
     turnierId: string;
     leitung?: boolean;
+    kassenRecht?: boolean;
     /** Spieler mit Helfer-Recht: eigene Spiele ruft die Leitung auf */
     ich?: string | null;
     eintragen: (art: string, d: Record<string, unknown>, opt?: { still?: boolean }) => Promise<unknown>;
@@ -297,7 +301,12 @@
   async function tischKonkurrenzSetzen(nr: number, kid: string) {
     await senden(ART.tischKonkurrenz, { tisch: nr, konkurrenz: kid || null });
   }
+  let startDialogSpiel = $state<Spiel | null>(null);
   async function starten(s: Spiel) {
+    if (startgeldKassiert(z) && fehlendeCheckins(z, s).some((id) => kassenZeile(z, id).offen > 0)) {
+      startDialogSpiel = s;
+      return;
+    }
     await senden(ART.spielGestartet, { konkurrenz: s.konkurrenz, spiel: s.id });
     melden('');
   }
@@ -1063,6 +1072,10 @@
 
 {#if ziehen}
   <div class="geist" style="left:{ziehen.x}px; top:{ziehen.y}px" aria-hidden="true">{paarText(ziehen.spiel)}</div>
+{/if}
+
+{#if startDialogSpiel}
+  <SpielstartDialog {z} spiel={startDialogSpiel} {kassenRecht} eintragen={senden} schliessen={() => (startDialogSpiel = null)} />
 {/if}
 
 <style>
