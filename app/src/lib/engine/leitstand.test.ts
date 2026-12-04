@@ -28,6 +28,37 @@ const spielVon = (t: Baukasten, k: string, a: string, b: string): Spiel =>
   Object.values(t.z.konkurrenzen[k]!.spiele).find((s) => [s.a, s.b].sort().join() === [a, b].sort().join())!;
 const warnungen = (t: Baukasten) => t.z.warnungen.map((w) => w.text);
 
+describe('Spielerverfügbarkeit statt Spielplanung (Backlog 10.6)', () => {
+  it('sperrt automatische Aufrufe bis zum geplanten Zeitpunkt, ohne Spiele umzulegen', () => {
+    const { t } = jgj(4, 2);
+    const ab = spielVon(t, 'k', 'a', 'b');
+    const grenze = new Date(START + 90 * MIN).toISOString();
+    t.e(ART.spielerVerfuegbarAb, { spieler: 'a', ab: grenze }, LEITUNG, START + MIN);
+    const davor = anstehendeSpiele(t.z, START + 15 * MIN).find((x) => x.spiel.id === ab.id)!;
+    expect(davor.bereit).toBe(false);
+    expect(davor.nichtVerfuegbar).toContain('a');
+    expect(automatischeAufrufe(t.z, START + 15 * MIN, false).every((x) => x.spiel.id !== ab.id)).toBe(true);
+    const danach = anstehendeSpiele(t.z, START + 91 * MIN).find((x) => x.spiel.id === ab.id)!;
+    expect(danach.bereit).toBe(true);
+    expect(danach.nichtVerfuegbar).toEqual([]);
+    expect(t.z.konkurrenzen.k!.spiele[ab.id]!.plan).toBeNull();
+    t.e(ART.spielerVerfuegbarAb, { spieler: 'a', ab: null }, LEITUNG, START + 92 * MIN);
+    expect(t.z.verfuegbarAb.a).toBeUndefined();
+  });
+
+  it('beschränkt die Planung auf berechtigte Helfer und auf sieben Tage', () => {
+    const { t } = jgj(4);
+    t.e(ART.spielerVerfuegbarAb, { spieler: 'b', ab: new Date(START + 2 * MIN).toISOString() }, spielerHelfer('b'), START);
+    expect(t.z.verfuegbarAb.b).toBeUndefined();
+    expect(warnungen(t).at(-1)).toMatch(/Verfügbarkeit planen dürfen/);
+    t.e(ART.spielerVerfuegbarAb, { spieler: 'b', ab: new Date(START + 9 * 86400_000).toISOString() }, LEITUNG, START);
+    expect(t.z.verfuegbarAb.b).toBeUndefined();
+    expect(warnungen(t).at(-1)).toMatch(/sieben Tage/);
+    t.e(ART.spielerVerfuegbarAb, { spieler: 'b', ab: new Date(START + 5 * MIN).toISOString() }, HELFER, START);
+    expect(t.z.verfuegbarAb.b).toBe(new Date(START + 5 * MIN).toISOString());
+  });
+});
+
 describe('Check-in und automatische Tischvergabe (Backlog 10.4)', () => {
   it('nur eingecheckte Beteiligte dürfen automatisch an Tische, manuelle Aufrufe bleiben erlaubt', () => {
     const { t } = jgj(4, 2);
