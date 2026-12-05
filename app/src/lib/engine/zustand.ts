@@ -1944,8 +1944,10 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       if (e.autor?.rolle !== 'helfer' || !aufgaben.includes('ergebnisse') || z.abgeschlossen || !s || istMannschaft(k)
           || s.status !== 'offen' || s.tisch === null || !s.gestartet || s.eintrag || s.a !== d.a || s.b !== d.b
           || (e.art === ART.stationErgebnis && (typeof d.spielerA !== 'string' || typeof d.spielerB !== 'string' || d.spielerA === d.spielerB
-          || !spielerVon(k,s.a).includes(d.spielerA) || !spielerVon(k,s.b).includes(d.spielerB)))) {
-        warnen('Das Spiel ist nicht mehr offen oder die beiden Kennungen passen nicht zu den Spielseiten.'); break;
+          || !spielerVon(k, s.a).includes(d.spielerA) || !spielerVon(k, s.b).includes(d.spielerB)
+          || (typeof d.alleinBestaetigtVonSpieler === 'string'
+            && [...spielerVon(k, s.a), ...spielerVon(k, s.b)].includes(d.alleinBestaetigtVonSpieler))))) {
+        warnen('Das Spiel ist nicht mehr offen oder die PIN-Freigabe passt nicht zu den Spielseiten.'); break;
       }
       if (e.art === ART.stationSatz) {
         const bisher = s.stationsSaetze ?? [];

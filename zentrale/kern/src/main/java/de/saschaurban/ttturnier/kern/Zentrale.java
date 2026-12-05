@@ -1172,6 +1172,9 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             } else {
                 daten.put("spielerA", aId);
                 daten.put("spielerB", bId);
+                if (kennungen.size() == 1 && "spieler".equals(kennungen.get(0)[1])) {
+                    daten.put("alleinBestaetigtVonSpieler", kennungen.get(0)[2]);
+                }
                 daten.put("ergebnis", stationPunkte(r.get("ergebnis")));
             }
         }

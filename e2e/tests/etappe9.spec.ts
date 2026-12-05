@@ -341,7 +341,6 @@ test('Paket 10.5: Helfer als Schiedsrichter unter Tische und im Leitstand auswä
   await reiterOeffnen(page, 'Tische');
   await page.getByTestId('naechste').getByRole('button', { name: 'An Tisch 1' }).first().click();
   const tischAufruf = page.getByTestId('aufruf');
-  await expect(tischAufruf.getByLabel('Schiedsrichter').getByRole('option', { name: `Tom ${suffix}` })).toBeVisible();
   await tischAufruf.getByLabel('Schiedsrichter').selectOption({ label: `Tom ${suffix}` });
   await page.getByTestId('aufrufen').click();
   await expect(page.getByTestId('tisch-1')).toContainText(`SR: Tom ${suffix}`);

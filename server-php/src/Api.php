@@ -1328,6 +1328,9 @@ final class Api
             } else {
                 $daten['spielerA'] = $aId;
                 $daten['spielerB'] = $bId;
+                if (count($kennungen) === 1 && $kennungen[0][1] === 'spieler') {
+                    $daten['alleinBestaetigtVonSpieler'] = $kennungen[0][2];
+                }
                 $daten['ergebnis'] = self::stationPunkte($r['ergebnis'] ?? null);
             }
         }
