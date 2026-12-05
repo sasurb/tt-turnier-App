@@ -294,3 +294,65 @@ test('Online-Anmeldung, Warteliste, Übernahme, Kasse mit Quittung, Helfer mit A
   await s.keyboard.press('Escape');
   await k3.close();
 });
+
+test('Paket 10.5: Helfer als Schiedsrichter unter Tische und im Leitstand auswählen', async ({ page }, info) => {
+  const suffix = info.project.name;
+  await page.goto('./#/anmelden');
+  await page.getByLabel('E-Mail').fill(ADMIN.email);
+  await page.getByLabel('Passwort', { exact: true }).fill(ADMIN.passwort);
+  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await page.getByTestId('neues-turnier').click();
+  await page.getByLabel('Name des Turniers').fill(`Schiedsrichterwahl ${suffix}`);
+  await page.getByLabel('Startdatum', { exact: true }).fill('2027-03-21');
+  await page.getByRole('button', { name: 'Turnier anlegen' }).click();
+  await angabenSetzen(page, { tische: '2' });
+
+  // Ein Helfer mit ausschließlich dem Recht zum Spielaufruf muss als Name angeboten werden, ohne seine PIN preiszugeben.
+  await reiterOeffnen(page, 'Zugänge');
+  const zugaenge = page.getByTestId('zugaenge-helfer');
+  await zugaenge.locator('summary').click();
+  await zugaenge.getByLabel('Name des Helfers').fill(`Tom ${suffix}`);
+  await zugaenge.getByTestId('helfer-vorlage').selectOption({ label: 'Sprecher (nur Spielaufruf)' });
+  await zugaenge.getByRole('button', { name: 'Helfer hinzufügen' }).click();
+  const tom = zugaenge.locator('li', { hasText: `Tom ${suffix}` });
+  await expect(tom).toBeVisible();
+
+  await reiterOeffnen(page, /^Teilnehmer/);
+  await page.getByRole('button', { name: '+ Neuer Teilnehmer' }).click();
+  for (const name of ['Ada', 'Ben', 'Cem', 'Dora']) {
+    await page.getByLabel('Vorname').fill(`${name}${suffix}`);
+    await page.getByLabel('Nachname').fill('Test');
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await expect(page.getByText(`${name}${suffix} Test ✓`)).toBeVisible();
+  }
+  await reiterOeffnen(page, 'Konkurrenzen');
+  await page.getByLabel('Name', { exact: true }).fill('Herren');
+  await page.getByLabel(/Jeder gegen jeden/).check();
+  await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
+  const konkurrenz = page.getByTestId('konkurrenz').filter({ hasText: 'Herren' });
+  for (const name of ['Ada', 'Ben', 'Cem', 'Dora']) {
+    await konkurrenz.getByRole('checkbox', { name: `${name}${suffix} Test` }).check();
+  }
+  await konkurrenz.getByRole('button', { name: 'Auslosen' }).click();
+  page.once('dialog', (d) => void d.accept());
+  await konkurrenz.getByTestId('starten').click();
+
+  // Unter „Tische“ bleibt die freie Spielerauswahl erhalten und wird um den Helfer ergänzt.
+  await reiterOeffnen(page, 'Tische');
+  await page.getByTestId('naechste').getByRole('button', { name: 'An Tisch 1' }).first().click();
+  const tischAufruf = page.getByTestId('aufruf');
+  await expect(tischAufruf.getByLabel('Schiedsrichter').getByRole('option', { name: `Tom ${suffix}` })).toBeVisible();
+  await tischAufruf.getByLabel('Schiedsrichter').selectOption({ label: `Tom ${suffix}` });
+  await page.getByTestId('aufrufen').click();
+  await expect(page.getByTestId('tisch-1')).toContainText(`SR: Tom ${suffix}`);
+
+  // Dieselbe Helferauswahl steht auch bei der direkten Tischzuweisung im Leitstand bereit.
+  await reiterOeffnen(page, 'Leitstand');
+  const leitstand = page.getByTestId('leitstand');
+  await leitstand.getByTestId('ls-spiel').first().getByTestId('ls-auf-tisch').selectOption({ label: 'Tisch 2' });
+  const schiriDialog = leitstand.getByTestId('ls-schiri-auswahl');
+  await expect(schiriDialog).toBeVisible();
+  await schiriDialog.getByLabel('Schiedsrichter').selectOption({ label: `Tom ${suffix}` });
+  await schiriDialog.getByRole('button', { name: 'Aufrufen' }).click();
+  await expect(leitstand.getByTestId('ls-tisch-2')).toContainText(`SR: Tom ${suffix}`);
+});
