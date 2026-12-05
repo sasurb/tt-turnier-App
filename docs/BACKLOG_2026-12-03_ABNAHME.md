@@ -126,7 +126,7 @@ Status: **Teilweise getestet**, keine Freigabe zur Veröffentlichung. Die gemein
 
 ## Zusatzpaket 10 – Praxisfeedback iPad, Check-in und Leitstand (03.12.2026)
 
-Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgenommen.** Ergänzt die Pakete 1–3, 6 und 7; bestehende Anforderungen und Tests bleiben gültig.
+Status: **Teilweise umgesetzt und geprüft.** Ergänzt die Pakete 1–3, 6 und 7; bestehende Anforderungen und Tests bleiben gültig.
 
 ### 10.1 – Vollständiger Offline-Einzelgerätebetrieb (Ergänzung Offline-Downloads)
 **Teilumsetzung im Entwicklungsbranch (noch ohne Freigabe):** Die Web-App bietet bei bereits bekannter Serverinstallation und unterbrochener API-Verbindung „Neues Turnier“ als rein lokale Neuanlage an. Die Auswahl wird beim Verbindungswechsel nicht stillschweigend in ein Online-Turnier umgewandelt; fehlende Online-Verbindung blockiert das Anlegen im Online-Modus mit verständlicher Fehlermeldung. Die lokale Speicherung nutzt das bisherige Ereignis-/IndexedDB-Verfahren; die App weist darauf hin, dass keine automatische Online-Übernahme stattfindet. Browsertest `e2e/tests/gpt-start.spec.ts` simuliert Offline-API, lokale Anlage, Neustart und Wiederverbinden. **Noch offen:** vollständiger PWA-Neustart ohne WLAN auf realem iPadOS/WebKit sowie Auslosung, Ergebnisse, lokale Sicherung und Wiederherstellung; keine Freigabe allein durch den simulierten API-Test.
@@ -189,6 +189,8 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 - Abnahme umfasst PIN-Eingabe, Altlinks, sämtliche Rollen, QR, Mail, Druck, Kiosk, Migration, Abgleich und Wiederanmeldung. Veröffentlichung nach Backlog-Abnahme im vereinbarten Testbetrieb.
 
 ## Integrierter Abnahmestand vom 05.12.2026
+
+- Sechsstellige PINs: 365 App-Tests, 701 PHP/SQLite-Prüfungen und 225 Java-Prüfungen mit Online-Abgleich bestanden. Die gezielten Chromium-Läufe bestätigten den PIN-Beitritt, die Check-in-Ausgabe, beide Kiosk-Eingabearten, die Offline-Kasse und die Helferauswahl. Der vollständige GitHub-Lauf und die Praxisprüfungen stehen aus.
 
 - Grundlage ist PR #27 mit dem zwischenzeitlich hinzugekommenen Check-in und der persönlichen PIN. Im [GitHub-Lauf 47306731756](https://github.com/sasurb/tt-turnier-App/actions/runs/47306731756) bestanden App, PHP 8.1 und 8.3, Java und der Zwei-Geräte-Abgleich. Der Browserjob hatte zunächst 26 fehlgeschlagene Fälle. Im neuen Code wird das PIN-Feld in der Barrierefreiheitsansicht einmal benannt. Automatikabläufe testen zunächst die Anwesenheit.
 - Die Freigabe zur Veröffentlichung gilt für den abgeschlossenen Backlogstand. Der Backlog ist noch nicht abgenommen; deshalb erfolgt aktuell kein Merge und kein Produktivupload. Offen bleiben unter anderem die Rollenmatrix der Stationen, Zwei-Geräte-Abnahmen, die echten iPad-/Mehrmonitorprüfungen, einzelne Mannschafts- und Doppelabläufe sowie Zielserverprüfungen.

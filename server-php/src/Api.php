@@ -1053,7 +1053,7 @@ final class Api
                 || ($aus['rechte'] === 'helfer' && in_array('tischaufruf', $aus['aufgaben'] ?? [], true))) {
                 // Nur Namen ausgeben, niemals PINs. Spieler und Zuschauer erhalten die Helferliste nicht.
                 $aus['schiriHelfer'] = array_values(array_column($this->db->alle(
-                    "SELECT name FROM gpt_codes WHERE turnier_id = ? AND rolle = 'helfer' AND gesperrt = 0 ORDER BY name",
+                    "SELECT DISTINCT name FROM gpt_codes WHERE turnier_id = ? AND rolle = 'helfer' AND gesperrt = 0 ORDER BY name",
                     [$t['id']]
                 ), 'name'));
             }

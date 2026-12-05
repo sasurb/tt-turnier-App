@@ -78,6 +78,7 @@
   let schiriDialog = $state<HTMLDialogElement>();
   let schiriZuweisung = $state<{ spiel: Spiel; tisch: number } | null>(null);
   let schiriAuswahl = $state('');
+  let schiriName = $state('');
   $effect(() => {
     if (schiriDialog && !schiriDialog.open) schiriDialog.showModal();
   });
@@ -543,6 +544,7 @@
     if (schiriUeberschrieben === undefined && schiriHelfer.length) {
       schiriZuweisung = { spiel: s, tisch: nr };
       schiriAuswahl = v ? `spieler:${v}` : '';
+      schiriName = '';
       return;
     }
     const zweiter = k.einst.art === 'mannschaft' && k.einst.zweiTische ? tischListe.find((x) => x.nr !== nr && !x.spiel && !x.gesperrt)?.nr : undefined;
@@ -567,6 +569,7 @@
     let schiri: { spieler: string } | { name: string } | null = null;
     if (auswahl.startsWith('spieler:')) schiri = { spieler: auswahl.slice('spieler:'.length) };
     else if (auswahl.startsWith('helfer:')) schiri = { name: auswahl.slice('helfer:'.length) };
+    else if (auswahl === 'name' && schiriName.trim()) schiri = { name: schiriName.trim() };
     schiriZuweisung = null;
     await zuweisen(aufruf.spiel, aufruf.tisch, schiri);
   }
@@ -1143,7 +1146,12 @@
       <optgroup label={T.tische.schiriHelfer}>
         {#each schiriHelfer as name (name)}<option value={'helfer:' + name}>{name}</option>{/each}
       </optgroup>
+      <option value="name">{T.tische.schiriName}</option>
     </select>
+    {#if schiriAuswahl === 'name'}
+      <label for="ls-schiri-name">Name des Schiedsrichters</label>
+      <input id="ls-schiri-name" bind:value={schiriName} maxlength="80" autocomplete="off" />
+    {/if}
     <div class="reihe">
       <button type="button" onclick={async () => { await schiriZuweisungBestaetigen(); schiriDialog?.close(); }}>Aufrufen</button>
       <button type="button" class="zweit" onclick={() => schiriDialog?.close()}>Abbrechen</button>

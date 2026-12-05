@@ -776,7 +776,21 @@ public final class Zentrale implements HttpServer.Bearbeiter {
                     }
                 }
             }
-            if ("helfer".equals(aus.get("rechte"))) aus.put("aufgaben", aufgabenDerSitzung(s));
+            List<Object> aufgaben = "helfer".equals(rechte) ? aufgabenDerSitzung(s) : Collections.emptyList();
+            if ("helfer".equals(rechte)) aus.put("aufgaben", aufgaben);
+            if ("leitung".equals(rechte) || aufgaben.contains("tischaufruf")) {
+                synchronized (this) {
+                    List<String> namen = new ArrayList<>();
+                    for (Map<String, Object> c : t.codes) {
+                        String name = Json.alsText(c.get("name"));
+                        if ("helfer".equals(c.get("rolle")) && !wahr(c.get("gesperrt")) && name != null && !namen.contains(name)) {
+                            namen.add(name);
+                        }
+                    }
+                    Collections.sort(namen);
+                    aus.put("schiriHelfer", namen);
+                }
+            }
         }
         return Json.obj("turnier", aus);
     }
