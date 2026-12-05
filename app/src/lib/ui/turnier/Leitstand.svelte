@@ -538,7 +538,8 @@
       && (beteiligt.includes(schiriUeberschrieben.spieler) || amTisch.has(schiriUeberschrieben.spieler) || inPause(z, schiriUeberschrieben.spieler, Date.now()))) {
       return melden('Der ausgewählte Schiedsrichter ist inzwischen beschäftigt. Bitte wähle eine andere Person.');
     }
-    const v = geraet.schiriVerlierer ? verliererAmTisch(z, nr, beteiligt) : null;
+    const kandidat = geraet.schiriVerlierer ? verliererAmTisch(z, nr, beteiligt) : null;
+    const v = kandidat && schiriSpielerAuswahl(s).includes(kandidat) ? kandidat : null;
     if (schiriUeberschrieben === undefined && schiriHelfer.length) {
       schiriZuweisung = { spiel: s, tisch: nr };
       schiriAuswahl = v ? `spieler:${v}` : '';

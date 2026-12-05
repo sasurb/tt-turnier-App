@@ -133,13 +133,17 @@
     const b = beteiligte(s);
     return z.spielerReihe.filter((id) => !belegt.has(id) && !b.includes(id) && !inPause(z, id, Date.now()));
   }
+  function schiriVerlierer(s: Spiel, tisch: number) {
+    const v = verliererAmTisch(z, tisch, beteiligte(s));
+    return v && schiriVorschlaege(s).includes(v) ? v : null;
+  }
   function vorbereiten(s: Spiel, tisch?: number) {
     fehler = '';
     const t = tisch ?? frei ?? 0;
-    const v = t ? verliererAmTisch(z, t, beteiligte(s)) : null;
+    const v = t ? schiriVerlierer(s, t) : null;
     aufruf = { spiel: s, tisch: t, tisch2: zweiTische(s) ? (freieTische.find((x) => x !== t) ?? 0) : 0, schiri: v ?? '', schiriName: '' };
   }
-  const verlierer = $derived(aufruf && aufruf.tisch ? verliererAmTisch(z, aufruf.tisch, beteiligte(aufruf.spiel)) : null);
+  const verlierer = $derived(aufruf && aufruf.tisch ? schiriVerlierer(aufruf.spiel, aufruf.tisch) : null);
   async function aufrufen(e: SubmitEvent) {
     e.preventDefault();
     if (!aufruf || !aufruf.tisch) return;
