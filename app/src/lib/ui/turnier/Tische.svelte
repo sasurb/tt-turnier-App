@@ -315,7 +315,8 @@
     if (!t || t.gesperrt) return;
     if (!t.spiel) {
       // freier Tisch: sofort aufrufen (Schiedsrichter wie beim automatischen Belegen)
-      const v = geraet.schiriVerlierer ? verliererAmTisch(z, nr, beteiligte(s)) : null;
+      const kandidat = geraet.schiriVerlierer ? verliererAmTisch(z, nr, beteiligte(s)) : null;
+      const v = kandidat && schiriVorschlaege(s).includes(kandidat) ? kandidat : null;
       const t2 = zweiTische(s) ? freieTische.find((x) => x !== nr) : undefined;
       await eintragen(ART.spielAufgerufen, { konkurrenz: s.konkurrenz, spiel: s.id, tisch: nr, ...(t2 ? { tisch2: t2 } : {}), ...(v ? { schiri: { spieler: v } } : {}) });
       ablageHinweis = T.tische.abgelegt(nr);

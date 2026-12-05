@@ -157,7 +157,7 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 - Zusätzlich zur bestehenden Spielplanung je Spieler einen Button mit Uhrensymbol und verständlichem Tooltip/Touch-Hinweis anbieten. Spielerbezogenen Planungsablauf mit vorausgewähltem Spieler öffnen. Nutzerentscheidung vom 04.12.2026: Ausschließlich die Verfügbarkeit des Spielers planen, nicht seine einzelnen Spiele. Beispiel: Spieler erst ab 14:30 Uhr wieder aufrufbar. Die geplante Nichtverfügbarkeit bei der automatischen Spiel-/Tischvergabe berücksichtigen; bestehende Spielplanung und Termine nicht unbeabsichtigt ändern. Konflikte mit bereits geplanten oder aufgerufenen Spielen sichtbar machen. Konkrete Eingabefelder und Regeln für manuelle Übersteuerung sind noch nicht ausdrücklich festgelegt.
 
 ### 10.7 – Darstellung (Paket 7)
-- Ständig sichtbaren Fußbereich „Darstellung“ entfernen; automatische Anpassung an System/Display beibehalten. Bestehende responsive Darstellung, Kontrast, Zugänglichkeit und Systemwechsel prüfen. Keine sonstigen Fußbereichsinhalte entfernen.
+- **Umgesetzt und automatisiert geprüft:** Die Darstellungsschaltfläche ist aus dem Fußbereich entfernt. Die App folgt beim Farbschema System/Display und reagiert auf Änderungen; Standarddichte und responsive Layouts bleiben aktiv. `darstellung.spec.ts` prüft dunkles/helles System, erneutes Laden und die erhaltenen Impressum-/Datenschutzlinks. Sonstige Fußbereichsinhalte wurden nicht entfernt.
 
 ### 10.8 – Öffentliche Online-Anmeldung (Paket 2)
 - Bereits erfassten Punkt nicht doppelt anlegen: öffentliche Online-Anmeldung mit Freigabe je Konkurrenz und zentral unter „Zugänge“, separatem Anmeldelink und bestehenden Anmelderegeln weiterführen und abnehmen. Noch nicht freigegeben. Nicht mit dem Online-Login eines Leitungskontos oder Offline-Neuanlage verwechseln.
@@ -223,7 +223,7 @@ Status: **Offen – Nutzerfeedback dokumentiert, noch nicht umgesetzt oder abgen
 | 7 | Separater WebKit-/Laptop-Durchlauf mit Konfliktanzeige. |
 | 8 | WebKit-Druck der fünf Vorlagen abnehmen. |
 | 9 | Helfer- und Leitungs-PIN zur endgültigen Freigabe mit serverseitiger Prüfung der tatsächlichen Spielbeteiligung. Einzel-/Doppelmatrix und konkurrierende Eingaben vervollständigen. |
-| 10 | Helfer-Schiedsrichterauswahl und Verfügbarkeitsfilter für pausierende Spieler sind implementiert. E2E-Abnahme und aktuelle CI stehen aus; echte iPad-PWA und Mehrmonitor-Vollbildprüfung bleiben offen. |
+| 10 | Helfer-Schiedsrichterauswahl und Verfügbarkeitsfilter sind implementiert; aktueller Browserlauf steht aus. Darstellung 10.7 ist umgesetzt und automatisiert geprüft. Echte iPad-PWA und Mehrmonitor-Vollbildprüfung bleiben offen. |
 | 11 | Einwilligung und Widerruf lokal abgenommen. Ausführung der Fristwartung auf Strato, Sicherungen und der aktuelle GitHub-Durchlauf sind offen. |
 | 12 | Aktuellen Gesamtstand mit Bestandsmigration, Sitzungsentzug, PIN-Neuausgabe und Offline-Abgleich abnehmen. |
 

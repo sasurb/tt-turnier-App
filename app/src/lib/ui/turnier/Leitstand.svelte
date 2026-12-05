@@ -1126,7 +1126,8 @@
 {#if schiriZuweisung}
   {@const spielKonkurrenz = z.konkurrenzen[schiriZuweisung.spiel.konkurrenz]!}
   {@const beteiligt = [...spielerVon(spielKonkurrenz, schiriZuweisung.spiel.a), ...spielerVon(spielKonkurrenz, schiriZuweisung.spiel.b)]}
-  {@const verlierer = verliererAmTisch(z, schiriZuweisung.tisch, beteiligt)}
+  {@const letzterVerlierer = verliererAmTisch(z, schiriZuweisung.tisch, beteiligt)}
+  {@const verlierer = letzterVerlierer && schiriSpielerAuswahl(schiriZuweisung.spiel).includes(letzterVerlierer) ? letzterVerlierer : null}
   <dialog class="karte verfuegbar-dialog" bind:this={schiriDialog} onclose={() => (schiriZuweisung = null)} aria-labelledby="schiri-zuweisung-titel" data-testid="ls-schiri-auswahl">
     <h2 id="schiri-zuweisung-titel">Schiedsrichter für Tisch {schiriZuweisung.tisch}</h2>
     <p><strong>{paarText(schiriZuweisung.spiel)}</strong></p>
