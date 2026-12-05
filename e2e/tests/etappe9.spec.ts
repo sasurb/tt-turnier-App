@@ -349,7 +349,9 @@ test('Paket 10.5: Helfer als Schiedsrichter unter Tische und im Leitstand auswä
   // Dieselbe Helferauswahl steht auch bei der direkten Tischzuweisung im Leitstand bereit.
   await reiterOeffnen(page, 'Leitstand');
   const leitstand = page.getByTestId('leitstand');
-  await leitstand.getByTestId('ls-spiel').first().getByTestId('ls-auf-tisch').selectOption({ label: 'Tisch 2' });
+  const freieZuweisung = leitstand.locator('[data-testid="ls-spiel"] [data-testid="ls-auf-tisch"]:not(:disabled)').first();
+  await expect(freieZuweisung).toBeVisible();
+  await freieZuweisung.selectOption({ label: 'Tisch 2' });
   const schiriDialog = leitstand.getByTestId('ls-schiri-auswahl');
   await expect(schiriDialog).toBeVisible();
   await schiriDialog.getByLabel('Schiedsrichter').selectOption({ label: `Tom ${suffix}` });
