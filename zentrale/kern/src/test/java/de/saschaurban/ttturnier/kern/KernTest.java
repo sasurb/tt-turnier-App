@@ -112,14 +112,15 @@ public final class KernTest {
         System.exit(fehler == 0 ? 0 : 1);
     }
 
-    /** Gespeicherte achtstellige Zugangscodes werden beim Start einmalig erneuert. */
+    /** Gespeicherte vier- und achtstellige Zugangscodes werden beim Start einmalig erneuert. */
     static void pinMigration() throws Exception {
         Path verzeichnis = neuerOrdner();
         Speicher daten = new Speicher(verzeichnis);
         Speicher.Turnier alt = new Speicher.Turnier("PINTEST1", Json.obj("id", "PINTEST1", "name", "Pin-Test"));
         alt.codes.add(Json.obj("rolle", "leitung", "bezug", "l1", "name", "Leitung", "code", "58392174", "gesperrt", false, "angelegt", 1L));
         alt.codes.add(Json.obj("rolle", "spieler", "bezug", "sp1", "name", "Anna", "code", "73910482", "gesperrt", false, "angelegt", 1L));
-        alt.codes.add(Json.obj("rolle", "spieler", "bezug", "sp2", "name", "Ben", "code", "0042", "gesperrt", false, "angelegt", 1L));
+        alt.codes.add(Json.obj("rolle", "spieler", "bezug", "sp2", "name", "Ben", "code", "004271", "gesperrt", false, "angelegt", 1L));
+        alt.codes.add(Json.obj("rolle", "helfer", "bezug", "h1", "name", "Helfer", "code", "0042", "gesperrt", false, "angelegt", 1L));
         daten.turnierAnlegen(alt);
         daten.speichereObjekt("sitzungen.json", Json.obj(
             "altes-spielertoken", Json.obj("turnier", "PINTEST1", "rolle", "spieler", "bezug", "sp1", "ablauf", 20000000000L),
@@ -136,14 +137,15 @@ public final class KernTest {
         String pinSpielerin = (String) neu.codes.get(1).get("code");
         String vorhanden = (String) neu.codes.get(2).get("code");
         pruefe(Zentrale.codeGueltig(pinLeitung) && Zentrale.codeGueltig(pinSpielerin)
-            && "0042".equals(vorhanden)
+            && "004271".equals(vorhanden)
+            && Zentrale.codeGueltig(Json.alsText(neu.codes.get(3).get("code")))
             && !pinLeitung.equals(pinSpielerin) && !pinLeitung.equals(vorhanden) && !pinSpielerin.equals(vorhanden)
             && !"58392174".equals(pinLeitung) && !"73910482".equals(pinSpielerin),
-            "PIN-Migration: vierstellige, unterschiedliche PINs für alte Zugänge");
+            "PIN-Migration: sechsstellige, unterschiedliche PINs für alte Zugänge");
         Zentrale zweiteInstanz = new Zentrale(daten, new PlattformJvm(null), new Online(2000), () -> uhr);
         Speicher.Turnier unveraendert = daten.ladeTurniere().get("PINTEST1");
         pruefe(pinLeitung.equals(unveraendert.codes.get(0).get("code")) && pinSpielerin.equals(unveraendert.codes.get(1).get("code"))
-            && "0042".equals(unveraendert.codes.get(2).get("code")),
+            && "004271".equals(unveraendert.codes.get(2).get("code")),
             "PIN-Migration: Wiederanlauf verändert die neuen PINs nicht");
     }
 
@@ -264,7 +266,7 @@ public final class KernTest {
         String helgaKennung = null;
         for (Object o : a.l("codes")) if ("l-helga".equals(Json.alsObjekt(o).get("bezug"))) helgaKennung = (String) Json.alsObjekt(o).get("code");
         pruefe(a.s == 200 && helgaKennung != null, "zweite Leitungskennung angelegt");
-        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung.substring(0, 4) + " " + helgaKennung.substring(4)), null);
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung.substring(0, 3) + " " + helgaKennung.substring(3)), null);
         pruefe(a.s == 200 && "leitung".equals(a.t("rolle")) && "Helga".equals(a.t("name")), "Leitungskennung mit Namen");
         String leitB = a.t("token");
         a = rufe(z, "POST", "code.sperren", Json.obj("turnier", tid, "rolle", "leitung", "bezug", "l-helga", "gesperrt", true), leitA);
@@ -488,12 +490,12 @@ public final class KernTest {
         rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("d-0000007", "turnier.wiedereroeffnet", Json.obj()))), leitB, q("turnier", tid), false);
 
         System.out.println("Zugriffsschutz");
-        for (int i = 0; i < 30; i++) rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "9999"), null);
-        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "9999"), null);
-        pruefe(a.s == 429, "falsche vierstellige PINs nach sechs Fehlversuchen gebremst");
+        for (int i = 0; i < 30; i++) rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null);
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null);
+        pruefe(a.s == 429, "falsche sechsstellige PINs nach sechs Fehlversuchen gebremst");
         a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung), null);
         pruefe(a.s == 200, "richtige PIN trotz Bremse angenommen (Hallen-WLAN)");
-        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "9999"), null);
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null);
         pruefe(a.s == 429, "richtige PIN setzt Fehlversuchslimit nicht zurück");
         for (int i = 0; i < 30; i++) rufe(z, "GET", "turnier", null, null, q("id", String.valueOf(20000000 + i)), false);
         a = rufe(z, "GET", "turnier", null, null, q("id", "20000099"), false);

@@ -11,10 +11,11 @@
   import { einstFuer, festeSaetzeVon, spielerName, type Seite } from '../engine/modell';
   import { istMannschaft } from '../engine/mannschaft';
   import { ergebnisWerten, satzAusVerliererpunkten, satzFehler } from '../engine/ergebnis';
-  import type { StationsModus, StationMeldung } from '@shared/protokoll';
+  import type { StationsModus, StationMeldung, StationPruefenAntwort } from '@shared/protokoll';
 
   let { id, modus }: {id:string; modus:StationsModus} = $props();
   let code = $state(''), code2 = $state(''), freigabe = $state(''), max = $state(30);
+  let ergebnisFreigabe = $state<StationPruefenAntwort|null>(null), zweitePINNoetig = $state(false);
   let fehler = $state(''), meldung = $state(''), bereit = $state(false), beschaeftigt = $state(false);
   let ende = $state<HTMLDialogElement>();
   let endeOffen = $state(false), endeFehler = $state('');
@@ -157,7 +158,7 @@
     } catch(e) { fehler=text(e); }
     finally{freigabe='';beschaeftigt=false;}
   }
-  function zurListe() { aufgabe=false;aufgebendeSeite=null;laufendA=0;laufendB=0;auswahl=null;gespeichert=[];zeilen=[leer()];standA=undefined;standB=undefined;code='';code2='';manuell=false; }
+  function zurListe() { aufgabe=false;aufgebendeSeite=null;laufendA=0;laufendB=0;auswahl=null;gespeichert=[];zeilen=[leer()];standA=undefined;standB=undefined;code='';code2='';manuell=false;ergebnisFreigabe=null;zweitePINNoetig=false; }
   function pauseReset(){spieler=null;ersteKennung='';code='';code2='';minuten=undefined;}
   function spielWaehlen(kk:string,ss:string){
     zurListe();fehler='';meldung='';auswahl={k:kk,s:ss};
@@ -167,11 +168,33 @@
       standB = gespeichert.length - standA;
     }
   }
+  async function ergebnisPINPruefen(){
+    if(!aktiv||!k||!s||!code||beschaeftigt)return;beschaeftigt=true;fehler='';meldung='';ergebnisFreigabe=null;zweitePINNoetig=false;
+    try{
+      await neuLaden();
+      const auth=await api.stationPruefen(aktiv.token,code,'ergebnis');
+      if(auth.rolle==='spieler'){
+        const seiteA=spielerVon(k,s.a).includes(auth.spieler ?? '');
+        const seiteB=spielerVon(k,s.b).includes(auth.spieler ?? '');
+        if(!seiteA&&!seiteB&&!auth.darfErgebnis)throw new Error('Diese Spieler-PIN gehört nicht zu dieser Partie und hat kein Ergebnisrecht.');
+        zweitePINNoetig=seiteA||seiteB;
+      }
+      ergebnisFreigabe=auth;
+    }catch(e){fehler=text(e);ergebnisFreigabe=null;}
+    finally{beschaeftigt=false;}
+  }
+  function spielSeite(person:string, konk:typeof k, spiel:typeof s): 'a'|'b'|null {
+    if(!konk||!spiel)return null;
+    if(spielerVon(konk,spiel.a).includes(person))return 'a';
+    if(spielerVon(konk,spiel.b).includes(person))return 'b';
+    return null;
+  }
   async function pauseIdentifizieren(e:SubmitEvent){
     e.preventDefault();if(!aktiv||beschaeftigt)return;beschaeftigt=true;fehler='';meldung='';
     try{
       await neuLaden();
       const a=await api.stationPruefen(aktiv.token,code);
+      if(!a.spieler)throw new Error('Für die Pause ist eine Spieler-PIN erforderlich.');
       const person=z.spieler[a.spieler];
       if(!person||person.begleitung)throw new Error('Diese PIN kann hier noch keine Pause anmelden.');
       if(inPause(z,a.spieler,Date.now()))throw new Error('Du machst bereits Pause.');
@@ -198,13 +221,29 @@
         if (nurEinSatz && einzelSatz) {
           r = {...partie, nummer:gespeichert.length+1, satz:einzelSatz};
         } else {
-          const [a,b]=await Promise.all([api.stationPruefen(akt.token,code),api.stationPruefen(akt.token,code2)]);
-          const direkt = spielerVon(k,s.a).includes(a.spieler) && spielerVon(k,s.b).includes(b.spieler);
-          const vertauscht = spielerVon(k,s.a).includes(b.spieler) && spielerVon(k,s.b).includes(a.spieler);
-          if(a.spieler===b.spieler||(!direkt&&!vertauscht))throw new Error('Die PINs gehören nicht zu beiden Spielseiten.');
-          // Spieler dürfen ihre PINs unabhängig von der linken/rechten Spielseite eingeben.
-          // An den Server gehen sie wieder in der Reihenfolge des Spielplans.
-          r = {...partie, codeA:direkt?code:code2, codeB:direkt?code2:code, ergebnis:eingabe};
+          if(!ergebnisFreigabe||!code)throw new Error('Bitte zuerst eine berechtigte PIN prüfen.');
+          const authA=await api.stationPruefen(akt.token,code,'ergebnis');
+          if(authA.rolle!==ergebnisFreigabe.rolle)throw new Error('Die erste PIN hat sich geändert. Bitte erneut prüfen.');
+          const seiteA=authA.spieler?spielSeite(authA.spieler,k,s):null;
+          if(authA.rolle==='spieler'&&!seiteA&&!authA.darfErgebnis)throw new Error('Diese Spieler-PIN darf diese Partie nicht freigeben.');
+          let authB:StationPruefenAntwort|null=null, seiteB:'a'|'b'|null=null;
+          if(zweitePINNoetig){
+            if(!code2)throw new Error('Für eine beteiligte Spieler-PIN wird eine zweite berechtigte PIN benötigt.');
+            authB=await api.stationPruefen(akt.token,code2,'ergebnis');
+            seiteB=authB.spieler?spielSeite(authB.spieler,k,s):null;
+            if(authB.rolle==='spieler'&&((!seiteB&&!authB.darfErgebnis)||(seiteB===seiteA)))throw new Error('Die zweite Spieler-PIN muss von der Gegenseite oder von einem Spieler mit Ergebnisrecht stammen.');
+            if(authB.rolle==='spieler'&&authA.spieler===authB.spieler)throw new Error('Zwei verschiedene PINs sind erforderlich.');
+          }else if(authA.rolle==='spieler'&&!authA.darfErgebnis){
+            throw new Error('Diese PIN darf das Ergebnis nicht allein bestätigen.');
+          }
+          const seiteASpieler=spielerVon(k,s.a), seiteBSpieler=spielerVon(k,s.b);
+          let bestaetigtA=seiteASpieler[0], bestaetigtB=seiteBSpieler[0];
+          for(const [auth,seite] of [[authA,seiteA],[authB,seiteB]] as const){
+            if(auth?.spieler&&seite==='a')bestaetigtA=auth.spieler;
+            if(auth?.spieler&&seite==='b')bestaetigtB=auth.spieler;
+          }
+          if(!bestaetigtA||!bestaetigtB)throw new Error('Die beteiligten Spieler konnten nicht bestimmt werden.');
+          r = {...partie, codeA:code, ...(zweitePINNoetig?{codeB:code2}:{}), spielerA:bestaetigtA, spielerB:bestaetigtB, ergebnis:eingabe};
         }
       }
       const antwort=await api.stationMelden(akt.token,r);
@@ -382,21 +421,23 @@
           {#if wertung?.ok}<p class="meldung info">{aufgabe ? "Wertung nach Aufgabe" : "Satzstand"}: {wertung.ergebnis.satzA} : {wertung.ergebnis.satzB}</p>{:else if wertung}<p class="leise">{wertung.fehler}</p>{/if}
           {#if wertung?.ok}
           <div class="paar">
-            <label>Spieler-PIN 1 (Reihenfolge beliebig) <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
-            <label>Spieler-PIN 2 (Reihenfolge beliebig) <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+            <label>PIN Spieler/Helfer/Turnierleitung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code} oninput={()=>{ergebnisFreigabe=null;zweitePINNoetig=false;code2='';}}/></label>
+            {#if !ergebnisFreigabe}<button type="button" class="zweit" disabled={beschaeftigt||!/^\d{3} ?\d{3}$/.test(code)} onclick={ergebnisPINPruefen}>PIN prüfen</button>
+            {:else if zweitePINNoetig}<label>PIN zweite Spielseite oder anderer berechtigter Helfer / Turnierleitung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+            {:else}<p class="meldung info">PIN berechtigt zur alleinigen Ergebnisfreigabe.</p>{/if}
           </div>
           {/if}
           {#if !aufgabe && !wertung?.ok}
             <button type="submit" value="satz" disabled={beschaeftigt||!einzelSatz||!bereit}>Satz {gespeichert.length+1} speichern</button>
           {/if}
-          <button disabled={beschaeftigt||!wertung?.ok||!bereit}>Ergebnis verbindlich bestätigen</button>
+          <button disabled={beschaeftigt||!wertung?.ok||!bereit||!ergebnisFreigabe||(zweitePINNoetig&&!/^\d{3} ?\d{3}$/.test(code2))}>Ergebnis verbindlich bestätigen</button>
         </form>
       {:else}<p>Dieses Spiel ist nicht mehr verfügbar.</p><button onclick={zurListe}>Zur Spieleliste</button>{/if}
     {:else}
       {#if !spieler}
         <form class="karte" onsubmit={pauseIdentifizieren}>
           <h2>Pause anmelden</h2><p>Maximal {begrenzung} Minuten.</p>
-          <label>Spieler-PIN <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
+          <label>Spieler-PIN <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
           <button disabled={beschaeftigt}>Weiter</button>
         </form>
       {:else}
@@ -406,7 +447,7 @@
           <div class="zeiten">{#each [5,10,15,30] as m}<button type="button" class="zweit" class:gewinner={minuten===m} aria-pressed={minuten===m} disabled={beschaeftigt||m>begrenzung} onclick={()=>minuten=m}>{m} Min.</button>{/each}</div>
           <label>Minuten <input type="number" min="1" max={begrenzung} required disabled={beschaeftigt} bind:value={minuten}/></label>
           {#if rueckkehr}<p class="rueckkehr">Voraussichtlich zurück um <strong>{rueckkehr} Uhr</strong></p>{/if}
-          <label>Spieler-PIN erneut eingeben <input type="password" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+          <label>Spieler-PIN erneut eingeben <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
           <button disabled={beschaeftigt}>Pause bestätigen</button>
           <button type="button" class="zweit" disabled={beschaeftigt} onclick={pauseReset}>Abbrechen</button>
         </form>

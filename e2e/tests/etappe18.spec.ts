@@ -416,7 +416,7 @@ test('Check-in: Leitung gibt die persönliche PIN direkt aus', async ({ page, br
   await zeile.getByTestId('checkin').click();
   await zeile.getByRole('button', { name: 'PIN ausgeben' }).click();
   const pin = zeile.getByTestId('checkin-pin');
-  await expect(pin).toHaveText(/^\d{4}$/);
+  await expect(pin).toHaveText(/^\d{3} \d{3}$/);
   if (info.project.name !== 'webkit') {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await zeile.getByRole('button', { name: 'PIN kopieren' }).click();
@@ -425,7 +425,7 @@ test('Check-in: Leitung gibt die persönliche PIN direkt aus', async ({ page, br
   }
   const teilnehmer = await neuerKontext(browser, info);
   try {
-    await teilnehmer.goto(`./#/c/${id}/${await pin.textContent()}`);
+    await teilnehmer.goto(`./#/c/${id}/${(await pin.textContent())?.replace(' ', '')}`);
     await expect(teilnehmer.getByTestId('angemeldet-als')).toContainText('Mara Empfang');
   } finally {
     await teilnehmer.context().close();

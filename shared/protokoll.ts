@@ -6,7 +6,7 @@
  */
 
 export const PROTOKOLL_VERSION = 1;
-/** Historischer Mindeststand der Zugangsschnittstelle (InfoAntwort.kennungen). Persönliche PINs haben vier Ziffern. */
+/** Historischer Mindeststand der Zugangsschnittstelle (InfoAntwort.kennungen). Persönliche PINs haben sechs Ziffern. */
 export const KENNUNGEN_AB = '0.6.0';
 
 /** Höchstzahl Ereignisse je Sende-Aufruf und je Abhol-Antwort. */
@@ -79,11 +79,11 @@ export const NUR_VOLLE_SICHT: readonly string[] = ['startgeld.gebucht', 'startge
 export const ID_MUSTER = /^[a-z0-9]{1,16}$/;
 
 /**
- * Persönliche PINs für Leitung, Helfer und Spieler: vier Ziffern, nur innerhalb des Turniers gültig.
+ * Persönliche PINs für Leitung, Helfer und Spieler: sechs Ziffern, nur innerhalb des Turniers gültig.
  * Die eigenständige Turnierkennung identifiziert das Turnier und bleibt 8 Zeichen oder Wunschkennung. Weder Leitungs- noch Spieler-PINs
  * stehen in den öffentlich lesbaren Ereignissen.
  */
-export const KENNUNG_MUSTER = /^[0-9]{4}$/;
+export const KENNUNG_MUSTER = /^[0-9]{6}$/;
 /**
  * Turnierkennung auf dem Server (ab 0.17): Zufall aus 8 Zeichen ohne Verwechsler (TURNIER_KENNUNG_ZEICHEN, Anzeige
  * „K7QM 3XRP“) oder Wunschkennung 4–12 Zeichen A–Z, 0–9, Bindestrich (nicht am Rand). Ohne Groß/klein: Server und
@@ -338,7 +338,7 @@ export interface InfoAntwort {
   mail?: boolean;
   /** Spieler-/Helfer-Codes, Spielerpool und Übersicht in der Sicherungsmail (ab Server 0.4) */
   codes?: boolean;
-  /** vierstellige PINs, Leitungs-PINs je Person, Konto-Einstellungen (ab Server 0.6) */
+  /** sechsstellige PINs, Leitungs-PINs je Person, Konto-Einstellungen (ab Server 0.6) */
   kennungen?: boolean;
   /** Aufgaben für Helfer-PINs, abgelehnte Einzel-Einträge (ab Server 0.11) */
   aufgaben?: boolean;
@@ -476,7 +476,7 @@ export interface TurnierAntwort {
 /** POST turnier.zugang – mit einer PIN (Leitung, Helfer oder Spieler) anmelden */
 export interface TurnierZugangAnfrage {
   turnier: string;
-  /** Persönliche PIN, vier Ziffern */
+  /** Persönliche PIN, sechs Ziffern */
   code: string;
 }
 
@@ -505,9 +505,15 @@ type StationsKennungen = { codeA: string; codeB: string };
 type StationsSpiel = { konkurrenz: string; spiel: string; a: string; b: string };
 export type StationMeldung = { id: string; seq: number } & (
   ({ minuten: number } & StationsKennungen)
-  | (StationsSpiel & ({ ergebnis: StationsErgebnis } & StationsKennungen))
+  | (StationsSpiel & { codeA: string; codeB?: string; spielerA?: string; spielerB?: string; ergebnis: StationsErgebnis })
   | (StationsSpiel & { satz: [number, number]; nummer: number })
 );
+export interface StationPruefenAntwort {
+  rolle: 'leitung' | 'helfer' | 'spieler';
+  spieler?: string;
+  helfer?: boolean;
+  darfErgebnis: boolean;
+}
 export interface StationMeldungAntwort { id: string; seq: number; spieler: string }
 
 /**
@@ -590,7 +596,7 @@ export interface TurnierZugangAntwort {
   aufgaben?: Aufgabe[];
 }
 
-/* ---------- PINs für Leitung, Helfer und Spieler (ab Server 0.4, vierstellig ab 2026-12) ----------
+/* ---------- PINs für Leitung, Helfer und Spieler (ab Server 0.4, sechsstellig ab 2026-12) ----------
  * PINs liegen nur auf dem Server, nie in den öffentlich lesbaren Ereignissen.
  * Mit einer PIN meldet man sich über POST turnier.zugang an.
  */
@@ -600,7 +606,7 @@ export interface CodeEintrag {
   /** Spieler-ID im Turnier bzw. vom Gerät vergebene Helfer-/Leitungs-ID */
   bezug: string;
   name: string;
-  /** Persönliche PIN, vier Ziffern */
+  /** Persönliche PIN, sechs Ziffern */
   code: string;
   gesperrt: boolean;
   /** Nur bei Spieler-PINs: darf zusätzlich alle Ergebnisse eintragen */

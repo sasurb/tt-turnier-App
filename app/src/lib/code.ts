@@ -1,8 +1,8 @@
 import { KENNUNG_MUSTER, LOKALE_KENNUNG_MUSTER, TURNIER_KENNUNG_MUSTER } from '@shared/protokoll';
 
 /**
- * Persönliche PINs (Leitung, Helfer, Spieler): vier Ziffern.
- * Gleiche Regel wie auf dem Server: nicht alle gleich, keine Ziffernfolge (1234, 8765).
+ * Persönliche PINs (Leitung, Helfer, Spieler): sechs Ziffern.
+ * Gleiche Regel wie auf dem Server: nicht alle gleich, keine Ziffernfolge (123456, 876543).
  */
 export function codeGueltig(code: string): boolean {
   if (!KENNUNG_MUSTER.test(code)) return false;
@@ -26,11 +26,16 @@ export function codeAnzeige(code: string): string {
   return code.length === 8 && /^[0-9A-Z]+$/.test(code) ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
 }
 
-/** Persönliche PIN: nur Ziffern, höchstens vier */
+/** Lesbare persönliche PIN für Aushänge, Druck und Anzeige. */
+export function pinAnzeige(pin: string): string {
+  return KENNUNG_MUSTER.test(pin) ? pin.slice(0, 3) + ' ' + pin.slice(3) : pin;
+}
+
+/** Persönliche PIN: nur Ziffern und Trennzeichen, höchstens sechs Ziffern. */
 export function codeEingabe(text: string): string {
-  const ziffern = text.replace(/\D/g, '');
-  // Alte Achtsteller nicht als möglicherweise fremde vierstellige PIN übernehmen.
-  return ziffern.length <= 4 ? ziffern : '';
+  const ziffern = text.trim().replace(/[\s-]/g, '');
+  // Alte Achtsteller nicht als möglicherweise fremde sechsstellige PIN übernehmen.
+  return /^[0-9]{0,6}$/.test(ziffern) ? ziffern : '';
 }
 
 /** Turnierkennung normalisieren: Server-Kennungen ohne Groß/klein (Großbuchstaben); lokale bleiben, wie sie sind */
@@ -56,7 +61,7 @@ export function wunschKennungGueltig(text: string): boolean {
 /** Turnierkennung aus freier Eingabe (Kennung mit/ohne Leerzeichen, Link …/#/t/<id> oder …/#/c/<id>/<code>) */
 export function turnierKennungLesen(text: string): { turnier: string; code: string | null } | null {
   const t = text.trim();
-  const mitCode = t.match(/#\/c\/([0-9A-Za-z-]{4,16})\/([0-9]{4})\/?$/);
+  const mitCode = t.match(/#\/c\/([0-9A-Za-z-]{4,16})\/([0-9]{6})\/?$/);
   if (mitCode) return { turnier: turnierIdNorm(mitCode[1]!), code: mitCode[2]! };
   const ausLink = t.match(/#\/t\/([0-9A-Za-z-]{4,16})/);
   if (ausLink) return { turnier: turnierIdNorm(ausLink[1]!), code: null };

@@ -206,7 +206,7 @@ export const T = {
     lokalText: 'Ohne Internet und ohne Konto. Nur dieses Gerät trägt ein.',
     leiter: 'Dein Name',
     leiterHilfe: 'Erscheint im Protokoll bei allem, was du einträgst.',
-    kennungInfo: 'Deine persönliche Leitungs-PIN (4 Ziffern) und die Turnierkennung findest du danach unter „Zugänge“.',
+    kennungInfo: 'Deine persönliche Leitungs-PIN (6 Ziffern) und die Turnierkennung findest du danach unter „Zugänge“.',
     sicherungInfo: (mail: string) => `Sicherung per Mail alle 30 Minuten an ${mail} – im Turnier unter „Einstellungen“ änderbar.`,
     anlegen: 'Turnier anlegen',
     nameZuKurz: 'Bitte einen Namen mit mindestens 2 Zeichen eingeben.',
@@ -471,7 +471,7 @@ export const T = {
     nichtGefunden: 'Zu dieser Turnierkennung gibt es kein Turnier. Bitte die Zeichen prüfen.',
     schritt2: '2. Deine PIN',
     eigeneHilfe:
-      'Deine persönliche PIN (4 Ziffern) sagt der App, wer du bist: Spieler tragen damit ihre eigenen Ergebnisse ein, Helfer alle Ergebnisse, die Turnierleitung alles. Ohne PIN kannst du zuschauen.',
+      'Deine persönliche PIN (6 Ziffern) sagt der App, wer du bist: Spieler tragen damit ihre eigenen Ergebnisse ein, Helfer alle Ergebnisse, die Turnierleitung alles. Ohne PIN kannst du zuschauen.',
     eigene: 'Deine PIN',
     mitKennung: 'Mit PIN beitreten',
     zuschauen: 'Nur zuschauen',
@@ -637,7 +637,7 @@ export const T = {
   zugang: {
     titel: 'Mitmachen',
     text: 'Du hast eine PIN bekommen? Spieler tragen damit ihre eigenen Ergebnisse ein, Helfer alle Ergebnisse, die Turnierleitung alles.',
-    code: 'Deine PIN (4 Ziffern)',
+    code: 'Deine PIN (6 Ziffern)',
     knopf: 'Mit PIN anmelden',
     angemeldet: (name: string, rolle: string) => `Du trägst ein als ${name} (${rolle}).`,
     spielerHelfer: 'Spieler und Helfer',
@@ -1479,7 +1479,7 @@ export const T = {
   },
   codes: {
     titel: 'Zugänge',
-    text: 'Jede Person bekommt ihre eigene vierstellige PIN. Damit meldet sie sich im Turnier an; im Protokoll steht, wer was eingetragen hat. PINs lassen sich einzeln sperren oder neu ausgeben – am einfachsten verteilt man sie als Zettel mit QR-Code.',
+    text: 'Jede Person bekommt ihre eigene sechsstellige PIN. Damit meldet sie sich im Turnier an; im Protokoll steht, wer was eingetragen hat. PINs lassen sich einzeln sperren oder neu ausgeben – am einfachsten verteilt man sie als Zettel mit QR-Code.',
     leer: 'Lege zuerst unter „Teilnehmer“ die Teilnehmer an.',
     nurOnline: 'PINs gibt es bei Online-Turnieren und auf der Zentrale. Bei „Nur dieses Gerät“ trägt die Leitung alles selbst ein.',
     leitung: 'Turnierleitung',

@@ -3,7 +3,7 @@
   import { T } from '../../texte';
   import { api } from '../../dienste';
   import { app } from '../../app.svelte';
-  import { codeAnzeige } from '../../code';
+  import { codeAnzeige, pinAnzeige } from '../../code';
   import { kurzId } from '../../engine/ids';
   import { spielerName } from '../../engine/modell';
   import type { TurnierZustand } from '../../engine/zustand';
@@ -13,14 +13,14 @@
   import KontoZugaenge from './KontoZugaenge.svelte';
 
   /**
-   * Zugänge eines Online-Turniers: je Person eine vierstellige PIN.
+   * Zugänge eines Online-Turniers: je Person eine sechsstellige PIN.
    * Drei aufklappbare Abschnitte: Turnierleitung, Helfer, Spieler. Ein Spieler kann zusätzlich
    * Helfer sein („Aus Spielern wählen“) – er behält seine eine PIN.
    * Ab 0.23 steht neben jedem Namen ein E-Mail-Feld: „Zugang per Mail versenden“ schickt Link und PIN. Die
    * Adresse wird nur für den Versand benutzt und nirgends gespeichert (Entscheidung 1A vom 30.11.2026); bei
    * Jugendturnieren ist es die Adresse der Erziehungsberechtigten (2A).
    */
-  let { z, id, token, turnierName }: { z: TurnierZustand; id: string; token: string; turnierName: string } = $props();
+  let { z, id, token, turnierName, onAenderung }: { z: TurnierZustand; id: string; token: string; turnierName: string; onAenderung: () => Promise<void> } = $props();
 
   let codes = $state<CodeEintrag[]>([]);
   let fehler = $state('');
@@ -104,7 +104,7 @@
     abgleich = schluessel;
     api
       .codesAnlegen(token, id, fehlt)
-      .then((a) => (codes = a.codes))
+      .then(async (a) => { codes = a.codes; await onAenderung(); })
       .catch((x) => (fehler = x instanceof Error ? x.message : String(x)));
   });
 
@@ -112,8 +112,9 @@
     void laden();
   });
 
-  function ersetzen(c: CodeEintrag) {
+  async function ersetzen(c: CodeEintrag) {
     codes = codes.map((x) => (x.rolle === c.rolle && x.bezug === c.bezug ? c : x));
+    await onAenderung();
   }
   function melden(x: unknown) {
     fehler = x instanceof Error ? x.message : String(x);
@@ -121,14 +122,14 @@
   async function neu(rolle: CodeRolle, bezug: string) {
     if (!confirm(T.codes.neuFrage)) return;
     try {
-      ersetzen((await api.codeNeu(token, id, rolle, bezug)).code);
+      await ersetzen((await api.codeNeu(token, id, rolle, bezug)).code);
     } catch (x) {
       melden(x);
     }
   }
   async function sperren(c: CodeEintrag) {
     try {
-      ersetzen((await api.codeSperren(token, id, c.rolle, c.bezug, !c.gesperrt)).code);
+      await ersetzen((await api.codeSperren(token, id, c.rolle, c.bezug, !c.gesperrt)).code);
     } catch (x) {
       melden(x);
     }
@@ -144,6 +145,7 @@
       const aufgaben = rolle === 'helfer' ? [...neueAufgaben] : undefined;
       const bezug = (rolle === 'leitung' ? 'l-' : 'h-') + kurzId();
       codes = (await api.codesAnlegen(token, id, [{ rolle, bezug, name: n.trim(), ...(aufgaben ? { aufgaben } : {}) }])).codes;
+      await onAenderung();
       if (rolle === 'leitung') (leitungName = ''), (leitungMail = '');
       else (helferName = ''), (helferMail = '');
       fehler = '';
@@ -158,6 +160,7 @@
     try {
       await api.codeEntfernen(token, id, c.rolle, c.bezug);
       codes = codes.filter((x) => !(x.rolle === c.rolle && x.bezug === c.bezug));
+      await onAenderung();
     } catch (x) {
       melden(x);
     }
@@ -165,7 +168,7 @@
   async function helferRecht(bezug: string, an: boolean) {
     if (!an && !confirm(T.codes.helferRechtFrage)) return;
     try {
-      ersetzen((await api.codeHelfer(token, id, bezug, an)).code);
+      await ersetzen((await api.codeHelfer(token, id, bezug, an)).code);
       spielerWahl = '';
       spielerSuche = '';
     } catch (x) {
@@ -183,7 +186,7 @@
     }
     aufgabenSpeichern = true;
     try {
-      ersetzen((await api.codeAufgaben(token, id, c.bezug, neu)).code);
+      await ersetzen((await api.codeAufgaben(token, id, c.bezug, neu)).code);
       aufgabenHinweis = T.aufgaben.geaendert;
     } catch (x) {
       melden(x);
@@ -226,7 +229,7 @@
     <div class="oben">
       <span class="wachsen"><strong>{titel}</strong>{#if zusatz}<span class="marke">{zusatz}</span>{/if}</span>
       {#if c}
-        <strong class="code" data-testid="code">{codeAnzeige(c.code)}</strong>
+        <strong class="code" data-testid="code">{pinAnzeige(c.code)}</strong>
         {#if c.gesperrt}<span class="marke">{T.codes.gesperrt}</span>{/if}
       {:else}
         <span class="leise">…</span>
@@ -275,7 +278,7 @@
         </div>
       {/if}
       {#if qrOffen === c.code}
-        <div class="qr-gross"><QrCode text={link(c.code)} groesse={220} label="{titel}: {codeAnzeige(c.code)}" /></div>
+        <div class="qr-gross"><QrCode text={link(c.code)} groesse={220} label="{titel}: {pinAnzeige(c.code)}" /></div>
       {/if}
     {/if}
   </li>
@@ -374,7 +377,7 @@
         <div class="zt">{turnierName}</div>
         <div class="zn">{e.titel}</div>
         <div class="zk">{T.codes.turnierKennung}: {codeAnzeige(id)}</div>
-        <div class="zc">{T.codes.deineKennung}: <strong>{codeAnzeige(e.c.code)}</strong></div>
+        <div class="zc">{T.codes.deineKennung}: <strong>{pinAnzeige(e.c.code)}</strong></div>
         <div class="zl">{link(e.c.code)}</div>
         <div class="zh">{T.codes.druckText}</div>
       </div>

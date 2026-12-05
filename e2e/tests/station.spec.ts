@@ -138,16 +138,23 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', PINs u
   await kiosk.getByRole('button',{name:/Anna.*gewinnt/}).last().click();
   await zahl(10).click();
   await expect(kiosk.getByText('12 : 10',{exact:true})).toBeVisible();
-  await kiosk.getByLabel('Spieler-PIN 1 (Reihenfolge beliebig)').fill(code('a'));
-  await kiosk.getByLabel('Spieler-PIN 2 (Reihenfolge beliebig)').fill(code('c'));
+  const erstePIN = kiosk.getByLabel('PIN Spieler/Helfer/Turnierleitung');
+  await erstePIN.fill(code('hilfe'));
+  await kiosk.getByRole('button', { name: 'PIN prüfen', exact: true }).click();
+  await expect(kiosk.getByText('PIN berechtigt zur alleinigen Ergebnisfreigabe.')).toBeVisible();
+  await expect(kiosk.getByLabel('PIN zweite Spielseite oder anderer berechtigter Helfer / Turnierleitung')).toHaveCount(0);
+  await erstePIN.fill(code('a'));
+  await kiosk.getByRole('button', { name: 'PIN prüfen', exact: true }).click();
+  await kiosk.getByLabel('PIN zweite Spielseite oder anderer berechtigter Helfer / Turnierleitung').fill(code('c'));
   await kiosk.getByRole('button',{name:'Ergebnis verbindlich bestätigen'}).click();
-  await expect(kiosk.getByRole('alert')).toContainText('PINs gehören nicht zu beiden Spielseiten');
+  await expect(kiosk.getByRole('alert')).toContainText('Die zweite Spieler-PIN muss von der Gegenseite oder von einem Spieler mit Ergebnisrecht stammen.');
   const zweiteAnsicht = await page.context().newPage();
   await zweiteAnsicht.goto('./#/station/'+tid+'/spielfeld');
   await zweiteAnsicht.getByRole('button',{name:/Tisch 1/}).click();
   // Die zweite Person darf ihre PIN zuerst eingeben; beide Seiten werden sicher zugeordnet.
-  await kiosk.getByLabel('Spieler-PIN 1 (Reihenfolge beliebig)').fill(code('b'));
-  await kiosk.getByLabel('Spieler-PIN 2 (Reihenfolge beliebig)').fill(code('a'));
+  await erstePIN.fill(code('b'));
+  await kiosk.getByRole('button', { name: 'PIN prüfen', exact: true }).click();
+  await kiosk.getByLabel('PIN zweite Spielseite oder anderer berechtigter Helfer / Turnierleitung').fill(code('a'));
   await kiosk.getByRole('button',{name:'Ergebnis verbindlich bestätigen'}).click();
   await expect(kiosk.getByRole('status')).toContainText('Der Tisch ist wieder frei');
   await expect(kiosk.getByText('Derzeit keine laufenden Einzel- oder Doppelspiele.')).toBeVisible();

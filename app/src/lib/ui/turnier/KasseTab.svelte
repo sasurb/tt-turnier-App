@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pinAnzeige } from '../../code';
   import { ART } from '@shared/protokoll';
   import { T } from '../../texte';
   import { api } from '../../dienste';
@@ -67,7 +68,7 @@
   async function pinKopieren() {
     if (!pin) return;
     try {
-      await navigator.clipboard.writeText(pin.wert);
+      await navigator.clipboard.writeText(pinAnzeige(pin.wert));
       hinweis = 'PIN kopiert.';
     } catch {
       fehler = 'Die PIN konnte nicht kopiert werden. Du kannst sie markieren und selbst kopieren.';
@@ -329,7 +330,7 @@
               {pin?.spieler === x.spieler ? 'PIN ausblenden' : 'PIN ausgeben'}
             </button>
             {#if pin?.spieler === x.spieler}
-              <strong data-testid="checkin-pin">{pin.wert}</strong>
+              <strong data-testid="checkin-pin">{pinAnzeige(pin.wert)}</strong>
               <button type="button" class="zweit klein" onclick={pinKopieren}>PIN kopieren</button>
             {/if}
           </div>

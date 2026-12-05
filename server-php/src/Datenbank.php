@@ -12,7 +12,7 @@ use PDO;
  */
 final class Datenbank
 {
-    public const SCHEMA_VERSION = 12;
+    public const SCHEMA_VERSION = 13;
 
     public readonly PDO $pdo;
     public readonly string $treiber;
@@ -257,7 +257,7 @@ final class Datenbank
             )');
             $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['11', 'schema']);
         }
-        if ($version < 12) {
+        if ($version < 13) {
             // Der Upgrade findet auf MySQL unter derselben Schemasperre statt; SQLite
             // ist bereits im BEGIN IMMEDIATE. Codes und Metaversion bleiben konsistent.
             $this->persoenlichePinsMigrieren();
@@ -265,7 +265,7 @@ final class Datenbank
     }
 
     /**
-     * Bestehende achtstellige persönliche Codes atomar durch vierstellige PINs ersetzen.
+     * Bestehende vier- und achtstellige persönliche Codes atomar durch sechsstellige PINs ersetzen.
      * Die unabhängige Turnierkennung und das Ereignisprotokoll bleiben unangetastet.
      * Die einmalige Neuvergabe invalidiert persönliche/Stationssitzungen; Kontositzungen
      * bleiben gültig, damit die Leitung neue PINs weiterhin aushändigen kann.
@@ -277,7 +277,7 @@ final class Datenbank
         try {
             $zeilen = $this->alle('SELECT turnier_id, rolle, bezug, code FROM gpt_codes ORDER BY turnier_id, rolle, bezug');
             $belegt = [];
-            // Auch gesperrte Personen und schon umgestellte vierstellige PINs reservieren.
+            // Auch gesperrte Personen und schon umgestellte sechsstellige PINs reservieren.
             foreach ($zeilen as $z) $belegt[(string)$z['turnier_id']][(string)$z['code']] = true;
             foreach ($zeilen as $z) {
                 $alt = (string)$z['code'];
@@ -285,7 +285,7 @@ final class Datenbank
                 $turnier = (string)$z['turnier_id'];
                 $neu = null;
                 for ($i = 0; $i < 3000; $i++) {
-                    $kandidat = str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+                    $kandidat = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
                     if ($kandidat !== $turnier && self::pinGueltig($kandidat) && !isset($belegt[$turnier][$kandidat])) {
                         $neu = $kandidat;
                         break;
@@ -302,7 +302,7 @@ final class Datenbank
             $this->ausfuehren(
                 "DELETE FROM gpt_sitzungen WHERE turnier_id IS NOT NULL AND rolle IN ('leitung', 'helfer', 'spieler', 'station_spielfeld', 'station_pausenraum')"
             );
-            $this->ausfuehren("UPDATE gpt_meta SET wert = '12' WHERE schluessel = 'schema'");
+            $this->ausfuehren("UPDATE gpt_meta SET wert = '13' WHERE schluessel = 'schema'");
             if ($mysql) $this->festschreiben();
         } catch (\Throwable $e) {
             if ($mysql) $this->zurueckrollen();
@@ -310,11 +310,11 @@ final class Datenbank
         }
     }
 
-    private static function pinGueltig(string $pin): bool
+    public static function pinGueltig(string $pin): bool
     {
-        if (preg_match('/^[0-9]{4}$/D', $pin) !== 1 || count(array_unique(str_split($pin))) === 1) return false;
+        if (preg_match('/^[0-9]{6}$/D', $pin) !== 1 || count(array_unique(str_split($pin))) === 1) return false;
         $auf = $ab = true;
-        for ($i = 1; $i < 4; $i++) {
+        for ($i = 1; $i < 6; $i++) {
             $auf = $auf && (int)$pin[$i] === ((int)$pin[$i - 1] + 1) % 10;
             $ab = $ab && (int)$pin[$i] === ((int)$pin[$i - 1] + 9) % 10;
         }

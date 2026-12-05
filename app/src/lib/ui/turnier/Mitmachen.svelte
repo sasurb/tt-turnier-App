@@ -25,5 +25,5 @@
   <label for="mc">{T.zugang.code}</label>
   <KennungFeld id="mc" bind:wert={code} label={T.zugang.code} />
   {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
-  <button type="submit" style="margin-top:12px" disabled={code.length !== 4 || sendet}>{T.zugang.knopf}</button>
+  <button type="submit" style="margin-top:12px" disabled={code.length !== 6 || sendet}>{T.zugang.knopf}</button>
 </form>

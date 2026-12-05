@@ -370,7 +370,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             case "POST station.oeffnen": return turnierZugang(a, "oeffnen");
             case "GET station.status": return stationStatus(a);
             case "GET station.ereignisse": return stationEreignisse(a);
-            case "POST station.pruefen": return stationSpieler(a, Json.alsText(a.rumpf.get("code")));
+            case "POST station.pruefen": return stationPruefen(a);
             case "POST station.melden": return stationMelden(a);
             case "POST station.beenden": return turnierZugang(a, "beenden");
             case "GET turnier.einstellungen": return einstellungen(turnierLaden(a.q("id"), a), a);
@@ -519,11 +519,11 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         return e.length() <= 190 && P_EMAIL.matcher(e).matches() ? e : null;
     }
 
-    /** Persönliche PIN: vier Ziffern, nicht alle gleich, keine Ziffernfolge */
+    /** Persönliche PIN: sechs Ziffern, nicht alle gleich, keine Ziffernfolge */
     static boolean codeGueltig(String code) {
-        if (code == null || !code.matches("^[0-9]{4}$")) return false;
+        if (code == null || !code.matches("^[0-9]{6}$")) return false;
         boolean gleich = true, auf = true, ab = true;
-        for (int i = 1; i < 4; i++) {
+        for (int i = 1; i < 6; i++) {
             int v = code.charAt(i - 1) - '0', c = code.charAt(i) - '0';
             gleich = gleich && c == v;
             auf = auf && c == (v + 1) % 10;
@@ -840,6 +840,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             "registrierung", false,
             "mail", mailBereit(),
             "codes", true,
+            "pinLaenge", 6,
             "kennungen", true,
             "aufgaben", true,
             "anmeldung", false,
@@ -985,7 +986,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         String code = roh == null ? "" : roh.replaceAll("\\s+", "");
         synchronized (this) {
             Map<String, Object> c = null;
-            if (code.matches("^[0-9]{4}$")) {
+            if (code.matches("^[0-9]{6}$")) {
                 for (Map<String, Object> x : t.codes) {
                     if (gleich(code, String.valueOf(x.get("code"))) && !wahr(x.get("gesperrt"))) { c = x; break; }
                 }
@@ -1005,6 +1006,16 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             if ("spieler".equals(station)) {
                 if (!"spieler".equals(rolle)) throw new ApiFehler("keine_berechtigung", "Eine Spieler-PIN ist erforderlich.");
                 return Json.obj("spieler", c.get("bezug"));
+            }
+            if ("ergebnis-pruefen".equals(station)) {
+                if (!"station_spielfeld".equals(stationSitzung(a).get("rolle"))) throw new ApiFehler("keine_berechtigung", "Diese Station kann keine Ergebnisse bestätigen.");
+                List<Object> aufgaben = "helfer".equals(rolle) ? aufgabenLesen(c.get("aufgaben")) : Collections.emptyList();
+                boolean darfErgebnis = "leitung".equals(rolle) || ("helfer".equals(rolle) && (aufgaben.contains("ergebnisse") || aufgaben.contains("oberschiri"))) || helfer;
+                if (!"spieler".equals(rolle) && !darfErgebnis) throw new ApiFehler("keine_berechtigung", "Diese PIN darf keine Ergebnisse bestätigen.");
+                Map<String, Object> aus = Json.obj("rolle", rolle, "darfErgebnis", darfErgebnis);
+                if ("spieler".equals(rolle)) aus.put("spieler", c.get("bezug"));
+                if (helfer) aus.put("helfer", true);
+                return aus;
             }
             if (station != null) {
                 List<Object> aufgaben = "helfer".equals(rolle) ? aufgabenLesen(c.get("aufgaben")) : Collections.emptyList();
@@ -1044,6 +1055,17 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     private Map<String, Object> stationSpieler(Anf a, String code) {
         Map<String, Object> s = stationSitzung(a);
         return turnierZugang(new Anf(a.http, "station.pruefen", Json.obj("turnier", s.get("turnier"), "code", code), a.token), "spieler");
+    }
+
+    private Map<String, Object> stationErgebnisPIN(Anf a, String code) {
+        Map<String, Object> s = stationSitzung(a);
+        if (!"station_spielfeld".equals(s.get("rolle"))) throw new ApiFehler("keine_berechtigung", "Diese Station kann keine Ergebnisse bestätigen.");
+        return turnierZugang(new Anf(a.http, "station.pruefen", Json.obj("turnier", s.get("turnier"), "code", code), a.token), "ergebnis-pruefen");
+    }
+
+    private Map<String, Object> stationPruefen(Anf a) {
+        String code = Json.alsText(a.rumpf.get("code"));
+        return "ergebnis".equals(a.rumpf.get("zweck")) ? stationErgebnisPIN(a, code) : stationSpieler(a, code);
     }
 
     private static Map<String, Object> stationPunkte(Object roh) {
@@ -1096,12 +1118,39 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         String bId = "";
         List<String[]> kennungen = new ArrayList<>();
         if (!einzelSatz) {
-            if (pause && !codeA.equals(codeB)) throw new ApiFehler("ungueltig", "Die beiden PINs stimmen nicht überein.");
-            aId = (String) stationSpieler(a, codeA).get("spieler");
-            bId = pause ? aId : (String) stationSpieler(a, codeB).get("spieler");
-            if (!pause && aId.equals(bId)) throw new ApiFehler("ungueltig", "Zwei verschiedene Spieler-PINs sind erforderlich.");
-            kennungen.add(new String[]{codeA, aId});
-            if (!pause) kennungen.add(new String[]{codeB, bId});
+            if (pause) {
+                if (!codeA.equals(codeB)) throw new ApiFehler("ungueltig", "Die beiden PINs stimmen nicht überein.");
+                aId = (String) stationSpieler(a, codeA).get("spieler");
+                bId = aId;
+                kennungen.add(new String[]{codeA, "spieler", aId, "0"});
+            } else {
+                Map<String, Object> authA = stationErgebnisPIN(a, codeA);
+                Map<String, Object> authB = codeB.isEmpty() ? null : stationErgebnisPIN(a, codeB);
+                if (authB != null && codeA.equals(codeB)) throw new ApiFehler("ungueltig", "Zwei verschiedene PINs sind erforderlich.");
+                aId = Json.alsText(r.get("spielerA"));
+                bId = Json.alsText(r.get("spielerB"));
+                if (aId == null || bId == null || !aId.matches("^[A-Za-z0-9_-]{1,64}$") || !bId.matches("^[A-Za-z0-9_-]{1,64}$") || aId.equals(bId)) {
+                    throw new ApiFehler("ungueltig", "Die beteiligten Spielerseiten fehlen.");
+                }
+                List<String> ids = Arrays.asList(aId, bId);
+                for (Map<String, Object> auth : Arrays.asList(authA, authB == null ? Collections.<String, Object>emptyMap() : authB)) {
+                    if ("spieler".equals(auth.get("rolle")) && !ids.contains(auth.get("spieler")) && !wahr(auth.get("darfErgebnis"))) {
+                        throw new ApiFehler("keine_berechtigung", "Die Spieler-PIN gehört nicht zu diesem Ergebnis.");
+                    }
+                }
+                if ("spieler".equals(authA.get("rolle"))) {
+                    if (authB == null && (!wahr(authA.get("helfer")) || ids.contains(authA.get("spieler")))) {
+                        throw new ApiFehler("keine_berechtigung", "Für dieses Spiel wird eine zweite berechtigte PIN benötigt.");
+                    }
+                    if (authB != null && "spieler".equals(authB.get("rolle")) && Objects.equals(authA.get("spieler"), authB.get("spieler"))) {
+                        throw new ApiFehler("ungueltig", "Zwei verschiedene Spieler-PINs sind erforderlich.");
+                    }
+                } else if (authB != null) {
+                    throw new ApiFehler("ungueltig", "Eine berechtigte Helfer- oder Leitungs-PIN bestätigt allein.");
+                }
+                kennungen.add(new String[]{codeA, String.valueOf(authA.get("rolle")), Objects.toString(authA.get("spieler"), ""), wahr(authA.get("darfErgebnis")) ? "1" : "0"});
+                if (authB != null) kennungen.add(new String[]{codeB, String.valueOf(authB.get("rolle")), Objects.toString(authB.get("spieler"), ""), wahr(authB.get("darfErgebnis")) ? "1" : "0"});
+            }
         }
         long j = jetzt();
         String art = pause ? "station.pause" : einzelSatz ? "station.satz" : "station.ergebnis";
@@ -1131,8 +1180,11 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             beschreibbar(t);
             stationSitzung(a);
             for (String[] paar : kennungen) {
-                boolean gilt = t.codes.stream().anyMatch(x -> "spieler".equals(x.get("rolle")) && paar[1].equals(x.get("bezug"))
-                    && gleich(paar[0], String.valueOf(x.get("code"))) && !wahr(x.get("gesperrt")));
+                boolean gilt = t.codes.stream().anyMatch(x -> paar[1].equals(x.get("rolle"))
+                    && ("spieler".equals(paar[1]) ? paar[2].equals(x.get("bezug")) : true)
+                    && gleich(paar[0], String.valueOf(x.get("code"))) && !wahr(x.get("gesperrt"))
+                    && (!"spieler".equals(paar[1]) || !"1".equals(paar[3]) || wahr(x.get("helfer")))
+                    && (!"helfer".equals(paar[1]) || aufgabenLesen(x.get("aufgaben")).contains("ergebnisse") || aufgabenLesen(x.get("aufgaben")).contains("oberschiri")));
                 if (!gilt) throw new ApiFehler("keine_berechtigung", "PIN nicht mehr gültig.");
             }
             Integer pos = t.index.get(id);
@@ -2110,7 +2162,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
 
     private String freierCode(Speicher.Turnier t) {
         for (int i = 0; i < 1000; i++) {
-            String code = String.format(Locale.ROOT, "%04d", zufall.nextInt(10_000));
+            String code = String.format(Locale.ROOT, "%06d", zufall.nextInt(1_000_000));
             if (!codeGueltig(code) || code.equals(t.id)) continue;
             boolean belegt = false;
             for (Map<String, Object> c : t.codes) if (code.equals(c.get("code"))) { belegt = true; break; }
@@ -2747,6 +2799,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         Map<String, Object> r;
         List<Map<String, Object>> online1 = new ArrayList<>();
         try {
+            pinVersionPruefen(z[0]);
             r = online.rufe(z[0], "zentrale.uebernehmen", null,
                 Json.obj("turnier", id, "zentrale", zentraleName(), "zentraleId", z[2], "erzwingen", wahr(a.rumpf.get("erzwingen"))), z[1]);
             long ab = 0;
@@ -2850,6 +2903,13 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         }
     }
 
+    private void pinVersionPruefen(String url) throws Online.Fehler {
+        Map<String, Object> info = online.rufe(url, "info", null, null, null);
+        if (zahl(info.get("pinLaenge"), 0) != 6) {
+            throw new Online.Fehler("konflikt", "Die Zentrale und der Online-Server benötigen denselben Stand für persönliche PINs.", 409);
+        }
+    }
+
     /* ---------------- Rückgabe an den Online-Server ---------------- */
 
     private Map<String, Object> rueckgabe(Anf a) {
@@ -2879,6 +2939,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         }
         Set<String> gesendet = new HashSet<>();
         try {
+            pinVersionPruefen(z[0]);
             int i = 0;
             do {
                 List<Object> block = new ArrayList<>();

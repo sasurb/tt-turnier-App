@@ -118,13 +118,13 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await leitungZugaenge.getByRole('button', { name: 'Zur Turnierleitung hinzufügen' }).click();
   await expect(leitungZugaenge.getByTestId('code')).toHaveCount(2);
   const karlKennung = (await leitungZugaenge.locator('li', { hasText: 'Co-Leitung Karl' }).getByTestId('code').innerText()).replace(/\s/g, '');
-  expect(karlKennung).toMatch(/^\d{4}$/);
+  expect(karlKennung).toMatch(/^\d{6}$/);
   // Spieler: aufklappen, 4 Kennungen
   const spielerZugaenge = page.getByTestId('zugaenge-spieler');
   await spielerZugaenge.locator('summary').click();
   await expect(spielerZugaenge.getByTestId('code')).toHaveCount(4);
   const annaCode = (await spielerZugaenge.locator('li', { hasText: 'Anna Alpha' }).getByTestId('code').innerText()).replace(/\s/g, '');
-  expect(annaCode).toMatch(/^\d{4}$/);
+  expect(annaCode).toMatch(/^\d{6}$/);
   // Helfer: Ben aus den Spielern wählen – er behält seine Kennung, bekommt aber Helferrecht
   const helferZugaenge = page.getByTestId('zugaenge-helfer');
   await helferZugaenge.locator('summary').click();

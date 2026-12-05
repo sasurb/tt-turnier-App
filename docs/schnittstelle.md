@@ -51,7 +51,7 @@ Die Typen stehen in [`shared/protokoll.ts`](../shared/protokoll.ts).
 | GET | `turniere` | Konto | eigene Turniere; Admin mit `&alle=1` alle |
 | POST | `turnier.anlegen` | Konto | `{name, datum, sicherungAn?}` → `{turnier, token, leitung}`; `turnier.id` ist die 8-stellige Turnierkennung, `leitung` die erste Leitungs-PIN (auf den Kontonamen) |
 | GET | `turnier&id=…` | offen | Name, Datum, Turnierleitung (`veranstalter`); mit Token zusätzlich `rechte` (`leitung`/`helfer`/`spieler`/null) und `spieler` |
-| POST | `turnier.zugang` | offen | `{turnier, code}` → `{token, rolle, name, spieler?, helfer?}`. `code` ist eine Leitungs-, Helfer- oder Spieler-PIN (4 Ziffern); der Name steht an der PIN |
+| POST | `turnier.zugang` | offen | `{turnier, code}` → `{token, rolle, name, spieler?, helfer?}`. `code` ist eine Leitungs-, Helfer- oder Spieler-PIN (6 Ziffern); der Name steht an der PIN |
 | GET | `codes&turnier=…` | Leitung | `{codes: [{rolle, bezug, name, code, gesperrt, helfer?}]}` – Rollen `leitung`, `helfer`, `spieler` |
 | POST | `codes.anlegen` | Leitung | `{turnier, eintraege: [{rolle, bezug, name}]}` – fehlende PINs erzeugen, Namen nachziehen; vorhandene bleiben |
 | POST | `code.neu` | Leitung | `{turnier, rolle, bezug}` → neue PIN; Anmeldungen mit der alten enden |
@@ -116,14 +116,14 @@ App-Versionen mit geänderten Verfahren alte Turniere unverändert anzeigen.
 
 ## Turnierkennung und persönliche PINs (ab Version 12 des Datenbankschemas)
 
-**Turnierkennung:** `turnier.id` ist die unabhängig von der Anmeldung geltende öffentliche Kennung (acht gut unterscheidbare Zeichen oder 4–12 Zeichen als Wunschkennung). Sie wird nicht auf vier Ziffern umgestellt.
+**Turnierkennung:** `turnier.id` ist die unabhängig von der Anmeldung geltende öffentliche Kennung (acht gut unterscheidbare Zeichen oder 4–12 Zeichen als Wunschkennung).
 
-**Persönliche PIN:** Jede Leitungsperson, jeder Helfer und jeder Spieler hat innerhalb eines Turniers eine eigene, genau vierstellige numerische PIN einschließlich möglicher führender Nullen. Die Felder heißen aus Gründen der Protokollkompatibilität weiterhin `code`/`codes`; in der Oberfläche heißen sie PIN/PINs. Vier gleiche Ziffern oder auf-/absteigende Folgen sind nicht zulässig. Die PINs werden kryptographisch zufällig und pro Turnier eindeutig vergeben. Die Leitung kann sie einzeln sperren oder erneuern; sie stehen nicht in den öffentlichen Ereignissen. Die erste Leitungs-PIN entsteht beim Anlegen eines Turniers auf den Kontonamen.
+**Persönliche PIN:** Jede Leitungsperson, jeder Helfer und jeder Spieler hat innerhalb eines Turniers eine eigene, genau sechsstellige numerische PIN einschließlich möglicher führender Nullen. Die Felder heißen aus Gründen der Protokollkompatibilität weiterhin `code`/`codes`; in der Oberfläche heißen sie PIN/PINs. Sechs gleiche Ziffern oder auf-/absteigende Folgen sind nicht zulässig. Die PINs werden kryptographisch zufällig und pro Turnier eindeutig vergeben. Die Leitung kann sie einzeln sperren oder erneuern; sie stehen nicht in den öffentlichen Ereignissen. Die erste Leitungs-PIN entsteht beim Anlegen eines Turniers auf den Kontonamen.
 
-- Persönlicher Link: `…/#/c/<turnier>/<pin>`; Zugang durch `POST turnier.zugang {turnier, code}`. Ein achtstelliger Alt-Link darf nicht als vierstelliger Präfix akzeptiert werden.
+- Persönlicher Link: `…/#/c/<turnier>/<pin>`; Zugang durch `POST turnier.zugang {turnier, code}`. Persönliche Links verwenden genau sechs Ziffern am Stück.
 - Rate-Limit bei falschen PINs: Verzögerung ab dem zweiten Fehlversuch je Anschluss/Turnier (bis 2 Sekunden), 429 ab sechs Fehlversuchen; nach mehr als 30 Fehlversuchen je Turnier in 15 Minuten werden weitere falsche Versuche abgewiesen. Richtige PINs funktionieren im gemeinsam genutzten Hallen-WLAN weiterhin.
-- **Bestandsmigration:** Beim Upgrade des PHP-Datenbankschemas von 11 auf 12 werden bestehende achtstellige persönliche Codes transaktional auf vierstellige PINs erneuert; vorhandene persönliche Sitzungen und Stationssitzungen enden, Kontoanmeldungen bleiben. Die Leitung muss neue PINs und QR-Zettel aushändigen; Turnierkennungen, Spieler und Ergebnisse bleiben unverändert. Die Java-Zentrale führt bei ihrem Start eine entsprechende persistente, idempotente Umstellung durch.
-- **Sicherheitshinweis:** Vierstellige PINs haben nur 10.000 Kombinationen. Bei vielen aktiven Zugängen (bis 400 je Turnier) ist reine PIN-Authentifizierung trotz Drosselung anfälliger für Erraten. Für produktive Freigabe weitere Härtung und reale Angriffstests prüfen.
+- **Bestandsmigration:** Beim Upgrade des PHP-Datenbankschemas auf Version 13 werden bisherige vier- und achtstellige persönliche Codes transaktional auf sechsstellige PINs erneuert; vorhandene persönliche Sitzungen und Stationssitzungen enden, Kontoanmeldungen bleiben. Die Leitung muss neue PINs und QR-Zettel aushändigen; Turnierkennungen, Spieler und Ergebnisse bleiben unverändert. Die Java-Zentrale führt bei ihrem Start eine entsprechende persistente, idempotente Umstellung durch.
+- **PIN-Format:** Anzeige und E-Mail verwenden zwei Dreierblöcke. Der Abgleich mit der Zentrale verwendet die von `info.pinLaenge` gemeldete Version.
 
 ## Veröffentlichung und Leistungsklassen (App-Ereignisse)
 

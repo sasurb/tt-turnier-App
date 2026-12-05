@@ -1,5 +1,7 @@
 <script lang="ts">
-  /** Persönliche vierstellige PIN; führende Nullen bleiben erhalten. */
+  import { codeEingabe } from '../code';
+
+  /** Persönliche sechsstellige PIN; führende Nullen bleiben erhalten. */
   let {
     wert = $bindable(''),
     id,
@@ -12,17 +14,9 @@
   $effect(() => {
     if (autofocus) feld?.focus();
   });
-  function einfuegen(e: ClipboardEvent) {
-    // Alte achtstellige Codes nicht stillschweigend auf eine fremde vierstellige PIN kürzen.
-    if ((e.clipboardData?.getData('text') ?? '').replace(/\D/g, '').length > 4) {
-      e.preventDefault();
-      wert = '';
-      if (feld) feld.value = '';
-    }
-  }
   function eingabe(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
-    wert = input.value.replace(/\D/g, '').slice(0, 4);
+    wert = codeEingabe(input.value);
     input.value = wert;
   }
 </script>
@@ -33,18 +27,16 @@
     {id}
     value={wert}
     oninput={eingabe}
-    onpaste={einfuegen}
     type="password"
     inputmode="numeric"
-    pattern="[0-9]{4}"
-    maxlength="4"
+    pattern="[0-9]{6}"
     autocomplete="one-time-code"
-    placeholder="••••"
+    placeholder="••• •••"
     aria-label={label}
     aria-describedby="{id}-hinweis"
     {disabled}
   />
-  <span id="{id}-hinweis" class="sr-only">Vier Ziffern</span>
+  <span id="{id}-hinweis" class="sr-only">Sechs Ziffern</span>
 </div>
 
 <style>

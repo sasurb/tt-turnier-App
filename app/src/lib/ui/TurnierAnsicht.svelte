@@ -1193,7 +1193,7 @@
               {#each zustand.konkurrenzReihe as kid (kid)}{@render freigabe(kid)}{/each}
             </section>
           {/if}
-          <Zugaenge z={zustand} {id} token={schreibToken} turnierName={name} />
+          <Zugaenge z={zustand} {id} token={schreibToken} turnierName={name} onAenderung={infoLaden} />
         {/if}
       {/if}
     {:else if aktiv === 'einstellungen'}
