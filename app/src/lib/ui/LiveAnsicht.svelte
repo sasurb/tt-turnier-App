@@ -41,6 +41,7 @@
   // svelte-ignore state_referenced_locally
   let e = $state<LiveEinstellungen>(liveEinstellungen(id));
   let menue = $state(false);
+  let liveFlaeche: HTMLDivElement | undefined = $state();
   let seite = $state(0);
 
   /** Name und Datum vom Server (online angelegte Turniere tragen den Namen nicht als Ereignis) */
@@ -271,10 +272,11 @@
     clearTimeout(menueTimer);
     menueTimer = setTimeout(() => (zeigeKnopf = false), 4000);
   }
+  // Das Vollbild endet beim Entfernen der Live-Ansicht durch den Browser.
   async function vollbild() {
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
+      if (document.fullscreenElement === liveFlaeche) await document.exitFullscreen();
+      else if (!document.fullscreenElement) await liveFlaeche?.requestFullscreen();
     } catch {
       /* nicht erlaubt */
     }
@@ -304,7 +306,7 @@
 
 <svelte:window onpointermove={regung} onpointerdown={regung} onkeydown={(ev) => (ev.key === 'ArrowRight' ? blaettern(1) : ev.key === 'ArrowLeft' ? blaettern(-1) : ev.key === 'Escape' ? (menue = false) : null)} />
 
-<div class="live" data-thema={e.thema} data-groesse={e.groesse} data-testid="live">
+<div class="live" bind:this={liveFlaeche} data-thema={e.thema} data-groesse={e.groesse} data-testid="live">
   {#if laedt}
     <p class="mitte">{T.app.laden}</p>
   {:else if fehler || !z}

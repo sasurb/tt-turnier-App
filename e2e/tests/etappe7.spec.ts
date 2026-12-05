@@ -247,6 +247,15 @@ test('Einzelgerät: K.-o.-Baum, Urkunden und Endstand drucken, Live-Anzeige im z
   await expect(beamer.getByTestId('live').getByText('Letzte Ergebnisse')).toBeVisible();
   await expect(beamer.getByTestId('live').locator('.erg')).toHaveCount(3, { timeout: 10_000 });
   await bild(beamer, '47-live-lokal');
+  if (test.info().project.name === 'pc') {
+    await beamer.getByTestId('live-menue').click();
+    await beamer.getByRole('button', { name: 'Vollbild', exact: true }).click();
+    await expect.poll(() => beamer.evaluate(() => document.fullscreenElement?.getAttribute('data-testid'))).toBe('live');
+    await beamer.getByRole('link', { name: 'Zur Turnieransicht' }).click();
+    await expect.poll(() => beamer.evaluate(() => document.fullscreenElement === null)).toBe(true);
+    await beamer.getByRole('link', { name: 'Spiele', exact: true }).click();
+    await expect(beamer).toHaveURL(new RegExp(`#/t/${id}/spiele`));
+  }
   await beamer.close();
 
   await reiterOeffnen(page, 'Drucken');

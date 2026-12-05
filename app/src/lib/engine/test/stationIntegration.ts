@@ -75,11 +75,13 @@ export async function stationIntegration(api:Api, konto:string) {
   });
   const zweitesSpiel=Object.values(stand.z.konkurrenzen.k!.spiele).find(x=>x.id!==spiel.id&&x.a&&x.b&&!x.eintrag)!;
   const aufruf=await api.senden(tid,turnier.token,[
+    {id:'kiosk-helper-pause-ende',art:ART.spielerPauseEnde,daten:{spieler:['c']},zeit:new Date().toISOString(),geraet:'kiosk-helper-test'},
     {id:'kiosk-helper-call',art:ART.spielAufgerufen,daten:{konkurrenz:'k',spiel:zweitesSpiel.id,tisch:2},zeit:new Date().toISOString(),geraet:'kiosk-helper-test'},
     {id:'kiosk-helper-start',art:ART.spielGestartet,daten:{konkurrenz:'k',spiel:zweitesSpiel.id},zeit:new Date().toISOString(),geraet:'kiosk-helper-test'},
   ]);
   expect(aufruf.abgelehnt??[]).toEqual([]);
   stand=await lesen(spielfeld.token);
+  expect(stand.z.konkurrenzen.k!.spiele[zweitesSpiel.id]).toMatchObject({tisch:2,gestartet:expect.anything()});
   const helferErgebnisMeldung=await api.stationMelden(spielfeld.token,{
     id:id(10),seq:stand.seq,konkurrenz:'k',spiel:zweitesSpiel.id,a:zweitesSpiel.a!,b:zweitesSpiel.b!,
     codeA:helferPIN,spielerA:zweitesSpiel.a!,spielerB:zweitesSpiel.b!,ergebnis:{saetze:[[11,8],[11,7]]},
