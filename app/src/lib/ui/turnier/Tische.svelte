@@ -7,7 +7,7 @@
   import { autoNochAmTisch, autoSchreiben, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { spielerName, uhrzeitText, type Spiel } from '../../engine/modell';
   import { gelernteSatzMinuten, zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
-  import { spielerVon, type TurnierZustand } from '../../engine/zustand';
+  import { inPause, spielerVon, type TurnierZustand } from '../../engine/zustand';
   import { Ansager, ansageText, aufrufeVon, neueAufrufe, type AufrufGeraet } from '../../ansage';
   import { tischAnzeigen, type TischAnzeige } from '../../engine/tischanzeige';
   import Hilfe from '../Hilfe.svelte';
@@ -26,6 +26,7 @@
     turnierId,
     leitung = false,
     kassenRecht = false,
+    schiriHelfer = [],
     ich = null,
     darfAufrufen,
     mitSchiri,
@@ -36,6 +37,7 @@
     turnierId: string;
     leitung?: boolean;
     kassenRecht?: boolean;
+    schiriHelfer?: string[];
     /** Spieler mit Helfer-Recht: eigene Spiele werden nicht automatisch aufgerufen */
     ich?: string | null;
     darfAufrufen: boolean;
@@ -129,7 +131,7 @@
   /** Schiedsrichter-Vorschläge: Spieler, die gerade weder spielen noch pfeifen (und nicht im Spiel) */
   function schiriVorschlaege(s: Spiel) {
     const b = beteiligte(s);
-    return z.spielerReihe.filter((id) => !belegt.has(id) && !b.includes(id));
+    return z.spielerReihe.filter((id) => !belegt.has(id) && !b.includes(id) && !inPause(z, id, Date.now()));
   }
   function vorbereiten(s: Spiel, tisch?: number) {
     fehler = '';
@@ -141,7 +143,12 @@
   async function aufrufen(e: SubmitEvent) {
     e.preventDefault();
     if (!aufruf || !aufruf.tisch) return;
-    const schiri = aufruf.schiri === '_name' ? (aufruf.schiriName.trim() ? { name: aufruf.schiriName.trim() } : null) : aufruf.schiri ? { spieler: aufruf.schiri } : null;
+    const helfer = aufruf.schiri.startsWith('_helfer:') ? aufruf.schiri.slice('_helfer:'.length) : '';
+    const schiri = aufruf.schiri === '_name' ? (aufruf.schiriName.trim() ? { name: aufruf.schiriName.trim() } : null) : helfer ? { name: helfer } : aufruf.schiri ? { spieler: aufruf.schiri } : null;
+    if (schiri && 'spieler' in schiri && schiri.spieler && !schiriVorschlaege(aufruf.spiel).includes(schiri.spieler)) {
+      fehler = 'Der ausgewählte Schiedsrichter ist inzwischen beschäftigt oder in Pause. Bitte wähle eine andere Person.';
+      return;
+    }
     try {
       const t2 = zweiTische(aufruf.spiel) && aufruf.tisch2 && aufruf.tisch2 !== aufruf.tisch ? { tisch2: aufruf.tisch2 } : {};
       await eintragen(ART.spielAufgerufen, { konkurrenz: aufruf.spiel.konkurrenz, spiel: aufruf.spiel.id, tisch: aufruf.tisch, ...t2, ...(schiri ? { schiri } : {}) });
@@ -404,6 +411,11 @@
           <option value={id}>{spielerName(z.spieler[id])}</option>
         {/each}
       </optgroup>
+      {#if schiriHelfer.length}
+        <optgroup label={T.tische.schiriHelfer}>
+          {#each schiriHelfer as name (name)}<option value={'_helfer:' + name}>{name}</option>{/each}
+        </optgroup>
+      {/if}
       <option value="_name">{T.tische.schiriName}</option>
     </select>
     {#if aufruf.schiri === '_name'}

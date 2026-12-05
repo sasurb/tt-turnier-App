@@ -289,6 +289,8 @@ export interface TurnierInfo {
   identitaet?: string;
   /** Ab 0.11, mit Anmeldung als Helfer: Aufgaben dieser PIN */
   aufgaben?: Aufgabe[];
+  /** Namen aktiver Helfer; nur für Turnierleitung bzw. Helfer mit Tischaufrufrecht */
+  schiriHelfer?: string[];
   /** Online-Server (ab 0.5): Name der Zentrale, auf der das Turnier gerade läuft – dann online nur lesbar */
   zentrale?: string | null;
   zentraleId?: string | null;

@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 30896)
-Total output lines: 2677
-
 import { T } from '../texte';
 import { vereinsVorgabeLesen, vorgabeErsetzen, type VereinsVorgabe } from './vereinsvorgabe';
 import { praemieLesen, type Auszahlung } from './praemie';
@@ -1375,7 +1372,105 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         delete k.mannschaften[id];
         break;
       }
-      if (!k.rueckzuege.some((r) => r.te…896 tokens truncated…!== 0 ||
+      if (!k.rueckzuege.some((r) => r.teilnehmer === id)) {
+        if (istPlatzModus(k.einst.modus) && k.gestartet.gruppen && !k.gestartet.ko &&
+            vorrundenGruppen(k).every((g) => gruppenTabelleVon(k, g.nr).fertig)) {
+          (k.vorHauptrunde ??= []).push(id);
+        }
+        k.rueckzuege.push({
+          teilnehmer: id,
+          phase: k.gestartet.ko ? 'ko' : 'gruppen',
+          zeit: e.zeit,
+          nr: k.rueckzuege.length,
+        });
+      }
+      statusAktualisieren(k);
+      break;
+    }
+    case ART.teilnehmerZurueck: {
+      if (!nurLeitung()) break;
+      const k = konkurrenz();
+      const id = typeof d.id === 'string' ? d.id : '';
+      if (!k) break;
+      const f = rueckzugZuruecknehmenPruefen(k, id);
+      if (f) {
+        warnen(f);
+        break;
+      }
+      k.vorHauptrunde = k.vorHauptrunde?.filter((x) => x !== id);
+      k.rueckzuege = k.rueckzuege.filter((r) => r.teilnehmer !== id);
+      statusAktualisieren(k);
+      break;
+    }
+    case ART.spielerErsetzt: {
+      if (!nurLeitung()) break;
+      const k = konkurrenz();
+      if (!k) break;
+      const f = ersetzen(z, k, d, e.zeit);
+      if (f) warnen(f);
+      statusAktualisieren(k);
+      break;
+    }
+    case ART.setzliste: {
+      if (!nurLeitung()) break;
+      const k = konkurrenz();
+      if (!k) break;
+      if (begonnen(k)) {
+        warnen('Nach dem Start lässt sich die Setzliste nicht mehr ändern.');
+        break;
+      }
+      if (Array.isArray(d.liste)) {
+        const neu = d.liste.filter((x): x is string => typeof x === 'string' && k.meldungen.includes(x));
+        // Ab 0.24: Neue Setzliste nach der Auslosung (manuelle Setzung) → Auslosung neu
+        if (k.einst.setzung === 'manuell' && (k.auslosungGruppen || k.auslosungKo) && JSON.stringify(neu) !== JSON.stringify(k.setzliste ?? [])) {
+          k.auslosungGruppen = null;
+          k.auslosungKo = null;
+          k.auslosungVerworfen = true;
+        }
+        k.setzliste = neu;
+      }
+      break;
+    }
+
+    case ART.auslosung: {
+      if (!nurLeitung()) break;
+      const k = konkurrenz();
+      if (!k) break;
+      const zufall = typeof d.zufall === 'number' ? d.zufall : 0;
+      if (d.phase === 'gruppen') {
+        if (erstePhase(k) === 'ko' || k.gestartet.gruppen) {
+          warnen('Die Gruppen lassen sich jetzt nicht mehr auslosen.');
+          break;
+        }
+        const g = Array.isArray(d.gruppen) ? d.gruppen : null;
+        const flach = g?.flat() ?? [];
+        if (
+          !g ||
+          !g.every((x) => Array.isArray(x) && x.length >= 1 && x.every((y) => typeof y === 'string')) ||
+          new Set(flach).size !== flach.length ||
+          !flach.every((x) => k.meldungen.includes(x as string))
+        ) {
+          warnen('Ungültige Gruppenauslosung.');
+          break;
+        }
+        if (istRundenModus(k.einst.modus) && g.length !== 1) {
+          warnen('Beim Schweizer System und Kaiserturnier gibt es nur eine Startliste.');
+          break;
+        }
+        k.auslosungGruppen = { zufall, gruppen: g as string[][] };
+        delete k.auslosungVerworfen;
+      } else if (d.phase === 'ko') {
+        if (k.gestartet.ko || (k.einst.modus === 'gruppen_ko' && !k.gestartet.gruppen) || !mitKo(k.einst.modus)) {
+          warnen('Der K.-o.-Baum lässt sich jetzt nicht auslosen.');
+          break;
+        }
+        const p = Array.isArray(d.plaetze) ? d.plaetze : null;
+        const ids = (p ?? []).filter((x): x is string => typeof x === 'string');
+        const groesse = p?.length ?? 0;
+        if (
+          !p ||
+          groesse < 2 ||
+          (groesse & (groesse - 1)) !== 0 ||
           !p.every((x) => x === null || typeof x === 'string') ||
           new Set(ids).size !== ids.length ||
           !ids.every((x) => k.meldungen.includes(x))

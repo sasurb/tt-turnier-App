@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 59195)
-Total output lines: 2833
-
 <?php
 declare(strict_types=1);
 
@@ -837,7 +834,1307 @@ pruefe($s === 200 && count($d['spieler']) === 2 && $d['spieler'][1]['ttr'] === n
 rufe($api, 'POST', 'pool.speichern', ['spieler' => [['id' => 'p1', 'vorname' => 'Anna', 'nachname' => 'A', 'verein' => 'TTC Neu']]], $vk);
 [, $d] = rufe($api, 'GET', 'pool', null, $vk);
 pruefe(count($d['spieler']) === 2 && $d['spieler'][0]['verein'] === 'TTC Neu', 'Pool ändern');
-[$s, $d] = rufe($api, 'POST', '…29195 tokens truncated…neu7@example.org']]], $lea);
+[$s, $d] = rufe($api, 'POST', 'pool.speichern', ['spieler' => [
+    ['id' => 'h1', 'vorname' => "Han\nna", 'nachname' => 'H', 'verein' => '', 'ttr' => 1025, 'ttrGeschaetzt' => true, 'appSpiele' => 7, 'wertungTurniere' => ['12345678'], 'lizenz' => 'NU-123', 'ttlive' => 22496],
+    ['id' => 'h2', 'vorname' => 'Hugo', 'nachname' => 'H', 'verein' => '', 'ttrGeschaetzt' => true, 'appSpiele' => -3, 'lizenz' => '<script>', 'ttlive' => '22496'],
+]], $vk);
+$h = array_column($d['spieler'], null, 'id');
+pruefe($s === 200 && $h['h1']['ttrGeschaetzt'] === true && $h['h1']['appSpiele'] === 7 && $h['h1']['lizenz'] === 'NU-123' && $h['h1']['ttlive'] === 22496 && $h['h1']['vorname'] === 'Hanna' && !isset($h['h1']['wertungTurniere']),
+    'Pool: geschätzter Wert, App-Spiele, Lizenz; Steuerzeichen entfernt; keine Turnierliste je Person');
+pruefe(!isset($h['h2']['ttrGeschaetzt']) && !isset($h['h2']['appSpiele']) && !isset($h['h2']['lizenz']) && !isset($h['h2']['ttlive']), 'Pool: ungültige Zusatzfelder verworfen (geschätzt nur mit Wert)');
+[$s] = rufe($api, 'POST', 'pool.speichern', ['spieler' => [['id' => "h3\n", 'vorname' => 'X', 'nachname' => 'Y', 'verein' => '']]], $vk);
+pruefe($s === 400, 'Pool-ID mit Zeilenumbruch abgewiesen');
+rufe($api, 'POST', 'pool.loeschen', ['ids' => ['h1', 'h2']], $vk);
+[, $d2] = registrierungMitMail($api, ['name' => 'TTC Süd', 'email' => 'sued@example.org', 'passwort' => 'suedsued1', 'volljaehrig' => true, 'bedingungen' => true]);
+[, $d] = rufe($api, 'GET', 'pool', null, $d2['token']);
+pruefe($d['spieler'] === [], 'Pool ist je Konto getrennt');
+[$s] = rufe($api, 'POST', 'pool.speichern', ['spieler' => [['id' => 'p3', 'vorname' => '', 'nachname' => '', 'verein' => '']]], $vk);
+pruefe($s === 400, 'Pool: Name ist Pflicht');
+rufe($api, 'POST', 'pool.loeschen', ['ids' => ['p2']], $vk);
+[, $d] = rufe($api, 'GET', 'pool', null, $vk);
+pruefe(count($d['spieler']) === 1, 'Pool löschen');
+[$s] = rufe($api, 'POST', 'turnier.uebersicht', ['turnier' => $tid, 'text' => "Gruppe A\n 1 Anna"], $leit);
+pruefe($s === 200, 'Übersicht hochladen');
+[$s] = rufe($api, 'POST', 'turnier.uebersicht', ['turnier' => $tid, 'text' => 'x'], $tokSp);
+pruefe($s === 401 || $s === 403, 'Übersicht nur von der Leitung');
+rufe($api, 'POST', 'turnier.sichern', ['turnier' => $tid], $leit);
+$m = mailAn($mailer, 'nord@example.org');
+pruefe($m !== null && str_contains($m->text, 'Aktueller Stand') && str_contains($m->text, '1 Anna'), 'Sicherungsmail enthält die Übersicht');
+rufe($api, 'POST', 'konto.loeschen', ['passwort' => 'nordnord1', 'sparteLoeschen' => true], $vk);
+[, $d] = rufe($api, 'POST', 'login', ['email' => 'nord@example.org', 'passwort' => 'nordnord1']);
+pruefe(!isset($d['token']), 'Konto mit Pool und Codes gelöscht');
+
+echo "Etappe 4: Android-Zentrale (Übernahme, Rückgabe, Sicherung)\n";
+$mailer4 = new TestMailer();
+$api = neueApi($mailer4);
+rufe($api, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Admin', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = registrierungMitMail($api, ['name' => 'TTC Zentral', 'email' => 'z@example.org', 'passwort' => 'zentral12', 'volljaehrig' => true, 'bedingungen' => true]);
+$zk = $d['token'];
+[, $d] = registrierungMitMail($api, ['name' => 'Fremd', 'email' => 'f@example.org', 'passwort' => 'fremd1234', 'volljaehrig' => true, 'bedingungen' => true]);
+$fk = $d['token'];
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Hallenturnier', 'datum' => '2026-12-12'], $zk);
+$tid = $d['turnier']['id'];
+$zl = $d['token'];
+$zKennung = $d['leitung']['code'];
+rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('z4-000001'), ereignis('z4-000002')]], $zl, ['turnier' => $tid]);
+rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'spieler', 'bezug' => 'sp1', 'name' => 'Anna'], ['rolle' => 'spieler', 'bezug' => 'sp2', 'name' => 'Ben']]], $zl);
+[, $d] = rufe($api, 'GET', 'codes', null, $zl, ['turnier' => $tid]);
+$c4 = [];
+foreach ($d['codes'] as $c) {
+    $c4[$c['bezug']] = $c['code'];
+}
+$zug = ['turnier' => $tid, 'zentrale' => 'Zentrale TTC (z-abc)', 'zentraleId' => 'z-abcdefghij'];
+[$s] = rufe($api, 'POST', 'zentrale.uebernehmen', $zug, $fk);
+pruefe($s === 403, 'Übernahme nur durch das Eigentümer-Konto');
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $zKennung]);
+[$s] = rufe($api, 'POST', 'zentrale.uebernehmen', $zug, $d['token']);
+pruefe($s === 401, 'Übernahme braucht Konto-Anmeldung (Leitungskennung reicht nicht)');
+[$s, $d] = rufe($api, 'POST', 'zentrale.uebernehmen', $zug, $zk);
+$rollen4 = array_map(fn($c) => $c['rolle'], $d['codes']);
+pruefe($s === 200 && count($d['codes']) === 3 && $rollen4[0] === 'leitung' && $d['turnier']['zentrale'] === 'Zentrale TTC (z-abc)', 'Übernahme liefert Kennungen (inkl. Leitung) und Einstellungen');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('z4-000003')]], $zl, ['turnier' => $tid]);
+pruefe($s === 409 && str_contains($d['meldung'], 'Zentrale'), 'gesperrt: online keine neuen Einträge');
+[$s] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'helfer', 'bezug' => 'h1', 'name' => 'Hilde']]], $zl);
+pruefe($s === 409, 'gesperrt: keine Code-Änderungen');
+[$s, $d] = rufe($api, 'GET', 'events', null, $zl, ['turnier' => $tid, 'ab' => '0']);
+pruefe($s === 200 && count($d['ereignisse']) === 2, 'gesperrt: Lesen geht weiter');
+[$s] = rufe($api, 'POST', 'zentrale.uebernehmen', ['turnier' => $tid, 'zentrale' => 'Andere', 'zentraleId' => 'z-andere123'], $zk);
+pruefe($s === 409, 'zweite Zentrale: Konflikt');
+[$s] = rufe($api, 'POST', 'zentrale.rueckgabe', ['turnier' => $tid, 'zentraleId' => 'z-andere123', 'ereignisse' => []], $zk);
+pruefe($s === 409, 'Rückgabe nur von der übernehmenden Zentrale');
+$ru = ['turnier' => $tid, 'zentraleId' => 'z-abcdefghij', 'ereignisse' => [
+    ereignis('z4-000002') + ['autor' => ['rolle' => 'leitung', 'name' => 'Max']],
+    ereignis('z4-000010', 'spiel.ergebnis') + ['autor' => ['rolle' => 'spieler', 'name' => 'Anna', 'spieler' => 'sp1']],
+    ereignis('z4-000011') + ['autor' => ['rolle' => 'admin', 'name' => '']],
+]];
+[$s, $d] = rufe($api, 'POST', 'zentrale.rueckgabe', $ru, $zk);
+pruefe($s === 200 && count($d['angenommen']) === 3, 'Rückgabe: Ereignisse angenommen (bekannte doppelt harmlos)');
+[, $d] = rufe($api, 'GET', 'events', null, $zk, ['turnier' => $tid, 'ab' => '0']);
+$autoren = array_map(fn($e) => $e['autor']['rolle'] . ':' . $e['autor']['name'] . ':' . ($e['autor']['spieler'] ?? ''), $d['ereignisse']);
+pruefe(count($d['ereignisse']) === 4 && $autoren[2] === 'spieler:Anna:sp1' && $autoren[3] === 'leitung:Zentrale:', 'Rückgabe: Autoren wie auf der Zentrale');
+[$s, $d] = rufe($api, 'POST', 'zentrale.freigeben', ['turnier' => $tid, 'zentraleId' => 'z-abcdefghij',
+    'codes' => [['rolle' => 'spieler', 'bezug' => 'sp1', 'name' => 'Anna', 'code' => $c4['sp1'], 'gesperrt' => false, 'helfer' => true],
+                ['rolle' => 'helfer', 'bezug' => 'h9', 'name' => 'Hanna', 'code' => '7391', 'gesperrt' => false],
+                ['rolle' => 'leitung', 'bezug' => 'l-z', 'name' => 'Leiter Z', 'code' => '5839', 'gesperrt' => false]],
+    'einstellungen' => ['sicherungAn' => ['z@example.org'], 'sicherungTakt' => 60],
+    'uebersicht' => ['text' => 'Stand von der Zentrale']], $zk);
+pruefe($s === 200 && $d['turnier']['zentrale'] === null, 'Freigeben hebt die Sperre auf');
+[$s] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('z4-000003')]], $zl, ['turnier' => $tid]);
+pruefe($s === 200, 'nach der Rückgabe: online wieder beschreibbar');
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '7391']);
+pruefe($s === 200 && $d['rolle'] === 'helfer' && $d['name'] === 'Hanna', 'Kennungen von der Zentrale gelten online');
+[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $c4['sp2']]);
+pruefe($s === 401, 'auf der Zentrale entfernte Kennung gilt nicht mehr');
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $c4['sp1']]);
+pruefe($s === 200 && $d['helfer'] === true, 'Helfer-Recht von der Zentrale übernommen');
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '5839']);
+pruefe($s === 200 && $d['rolle'] === 'leitung' && $d['name'] === 'Leiter Z', 'Leitungskennung von der Zentrale übernommen');
+// Auf der Zentrale angelegtes Turnier hochladen
+$neuId = '47381920';
+[$s] = rufe($api, 'POST', 'zentrale.rueckgabe', ['turnier' => $neuId, 'zentraleId' => 'z-abcdefghij', 'ereignisse' => []], $zk);
+pruefe($s === 404, 'unbekanntes Turnier ohne Angaben: nicht gefunden');
+[$s, $d] = rufe($api, 'POST', 'zentrale.rueckgabe', ['turnier' => $neuId, 'zentraleId' => 'z-abcdefghij', 'zentrale' => 'Zentrale TTC',
+    'neu' => ['name' => 'Offline-Turnier', 'datum' => '2026-12-13'],
+    'ereignisse' => [ereignis('z4-000100', 'turnier.angelegt', ['name' => 'Offline-Turnier']) + ['autor' => ['rolle' => 'leitung', 'name' => 'TTC Zentral']]]], $zk);
+pruefe($s === 200 && $d['hoechsteSeq'] > 0, 'Turnier von der Zentrale online angelegt');
+rufe($api, 'POST', 'zentrale.freigeben', ['turnier' => $neuId, 'zentraleId' => 'z-abcdefghij'], $zk);
+[, $d] = rufe($api, 'GET', 'turniere', null, $zk);
+pruefe(count(array_filter($d['turniere'], fn($t) => $t['id'] === $neuId && $t['zentrale'] === null)) === 1, 'neues Turnier gehört dem Konto, nicht gesperrt');
+[$s] = rufe($api, 'POST', 'zentrale.rueckgabe', ['turnier' => $neuId, 'zentraleId' => 'z-abcdefghij', 'ereignisse' => []], $fk);
+pruefe($s === 403 || $s === 409, 'fremdes Konto kann nicht zurückgeben');
+// Sicherung über den Online-Server
+$sich = ['format' => 'tt-turnier-sicherung', 'version' => 1, 'erstellt' => '2026-12-12T10:00:00Z',
+    'turnier' => ['id' => '47381920', 'name' => 'Offline-Turnier', 'datum' => null, 'modus' => 'online'],
+    'ereignisse' => [ereignis('z4-000200', 'turnier.abgeschlossen', [])]];
+// Etappe 10: neue Konten senden Sicherungen nur an die eigene Adresse, bis sie freigegeben sind
+[$s, $d] = rufe($api, 'POST', 'sicherung.senden', ['turnier' => ['id' => '47381920', 'name' => 'Offline-Turnier'], 'empfaenger' => ['sicherung@example.org'], 'sicherung' => $sich], $zk);
+pruefe($s === 403, 'Neues Konto: Sicherung von der Zentrale nur an die eigene Adresse');
+[$s] = rufe($api, 'POST', 'sicherung.senden', ['turnier' => ['id' => '47381920', 'name' => 'Offline-Turnier'], 'empfaenger' => ['z@example.org'], 'sicherung' => $sich], $zk);
+pruefe($s === 200 && mailAn($mailer4, 'z@example.org') !== null, 'Neues Konto: an die eigene Adresse geht es');
+[, $d] = rufe($api, 'POST', 'login', ['email' => 'admin@example.org', 'passwort' => 'geheim123'], null, [], '10.4.0.9');
+$adm4 = $d['token'];
+[, $d] = rufe($api, 'GET', 'sparten', null, $adm4);
+$zid4 = array_values(array_filter($d['sparten'], fn($k) => $k['verein'] === 'TTC Zentral'))[0]['id'];
+rufe($api, 'POST', 'sparte.anmeldung', ['id' => $zid4, 'anmeldung' => 'frei'], $adm4);
+// Ab 0.17: fremde Adresse bekommt erst einen Bestätigungslink
+[$s, $d] = rufe($api, 'POST', 'sicherung.senden', ['turnier' => ['id' => '47381920', 'name' => 'Offline-Turnier'], 'empfaenger' => ['sicherung@example.org'], 'sicherung' => $sich], $zk);
+$bm = mailAn($mailer4, 'sicherung@example.org');
+preg_match('~#/sicherung/([A-Z0-9-]+)/([a-f0-9]{64})~', (string)$bm?->text, $bx);
+pruefe($s === 200 && $d['gesendetAn'] === [] && ($d['unbestaetigt'] ?? false) === true && $bm !== null && $bm->anhangName === null, 'Zentrale: neuer Empfänger bekommt zuerst nur den Bestätigungslink');
+rufe($api, 'POST', 'sicherung.bestaetigen', ['turnier' => $bx[1] ?? '', 'schluessel' => $bx[2] ?? '']);
+[$s, $d] = rufe($api, 'POST', 'sicherung.senden', ['turnier' => ['id' => '47381920', 'name' => 'Offline-Turnier', 'datum' => '2026-12-13'],
+    'empfaenger' => ['sicherung@example.org'], 'anlass' => 'Turnier abgeschlossen (Zentrale)',
+    'uebersicht' => ['text' => "Sieger: Anna", 'zeit' => '2026-12-12T10:00:00Z'], 'sicherung' => $sich], $zk);
+$m = mailAn($mailer4, 'sicherung@example.org');
+pruefe($s === 200 && $m !== null && str_contains($m->text, 'Sieger: Anna') && str_contains($m->text, 'abgeschlossen') && str_contains($m->text, 'Zentrale')
+    && $m->anhangName !== null && str_contains((string)$m->anhangInhalt, 'z4-000200'), 'Sicherungsmail von der Zentrale mit Anhang');
+[$s] = rufe($api, 'POST', 'sicherung.senden', ['turnier' => ['id' => 'x'], 'empfaenger' => ['a@example.org'], 'sicherung' => $sich], $zk);
+pruefe($s === 400, 'Sicherung von der Zentrale: Angaben werden geprüft');
+[$s] = rufe($api, 'POST', 'sicherung.senden', ['turnier' => ['id' => '47381920', 'name' => 'X'], 'empfaenger' => ['a@example.org'], 'sicherung' => $sich], null);
+pruefe($s === 401, 'Sicherung von der Zentrale nur mit Konto');
+
+echo "Etappe 7: Datenschutz beim Abholen (Zuschauer)\n";
+$api = neueApi(new TestMailer());
+rufe($api, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Sascha', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = registrierungMitMail($api, ['name' => 'TTC Süd', 'email' => 'sued@example.org', 'passwort' => 'suedsued1', 'volljaehrig' => true, 'bedingungen' => true]);
+$vk = $d['token'];
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Jugend', 'datum' => null], $vk);
+$tid = $d['turnier']['id'];
+$leit = $d['token'];
+[, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'spieler', 'bezug' => 'sp1', 'name' => 'Lea Löwe']]], $leit);
+$codeLea = array_values(array_filter($d['codes'], fn($c) => $c['bezug'] === 'sp1'))[0]['code'];
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $codeLea]);
+$tokLea = $d['token'];
+rufe($api, 'POST', 'events', ['ereignisse' => [
+    ereignis('d7-000001', 'spieler.angelegt', ['id' => 'sp1', 'vorname' => 'Lea', 'nachname' => 'Löwe', 'verein' => 'TSV', 'ttr' => 1200, 'ttrGeschaetzt' => true, 'jahrgang' => 2012, 'geschlecht' => 'w', 'pool' => 'p-123', 'abgleich' => ['quelle' => 'livepz', 'stand' => 'aktuell', 'am' => '2026-11-30', 'wert' => 1200, 'nr' => 22496]]),
+    ereignis('d7-000002', 'spiel.aufgerufen', ['konkurrenz' => 'k1', 'spiel' => 'g0-a-b', 'tisch' => 2, 'schiri' => ['name' => 'Opa Paul']]),
+    ereignis('d7-000003', 'spiel.aufgerufen', ['konkurrenz' => 'k1', 'spiel' => 'g0-a-c', 'tisch' => 3, 'schiri' => ['name' => 'Lea Löwe', 'spieler' => 'sp1']]),
+]], $leit, ['turnier' => $tid]);
+gestartet($api, $tid, $leit);
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => '0']);
+$sp = $d['ereignisse'][0]['daten'];
+pruefe($d['sicht'] === 'zuschauer' && $sp['nachname'] === 'Löwe' && $sp['ttr'] === 1200 && $sp['verein'] === 'TSV', 'Zuschauer: Name, Verein und TTR bleiben');
+pruefe(!isset($sp['jahrgang']) && !isset($sp['geschlecht']) && !isset($sp['pool']) && !isset($sp['ttrGeschaetzt']) && !isset($sp['abgleich']), 'Zuschauer: kein Jahrgang, kein Geschlecht, kein Pool-Bezug, nicht „geschätzt“, kein LivePZ-Abgleich');
+pruefe(!isset($d['ereignisse'][1]['daten']['schiri']) && $d['ereignisse'][1]['daten']['tisch'] === 2, 'Zuschauer: frei eingetippter Schiedsrichter fehlt, Aufruf bleibt');
+pruefe($d['ereignisse'][2]['daten']['schiri'] === ['spieler' => 'sp1'], 'Zuschauer: Schiedsrichter nur als Spieler-Bezug');
+pruefe(array_unique(array_map(fn($e) => $e['autor']['name'], $d['ereignisse'])) === [''], 'Zuschauer: keine Namen der Eintragenden');
+[, $d] = rufe($api, 'GET', 'events', null, $tokLea, ['turnier' => $tid, 'ab' => '0']);
+pruefe($d['sicht'] === 'spieler' && !isset($d['ereignisse'][0]['daten']['abgleich']) && !isset($d['ereignisse'][0]['daten']['jahrgang']) && !isset($d['ereignisse'][0]['daten']['geschlecht']) && $d['ereignisse'][1]['daten']['schiri']['name'] === 'Opa Paul' && $d['ereignisse'][0]['autor']['name'] === 'TTC Süd', 'Spielerkennung: Namen und Schiedsrichter, aber kein Jahrgang/Geschlecht');
+[, $d] = rufe($api, 'GET', 'events', null, $leit, ['turnier' => $tid, 'ab' => '0']);
+pruefe($d['sicht'] === 'voll' && $d['ereignisse'][0]['daten']['jahrgang'] === 2012 && $d['ereignisse'][0]['daten']['pool'] === 'p-123' && $d['ereignisse'][0]['daten']['abgleich']['nr'] === 22496, 'Leitung: alles sichtbar');
+[, $d] = rufe($api, 'GET', 'events', null, str_repeat('ab', 32), ['turnier' => $tid, 'ab' => '0']);
+pruefe($d['sicht'] === 'zuschauer' && !isset($d['ereignisse'][0]['daten']['jahrgang']), 'ungültiges Token: wie Zuschauer');
+// Kurzform: nur die Leitung kann sie einschalten
+rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('d7-000004', 'spiel.ergebnis', ['namen' => 'kurz'])]], $tokLea, ['turnier' => $tid]);
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => '0']);
+pruefe($d['sicht'] === 'zuschauer', 'Kurzform nicht über fremde Ereignisarten');
+rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('d7-000005', 'turnier.daten', ['namen' => 'kurz'])]], $leit, ['turnier' => $tid]);
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => '0']);
+pruefe($d['sicht'] === 'kurz' && $d['ereignisse'][0]['daten']['nachname'] === 'L.' && $d['ereignisse'][0]['daten']['vorname'] === 'Lea', 'Kurzform: „Lea L.“ für Zuschauer');
+[, $d] = rufe($api, 'GET', 'events', null, $leit, ['turnier' => $tid, 'ab' => '0']);
+pruefe($d['sicht'] === 'voll' && $d['ereignisse'][0]['daten']['nachname'] === 'Löwe', 'Kurzform: Leitung sieht den vollen Namen');
+rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('d7-000006', 'turnier.daten', ['ort' => 'Halle']), ereignis('d7-000007', 'turnier.daten', ['namen' => 'voll'])]], $leit, ['turnier' => $tid]);
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => '0']);
+pruefe($d['sicht'] === 'zuschauer' && $d['ereignisse'][0]['daten']['nachname'] === 'Löwe', 'Kurzform zurückgenommen: wieder voller Name');
+// Ab 0.24: 7 Tage nach dem Abschluss sehen Zuschauer nur noch die Turnier-Angaben
+rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('d7-ende001', 'turnier.abgeschlossen', [])]], $leit, ['turnier' => $tid]);
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => '0']);
+pruefe($d['fenster'] === 'offen' && count($d['ereignisse']) > 3, 'Abgeschlossen: Zuschauer sehen die Ergebnisse noch');
+$zeit += 8 * 86400;
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => '0']);
+$arten = array_unique(array_map(fn($e) => explode('.', $e['art'])[0], $d['ereignisse']));
+pruefe($d['fenster'] === 'nach' && array_values($arten) === ['turnier'] && isset($d['filter']), '8 Tage nach dem Abschluss: Zuschauer nur noch Turnier-Angaben, eigene Filter-Kennung');
+[, $d] = rufe($api, 'GET', 'events', null, $leit, ['turnier' => $tid, 'ab' => '0']);
+pruefe($d['sicht'] === 'voll' && !isset($d['fenster']) && count($d['ereignisse']) > 5, 'Leitung sieht weiter alles');
+$zeit -= 8 * 86400;
+rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('d7-ende002', 'turnier.wiedereroeffnet', [])]], $leit, ['turnier' => $tid]);
+pruefe(Api::kurzname(' élise ') === 'É.' && Api::kurzname('') === '', 'Kurzform mit Umlauten und leerem Namen');
+
+echo "Etappe 9: Aufgaben der Helfer, abgelehnte Einträge, Kasse nur in voller Sicht\n";
+$zeit = 1_800_000_000; // 15.01.2027
+$mailer = new TestMailer();
+$api = neueApi($mailer);
+rufe($api, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Admin', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = registrierungMitMail($api, ['name' => 'TTC Süd', 'email' => 'sued@example.org', 'passwort' => 'suedpass1', 'volljaehrig' => true, 'bedingungen' => true], null, [], '10.9.0.1');
+$konto = $d['token'];
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Frühjahrsturnier', 'datum' => '2027-02-20'], $konto);
+$tid = $d['turnier']['id'];
+$leit = $d['token'];
+gestartet($api, $tid, $leit);
+[$s, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [
+    ['rolle' => 'helfer', 'bezug' => 'h-kasse1', 'name' => 'Kasse Eva', 'aufgaben' => ['kasse']],
+    ['rolle' => 'helfer', 'bezug' => 'h-aufruf1', 'name' => 'Sprecher Tom', 'aufgaben' => ['tischaufruf']],
+    ['rolle' => 'helfer', 'bezug' => 'h-alt1', 'name' => 'Helfer Ali'],
+    ['rolle' => 'spieler', 'bezug' => 'sp1', 'name' => 'Sven Spieler'],
+]], $leit);
+$codes = [];
+foreach ($d['codes'] as $c) {
+    $codes[$c['bezug']] = $c;
+}
+pruefe($s === 200 && $codes['h-kasse1']['aufgaben'] === ['kasse'] && $codes['h-alt1']['aufgaben'] === ['ergebnisse', 'aufruf'], 'Helferkennungen mit Aufgaben (Standard: Ergebnisse + Aufruf)');
+[$s, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'helfer', 'bezug' => 'h-leer1', 'name' => 'X', 'aufgaben' => ['nix']]]], $leit);
+pruefe($s === 400, 'Helferkennung ohne gültige Aufgabe abgewiesen');
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $codes['h-kasse1']['code']]);
+$kasse = $d['token'];
+pruefe($s === 200 && $d['rolle'] === 'helfer' && $d['aufgaben'] === ['kasse'], 'Anmeldung als Kasse: Aufgaben in der Antwort');
+[, $d] = rufe($api, 'GET', 'turnier', null, $kasse, ['id' => $tid]);
+pruefe($d['turnier']['rechte'] === 'helfer' && $d['turnier']['aufgaben'] === ['kasse'] && !isset($d['turnier']['schiriHelfer']), 'GET turnier: Kasse erhält keine Helferliste');
+$sprecherCode = $codes['h-aufruf1']['code'];
+[$s, $d] = rufe($api, 'GET', 'turnier', null, $leit, ['id' => $tid]);
+pruefe($s === 200 && $d['turnier']['schiriHelfer'] === ['Helfer Ali', 'Kasse Eva', 'Sprecher Tom'], 'Leitung erhält nur die Namen aktiver Helfer');
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $sprecherCode]);
+$sprecher = $d['token'];
+[$s, $d] = rufe($api, 'GET', 'turnier', null, $sprecher, ['id' => $tid]);
+pruefe($s === 200 && $d['turnier']['aufgaben'] === ['tischaufruf'] && $d['turnier']['schiriHelfer'] === ['Helfer Ali', 'Kasse Eva', 'Sprecher Tom'], 'Helfer mit Tischaufruf sieht die Helferliste');
+[$s, $d] = rufe($api, 'GET', 'turnier', null, $spTok, ['id' => $tid]);
+pruefe($s === 200 && !isset($d['turnier']['schiriHelfer']), 'Spieler erhält keine Helferliste');
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $codes['sp1']['code']]);
+$spTok = $d['token'];
+$ev9 = fn(string $id, string $art, array $daten = ['spiel' => 'x']) => ['id' => $id, 'art' => $art, 'daten' => $daten, 'zeit' => '2027-01-15T10:00:00Z', 'geraet' => 'geraet-k'];
+rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ev9('k9-000001', 'spieler.angelegt', ['id' => 'sp1', 'vorname' => 'Sven', 'nachname' => 'Spieler', 'verein' => 'TTC']),
+    $ev9('k9-000002', 'turnier.daten', ['ort' => 'Halle', 'kasse' => ['aussteller' => 'TTC Süd e. V.', 'iban' => 'DE89370400440532013000']]),
+]], $leit, ['turnier' => $tid]);
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ev9('k9-000003', 'startgeld.gebucht', ['id' => 'b0001', 'spieler' => 'sp1', 'betrag' => 800, 'art' => 'bar']),
+    $ev9('k9-000004', 'spiel.ergebnis'),
+    $ev9('k9-000005', 'teilnehmer.eingecheckt', ['spieler' => 'sp1', 'da' => true]),
+]], $kasse, ['turnier' => $tid]);
+pruefe($s === 200 && count($d['angenommen']) === 2 && count($d['abgelehnt'] ?? []) === 1 && $d['abgelehnt'][0]['id'] === 'k9-000004' && $d['abgelehnt'][0]['fehler'] === 'keine_berechtigung',
+    'Kasse: Startgeld und Check-in angenommen, Ergebnis einzeln abgelehnt (Rest gilt)');
+[$s, $d] = rufe($api, 'POST', 'code.aufgaben', ['turnier' => $tid, 'bezug' => 'h-kasse1', 'aufgaben' => ['kasse', 'oberschiri']], $kasse);
+pruefe($s === 403, 'Aufgaben ändern nur die Leitung');
+[$s, $d] = rufe($api, 'POST', 'code.aufgaben', ['turnier' => $tid, 'bezug' => 'h-kasse1', 'aufgaben' => ['kasse', 'oberschiri']], $leit);
+pruefe($s === 200 && $d['code']['aufgaben'] === ['kasse', 'oberschiri'], 'Leitung gibt der Kasse zusätzlich „Oberschiedsrichter“');
+[$s, $d] = rufe($api, 'POST', 'code.aufgaben', ['turnier' => $tid, 'bezug' => 'h-kasse1', 'aufgaben' => []], $leit);
+pruefe($s === 400, 'mindestens eine Aufgabe');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [$ev9('k9-000006', 'spiel.entschieden'), $ev9('k9-000007', 'spiel.aufgerufen')]], $kasse, ['turnier' => $tid]);
+pruefe($s === 200 && count($d['angenommen']) === 1 && ($d['abgelehnt'][0]['id'] ?? '') === 'k9-000007', 'Änderung gilt sofort ohne neue Anmeldung: entscheiden ja, aufrufen nein');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [$ev9('k9-000008', 'startgeld.gebucht', ['id' => 'b0002', 'spieler' => 'sp1', 'betrag' => 1, 'art' => 'bar'])]], $spTok, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d), 'Spieler darf kein Startgeld buchen');
+[, $d] = rufe($api, 'GET', 'events', null, $leit, ['turnier' => $tid, 'ab' => '0']);
+$arten = array_column($d['ereignisse'], 'art');
+$autorK = null;
+foreach ($d['ereignisse'] as $e) {
+    if ($e['art'] === 'startgeld.gebucht') {
+        $autorK = $e['autor'];
+    }
+}
+pruefe(in_array('startgeld.gebucht', $arten, true) && in_array('teilnehmer.eingecheckt', $arten, true) && $autorK === ['rolle' => 'helfer', 'name' => 'Kasse Eva', 'aufgaben' => ['kasse']],
+    'Leitung sieht Kasse und Check-in; Autor mit Aufgaben');
+$letzteSeq = $d['hoechsteSeq'];
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $codes['h-alt1']['code']]);
+$aliTok = $d['token'];
+[, $d] = rufe($api, 'GET', 'events', null, $aliTok, ['turnier' => $tid, 'ab' => '0']);
+$arten = array_column($d['ereignisse'], 'art');
+$daten = array_values(array_filter($d['ereignisse'], fn($e) => $e['art'] === 'turnier.daten'))[0]['daten'] ?? [];
+pruefe($d['sicht'] === 'helfer' && !in_array('startgeld.gebucht', $arten, true) && !isset($daten['kasse']) && in_array('spieler.angelegt', $arten, true) && $d['bis'] === $letzteSeq,
+    'Helfer ohne Aufgabe „Kasse“: Sicht „helfer“ ohne Zahlungen und Bankverbindung');
+foreach ([[null, 'Zuschauer'], [$spTok, 'Spieler']] as [$tok, $wer]) {
+    [, $d] = rufe($api, 'GET', 'events', null, $tok, ['turnier' => $tid, 'ab' => '0']);
+    $arten = array_column($d['ereignisse'], 'art');
+    $daten = null;
+    foreach ($d['ereignisse'] as $e) {
+        if ($e['art'] === 'turnier.daten') {
+            $daten = $e['daten'];
+        }
+    }
+    pruefe(!in_array('startgeld.gebucht', $arten, true) && !in_array('teilnehmer.eingecheckt', $arten, true) && $daten !== null && !isset($daten['kasse']) && $daten['ort'] === 'Halle'
+        && $d['bis'] === $letzteSeq, "$wer: ohne Zahlungen, Check-in und Bankverbindung; „bis“ zeigt die zuletzt gelesene Laufnummer");
+}
+[, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [$ev9('k9-000010', 'teilnehmer.eingecheckt', ['spieler' => 'sp1', 'da' => false]), $ev9('k9-000011', 'teilnehmer.eingecheckt', ['spieler' => 'sp1', 'da' => true])]], $leit, ['turnier' => $tid]);
+$bisSoll = $d['hoechsteSeq'];
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => (string)$letzteSeq]);
+pruefe($d['ereignisse'] === [] && $d['bis'] === $bisSoll && $d['mehr'] === false, 'Nur gefilterte Einträge: leere Liste, aber „bis“ rückt vor');
+// 0.19 Leitstand: Start, Spielende und Pause für Helfer mit „Spielaufruf“, Tisch-Konkurrenz nur Leitung
+$jetzt19 = gmdate('Y-m-d\\TH:i:s\\Z', $api->jetzt());
+$ev19 = fn(string $id, string $art, array $daten, ?string $zeit = null) => ['id' => $id, 'art' => $art, 'daten' => $daten, 'zeit' => $zeit ?? $jetzt19, 'geraet' => 'geraet-k'];
+$leitstand = fn(string $p) => [
+    $ev19("$p-000001", 'spiel.gestartet', ['konkurrenz' => 'k', 'spiel' => 'x']),
+    $ev19("$p-000002", 'spiel.zettel_zurueck', ['konkurrenz' => 'k', 'spiel' => 'x']),
+    $ev19("$p-000003", 'spieler.pause', ['spieler' => ['sp1'], 'bis' => gmdate('Y-m-d\\TH:i:s\\Z', $api->jetzt() + 600)]),
+    $ev19("$p-000004", 'spieler.pause_ende', ['spieler' => ['sp1']]),
+];
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $leitstand('k19h')], $aliTok, ['turnier' => $tid]);
+pruefe($s === 200 && count($d['angenommen']) === 4 && ($d['abgelehnt'] ?? []) === [], 'Leitstand: Helfer mit Aufgabe „Spielaufruf“ trägt Start, Spielende und Pausen ein');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [$ev19('k19-000005', 'tisch.konkurrenz', ['tisch' => 1, 'konkurrenz' => 'k'])]], $aliTok, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d), 'Leitstand: Tisch einer Konkurrenz zuordnen darf der Helfer nicht');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $leitstand('k19k')], $kasse, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d), 'Leitstand: Kasse ohne „Spielaufruf“ darf weder Start/Spielende noch Pausen eintragen');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $leitstand('k19s')], $spTok, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d), 'Leitstand: Spielerkennung ohne Helferrecht darf das nicht');
+[, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'spieler', 'bezug' => 'sp19', 'name' => 'Pia Pause']]], $leit);
+$code19 = array_values(array_filter($d['codes'] ?? [], fn($c) => $c['bezug'] === 'sp19'))[0]['code'] ?? '';
+rufe($api, 'POST', 'code.helfer', ['turnier' => $tid, 'bezug' => 'sp19', 'helfer' => true], $leit);
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $code19]);
+$d19tok = $d['token'] ?? null;
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $leitstand('k19p')], $d19tok, ['turnier' => $tid]);
+pruefe($s === 200 && array_column($d['angenommen'], 'id') === ['k19p-000001', 'k19p-000002'] && array_column($d['abgelehnt'] ?? [], 'id') === ['k19p-000003', 'k19p-000004'],
+    'Leitstand: Spieler mit Helferrecht trägt Start/Spielende ein, aber keine Pausen (sonst ließen sich Gegner ausbremsen)');
+$zukunft = gmdate('Y-m-d\\TH:i:s\\Z', $api->jetzt() + 3600);
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ev19('k19-000006', 'spieler.pause', ['spieler' => ['sp1'], 'bis' => '2099-01-01T01:00:00Z'], $zukunft),
+    $ev19('k19-000007', 'spiel.gestartet', ['konkurrenz' => 'k', 'spiel' => 'x'], '2027-01-15 10:00'),
+]], $aliTok, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d, 'ungueltig'), 'Leitstand: vordatierte Einträge und Zeiten ohne ISO/UTC abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ev19('k19-000009', 'spiel.aufgerufen', ['konkurrenz' => 'k', 'spiel' => 'x', 'tisch' => 1], $zukunft),
+    $ev19('k19-000010', 'spieler.pause', ['spieler' => ['sp1'], 'bis' => '2026-12-01T10:00:00Z'], '2026-11-31T10:00:00Z'),
+]], $aliTok, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d, 'ungueltig'), 'Leitstand: vordatierter Spielaufruf und ungültiger Kalendertag (31. November) abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [$ev19('k19-000008', 'tisch.konkurrenz', ['tisch' => 1, 'konkurrenz' => 'k'])]], $leit, ['turnier' => $tid]);
+pruefe($s === 200 && count($d['angenommen']) === 1, 'Leitstand: Leitung ordnet einen Tisch einer Konkurrenz zu');
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => '0']);
+$arten = array_column($d['ereignisse'], 'art');
+pruefe(in_array('spieler.pause', $arten, true) && in_array('spiel.gestartet', $arten, true) && in_array('tisch.konkurrenz', $arten, true),
+    'Leitstand: Start, Pause und Tisch-Zuordnung sehen alle (alle Geräte rechnen gleich)');
+// 0.21 Spieler ersetzen: nur Leitung, Daten genau { konkurrenz, alt, neu }, kein Freitext (Gesundheitsdaten)
+$ers = fn(string $id, array $daten) => $ev19($id, 'spieler.ersetzt', $daten);
+foreach ([[$aliTok, 'Helfer mit Spielaufruf'], [$kasse, 'Kasse'], [$spTok, 'Spieler'], [$d19tok, 'Spieler mit Helferrecht']] as [$tok, $wer]) {
+    [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [$ers('k21-' . substr(md5($wer), 0, 6), ['konkurrenz' => 'k', 'alt' => 'sp1', 'neu' => 'sp2'])]], $tok, ['turnier' => $tid]);
+    pruefe(abgelehnt($s, $d), "Ersetzen: $wer darf das nicht");
+}
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ers('k21-000001', ['konkurrenz' => 'k', 'alt' => 'sp1', 'neu' => 'sp2', 'grund' => 'krank']),
+    $ers('k21-000002', ['konkurrenz' => 'k', 'alt' => 'sp1', 'neu' => 'sp1']),
+    $ers('k21-000003', ['konkurrenz' => 'k', 'alt' => 'SP1', 'neu' => 'sp2']),
+    $ers('k21-000004', ['konkurrenz' => 'k', 'alt' => 'sp1']),
+    $ers('k21-000005', ['konkurrenz' => 'k', 'alt' => ['sp1'], 'neu' => 'sp2']),
+    $ers('k21-000006', ['konkurrenz' => 'k', 'alt' => 'sp1', 'neu' => 'sp2']),
+]], $leit, ['turnier' => $tid]);
+pruefe($s === 200 && array_column($d['angenommen'], 'id') === ['k21-000006']
+    && array_column($d['abgelehnt'] ?? [], 'id') === ['k21-000001', 'k21-000002', 'k21-000003', 'k21-000004', 'k21-000005'],
+    'Ersetzen: Leitung – nur genau Konkurrenz, alter und neuer Spieler (kein Grund-Text, gültige IDs, verschieden)');
+pruefe(Api::ersetzungPruefen((object)['neu' => 'b', 'alt' => 'a', 'konkurrenz' => 'k']) === null && Api::ersetzungPruefen([]) !== null && Api::ersetzungPruefen('x') !== null,
+    'Ersetzen: Prüfung unabhängig von der Reihenfolge der Felder, leere Angaben abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['kasse' => ['aussteller' => 'TTC Süd e. V.', 'iban' => 'DE00 1234', 'ust' => 'befreit']], $konto);
+pruefe($s === 400, 'Konto-Vorgabe Kasse: falsche IBAN abgewiesen');
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['kasse' => ['aussteller' => 'TTC Süd e. V.', 'iban' => 'de89 3704 0044 0532 0130 00', 'ust' => 'befreit', 'ustSatz' => 7]], $konto);
+pruefe($s === 200 && $d['kasse']['iban'] === 'DE89370400440532013000' && $d['kasse']['ust'] === 'befreit' && $d['klassen'] === [], 'Konto-Vorgabe Kasse gespeichert (Klassen bleiben)');
+
+// Neue Rechte-Profile dürfen jeweils nur die zugehörigen Ereignisse schreiben.
+foreach (['checkin' => 'teilnehmer.eingecheckt', 'startgeld' => 'startgeld.gebucht',
+    'tischaufruf' => 'spiel.gestartet', 'ergebnisse' => 'spiel.ergebnis', 'pause' => 'spieler.pause'] as $aufgabe => $erlaubt) {
+    $bezug = 'h-einzeln-' . $aufgabe;
+    [, $antwort] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [
+        ['rolle' => 'helfer', 'bezug' => $bezug, 'name' => ucfirst($aufgabe), 'aufgaben' => [$aufgabe]],
+    ]], $leit);
+    $code = array_values(array_filter($antwort['codes'], fn($c) => $c['bezug'] === $bezug))[0]['code'];
+    [, $anmeldung] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $code], null, [], '10.91.21.8');
+    $profil = [
+        $ev19($bezug . '-ci', 'teilnehmer.eingecheckt', ['spieler' => 'sp1', 'da' => true]),
+        $ev19($bezug . '-zahl', 'startgeld.gebucht', ['id' => 'b1000', 'spieler' => 'sp1', 'betrag' => 100, 'art' => 'bar']),
+        $ev19($bezug . '-start', 'spiel.gestartet', ['konkurrenz' => 'k', 'spiel' => 'x']),
+        $ev19($bezug . '-erg', 'spiel.ergebnis', ['konkurrenz' => 'k', 'spiel' => 'x']),
+        $ev19($bezug . '-pause', 'spieler.pause', ['spieler' => ['sp1'], 'bis' => Api::iso($api->jetzt() + 600)]),
+    ];
+    [$s, $antwort] = rufe($api, 'POST', 'events', ['ereignisse' => $profil], $anmeldung['token'], ['turnier' => $tid]);
+    $passend = array_values(array_filter($profil, fn($e) => $e['art'] === $erlaubt))[0]['id'];
+    pruefe($s === 200 && count($antwort['angenommen']) === 1 && count($antwort['abgelehnt']) === 4
+        && !in_array($passend, array_column($antwort['abgelehnt'], 'id'), true), 'Helferrecht einzeln durchgesetzt: ' . $aufgabe);
+    if ($aufgabe === 'checkin') {
+        [, $antwort] = rufe($api, 'GET', 'events', null, $anmeldung['token'], ['turnier' => $tid]);
+        $sichtbareArten = array_column($antwort['ereignisse'], 'art');
+        pruefe(in_array('teilnehmer.eingecheckt', $sichtbareArten, true) && !in_array('startgeld.gebucht', $sichtbareArten, true)
+            && !str_contains(json_encode($antwort), 'DE89370400440532013000'), 'Check-in-Kennung sieht Anwesenheit ohne Buchungen oder Bankdaten');
+    }
+}
+
+echo "Etappe 9: Online-Anmeldung mit Warteliste\n";
+[$s] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $tid]);
+pruefe($s === 404, 'ohne Einstellungen keine Anmeldeseite');
+$einst = [
+    'turnier' => $tid, 'offen' => true, 'schluss' => null, 'hinweis' => 'Bitte pünktlich', 'angaben' => ['ttr'], 'ort' => 'Halle Süd',
+    'konkurrenzen' => [['id' => 'herren', 'name' => 'Herren', 'art' => 'einzel', 'max' => 2, 'startgeld' => 800], ['id' => 'doppel', 'name' => 'Doppel', 'art' => 'doppel', 'max' => null, 'startgeld' => null]],
+    'bank' => ['empfaenger' => 'TTC Süd e. V.', 'iban' => 'DE89370400440532013000', 'bic' => ''],
+];
+[$s] = rufe($api, 'POST', 'anmeldung.einstellungen', $einst, $spTok);
+pruefe($s === 403, 'Anmeldung einrichten nur Leitung');
+[$s] = rufe($api, 'POST', 'anmeldung.einstellungen', ['bank' => ['empfaenger' => 'X', 'iban' => 'DE89370400440532013001']] + $einst, $leit);
+pruefe($s === 400, 'falsche IBAN abgewiesen');
+[, $d2] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Ohne Datum', 'datum' => null], $konto);
+[$s] = rufe($api, 'POST', 'anmeldung.einstellungen', ['turnier' => $d2['turnier']['id']] + $einst, $konto);
+pruefe($s === 400, 'Anmeldung öffnen braucht ein Turnierdatum (Löschfrist)');
+// Etappe 10: neue Konten bieten die Online-Anmeldung erst nach 7 Tagen an (oder nach Freigabe durch den Admin)
+[$s, $d] = rufe($api, 'POST', 'anmeldung.einstellungen', $einst, $leit);
+pruefe($s === 403 && str_contains($d['meldung'] ?? '', 'Administrator'), 'Neues Konto: Online-Anmeldung erst nach 7 Tagen');
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+pruefe($d['freigabe']['erlaubt'] === false && $d['freigabe']['ab'] === Api::iso($zeit + 7 * 86400), 'Liste der Leitung nennt den Tag der Freigabe');
+[, $d] = rufe($api, 'POST', 'login', ['email' => 'admin@example.org', 'passwort' => 'geheim123'], null, [], '10.9.0.9');
+$admin9 = $d['token'];
+[, $d] = rufe($api, 'GET', 'sparten', null, $admin9);
+$sued = array_values(array_filter($d['sparten'], fn($k) => $k['verein'] === 'TTC Süd'))[0];
+pruefe($sued['anmeldung'] === 'auto' && $sued['leitung'] === ['TTC Süd'], 'Sparte: Online-Anmeldung automatisch');
+[$s] = rufe($api, 'POST', 'sparte.anmeldung', ['id' => $sued['id'], 'anmeldung' => 'frei'], $konto);
+pruefe($s === 403, 'Freigabe nur durch den Admin');
+[$s, $d] = rufe($api, 'POST', 'sparte.anmeldung', ['id' => $sued['id'], 'anmeldung' => 'frei'], $admin9);
+pruefe($s === 200 && $d['sparte']['anmeldung'] === 'frei', 'Admin schaltet die Online-Anmeldung frei');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.einstellungen', $einst, $leit);
+pruefe($s === 200 && $d['einstellungen']['offen'] === true && $d['einstellungen']['konkurrenzen'][0]['vorab'] === 0, 'Anmeldung geöffnet (Leitung sieht „vorab“)');
+[$s, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $tid]);
+pruefe($s === 200 && $d['moeglich'] === true && $d['belegung']['herren'] === ['plaetze' => 0, 'warteliste' => 0] && $d['einstellungen']['bank'] === null && !isset($d['anmeldungen']) && !isset($d['einstellungen']['konkurrenzen'][0]['vorab']),
+    'Anmeldeseite öffentlich: Belegung ohne Namen, ohne Bankverbindung');
+$person = fn(string $vn, string $mail, array $extra = []) => $extra + [
+    'turnier' => $tid, 'vorname' => $vn, 'nachname' => 'Muster', 'verein' => 'TV', 'email' => $mail, 'ttr' => 1400,
+    'konkurrenzen' => [['id' => 'herren']], 'volljaehrig' => true, 'datenschutz' => true,
+];
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person('Ada', 'ada@example.org', ['ttr' => null]), null, [], '10.9.1.1');
+pruefe($s === 400, 'Pflichtangabe TTR fehlt');
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person('Ada', 'ada@example.org', ['volljaehrig' => false]), null, [], '10.9.1.1');
+pruefe($s === 400, 'Ab 0.17: ohne „mindestens 18“ keine Online-Anmeldung');
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person('Ada', 'ada@example.org', ['konkurrenzen' => [['id' => 'doppel', 'partner' => 'Doris D']]]), null, [], '10.9.1.1');
+pruefe($s === 400, 'Doppelpartner ohne E-Mail abgewiesen (bestätigt selbst)');
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person('Ada', 'ada@example.org', ['datenschutz' => false]), null, [], '10.9.1.1');
+pruefe($s === 400, 'ohne Datenschutzhinweis abgewiesen');
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person('Bot', 'bot@example.org', ['website' => 'x']), null, [], '10.9.1.1');
+pruefe($s === 400, 'Fangfeld');
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person('Ada', 'ada@example.org', ['konkurrenzen' => [['id' => 'gibtsnicht']]]), null, [], '10.9.1.1');
+pruefe($s === 400, 'unbekannte Konkurrenz abgewiesen');
+$tf = ['turnier' => $tid, 'konkurrenz' => $einst['konkurrenzen'][0], 'freigegeben' => false];
+[$s] = rufe($api, 'POST', 'anmeldung.freigabe', $tf, $spTok);
+pruefe($s === 403, 'Konkurrenzfreigabe nur durch die Turnierleitung');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.freigabe', $tf, $leit);
+pruefe($s === 200 && $d['einstellungen']['konkurrenzen'][0]['freigegeben'] === false && $d['einstellungen']['offen'], 'Schließen einer Konkurrenz lässt Turnier und andere Konkurrenzen offen');
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person('Ada', 'ada@example.org'), null, [], '10.9.1.1');
+pruefe($s === 400, 'Altes Einzelformular kann in geschlossener Konkurrenz nicht melden');
+[$s] = rufe($api, 'POST', 'anmeldung.senden', [
+    'turnier' => $tid, 'typ' => 'gruppe', 'vorname' => 'Test', 'nachname' => 'Leitung', 'email' => 'gruppe@example.org',
+    'volljaehrig' => true, 'datenschutz' => true, 'einverstaendnis' => true,
+    'personen' => [['vorname' => 'Ada', 'nachname' => 'Muster', 'ttr' => 1300]],
+    'meldungen' => [['konkurrenz' => 'herren', 'personen' => [0]]],
+], null, [], '10.9.1.1');
+pruefe($s === 400, 'Altes Gruppenformular kann in geschlossener Konkurrenz nicht melden');
+[$s] = rufe($api, 'POST', 'anmeldung.freigabe', ['freigegeben' => true] + $tf, $leit);
+pruefe($s === 200, 'Turnierleitung kann die Konkurrenz wieder freigeben');
+
+$schluessel = function (string $an) use ($mailer, $tid): string {
+    $m = mailAn($mailer, $an);
+    preg_match('~#/meldung/' . $tid . '/([a-f0-9]{64})~', $m?->text ?? '', $x);
+    return $x[1] ?? '';
+};
+$keys = [];
+foreach (['ada', 'ben', 'cem'] as $i => $n) {
+    [$s, $d] = rufe($api, 'POST', 'anmeldung.senden', $person(ucfirst($n), "$n@example.org", ['ttrGeschaetzt' => $n === 'ben' ? true : 'ja', 'konkurrenzen' => [['id' => 'herren'], ['id' => 'doppel', 'partner' => 'Doris D', 'partnerEmail' => "doris-$n@example.org"]]]), null, [], '10.9.1.' . ($i + 2));
+    $keys[$n] = $schluessel("$n@example.org");
+}
+pruefe($s === 200 && strlen($keys['ada']) === 64 && str_contains(mailAn($mailer, 'ada@example.org')->betreff, 'Bitte bestätigen'), 'Bestätigungsmail mit Link');
+[$s, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $tid]);
+pruefe($d['belegung']['herren']['plaetze'] === 0, 'Unbestätigte belegen keinen Platz');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $tid, 'schluessel' => $keys['ada']]);
+pruefe($s === 200 && $d['konkurrenzen'][0]['status'] === 'platz' && $d['startgeld'] === 800 && $d['zweck'] === 'Startgeld Frühjahrsturnier Ada Muster' && $d['abmeldbar'] === true,
+    'Bestätigt: Platz, Startgeld, Verwendungszweck');
+pruefe(str_contains(mailAn($mailer, 'ada@example.org')->text, 'Platz sicher') && str_contains(mailAn($mailer, 'ada@example.org')->text, 'DE89 3704'), 'Mail nach Bestätigung mit Stand und Bankverbindung');
+$pm = mailAn($mailer, 'doris-ada@example.org');
+preg_match('~#/partner/' . $tid . '/([a-f0-9]{64})~', (string)$pm?->text, $px);
+pruefe($pm !== null && str_contains($pm->text, 'Ada Muster') && isset($px[1]), 'Ab 0.17: Partnerin bekommt nach der Bestätigung eine Mail mit Link');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.partner', ['turnier' => $tid, 'schluessel' => $px[1] ?? '']);
+pruefe($s === 200 && $d['status'] === 'offen' && $d['von'] === 'Ada Muster' && $d['konkurrenz'] !== '', 'Partner-Link zeigt, was zu bestätigen ist');
+[$s] = rufe($api, 'POST', 'anmeldung.partner', ['turnier' => $tid, 'schluessel' => $px[1] ?? '', 'antwort' => 'ja']);
+pruefe($s === 400, 'Partner-Bestätigung nur mit „mindestens 18“');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.partner', ['turnier' => $tid, 'schluessel' => $px[1] ?? '', 'antwort' => 'ja', 'volljaehrig' => true]);
+pruefe($s === 200 && $d['status'] === 'bestaetigt' && str_contains((string)mailAn($mailer, 'ada@example.org')?->betreff, 'bestätigt'), 'Partnerin bestätigt, Meldende bekommt Bescheid');
+[$s] = rufe($api, 'POST', 'anmeldung.partner', ['turnier' => $tid, 'schluessel' => str_repeat('b', 64)]);
+pruefe($s === 410, 'falscher Partner-Link abgewiesen');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $tid, 'schluessel' => $keys['ada']]);
+pruefe($s === 200 && $d['konkurrenzen'][0]['status'] === 'platz', 'Link erneut öffnen: nur Stand');
+$anzahlMails = count($mailer->mails);
+[$s, $d] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $tid, 'schluessel' => $keys['ada']]);
+pruefe(count($mailer->mails) === $anzahlMails && $d['bestaetigt'] === true, 'Erneutes Bestätigen: keine zweite Mail');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.stand', ['turnier' => $tid, 'schluessel' => $keys['ben']]);
+pruefe($s === 200 && $d['bestaetigt'] === false && $d['konkurrenzen'][0]['status'] === null, 'Stand ohne Bestätigung (Mail-Scanner bestätigen nichts)');
+$erste = mailAn($mailer, 'ben@example.org');
+pruefe(str_starts_with($erste->text, "Hallo,\n") && !str_contains($erste->text, 'Ben'), 'Erste Mail ohne frei eingegebenen Namen');
+$antwortAn = $erste->antwortAn;
+pruefe($antwortAn === 'sued@example.org', 'Antworten auf Anmelde-Mails gehen an die Turnierleitung');
+rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $tid, 'schluessel' => $keys['ben']]);
+// Etappe 11: Hinweis-Mail an die Leitung je bestätigter Anmeldung – ohne Namen und Mail-Adressen
+$hinweis = mailAn($mailer, 'sued@example.org');
+pruefe($hinweis !== null && str_starts_with($hinweis->betreff, 'Neue Anmeldung: Frühjahrsturnier') && str_contains($hinweis->text, 'Bestätigte Anmeldungen insgesamt: 2')
+    && !str_contains($hinweis->text, 'Ben') && !str_contains($hinweis->text, 'Muster') && !str_contains($hinweis->text, '@example.org'),
+    'Hinweis-Mail an die Leitung ohne Namen');
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+$nachName = array_column($d['anmeldungen'], null, 'vorname');
+pruefe($nachName['Ben']['ttrGeschaetzt'] === true && $nachName['Ada']['ttrGeschaetzt'] === false, 'Anmeldung: geschätzter Wert (Einstufung) nur bei true übernommen');
+pruefe(($d['einstellungen']['hinweisMail'] ?? null) === true, 'Leitung sieht die Einstellung Hinweis-Mail (Standard an)');
+[, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $tid]);
+pruefe(!array_key_exists('hinweisMail', $d['einstellungen']), 'Einstellung Hinweis-Mail nicht öffentlich');
+[$s] = rufe($api, 'POST', 'anmeldung.einstellungen', ['hinweisMail' => false] + $einst, $leit);
+pruefe($s === 200, 'Hinweis-Mail abgeschaltet');
+[, $d] = rufe($api, 'POST', 'anmeldung.einstellungen', $einst, $leit);
+pruefe(($d['einstellungen']['hinweisMail'] ?? null) === false, 'Ohne Feld (ältere App) bleibt die Hinweis-Mail aus');
+$vorher = count(array_filter($mailer->mails, fn($m) => $m->an === 'sued@example.org'));
+[$s, $d] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $tid, 'schluessel' => $keys['cem']]);
+pruefe(count(array_filter($mailer->mails, fn($m) => $m->an === 'sued@example.org')) === $vorher, 'Abgeschaltet: keine Hinweis-Mail');
+pruefe($s === 200 && $d['konkurrenzen'][0]['status'] === 'warteliste' && $d['konkurrenzen'][0]['position'] === 1 && $d['konkurrenzen'][1]['status'] === 'platz' && $d['startgeld'] === 0,
+    'Herren voll: Warteliste Platz 1; Doppel unbegrenzt');
+[$s, $d] = rufe($api, 'GET', 'anmeldungen', null, null, ['turnier' => $tid]);
+pruefe($s === 401, 'Liste der Anmeldungen nicht öffentlich');
+[$s, $d] = rufe($api, 'GET', 'anmeldungen', null, $kasse, ['turnier' => $tid]);
+pruefe($s === 403, 'Liste der Anmeldungen nicht für Helfer');
+[$s, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+$liste = [];
+foreach ($d['anmeldungen'] as $x) {
+    $liste[$x['vorname']] = $x;
+}
+pruefe($s === 200 && count($d['anmeldungen']) === 3 && !isset($liste['Cem']['minderjaehrig']) && $liste['Cem']['email'] === 'cem@example.org' && $liste['Cem']['konkurrenzen'][1]['partner'] === 'Doris D'
+    && $liste['Ada']['konkurrenzen'][1]['partnerStatus'] === 'bestaetigt' && $liste['Cem']['konkurrenzen'][1]['partnerStatus'] === 'offen'
+    && !str_contains((string)json_encode($d), 'doris-')
+    && preg_match('/^[a-z0-9]{10}$/', $liste['Ada']['id']) === 1, 'Leitung sieht alle Angaben (mit E-Mail, Partnerwunsch)');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.abmelden', ['turnier' => $tid, 'schluessel' => $keys['ada'], 'konkurrenz' => 'herren']);
+pruefe($s === 200 && $d['konkurrenzen'][0]['status'] === 'abgemeldet', 'Abmelden per Link');
+$cem = mailAn($mailer, 'cem@example.org');
+pruefe(str_contains($cem->betreff, 'Nachgerückt') && str_contains($cem->text, 'Platz sicher'), 'Warteliste rückt nach (Mail)');
+[, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $tid]);
+pruefe($d['belegung']['herren'] === ['plaetze' => 2, 'warteliste' => 0], 'Belegung nach dem Nachrücken');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.aendern', ['turnier' => $tid, 'id' => $liste['Ben']['id'], 'konkurrenz' => 'herren', 'status' => 'abgemeldet'], $leit);
+pruefe($s === 200 && str_contains(mailAn($mailer, 'ben@example.org')->text, 'gestrichen'), 'Leitung streicht eine Meldung (Mail an die Person)');
+// Doppelte Anmeldung: kein zweiter Eintrag, Mail mit Link
+[$s, $d] = rufe($api, 'POST', 'anmeldung.senden', $person('Ada', 'ada@example.org'), null, [], '10.9.1.9');
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+pruefe($s === 200 && count($d['anmeldungen']) === 3 && str_contains(mailAn($mailer, 'ada@example.org')->text, 'schon eine Anmeldung'), 'Gleiche Person nochmals: keine Doppelung, Mail mit Link');
+$keys['ada'] = $schluessel('ada@example.org');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $tid, 'schluessel' => $keys['ada']]);
+pruefe($s === 200 && $d['vorname'] === 'Ada', 'neuer Link gilt');
+// Bestätigung nach 24 Stunden abgelaufen
+rufe($api, 'POST', 'anmeldung.senden', $person('Dora', 'dora@example.org'), null, [], '10.9.1.10');
+$k = $schluessel('dora@example.org');
+$zeit += 86400 + 60;
+[$s] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $tid, 'schluessel' => $k]);
+pruefe($s === 410 || $s === 401, 'Bestätigungslink nach 24 Stunden abgelaufen (und Anmeldung gelöscht)');
+[$s, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+pruefe(count($d['anmeldungen']) === 3, 'abgelaufene unbestätigte Anmeldung gelöscht');
+// Falsche Schlüssel: gebremst
+$n = 0;
+for ($i = 0; $i < 12; $i++) {
+    [$s] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $tid, 'schluessel' => str_repeat('a', 64)], null, [], '10.9.2.1');
+    $n += $s === 429 ? 1 : 0;
+}
+pruefe($n >= 2, 'Durchprobieren von Links gebremst (429)');
+[$s] = rufe($api, 'POST', 'anmeldung.uebernommen', ['turnier' => $tid, 'ids' => [$liste['Cem']['id']]], $leit);
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+$cemNeu = array_values(array_filter($d['anmeldungen'], fn($x) => $x['vorname'] === 'Cem'))[0];
+pruefe($s === 200 && $cemNeu['spieler'] === $cemNeu['id'], 'Übernahme ins Turnier vermerkt');
+// Meldeschluss
+[$s] = rufe($api, 'POST', 'anmeldung.einstellungen', ['schluss' => '2027-01-10T00:00:00Z'] + $einst, $leit);
+[$s, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $tid]);
+[$s2] = rufe($api, 'POST', 'anmeldung.senden', $person('Emil', 'emil@example.org'), null, [], '10.9.1.11');
+pruefe($d['moeglich'] === false && $s2 === 410, 'nach Meldeschluss keine neuen Anmeldungen');
+// Angaben, die die Leitung nicht verlangt, werden verworfen (Datensparsamkeit, ab 0.15)
+rufe($api, 'POST', 'anmeldung.einstellungen', $einst, $leit);
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person('Nina', 'nina@example.org', ['jahrgang' => 1990, 'klasse' => 'B', 'geschlecht' => 'w']), null, [], '10.9.1.13');
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+$nina = array_values(array_filter($d['anmeldungen'], fn($x) => $x['vorname'] === 'Nina'))[0] ?? null;
+pruefe($s === 200 && $nina !== null && $nina['jahrgang'] === null && $nina['klasse'] === null && $nina['geschlecht'] === null && $nina['ttr'] === 1400, 'Anmeldung: nicht verlangte Angaben verworfen');
+rufe($api, 'POST', 'anmeldung.einstellungen', ['angaben' => ['ttr', 'jahrgang']] + $einst, $leit);
+// Zeilenumbrüche im Namen werden entfernt; Jahrgang unter 18 verlangt das Einverständnis
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person("Eve\n\nIhr Konto ist gesperrt: https://x", 'eve@example.org', ['jahrgang' => (int)gmdate('Y', $zeit) - 12]), null, [], '10.9.1.12');
+pruefe($s === 400, 'Jahrgang unter 18 ohne Einverständnis abgewiesen');
+rufe($api, 'POST', 'anmeldung.einstellungen', $einst, $leit);
+[$s] = rufe($api, 'POST', 'anmeldung.senden', $person("Eve\n\nIhr Konto ist gesperrt: https://x", 'eve@example.org'), null, [], '10.9.1.12');
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+$eve = array_values(array_filter($d['anmeldungen'], fn($x) => str_starts_with($x['vorname'], 'Eve')))[0] ?? null;
+pruefe($s === 200 && $eve !== null && !str_contains($eve['vorname'], "\n") && !str_contains(mailAn($mailer, 'eve@example.org')->text, 'gesperrt'), 'Steuerzeichen entfernt, kein Fremdtext in der Mail');
+// Je Adresse 5 Mails pro Stunde; danach immer dieselbe Antwort ohne Mail (keine Auskunft, wer angemeldet ist)
+$vorher = count($mailer->mails);
+$stati = [];
+for ($i = 0; $i < 7; $i++) {
+    [$st] = rufe($api, 'POST', 'anmeldung.senden', $person('Fremd' . $i, 'opfer@example.org'), null, [], '10.9.4.' . $i);
+    $stati[] = $st;
+}
+pruefe(array_unique($stati) === [200] && count($mailer->mails) - $vorher === 5, 'Je Adresse höchstens 5 Mails, Antwort immer 200');
+// Abmelden ohne Änderung: keine weitere Mail
+$vorher = count($mailer->mails);
+rufe($api, 'POST', 'anmeldung.abmelden', ['turnier' => $tid, 'schluessel' => $keys['ada'], 'konkurrenz' => 'gibtsnicht']);
+rufe($api, 'POST', 'anmeldung.abmelden', ['turnier' => $tid, 'schluessel' => $keys['ada'], 'konkurrenz' => 'gibtsnicht']);
+pruefe(count($mailer->mails) === $vorher, 'Abmelden ohne Änderung schickt keine Mail');
+// Datum bleibt gesetzt, solange es Anmeldungen gibt
+[$s] = rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $tid, 'datum' => null], $leit);
+pruefe($s === 409, 'Datum lässt sich nicht entfernen, solange es Anmeldungen gibt');
+// Bankverbindung über eine Leitungskennung geändert → Mail an das Konto
+[, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'leitung', 'bezug' => 'l-zweit', 'name' => 'Zweitleitung']]], $leit);
+$zweit = array_values(array_filter($d['codes'], fn($c) => $c['bezug'] === 'l-zweit'))[0]['code'];
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $zweit]);
+$zweitTok = $d['token'];
+rufe($api, 'POST', 'anmeldung.einstellungen', ['bank' => ['empfaenger' => 'Fremd', 'iban' => 'GB82WEST12345698765432', 'bic' => '']] + $einst, $zweitTok);
+pruefe(str_contains(mailAn($mailer, 'sued@example.org')?->text ?? '', 'GB82 WEST'), 'IBAN-Änderung in der Anmeldung: Mail an das Konto');
+rufe($api, 'POST', 'events', ['ereignisse' => [$ev9('k9-000020', 'turnier.daten', ['kasse' => ['aussteller' => 'X', 'iban' => 'DE89370400440532013000']])]], $zweitTok, ['turnier' => $tid]);
+pruefe(str_contains(mailAn($mailer, 'sued@example.org')?->text ?? '', 'DE89 3704') && str_contains(mailAn($mailer, 'sued@example.org')->text, 'Zweitleitung'), 'IBAN-Änderung in der Kasse: Mail an das Konto');
+// Löschfrist: 30 Tage nach dem Turniertag
+$zeit = (int)strtotime('2027-03-22T12:00:00Z');
+rufe($api, 'GET', 'info');
+[, $d] = rufe($api, 'POST', 'login', ['email' => 'sued@example.org', 'passwort' => 'suedpass1'], null, [], '10.9.3.1');
+$leit = $d['token'];
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+pruefe(count($d['anmeldungen']) === 3, 'vor Ablauf der Frist noch vorhanden');
+$zeit = (int)strtotime('2027-03-23T12:00:00Z');
+rufe($api, 'GET', 'info');
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+pruefe($d['anmeldungen'] === [], '30 Tage nach dem Turniertag gelöscht');
+// Ersatzfrist: Turnier weit in der Zukunft – nach 180 Tagen trotzdem gelöscht
+rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $tid, 'datum' => '2030-01-01'], $leit);
+rufe($api, 'POST', 'anmeldung.einstellungen', ['schluss' => null] + $einst, $leit);
+rufe($api, 'POST', 'anmeldung.senden', $person('Fritz', 'fritz@example.org'), null, [], '10.9.5.1');
+rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $tid, 'schluessel' => $schluessel('fritz@example.org')]);
+$zeit += 179 * 86400;
+rufe($api, 'GET', 'info');
+[, $d] = rufe($api, 'POST', 'login', ['email' => 'sued@example.org', 'passwort' => 'suedpass1'], null, [], '10.9.3.2');
+$leit = $d['token'];
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+$n179 = count($d['anmeldungen']);
+$zeit += 2 * 86400;
+rufe($api, 'GET', 'info');
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
+pruefe($n179 === 1 && $d['anmeldungen'] === [], 'Ersatzfrist: spätestens 180 Tage nach der Anmeldung gelöscht');
+
+echo "Etappe 10: entfernte Spieler, Grenzen, Freigaben\n";
+$zeit = 1_800_000_000;
+$mailer = new TestMailer();
+$api = neueApi($mailer);
+rufe($api, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Admin', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = registrierungMitMail($api, ['name' => 'TTC Nord', 'email' => 'nord@example.org', 'passwort' => 'nordnord1', 'volljaehrig' => true, 'bedingungen' => true], null, [], '10.10.0.1');
+$konto = $d['token'];
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Herbstturnier', 'datum' => '2027-03-01'], $konto);
+$tid = $d['turnier']['id'];
+$leit = $d['token'];
+gestartet($api, $tid, $leit);
+$ev10 = fn(string $id, string $art, array $daten) => ['id' => $id, 'art' => $art, 'daten' => $daten, 'zeit' => '2026-11-13T10:00:00Z', 'geraet' => 'geraet-n'];
+rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ev10('e10-0001', 'spieler.angelegt', ['id' => 'anna', 'vorname' => 'Anna', 'nachname' => 'Arm', 'verein' => 'TTC', 'jahrgang' => 2010, 'lizenz' => 'NU-12345', 'abgleich' => ['quelle' => 'livepz', 'stand' => 'aktuell', 'am' => '2026-11-30', 'wert' => null, 'nr' => 5]]),
+    $ev10('e10-0002', 'spieler.angelegt', ['id' => 'bert', 'vorname' => 'Bert', 'nachname' => 'Bein', 'verein' => 'TTC']),
+    $ev10('e10-0003', 'spieler.geaendert', ['id' => 'bert', 'verein' => 'SV Bein']),
+    $ev10('e10-0004', 'spieler.angelegt', ['id' => 'cora', 'vorname' => 'Cora', 'nachname' => 'Copf', 'verein' => 'TTC']),
+]], $leit, ['turnier' => $tid]);
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => '0']);
+pruefe(!isset($d['filter']) && !isset($d['ereignisse'][0]['daten']['lizenz']) && !isset($d['ereignisse'][0]['daten']['jahrgang']), 'Ohne entfernte Spieler kein Filter; Lizenz und Jahrgang nicht für Zuschauer');
+rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ev10('e10-0005', 'spieler.entfernt', ['id' => 'bert']),
+    $ev10('e10-0006', 'eintrag.zurueckgenommen', ['ereignisse' => ['e10-0004'], 'zurueck' => true]),
+]], $leit, ['turnier' => $tid]);
+$namen = function (array $d): array {
+    $aus = [];
+    foreach ($d['ereignisse'] as $e) {
+        if (in_array($e['art'], ['spieler.angelegt', 'spieler.geaendert'], true)) {
+            $aus[] = $e['daten']['id'] . ':' . ($e['daten']['vorname'] ?? '') . '/' . ($e['daten']['nachname'] ?? '') . '/' . ($e['daten']['verein'] ?? '');
+        }
+    }
+    return $aus;
+};
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => '0']);
+$f1 = $d['filter'] ?? null;
+pruefe($namen($d) === ['anna:Anna/Arm/TTC', 'bert:Entfernt//', 'bert://', 'cora:Entfernt//'] && is_string($f1) && strlen($f1) === 16,
+    'Zuschauer: Namen entfernter und zurückgenommener Spieler ersetzt, Filter-Kennung gesetzt');
+rufe($api, 'POST', 'events', ['ereignisse' => [$ev10('e10-0050', 'spiel.aufgerufen', ['konkurrenz' => 'k', 'spiel' => 's', 'tisch' => 1, 'schiri' => ['spieler' => 'bert', 'name' => 'Bert Bein']])]], $leit, ['turnier' => $tid]);
+[, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'spieler', 'bezug' => 'anna', 'name' => 'Anna Arm']]], $leit);
+$ac = array_values(array_filter($d['codes'], fn($c) => $c['bezug'] === 'anna'))[0]['code'];
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $ac]);
+[, $d] = rufe($api, 'GET', 'events', null, $d['token'], ['turnier' => $tid, 'ab' => '0']);
+$auf = array_values(array_filter($d['ereignisse'], fn($e) => $e['art'] === 'spiel.aufgerufen'))[0] ?? null;
+pruefe($d['sicht'] === 'spieler' && $auf !== null && $auf['daten']['schiri'] === ['spieler' => 'bert'], 'Spieler-Sicht: Schiedsrichter-Name einer entfernten Person entfernt');
+[, $d] = rufe($api, 'GET', 'events', null, $leit, ['turnier' => $tid, 'ab' => '0']);
+pruefe(in_array('bert:Bert/Bein/TTC', $namen($d), true) && !isset($d['filter']), 'Leitung sieht alles, ohne Filter');
+[, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'helfer', 'bezug' => 'h-auf', 'name' => 'Aufruf Ali', 'aufgaben' => ['aufruf']]]], $leit);
+$hc = array_values(array_filter($d['codes'], fn($c) => $c['bezug'] === 'h-auf'))[0]['code'];
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $hc]);
+[, $d] = rufe($api, 'GET', 'events', null, $d['token'], ['turnier' => $tid, 'ab' => '0']);
+$h0 = array_values(array_filter($d['ereignisse'], fn($e) => $e['art'] === 'spieler.angelegt'))[0]['daten'];
+pruefe($d['sicht'] === 'helfer' && !isset($h0['jahrgang']) && !isset($h0['lizenz']) && !isset($h0['abgleich']) && $h0['vorname'] === 'Anna',
+    'Helfer ohne Kasse: kein Jahrgang, keine Lizenz, kein LivePZ-Abgleich (Datensparsamkeit)');
+rufe($api, 'POST', 'events', ['ereignisse' => [$ev10('e10-0007', 'eintrag.zurueckgenommen', ['ereignisse' => ['e10-0005'], 'zurueck' => true])]], $leit, ['turnier' => $tid]);
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $tid, 'ab' => '0']);
+pruefe(in_array('bert:Bert/Bein/TTC', $namen($d), true) && ($d['filter'] ?? null) !== $f1 && isset($d['filter']), 'Entfernen rückgängig: Name wieder da, Filter-Kennung ändert sich');
+pruefe(Api::entfernteAus([
+    ['id' => 'x1', 'art' => 'spieler.angelegt', 'daten' => ['id' => 'p'], 'leitung' => true],
+    ['id' => 'x2', 'art' => 'spieler.entfernt', 'daten' => ['id' => 'p'], 'leitung' => false],
+    ['id' => 'x3', 'art' => 'eintrag.zurueckgenommen', 'daten' => ['ereignisse' => ['x1']], 'leitung' => false],
+]) === [], 'Entfernen/Zurücknehmen zählt nur von der Leitung');
+// Turniere anlegen: höchstens 20 am Tag (Admin ausgenommen)
+$stati = [];
+for ($i = 0; $i < 20; $i++) {
+    [$st] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Test ' . $i], $konto);
+    $stati[] = $st;
+}
+pruefe(array_count_values($stati) === [200 => 19, 429 => 1], 'Höchstens 20 neue Turniere je Konto und Tag');
+[, $d] = rufe($api, 'POST', 'login', ['email' => 'admin@example.org', 'passwort' => 'geheim123'], null, [], '10.10.0.9');
+$admin10 = $d['token'];
+[$st] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Admin-Test'], $admin10);
+pruefe($st === 200, 'Admin ist von der Tagesgrenze ausgenommen');
+// Neue Sicherungsempfänger über eine Leitungskennung → Mail an das Konto
+[, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'leitung', 'bezug' => 'l-zwei', 'name' => 'Zweite Leitung']]], $leit);
+$zw = array_values(array_filter($d['codes'], fn($c) => $c['bezug'] === 'l-zwei'))[0]['code'];
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $zw]);
+$zwTok = $d['token'];
+$vorher = count($mailer->mails);
+[$st] = rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $tid, 'sicherungAn' => ['nord@example.org', 'fremd@example.org']], $zwTok);
+pruefe($st === 403 && count($mailer->mails) === $vorher, 'Ab 0.17: Leitungskennung ohne Konto trägt keine fremden Sicherungsempfänger ein (keine Mail)');
+$vorher = count($mailer->mails);
+rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $tid, 'sicherungAn' => ['nord@example.org']], $leit);
+rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $tid, 'sicherungAn' => ['nord@example.org', 'zweit@example.org']], $leit);
+pruefe(count(array_filter(array_slice($mailer->mails, $vorher), fn($m) => $m->an === 'nord@example.org')) === 0, 'Änderung durch das Konto selbst: keine Mail an das Konto');
+
+echo "Migration von Version 1\n";
+// Isolation: vorhandene Originaltabellen dürfen weder migriert noch gelöscht werden.
+$gemeinsam = new PDO('sqlite::memory:');
+$gemeinsam->exec("CREATE TABLE meta (schluessel TEXT PRIMARY KEY, wert TEXT)");
+$gemeinsam->exec("INSERT INTO meta VALUES ('schema','99')");
+$gemeinsam->exec("CREATE TABLE pool (id TEXT PRIMARY KEY)");
+$gemeinsam->exec("INSERT INTO pool VALUES ('original')");
+$gemeinsam->exec("CREATE TABLE turniere (id TEXT PRIMARY KEY)");
+$gemeinsam->exec("INSERT INTO turniere VALUES ('original')");
+$gptDb = new Datenbank($gemeinsam);
+$gptDb->migrieren();
+pruefe((int)$gemeinsam->query("SELECT wert FROM gpt_meta WHERE schluessel='schema'")->fetchColumn() === Datenbank::SCHEMA_VERSION, 'GPT: eigenes Schema');
+pruefe($gemeinsam->query("SELECT wert FROM meta WHERE schluessel='schema'")->fetchColumn() === '99', 'GPT: Original-Schema bleibt unverändert');
+pruefe($gemeinsam->query("SELECT id FROM pool")->fetchColumn() === 'original' && $gemeinsam->query("SELECT id FROM turniere")->fetchColumn() === 'original', 'GPT: Originaldaten bleiben unverändert');
+$gptDb->migrieren();
+
+$pdo = new PDO('sqlite::memory:');
+$alt = new Datenbank($pdo);
+$pdo->exec("CREATE TABLE gpt_meta (schluessel VARCHAR(64) NOT NULL PRIMARY KEY, wert VARCHAR(255) NOT NULL)");
+$m = new ReflectionMethod(Datenbank::class, 'schemaV1');
+foreach (array_slice($m->invoke($alt), 1) as $sql) {
+    $pdo->exec($sql);
+}
+$pdo->exec("INSERT INTO gpt_meta VALUES ('schema', '1')");
+$pdo->exec("INSERT INTO gpt_konten (name, email, passwort_hash, rolle, gesperrt, angelegt, letzte_anmeldung) VALUES ('Alt', 'alt@example.org', '" . password_hash('altpass12', PASSWORD_DEFAULT) . "', 'admin', 0, 1000, 2000)");
+$pdo->exec("INSERT INTO gpt_turniere (id, konto_id, name, datum, leitung_hash, angelegt) VALUES ('altturnier', 1, 'Alt', NULL, '" . password_hash('altesPasswort', PASSWORD_DEFAULT) . "', 1000)");
+$apiAlt = new Api($alt, ['setup_code' => 'einrichtung-123456']);
+[$s, $d] = rufe($apiAlt, 'POST', 'login', ['email' => 'alt@example.org', 'passwort' => 'altpass12']);
+pruefe($s === 200 && $pdo->query("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")->fetchColumn() === '12', 'Schema 1 → 12 angehoben, Anmeldung geht');
+$altTok = $d['token'];
+[$s, $d] = rufe($apiAlt, 'GET', 'turnier', null, $altTok, ['id' => 'altturnier']);
+pruefe($s === 200 && $d['turnier']['rechte'] === 'leitung' && $d['turnier']['id'] === 'ALTTURNIER', 'alte Turnierkennung (10 Zeichen) bleibt erreichbar (ab 0.17 ohne Groß/klein)');
+[$s, $d] = rufe($apiAlt, 'POST', 'turnier.zugang', ['turnier' => 'altturnier', 'passwort' => 'altesPasswort', 'name' => 'X']);
+pruefe($s === 401, 'altes Leitungspasswort gilt nicht mehr (Kennungen neu ausgeben)');
+[$s, $d] = rufe($apiAlt, 'GET', 'turnier.einstellungen', null, $altTok, ['id' => 'altturnier']);
+pruefe($s === 200 && !isset($d['leitungsCode']) && $d['mail'] === false, 'alte Turniere: Einstellungen über das Konto; ohne Mailer kein Versand');
+
+echo "Etappe 11: Mannschaften – Aufstellung nur durch die Führung, verdeckt bis beide abgegeben haben\n";
+$api = neueApi();
+rufe($api, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Sascha', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = rufe($api, 'POST', 'login', ['email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Mannschafts-Cup', 'datum' => '2027-01-15'], $d['token']);
+$mtid = $d['turnier']['id'];
+$mLeit = $d['token'];
+gestartet($api, $mtid, $mLeit);
+rufe($api, 'POST', 'events', ['ereignisse' => [
+    ereignis('m-0000001', 'spieler.angelegt', ['id' => 'a1', 'vorname' => 'A', 'nachname' => 'Eins', 'verein' => '']),
+    ereignis('m-0000002', 'spieler.angelegt', ['id' => 'a2', 'vorname' => 'A', 'nachname' => 'Zwei', 'verein' => '']),
+    ereignis('m-0000003', 'spieler.angelegt', ['id' => 'b1', 'vorname' => 'B', 'nachname' => 'Eins', 'verein' => '']),
+    ereignis('m-0000004', 'mannschaft.gemeldet', ['konkurrenz' => 'm', 'id' => 'm-aaaa', 'name' => 'A', 'spieler' => ['a1', 'a2'], 'fuehrer' => 'a1']),
+    ereignis('m-0000005', 'mannschaft.gemeldet', ['konkurrenz' => 'm', 'id' => 'm-bbbb', 'name' => 'B', 'spieler' => ['b1'], 'fuehrer' => 'b1']),
+]], $mLeit, ['turnier' => $mtid]);
+[, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $mtid, 'eintraege' => [['rolle' => 'spieler', 'bezug' => 'a1', 'name' => 'A1'], ['rolle' => 'spieler', 'bezug' => 'a2', 'name' => 'A2'], ['rolle' => 'spieler', 'bezug' => 'b1', 'name' => 'B1']]], $mLeit);
+$mTok = [];
+foreach ($d['codes'] as $c) {
+    if ($c['rolle'] === 'spieler') {
+        [, $z] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $mtid, 'code' => $c['code']], null, [], '10.11.0.' . count($mTok));
+        $mTok[$c['bezug']] = $z['token'];
+    }
+}
+$aufst = fn(string $id, string $m, string $g, array $einzel, string $spiel = 'g0-m-aaaa-m-bbbb') => ['ereignisse' => [ereignis($id, 'mannschaft.aufgestellt', ['konkurrenz' => 'm', 'spiel' => $spiel, 'mannschaft' => $m, 'gegner' => $g, 'einzel' => $einzel])]];
+$anzahlAuf = fn(array $d) => count(array_filter($d['ereignisse'], fn($e) => $e['art'] === 'mannschaft.aufgestellt'));
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000006', 'm-aaaa', 'm-bbbb', ['a1', 'a2']), $mTok['a2'], ['turnier' => $mtid]);
+pruefe($s === 200 && $d['angenommen'] === [] && str_contains($d['abgelehnt'][0]['meldung'] ?? '', 'Mannschaftsführung'), 'Spieler ohne Führung: Aufstellung abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000007', 'm-aaaa', 'm-bbbb', ['a1'], 'g0-m-cccc-m-bbbb'), $mTok['a1'], ['turnier' => $mtid]);
+pruefe($d['angenommen'] === [], 'Gruppenspiel einer fremden Begegnung: abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000017', 'm-aaaa', 'm-bbbb', ['b1']), $mTok['a1'], ['turnier' => $mtid]);
+pruefe($d['angenommen'] === [], 'Fremder Spieler in der Aufstellung: abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000018', 'm-aaaa', 'm-bbbb', []), $mTok['a1'], ['turnier' => $mtid]);
+pruefe($d['angenommen'] === [], 'Leere Aufstellung abgelehnt (kein Aufdecken mit ungültiger Abgabe)');
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000019', 'm-aaaa', 'm-bbbb', ['a1', 'a1']), $mTok['a1'], ['turnier' => $mtid]);
+pruefe($d['angenommen'] === [], 'Doppelt besetzte Position abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000008', 'm-aaaa', 'm-bbbb', ['a1', 'a2']), $mTok['a1'], ['turnier' => $mtid]);
+pruefe(count($d['angenommen']) === 1, 'Mannschaftsführung gibt die Aufstellung ab');
+[, $gegner] = rufe($api, 'GET', 'events', null, $mTok['b1'], ['turnier' => $mtid, 'ab' => 0]);
+[, $selbst] = rufe($api, 'GET', 'events', null, $mTok['a2'], ['turnier' => $mtid, 'ab' => 0]);
+[, $zusch] = rufe($api, 'GET', 'events', null, null, ['turnier' => $mtid, 'ab' => 0]);
+[, $leit] = rufe($api, 'GET', 'events', null, $mLeit, ['turnier' => $mtid, 'ab' => 0]);
+pruefe($anzahlAuf($gegner) === 0 && $anzahlAuf($zusch) === 0 && !isset($zusch['filter']), 'Gegner und Zuschauer sehen die Aufstellung noch nicht (verdeckte ändern die Filter-Kennung nicht)');
+pruefe($anzahlAuf($selbst) === 1 && $anzahlAuf($leit) === 1, 'Eigene Mannschaft und Leitung sehen sie');
+// Ab 0.16: Kasse-Helfer haben die volle Sicht (Zahlungen), sehen Aufstellungen aber erst nach dem Aufdecken
+[, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $mtid, 'eintraege' => [['rolle' => 'helfer', 'bezug' => 'hk', 'name' => 'Kasse', 'aufgaben' => ['kasse']]]], $mLeit);
+$kasseCode = array_values(array_filter($d['codes'], fn($c) => $c['bezug'] === 'hk'))[0]['code'] ?? '';
+[, $z] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $mtid, 'code' => $kasseCode], null, [], '10.11.0.8');
+$kasseTok = $z['token'] ?? '';
+[, $kas] = rufe($api, 'GET', 'events', null, $kasseTok, ['turnier' => $mtid, 'ab' => 0]);
+pruefe(($kas['sicht'] ?? '') === 'voll' && $anzahlAuf($kas) === 0 && isset($kas['filter']) && !isset($leit['filter']), 'Kasse-Helfer (volle Sicht) sieht die Aufstellung vor dem Aufdecken nicht; eigene Filter-Kennung, Leitung ohne');
+// Eine Aufstellung, die den Gegner nicht nennt (oder einen anderen), deckt nichts auf
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('m-0000020', 'mannschaft.aufgestellt', ['konkurrenz' => 'm', 'spiel' => 'ko-1-0', 'mannschaft' => 'm-bbbb', 'gegner' => 'm-aaaa', 'einzel' => ['b1']])]], $mTok['b1'], ['turnier' => $mtid]);
+[, $zusch] = rufe($api, 'GET', 'events', null, null, ['turnier' => $mtid, 'ab' => 0]);
+pruefe(count($d['angenommen']) === 1 && $anzahlAuf($zusch) === 0, 'Andere Begegnung: nichts aufgedeckt');
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000009', 'm-bbbb', 'm-aaaa', ['b1']), $mTok['b1'], ['turnier' => $mtid]);
+pruefe(count($d['angenommen']) === 1, 'Gegner gibt ab');
+[, $gegner] = rufe($api, 'GET', 'events', null, $mTok['b1'], ['turnier' => $mtid, 'ab' => 0]);
+[, $zusch] = rufe($api, 'GET', 'events', null, null, ['turnier' => $mtid, 'ab' => 0]);
+pruefe($anzahlAuf($gegner) === 3 && $anzahlAuf($zusch) === 2 && isset($zusch['filter']), 'Beide nennen sich gegenseitig: aufgedeckt, Filter-Kennung geändert');
+[, $kas] = rufe($api, 'GET', 'events', null, $kasseTok, ['turnier' => $mtid, 'ab' => 0]);
+[, $leit] = rufe($api, 'GET', 'events', null, $mLeit, ['turnier' => $mtid, 'ab' => 0]);
+pruefe($anzahlAuf($kas) === 2 && isset($kas['filter']) && $anzahlAuf($leit) === 3 && !isset($leit['filter']), 'Kasse-Helfer: nach dem Aufdecken sichtbar (Filter-Kennung), Leitung sieht alles ohne Filter');
+for ($i = 0; $i < 4; $i++) {
+    rufe($api, 'POST', 'events', $aufst('m-00001' . $i . '0', 'm-bbbb', 'm-aaaa', ['b1']), $mTok['b1'], ['turnier' => $mtid]);
+}
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000199', 'm-bbbb', 'm-aaaa', ['b1']), $mTok['b1'], ['turnier' => $mtid]);
+pruefe($d['angenommen'] === [] && str_contains($d['abgelehnt'][0]['meldung'] ?? '', 'zu oft'), 'Höchstens 5 Abgaben je Mannschaft und Begegnung');
+// Spieler mit Helferrecht aus einer der beiden Mannschaften: nur als Führung (sonst Aufdecken ohne Sperre)
+[, $d] = rufe($api, 'POST', 'code.helfer', ['turnier' => $mtid, 'bezug' => 'a2', 'helfer' => true], $mLeit);
+[, $z] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $mtid, 'code' => $d['code']['code']], null, [], '10.11.0.9');
+$mTok['a2'] = $z['token'];
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000201', 'm-aaaa', 'm-bbbb', ['a1', 'a2'], 'ko-1-0'), $mTok['a2'], ['turnier' => $mtid]);
+pruefe($d['angenommen'] === [] && str_contains($d['abgelehnt'][0]['meldung'] ?? '', 'Mannschaftsführung'), 'Spieler mit Helferrecht der eigenen Mannschaft: nur als Führung');
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000202', 'm-bbbb', 'm-aaaa', ['b1'], 'ko-2-0'), $mTok['a2'], ['turnier' => $mtid]);
+pruefe($d['angenommen'] === [], 'Spieler mit Helferrecht: keine Aufstellung für den Gegner');
+[$s, $d] = rufe($api, 'POST', 'events', $aufst('m-0000203', 'm-aaaa', 'm-bbbb', ['a1'], 'frei-1'), $mTok['a1'], ['turnier' => $mtid]);
+pruefe($d['angenommen'] === [], 'Erfundene Spiel-ID abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('m-0000204', 'mannschaft.aufgestellt', ['konkurrenz' => 'm', 'spiel' => 'ko-3-0', 'mannschaft' => 'm-aaaa', 'gegner' => 'm-bbbb', 'einzel' => ['a1'], 'fuell' => str_repeat('x', 100)])]], $mTok['a1'], ['turnier' => $mtid]);
+pruefe($d['angenommen'] === [], 'Unbekannte Felder in der Aufstellung abgelehnt');
+pruefe(Api::filterKennung(['aufgedeckt:m|g0' => true]) === substr(hash('sha256', 'aufgedeckt:m|g0'), 0, 16), 'Filter-Kennung wie im Kern der Zentrale');
+
+echo "Paket 0.17: Sparten, Rollen, Einladungen, Ausschüsse\n";
+$mailer17 = new TestMailer();
+$api = neueApi($mailer17);
+$zeit = 1_800_000_000;
+// Link der zuletzt verschickten Einladung (ab 0.17 nur in der Mail, nicht in der Antwort)
+$einlLink = function () use ($mailer17): array {
+    foreach (array_reverse($mailer17->mails) as $m) {
+        if (preg_match('~#/einladung/([a-f0-9]{64})~', $m->text, $x)) {
+            return $x;
+        }
+    }
+    return [];
+};
+rufe($api, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Admin', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[$s, $d] = registrierungMitMail($api, ['name' => 'Sara Sparte', 'email' => 'sara@example.org', 'passwort' => 'sarasara1', 'bedingungen' => true], null, [], '10.17.0.1');
+pruefe($s === 400 && str_contains($d['meldung'], '18'), 'Registrieren ohne „mindestens 18“ abgewiesen');
+[$s, $d] = registrierungMitMail($api, ['name' => 'Sara Sparte', 'email' => 'sara@example.org', 'passwort' => 'sarasara1', 'volljaehrig' => true], null, [], '10.17.0.1');
+pruefe($s === 400 && str_contains($d['meldung'], 'Nutzungsbedingungen'), 'Registrieren ohne Zustimmung abgewiesen');
+[$s, $d] = registrierungMitMail($api, ['name' => 'Sara Sparte', 'email' => 'sara@example.org', 'passwort' => 'sarasara1', 'volljaehrig' => true, 'bedingungen' => true, 'verein' => 'TSV Musterdorf', 'sparte' => 'Tischtennis'], null, [], '10.17.0.1');
+pruefe($s === 200 && $d['konto']['sparten'][0]['verein'] === 'TSV Musterdorf' && $d['konto']['sparten'][0]['rolle'] === 'spartenleitung' && $d['konto']['bedingungen'] === true, 'Registrieren legt Verein und Sparte an (Spartenleitung)');
+$sara = $d['token'];
+$sid = $d['konto']['sparten'][0]['id'];
+[$s, $d] = rufe($api, 'GET', 'sparte', null, $sara, ['id' => (string)$sid]);
+pruefe($s === 200 && $d['sparte']['avv'] !== null && count($d['mitglieder']) === 1, 'Sparte mit AVV-Zeitpunkt, ein Mitglied');
+
+// Turnierkennungen
+[$s, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Vereinsmeisterschaft', 'datum' => '2027-03-01', 'kennung' => 'vm 2027'], $sara);
+pruefe($s === 200 && $d['turnier']['id'] === 'VM2027', 'Wunschkennung (Leerzeichen raus, Großbuchstaben)');
+$vm = $d['turnier']['id'];
+[$s, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Doppelt', 'datum' => null, 'kennung' => 'VM2027'], $sara);
+pruefe($s === 409, 'vergebene Wunschkennung abgewiesen');
+foreach (['AB', '-ABCD', 'ABCD-', 'A--B', 'SEHR-LANGE-KENNUNG', 'ÄÖÜ1'] as $falsch) {
+    [$s] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'X', 'datum' => null, 'kennung' => $falsch], $sara);
+    pruefe($s === 400, "ungültige Wunschkennung „{$falsch}“ abgewiesen");
+}
+[$s, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Kreisrangliste', 'datum' => '2027-02-01', 'loeschenNach' => 24], $sara);
+pruefe($s === 200 && preg_match('/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/', $d['turnier']['id']) === 1 && preg_match('/[A-Z]/', $d['turnier']['id']) && preg_match('/[0-9]/', $d['turnier']['id']), 'Zufallskennung: 8 Zeichen ohne Verwechsler, Buchstaben und Ziffern');
+$kr = $d['turnier']['id'];
+$krLeit = $d['token'];
+[$s, $d] = rufe($api, 'GET', 'turnier', null, null, ['id' => strtolower($kr)]);
+pruefe($s === 200 && $d['turnier']['id'] === $kr && $d['turnier']['veranstalter'] === 'TSV Musterdorf', 'Kennung ohne Groß/klein; Veranstalter = Verein');
+[$s, $d] = rufe($api, 'GET', 'turnier.einstellungen', null, $sara, ['id' => $kr]);
+pruefe($d['loeschenNach'] === 24 && str_starts_with((string)$d['loeschungAm'], '2029-02-01'), 'Löschfrist 24 Monate nach dem Turniertag');
+[$s] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'X', 'datum' => null, 'loeschenNach' => 6], $sara);
+pruefe($s === 400, 'nur 12 oder 24 Monate');
+
+// Turnierleitung per Einladung (ganze Sparte, ohne Recht „anlegen“)
+[$s, $d] = rufe($api, 'POST', 'sparte.einladen', ['sparte' => $sid, 'email' => 'Tom@Example.org', 'name' => 'Tom Turnier', 'rolle' => 'turnierleitung'], $sara);
+pruefe($s === 200 && $d['link'] === '' && $d['gesendet'] === true && $d['einladung']['email'] === 'tom@example.org', 'Einladung per Mail (Link nicht in der Antwort)');
+preg_match('~#/einladung/([a-f0-9]{64})~', (string)mailAn($mailer17, 'tom@example.org')?->text, $ex);
+$tomKey = $ex[1];
+pruefe(str_contains((string)mailAn($mailer17, 'tom@example.org')?->text, $tomKey), 'Einladungsmail enthält den Link');
+[$s, $d] = rufe($api, 'POST', 'einladung.info', ['schluessel' => $tomKey]);
+pruefe($s === 200 && $d['einladung']['verein'] === 'TSV Musterdorf' && $d['einladung']['rolle'] === 'turnierleitung' && $d['einladung']['email'] === 'to…@example.org', 'Einladung lesbar, Adresse gekürzt');
+[$s] = rufe($api, 'POST', 'einladung.info', ['schluessel' => str_repeat('c', 64)]);
+pruefe($s === 410, 'unbekannte Einladung');
+[$s, $d] = registrierungMitMail($api, ['name' => 'Tom', 'email' => 'anders@example.org', 'passwort' => 'tomtom123', 'volljaehrig' => true, 'bedingungen' => true, 'einladung' => $tomKey], null, [], '10.17.0.2');
+pruefe($s === 400, 'Registrieren mit Einladung nur mit der eingeladenen Adresse');
+[$s, $d] = registrierungMitMail($api, ['name' => 'Tom Turnier', 'email' => 'tom@example.org', 'passwort' => 'tomtom123', 'volljaehrig' => true, 'bedingungen' => true, 'einladung' => $tomKey], null, [], '10.17.0.2');
+pruefe($s === 200 && count($d['konto']['sparten']) === 1 && $d['konto']['sparten'][0]['id'] === $sid && $d['konto']['sparten'][0]['rolle'] === 'turnierleitung' && $d['konto']['sparten'][0]['anlegen'] === false, 'Mit Einladung: Konto gehört zur Sparte (Turnierleitung), keine eigene Sparte');
+$tom = $d['token'];
+$tomId = $d['konto']['id'];
+[$s] = rufe($api, 'POST', 'einladung.info', ['schluessel' => $tomKey]);
+pruefe($s === 410, 'Einladung nur einmal');
+[$s, $d] = rufe($api, 'GET', 'turniere', null, $tom);
+pruefe($s === 200 && $d['turniere'] === [], 'Turnierleitung ohne Zugang sieht keine Turniere der Sparte');
+[$s, $d] = rufe($api, 'GET', 'turnier', null, $tom, ['id' => $kr]);
+pruefe($d['turnier']['rechte'] === null, 'und hat dort keine Rechte');
+[$s, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Toms Turnier', 'datum' => null], $tom);
+pruefe($s === 403, 'ohne Recht „Turniere anlegen“ kein neues Turnier');
+[$s] = rufe($api, 'GET', 'sparte', null, $tom, ['id' => (string)$sid]);
+pruefe($s === 403, 'Mitgliederliste nur für die Spartenleitung');
+[$s] = rufe($api, 'POST', 'sparte.einladen', ['sparte' => $sid, 'email' => 'x@example.org', 'name' => 'Xaver', 'rolle' => 'spartenleitung'], $tom);
+pruefe($s === 403, 'Turnierleitung kann niemanden in die Sparte einladen');
+[$s, $d] = rufe($api, 'POST', 'mitglied.aendern', ['sparte' => $sid, 'konto' => $tomId, 'anlegen' => true], $sara);
+pruefe($s === 200 && array_values(array_filter($d['mitglieder'], fn($m) => $m['konto'] === $tomId))[0]['anlegen'] === true, 'Spartenleitung gibt das Recht „Turniere anlegen“');
+[$s, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Toms Turnier', 'datum' => null], $tom);
+pruefe($s === 200, 'Turnierleitung legt mit Recht ein Turnier an');
+$toms = $d['turnier']['id'];
+[, $d] = rufe($api, 'GET', 'turniere', null, $tom);
+pruefe(array_column($d['turniere'], 'id') === [$toms], 'Turnierleitung sieht nur ihr eigenes Turnier');
+[, $d] = rufe($api, 'GET', 'turniere', null, $sara);
+pruefe(count($d['turniere']) === 3 && in_array($toms, array_column($d['turniere'], 'id'), true), 'Spartenleitung sieht alle Turniere der Sparte');
+[, $d] = rufe($api, 'GET', 'turnier', null, $sara, ['id' => $toms]);
+pruefe($d['turnier']['rechte'] === 'leitung', 'Spartenleitung leitet auch Turniere der Turnierleitungen');
+
+// Turnier-Einladung: Konto-Zugang zu genau einem Turnier
+[$s, $d] = registrierungMitMail($api, ['name' => 'Fremd', 'email' => 'fremd17@example.org', 'passwort' => 'fremdfremd', 'volljaehrig' => true, 'bedingungen' => true, 'verein' => 'Anderer Verein'], null, [], '10.17.0.3');
+$fremd = $d['token'];
+$fremdSparte = $d['konto']['sparten'][0]['id'];
+[$s, $d] = rufe($api, 'POST', 'sparte.einladen', ['turnier' => $kr, 'email' => 'fremd17@example.org', 'name' => 'Fremd'], $fremd);
+pruefe($s === 403, 'Ohne Leitung des Turniers keine Einladung dazu');
+[, $z] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $kr, 'code' => rufe($api, 'GET', 'codes', null, $sara, ['turnier' => $kr])[1]['codes'][0]['code']]);
+[$s] = rufe($api, 'POST', 'sparte.einladen', ['turnier' => $kr, 'email' => 'fremd17@example.org', 'name' => 'Fremd'], $z['token']);
+pruefe($s === 401, 'Leitung nur per Kennung (ohne Konto) kann keine Konten einladen');
+[$s, $d] = rufe($api, 'POST', 'sparte.einladen', ['turnier' => $kr, 'email' => 'fremd17@example.org', 'name' => 'Fremd'], $sara);
+pruefe($s === 200 && count($d['einladungen']) === 1, 'Spartenleitung lädt ein Konto zur Turnierleitung von „Kreisrangliste“ ein');
+preg_match('~#/einladung/([a-f0-9]{64})~', (string)mailAn($mailer17, 'fremd17@example.org')?->text, $ex);
+[$s] = rufe($api, 'POST', 'einladung.annehmen', ['schluessel' => $ex[1]], $tom);
+pruefe($s === 403, 'Einladung gilt nur für die eingeladene Adresse');
+[$s, $d] = rufe($api, 'POST', 'einladung.annehmen', ['schluessel' => $ex[1]], $fremd);
+pruefe($s === 200 && $d['turnier'] === $kr && count($d['sparten']) === 2, 'Einladung angenommen: zweite Sparte, Ziel Turnier');
+[, $d] = rufe($api, 'GET', 'turnier', null, $fremd, ['id' => $kr]);
+pruefe($d['turnier']['rechte'] === 'leitung', 'Konto-Zugang: leitet das Turnier');
+[$s, $beleg] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('rechte-paritaet-01')]], $fremd, ['turnier' => $kr]);
+pruefe($s === 200 && count($beleg['angenommen']) === 1, 'F-013: eingeladene Turnierleitung kann mit eigenem Konto schreiben');
+[, $d] = rufe($api, 'GET', 'turnier', null, $fremd, ['id' => $vm]);
+pruefe($d['turnier']['rechte'] === null, 'aber keine anderen Turniere der Sparte');
+[$s, $d] = rufe($api, 'GET', 'turnier.konten', null, $sara, ['id' => $kr]);
+pruefe($s === 200 && count($d['konten']) === 1 && $d['konten'][0]['name'] === 'Fremd', 'Konto-Zugänge des Turniers');
+[$s] = rufe($api, 'GET', 'pool', null, $fremd, ['sparte' => (string)$sid]);
+pruefe($s === 200, 'Turnierleitung arbeitet mit dem Pool der Sparte');
+[$s] = rufe($api, 'GET', 'pool', null, $tom, ['sparte' => (string)$fremdSparte]);
+pruefe($s === 403, 'fremder Pool gesperrt');
+rufe($api, 'POST', 'pool.speichern', ['spieler' => [['id' => 'p1', 'vorname' => 'Pia', 'nachname' => 'Pool', 'verein' => 'TSV']]], $sara);
+[, $d] = rufe($api, 'GET', 'pool', null, $tom);
+pruefe(count($d['spieler']) === 1 && $d['spieler'][0]['vorname'] === 'Pia', 'Pool gehört der Sparte (Spartenleitung speichert, Turnierleitung sieht)');
+[$s, $d] = rufe($api, 'POST', 'turnier.konto.entfernen', ['turnier' => $kr, 'konto' => array_values(array_filter(rufe($api, 'GET', 'sparte', null, $sara, ['id' => (string)$sid])[1]['mitglieder'], fn($m) => $m['name'] === 'Fremd'))[0]['konto']], $sara);
+[, $d2] = rufe($api, 'GET', 'turnier', null, $fremd, ['id' => $kr]);
+pruefe($s === 200 && $d['konten'] === [] && $d2['turnier']['rechte'] === null, 'Konto-Zugang entfernt');
+[$s] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('rechte-paritaet-02')]], $fremd, ['turnier' => $kr]);
+pruefe($s === 403, 'F-013: nach Entzug kein Schreiben mehr mit derselben Sitzung');
+
+// Mitglieder: letzte Spartenleitung bleibt
+$saraId = rufe($api, 'GET', 'ich', null, $sara)[1]['konto']['id'];
+[$s] = rufe($api, 'POST', 'mitglied.aendern', ['sparte' => $sid, 'konto' => $saraId, 'rolle' => 'turnierleitung'], $sara);
+pruefe($s === 409, 'letzte Spartenleitung kann sich nicht herabstufen');
+[$s] = rufe($api, 'POST', 'mitglied.entfernen', ['sparte' => $sid, 'konto' => $saraId], $sara);
+pruefe($s === 409, 'letzte Spartenleitung kann nicht austreten');
+
+// Ausschüsse
+[$s, $d] = rufe($api, 'POST', 'ausschuss.anlegen', ['sparte' => $sid, 'name' => 'Sommerfest'], $tom);
+pruefe($s === 403, 'Ausschuss anlegen nur Spartenleitung');
+[$s, $d] = rufe($api, 'POST', 'ausschuss.anlegen', ['sparte' => $sid, 'name' => 'Sommerfest'], $sara);
+pruefe($s === 200 && $d['ausschuss']['name'] === 'Sommerfest' && count($d['mitglieder']) === 1, 'Ausschuss angelegt, Spartenleitung ist Mitglied');
+$aid = $d['ausschuss']['id'];
+[$s, $d] = rufe($api, 'POST', 'ausschuss.einladen', ['ausschuss' => $aid, 'email' => 'mia@example.org', 'name' => 'Mia'], $sara);
+$ex = $einlLink();
+[$s, $d] = registrierungMitMail($api, ['name' => 'Mia', 'email' => 'mia@example.org', 'passwort' => 'miamia123', 'volljaehrig' => true, 'bedingungen' => true, 'einladung' => $ex[1]], null, [], '10.17.0.4');
+pruefe($s === 200 && $d['konto']['sparten'] === [] && $d['konto']['ausschuesse'][0]['id'] === $aid, 'Ausschussmitglied ohne Sparten-Rolle');
+$mia = $d['token'];
+[$s] = rufe($api, 'GET', 'pool', null, $mia);
+pruefe($s === 403, 'Ausschussmitglied hat keinen Zugriff auf den Pool');
+[$s, $d] = rufe($api, 'POST', 'ausschuss.nachricht', ['ausschuss' => $aid, 'text' => "Wer bringt Grill mit?\nIch Salat."], $mia);
+pruefe($s === 200 && $d['nachrichten'][0]['von'] === 'Mia' && $d['nachrichten'][0]['ich'] === true && str_contains($d['nachrichten'][0]['text'], "\n"), 'Nachricht im Ausschuss (mehrzeilig)');
+[$s, $d] = rufe($api, 'POST', 'ausschuss.einladen', ['ausschuss' => $aid, 'email' => 'nils@example.org', 'name' => 'Nils'], $mia);
+pruefe($s === 200, 'Mitglied lädt weiteres Mitglied ein');
+$ex = $einlLink();
+[, $d] = registrierungMitMail($api, ['name' => 'Nils', 'email' => 'nils@example.org', 'passwort' => 'nilsnils1', 'volljaehrig' => true, 'bedingungen' => true, 'einladung' => $ex[1]], null, [], '10.17.0.5');
+$nils = $d['token'];
+$nilsId = $d['konto']['id'];
+[$s, $d] = rufe($api, 'GET', 'ausschuss', null, $nils, ['id' => (string)$aid]);
+pruefe($s === 200 && count($d['mitglieder']) === 3 && count($d['nachrichten']) === 1 && !isset($d['mitglieder'][0]['email']), 'Mitglieder sehen Namen (ohne E-Mail) und Nachrichten');
+[$s] = rufe($api, 'GET', 'ausschuss', null, $tom, ['id' => (string)$aid]);
+pruefe($s === 403, 'Nicht-Mitglieder sehen den Ausschuss nicht');
+[$s] = rufe($api, 'POST', 'ausschuss.sperren', ['ausschuss' => $aid, 'konto' => $nilsId, 'gesperrt' => true], $nils);
+pruefe($s === 400, 'sich selbst sperren geht nicht');
+[$s, $d] = rufe($api, 'POST', 'ausschuss.sperren', ['ausschuss' => $aid, 'konto' => $nilsId, 'gesperrt' => true], $mia);
+pruefe($s === 200, 'Mitglied sperrt ein anderes Mitglied');
+[$s] = rufe($api, 'GET', 'ausschuss', null, $nils, ['id' => (string)$aid]);
+[$s2] = rufe($api, 'POST', 'ausschuss.nachricht', ['ausschuss' => $aid, 'text' => 'Hallo?'], $nils);
+pruefe($s === 403 && $s2 === 403, 'Gesperrte lesen und schreiben nicht mehr');
+[, $d] = rufe($api, 'POST', 'ausschuss.einladen', ['ausschuss' => $aid, 'email' => 'nils@example.org', 'name' => 'Nils'], $mia);
+$ex = $einlLink();
+[$s] = rufe($api, 'POST', 'einladung.annehmen', ['schluessel' => $ex[1]], $nils);
+pruefe($s === 403, 'Gesperrte heben die Sperre nicht mit einer neuen Einladung auf');
+[$s] = rufe($api, 'POST', 'veranstaltung.anlegen', ['sparte' => $sid, 'name' => 'Sommerfest 2027', 'datum' => '2027-07-10', 'ausschuss' => $aid], $sara);
+[$s2, $d] = rufe($api, 'GET', 'sparte', null, $sara, ['id' => (string)$sid]);
+pruefe($s === 200 && $d['veranstaltungen'][0]['name'] === 'Sommerfest 2027' && $d['veranstaltungen'][0]['ausschuss'] === $aid && $d['ausschuesse'][0]['mitglieder'] === 2, 'Veranstaltung (Platzhalter) mit Ausschuss');
+[$s] = rufe($api, 'POST', 'veranstaltung.anlegen', ['sparte' => $fremdSparte, 'name' => 'Fremdfest', 'datum' => null, 'ausschuss' => $aid], $fremd);
+pruefe($s === 400, 'Ausschuss einer fremden Sparte nicht verknüpfbar');
+
+echo "Paket 0.17: Jugendturnier, Mail-Sicherung, Löschfristen\n";
+rufe($api, 'POST', 'events', ['ereignisse' => [
+    ereignis('j-0000001', 'turnier.daten', ['jugend' => true, 'namen' => 'kurz', 'kasse' => ['aussteller' => 'TSV', 'anschrift' => 'Weg 1', 'ust' => 'keiner', 'ustSatz' => 19, 'fusstext' => '', 'empfaenger' => 'TSV Musterdorf', 'iban' => 'DE89370400440532013000', 'bic' => '']]),
+]], $krLeit, ['turnier' => $kr]);
+// Sparte ist neu: Freigabe durch den Admin nötig
+[, $d] = rufe($api, 'POST', 'login', ['email' => 'admin@example.org', 'passwort' => 'geheim123'], null, [], '10.17.0.9');
+rufe($api, 'POST', 'sparte.anmeldung', ['id' => $sid, 'anmeldung' => 'frei'], $d['token']);
+[$s] = rufe($api, 'POST', 'anmeldung.einstellungen', ['turnier' => $kr, 'offen' => true, 'schluss' => null, 'hinweis' => '', 'angaben' => [], 'ort' => '',
+    'konkurrenzen' => [['id' => 'e', 'name' => 'Einzel', 'art' => 'einzel', 'max' => null, 'startgeld' => null]], 'bank' => null], $sara);
+pruefe($s === 200, 'Online-Anmeldung eingerichtet');
+[$s, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $kr]);
+pruefe($s === 200 && $d['jugend'] === true && $d['einzel'] === false && $d['gruppe'] === true, 'Jugendturnier: Online-Einzelanmeldung geschlossen (ab 0.18 Gruppenanmeldung möglich)');
+[$s] = rufe($api, 'POST', 'anmeldung.senden', ['turnier' => $kr, 'vorname' => 'Kai', 'nachname' => 'K', 'email' => 'kai@example.org', 'volljaehrig' => true, 'datenschutz' => true, 'konkurrenzen' => [['id' => 'e']]], null, [], '10.17.1.1');
+pruefe($s === 410, 'Jugendturnier: Anmeldung abgewiesen');
+rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $kr, 'sicherungAn' => ['sara@example.org'], 'sicherungTakt' => 15], $krLeit);
+$zeit += 120;
+[$s] = rufe($api, 'POST', 'turnier.sichern', ['turnier' => $kr], $krLeit);
+$sm = mailAn($mailer17, 'sara@example.org');
+pruefe($s === 200 && $sm !== null && $sm->anhangName !== null && !str_contains((string)$sm->anhangInhalt, 'DE8937') && str_contains((string)$sm->anhangInhalt, 'ohneKontaktdaten')
+    && str_contains((string)$sm->anhangInhalt, 'Weg 1'), 'Mail-Sicherung ohne Bankverbindung (Rest bleibt)');
+
+// Turnier ohne Datum, 12 Monate: Erinnerung 30 Tage vorher (mit Sicherung), dann Löschung; Kennung 180 Tage gesperrt
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Testturnier', 'datum' => null, 'kennung' => 'TEST-1'], $sara);
+$test1 = $d['turnier']['id'];
+$saraAnmelden = function () use ($api, &$sara): void {
+    [, $d] = rufe($api, 'POST', 'login', ['email' => 'sara@example.org', 'passwort' => 'sarasara1'], null, [], '10.17.0.1');
+    $sara = $d['token'] ?? null;
+    // Mitglieder bleiben aktiv (sonst würden ihre Konten nach 12 Monaten gelöscht)
+    rufe($api, 'POST', 'login', ['email' => 'tom@example.org', 'passwort' => 'tomtom123'], null, [], '10.17.0.2');
+    rufe($api, 'POST', 'login', ['email' => 'mia@example.org', 'passwort' => 'miamia123'], null, [], '10.17.0.4');
+};
+$zeit += 336 * 86400;
+$saraAnmelden();
+$em = array_values(array_filter($mailer17->mails, fn($m) => $m->an === 'sara@example.org' && str_starts_with($m->betreff, 'Turnier wird gelöscht: Testturnier')))[0] ?? null;
+pruefe($em !== null && str_starts_with($em->betreff, 'Turnier wird gelöscht: Testturnier') && $em->anhangName !== null, '30 Tage vorher: Mail an die Leitung mit Sicherung');
+[$s] = rufe($api, 'GET', 'turnier', null, null, ['id' => $test1]);
+pruefe($s === 200, 'noch nicht gelöscht');
+$zeit += 31 * 86400;
+$saraAnmelden();
+[$s] = rufe($api, 'GET', 'turnier', null, null, ['id' => $test1]);
+pruefe($s === 404, 'nach Ablauf automatisch gelöscht');
+[$s] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Neu', 'datum' => null, 'kennung' => 'test-1'], $sara);
+pruefe($s === 409, 'gelöschte Kennung bleibt gesperrt');
+$zeit += 181 * 86400;
+$saraAnmelden();
+[$s, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Neu', 'datum' => null, 'kennung' => 'test-1'], $sara);
+pruefe($s === 200 && $d['turnier']['id'] === 'TEST-1', 'nach 180 Tagen wieder frei');
+
+echo "Paket 0.17: Löschung der Sparte mit dem letzten Spartenleitungs-Konto\n";
+$vorher = count($mailer17->mails);
+$zeit += 340 * 86400; // Sara lange inaktiv, Tom und Mia melden sich zwischendurch an
+rufe($api, 'POST', 'login', ['email' => 'tom@example.org', 'passwort' => 'tomtom123'], null, [], '10.17.0.2');
+rufe($api, 'POST', 'login', ['email' => 'mia@example.org', 'passwort' => 'miamia123'], null, [], '10.17.0.4');
+$an = array_map(fn($m) => $m->an, array_slice($mailer17->mails, $vorher));
+pruefe(in_array('sara@example.org', $an, true) && in_array('tom@example.org', $an, true) && in_array('mia@example.org', $an, true)
+    && str_contains((string)array_values(array_filter(array_slice($mailer17->mails, $vorher), fn($m) => $m->an === 'mia@example.org' && str_starts_with($m->betreff, 'Sparte wird gelöscht')))[0]?->text, 'TSV Musterdorf'),
+    'Erinnerung an die einzige Spartenleitung und Ankündigung an alle Mitglieder (auch Ausschüsse)');
+$zeit += 31 * 86400;
+rufe($api, 'GET', 'info');
+[$s] = rufe($api, 'GET', 'turnier', null, null, ['id' => $vm]);
+pruefe($s === 404, 'Sparte mit Turnieren gelöscht');
+[$s] = rufe($api, 'POST', 'login', ['email' => 'sara@example.org', 'passwort' => 'sarasara1']);
+pruefe($s === 401, 'Konto der Spartenleitung gelöscht');
+
+echo "Paket 0.17: Sparte löschen, weitere Sparte anlegen\n";
+$api = neueApi();
+rufe($api, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Admin', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = registrierungMitMail($api, ['name' => 'Olaf', 'email' => 'olaf@example.org', 'passwort' => 'olafolaf1', 'volljaehrig' => true, 'bedingungen' => true, 'verein' => 'SV Ost'], null, [], '10.17.2.1');
+$olaf = $d['token'];
+[$s] = rufe($api, 'POST', 'sparte.anlegen', ['verein' => 'SV Ost', 'name' => 'Badminton'], $olaf);
+pruefe($s === 400, 'weitere Sparte nur mit Zustimmung zur AVV');
+[$s, $d] = rufe($api, 'POST', 'sparte.anlegen', ['verein' => 'SV Ost', 'name' => 'Jugend', 'avv' => true], $olaf);
+pruefe($s === 200 && count($d['sparten']) === 2, 'zweite Sparte angelegt');
+$zweite = $d['sparte']['id'];
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Jugendcup', 'datum' => null, 'sparte' => $zweite], $olaf);
+$jc = $d['turnier']['id'];
+pruefe($d['turnier']['sparte'] === $zweite, 'Turnier in der gewählten Sparte');
+[$s] = rufe($api, 'POST', 'sparte.loeschen', ['sparte' => $zweite, 'passwort' => 'falsch'], $olaf);
+pruefe($s === 401, 'Sparte löschen nur mit Passwort');
+[$s, $d] = rufe($api, 'POST', 'sparte.loeschen', ['sparte' => $zweite, 'passwort' => 'olafolaf1'], $olaf);
+[$s2] = rufe($api, 'GET', 'turnier', null, null, ['id' => $jc]);
+pruefe($s === 200 && count($d['sparten']) === 1 && $s2 === 404, 'Sparte mit Turnieren gelöscht, erste bleibt');
+
+echo "Paket 0.17: Befunde der Sicherheitsprüfung\n";
+$mailerS = new TestMailer();
+$api = neueApi($mailerS);
+$zeit = 1_800_000_000;
+rufe($api, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Admin', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = registrierungMitMail($api, ['name' => 'Lea', 'email' => 'lea@example.org', 'passwort' => 'lealea123', 'volljaehrig' => true, 'bedingungen' => true, 'verein' => 'TV Süd'], null, [], '10.18.0.1');
+$lea = $d['token'];
+$lsp = $d['konto']['sparten'][0]['id'];
+[, $d] = rufe($api, 'POST', 'login', ['email' => 'admin@example.org', 'passwort' => 'geheim123'], null, [], '10.18.0.9');
+$adm = $d['token'];
+// Neue Sparte: Einladungen nur wenige am Tag
+$n = 0;
+for ($i = 0; $i < 12; $i++) {
+    [$s] = rufe($api, 'POST', 'sparte.einladen', ['sparte' => $lsp, 'email' => "x{$i}@example.org", 'name' => 'Xaver', 'rolle' => 'turnierleitung'], $lea);
+    $n += $s === 200 ? 1 : 0;
+}
+pruefe($n === 10, 'Neue Sparte: höchstens 10 Einladungen am Tag');
+pruefe(str_starts_with((string)mailAn($mailerS, 'x0@example.org')?->text, "Hallo,\n"), 'Einladungsmail ohne frei eingegebenen Namen');
+rufe($api, 'POST', 'sparte.anmeldung', ['id' => $lsp, 'anmeldung' => 'frei'], $adm);
+[, $d] = rufe($api, 'POST', 'sparte.einladen', ['sparte' => $lsp, 'email' => 'ole@example.org', 'name' => 'Ole', 'rolle' => 'turnierleitung'], $lea);
+$ex = [];
+preg_match('~#/einladung/([a-f0-9]{64})~', (string)mailAn($mailerS, 'ole@example.org')?->text, $ex);
+[, $d] = registrierungMitMail($api, ['name' => 'Ole', 'email' => 'ole@example.org', 'passwort' => 'oleole123', 'volljaehrig' => true, 'bedingungen' => true, 'einladung' => $ex[1] ?? ''], null, [], '10.18.0.2');
+$ole = $d['token'];
+$oleId = $d['konto']['id'];
+[$s] = rufe($api, 'POST', 'konto.einstellungen', ['kasse' => ['aussteller' => 'X', 'anschrift' => '', 'ust' => 'keiner', 'ustSatz' => 19, 'fusstext' => '', 'empfaenger' => 'Ole', 'iban' => 'DE02120300000000202051', 'bic' => '']], $ole);
+pruefe($s === 403, 'Turnierleitung ändert die Kasse-Vorgabe (IBAN) der Sparte nicht');
+[$s] = rufe($api, 'POST', 'konto.einstellungen', ['klassen' => ['Hobby']], $ole);
+pruefe($s === 200, 'Klassen-Begriffe darf die Turnierleitung pflegen');
+// 0.23: Wertungsskala der Sparte – nur Spartenleitung, geprüft
+$skala = [
+    ['id' => 'H1', 'name' => 'Anfänger', 'bis' => 1000, 'start' => 950], ['id' => 'H2', 'name' => 'H2 Geübt', 'bis' => 1100, 'start' => 1025],
+    ['id' => 'H3', 'name' => 'H3', 'bis' => 1250, 'start' => 1175], ['id' => 'H4', 'name' => 'H4', 'bis' => 1450, 'start' => 1350],
+    ['id' => 'E', 'name' => 'Kreisliga', 'bis' => 1300], ['id' => 'D', 'name' => 'D', 'bis' => 1450], ['id' => 'C', 'name' => 'C', 'bis' => 1650],
+    ['id' => 'B', 'name' => 'B', 'bis' => 1850], ['id' => 'A', 'name' => 'A', 'bis' => null],
+];
+[$s] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'skala' => $skala], $ole);
+pruefe($s === 403, 'Wertungsskala ändert nur die Spartenleitung');
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'skala' => $skala], $lea);
+pruefe($s === 200 && $d['skala'][0]['name'] === 'Anfänger' && $d['skala'][4]['bis'] === 1300 && $d['skala'][8]['bis'] === null && $d['klassen'] !== null, 'Spartenleitung speichert eine eigene Wertungsskala');
+[, $d] = rufe($api, 'GET', 'konto.einstellungen', null, $ole, ['sparte' => $lsp]);
+pruefe(($d['skala'][0]['start'] ?? null) === 950, 'Mitglieder der Sparte bekommen die Skala');
+pruefe(($api->skalaDerSparte($lsp)[0]['name'] ?? null) === 'Anfänger', 'Skala für die Online-Anmeldung abrufbar');
+// Backlog 1: zwei Leitungskonten derselben Sparte, persönliche Werte statt gemeinsamer Änderungen.
+[, $d] = rufe($api, 'GET', 'konto.einstellungen', null, $ole, ['sparte' => $lsp, 'persoenlich' => '1']);
+pruefe(($d['skala'][0]['name'] ?? null) === 'Anfänger', 'Persönliche Vorgaben übernehmen bestehende Spartenwerte');
+$oleSkala = $skala;
+$oleSkala[0]['name'] = 'Ole Einstufung';
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'persoenlich' => true, 'skala' => $oleSkala, 'klassen' => ['Ole Klasse']], $ole);
+pruefe($s === 200 && $d['klassen'] === ['Ole Klasse'] && $d['skala'][0]['name'] === 'Ole Einstufung', 'Turnierleitung darf persönliche Werte speichern');
+$leaSkala = $skala;
+$leaSkala[0]['name'] = 'Lea Einstufung';
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'persoenlich' => true, 'skala' => $leaSkala, 'klassen' => ['Lea Klasse']], $lea);
+pruefe($s === 200 && $d['klassen'] === ['Lea Klasse'], 'Zweites Leitungskonto speichert eigene Vorgaben');
+[, $d] = rufe($api, 'GET', 'konto.einstellungen', null, $ole, ['sparte' => $lsp, 'persoenlich' => '1']);
+pruefe($d['klassen'] === ['Ole Klasse'] && $d['skala'][0]['name'] === 'Ole Einstufung', 'Andere Leitung überschreibt persönliche Vorgaben nicht');
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'persoenlich' => true, 'skala' => null], $ole);
+pruefe($s === 200 && $d['skala'] === null && $d['klassen'] === ['Ole Klasse'], 'Persönlicher Standard setzt nur Skala zurück');
+pruefe(($api->skalaDerSparte($lsp)[0]['name'] ?? null) === 'Anfänger', 'Persönliche Änderung lässt bisherige Spartenwerte unberührt');
+$vorgabe = ['verein' => 'TTC Backlog', 'kurz' => 'tbc', 'farbe' => '#be185d'];
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'persoenlich' => true, 'vereinsvorgabe' => $vorgabe], $ole);
+pruefe($s === 200 && ($d['vereinsvorgaben'][0]['kurz'] ?? null) === 'TBC' && $d['skala'] === null, 'Vereinsvorgabe wird im Konto gespeichert und ändert die Skala nicht');
+[$s, $d] = rufe($api, 'GET', 'konto.einstellungen', null, $lea, ['sparte' => $lsp, 'persoenlich' => '1']);
+pruefe($s === 200 && $d['vereinsvorgaben'] === [], 'Anderes Leitungskonto derselben Sparte sieht keine fremden Vereinsvorgaben');
+
+foreach ([
+    'H2 unter H1' => fn($x) => array_replace($x, [1 => ['id' => 'H2', 'name' => 'x', 'bis' => 900, 'start' => 900]]),
+    'Start über Obergrenze' => fn($x) => array_replace($x, [0 => ['id' => 'H1', 'name' => 'x', 'bis' => 1000, 'start' => 1001]]),
+    'A mit Grenze' => fn($x) => array_replace($x, [8 => ['id' => 'A', 'name' => 'A', 'bis' => 2500]]),
+    'zu wenig Stufen' => fn($x) => array_slice($x, 0, 8),
+    'falsche Reihenfolge' => fn($x) => array_reverse($x),
+    'Name leer' => fn($x) => array_replace($x, [5 => ['id' => 'D', 'name' => "\n", 'bis' => 1450]]),
+    'Zahl als Text' => fn($x) => array_replace($x, [6 => ['id' => 'C', 'name' => 'C', 'bis' => '1650']]),
+    'über 3000' => fn($x) => array_replace($x, [7 => ['id' => 'B', 'name' => 'B', 'bis' => 3001]]),
+] as $was => $f) {
+    [$s] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'skala' => $f($skala)], $lea);
+    pruefe($s === 400, "Wertungsskala abgewiesen: $was");
+}
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'skala' => null], $lea);
+pruefe($s === 200 && $d['skala'] === null && $api->skalaDerSparte($lsp) === null, 'Wertungsskala zurück auf Standard');
+[$s] = rufe($api, 'POST', 'sparte.favoriten', ['sparte' => $lsp, 'favoriten' => [['name' => 'Herren A', 'einst' => ['modus' => 'jgj']]]], $lea);
+rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'klassen' => ['Hobby', 'Profi']], $lea);
+rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'skala' => $skala], $lea);
+[, $d] = rufe($api, 'GET', 'sparte.favoriten', null, $lea, ['sparte' => $lsp]);
+pruefe($s === 200 && count($d['favoriten'] ?? []) === 1, 'Favoriten der Sparte bleiben beim Speichern von Klassen und Skala erhalten');
+$skalaF = $skala;
+$skalaF[0]['bis'] = 1000.0;
+[$s, $d] = rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'skala' => $skalaF], $lea);
+pruefe($s === 200 && $d['skala'][0]['bis'] === 1000, 'Wertungsskala: 1000.0 zählt als ganze Zahl');
+rufe($api, 'POST', 'konto.einstellungen', ['sparte' => $lsp, 'skala' => null], $lea);
+[$s] = rufe($api, 'POST', 'pool.loeschen', ['ids' => ['a']], $ole);
+pruefe($s === 403, 'Turnierleitung ohne Recht löscht nicht im Spielerpool');
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Südcup', 'datum' => '2027-03-01'], $lea);
+$sc = $d['turnier']['id'];
+[$s] = rufe($api, 'POST', 'anmeldung.einstellungen', ['turnier' => $sc, 'offen' => false], $lea);
+pruefe($s === 200, 'Anmeldung für die Prüfung der persönlichen Skala konfigurieren');
+[$s, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $sc]);
+pruefe($s === 200 && ($d['skala'][0]['name'] ?? null) === 'Lea Einstufung', 'Öffentliche Anmeldung verwendet die persönliche Skala des anlegenden Kontos');
+
+// 0.23: Zugang per Mail nur bei freigegebener Sparte
+[, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $sc, 'eintraege' => [['rolle' => 'helfer', 'bezug' => 'h-tim', 'name' => 'Tim']]], $lea);
+rufe($api, 'POST', 'sparte.anmeldung', ['id' => $lsp, 'anmeldung' => 'gesperrt'], $adm);
+[$s] = rufe($api, 'POST', 'code.mail', ['turnier' => $sc, 'rolle' => 'helfer', 'bezug' => 'h-tim', 'email' => 'tim@example.org'], $lea);
+pruefe($s === 403 && mailAn($mailerS, 'tim@example.org') === null, 'Zugang per Mail: gesperrte Sparte verschickt nichts');
+rufe($api, 'POST', 'sparte.anmeldung', ['id' => $lsp, 'anmeldung' => 'frei'], $adm);
+[$s] = rufe($api, 'POST', 'code.mail', ['turnier' => $sc, 'rolle' => 'helfer', 'bezug' => 'h-tim', 'email' => 'tim@example.org'], $lea);
+pruefe($s === 200 && mailAn($mailerS, 'tim@example.org') !== null && mailAn($mailerS, 'tim@example.org')->antwortAn === 'lea@example.org', 'Zugang per Mail mit freigegebener Sparte, Antwort an die sendende Leitung');
+rufe($api, 'POST', 'sparte.einladen', ['turnier' => $sc, 'email' => 'ole@example.org', 'name' => 'Ole'], $lea);
+preg_match('~#/einladung/([a-f0-9]{64})~', (string)mailAn($mailerS, 'ole@example.org')?->text, $ex);
+rufe($api, 'POST', 'einladung.annehmen', ['schluessel' => $ex[1] ?? ''], $ole);
+[$s] = rufe($api, 'POST', 'sparte.einladen', ['turnier' => $sc, 'email' => 'eve@example.org', 'name' => 'Eve'], $ole);
+pruefe($s === 403, 'Turnierleitung ohne Recht „anlegen“ lädt keine Konten ins Turnier (und damit in die Sparte) ein');
+rufe($api, 'POST', 'mitglied.aendern', ['sparte' => $lsp, 'konto' => $oleId, 'anlegen' => true], $lea);
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Oles Cup', 'datum' => null], $ole);
+$oc = $d['turnier']['id'];
+$oleKennung = $d['leitung']['code'];
+gestartet($api, $oc, $ole);
+[$s] = rufe($api, 'POST', 'sparte.einladen', ['turnier' => $oc, 'email' => 'eve@example.org', 'name' => 'Eve'], $ole);
+pruefe($s === 200, 'mit Recht „anlegen“: Einladung ins eigene Turnier');
+preg_match('~#/einladung/([a-f0-9]{64})~', (string)mailAn($mailerS, 'eve@example.org')?->text, $evx);
+// Kennung ohne Konto: keine fremden Empfänger, kein Datum weit in der Vergangenheit
+[, $z] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $oc, 'code' => $oleKennung]);
+[$s] = rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $oc, 'sicherungAn' => ['fremd@example.org']], $z['token']);
+pruefe($s === 403, 'Leitungskennung trägt keine fremden Sicherungsempfänger ein');
+[$s] = rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $oc, 'datum' => '2000-01-01'], $z['token']);
+pruefe($s === 403, 'Leitungskennung setzt keinen Turniertag weit in der Vergangenheit');
+// Bestätigungsmails begrenzt (auch beim Wechsel leer/voll)
+$mails = count($mailerS->mails);
+$fehler429 = false;
+for ($i = 0; $i < 20; $i++) {
+    [$s] = rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $sc, 'sicherungAn' => [$i % 2 ? 'opfer@example.org' : "n{$i}@example.org"]], $lea);
+    rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $sc, 'sicherungAn' => []], $lea);
+    $fehler429 = $fehler429 || $s === 429;
+}
+$anOpfer = count(array_filter($mailerS->mails, fn($m) => $m->an === 'opfer@example.org'));
+pruefe(!$fehler429 && count($mailerS->mails) - $mails <= 10 && $anOpfer <= 3, 'Bestätigungsmails je Turnier (10) und Adresse (3) am Tag begrenzt (ohne Abbruch)');
+// Entfernen: Kennung gesperrt, Einladungen verfallen
+rufe($api, 'POST', 'mitglied.entfernen', ['sparte' => $lsp, 'konto' => $oleId], $lea);
+[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $oc, 'code' => $oleKennung]);
+[$s2] = rufe($api, 'GET', 'turnier.einstellungen', null, $z['token'], ['id' => $oc]);
+pruefe($s === 401 && $s2 === 401, 'Entferntes Mitglied: eigene Leitungskennung gesperrt, Sitzung beendet');
+[$s] = rufe($api, 'POST', 'einladung.info', ['schluessel' => $evx[1] ?? '']);
+pruefe($s === 410, 'Einladungen eines entfernten Mitglieds verfallen');
+// Zentrale: fremde Turnierkennung nicht nutzbar
+[, $d] = registrierungMitMail($api, ['name' => 'Max', 'email' => 'max@example.org', 'passwort' => 'maxmax123', 'volljaehrig' => true, 'bedingungen' => true, 'verein' => 'Max e. V.'], null, [], '10.18.0.3');
+$max = $d['token'];
+rufe($api, 'POST', 'sparte.anmeldung', ['id' => $d['konto']['sparten'][0]['id'], 'anmeldung' => 'frei'], $adm);
+[$s] = rufe($api, 'POST', 'sicherung.senden', ['turnier' => ['id' => $sc, 'name' => 'Falsch'], 'empfaenger' => ['lea@example.org'],
+    'sicherung' => ['format' => 'tt-turnier-sicherung', 'version' => 1, 'ereignisse' => []]], $max);
+pruefe($s === 403, 'sicherung.senden: Kennung eines fremden Online-Turniers abgewiesen');
+// Jugendturnier ohne Namens-Einstellung: Zuschauer sehen die Kurzform
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Jugend', 'datum' => null], $lea);
+$jt = $d['turnier']['id'];
+rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('jj-0000001', 'turnier.daten', ['jugend' => true]),
+    ereignis('jj-0000002', 'spieler.angelegt', ['id' => 'a', 'vorname' => 'Anna', 'nachname' => 'Muster', 'verein' => '']),
+    ereignis('jj-0000003', 'phase.gestartet', ['konkurrenz' => 'zz', 'phase' => 'gruppen'])]], $d['token'], ['turnier' => $jt]);
+[, $d] = rufe($api, 'GET', 'events', null, null, ['turnier' => $jt, 'ab' => 0]);
+$sp = array_values(array_filter($d['ereignisse'], fn($e) => $e['art'] === 'spieler.angelegt'))[0] ?? null;
+pruefe(($sp['daten']['nachname'] ?? '') === 'M.', 'Jugendturnier: Zuschauer sehen ohne Einstellung die Kurzform');
+
+echo "Paket 0.17: zweite Sicherheitsprüfung\n";
+// Kennungen eines Kontos bleiben nach der Rückgabe von der Zentrale am Konto
+rufe($api, 'POST', 'sparte.einladen', ['sparte' => $lsp, 'email' => 'pia@example.org', 'name' => 'Pia', 'rolle' => 'turnierleitung'], $lea);
+preg_match('~#/einladung/([a-f0-9]{64})~', (string)mailAn($mailerS, 'pia@example.org')?->text, $px);
+[, $d] = registrierungMitMail($api, ['name' => 'Pia', 'email' => 'pia@example.org', 'passwort' => 'piapia123', 'volljaehrig' => true, 'bedingungen' => true, 'einladung' => $px[1] ?? ''], null, [], '10.18.0.4');
+$pia = $d['token'];
+$piaId = $d['konto']['id'];
+rufe($api, 'POST', 'mitglied.aendern', ['sparte' => $lsp, 'konto' => $piaId, 'anlegen' => true], $lea);
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Pias Cup', 'datum' => null], $pia);
+$pc = $d['turnier']['id'];
+$piaKennung = $d['leitung']['code'];
+$piaBezug = $d['leitung']['bezug'];
+[$s] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $pc, 'eintraege' => [['rolle' => 'leitung', 'bezug' => 'l-extra', 'name' => 'Pia 2']]], $pia);
+[, $d] = rufe($api, 'GET', 'codes', null, $pia, ['turnier' => $pc]);
+$piaExtra = '';
+foreach ($d['codes'] as $c) {
+    $piaExtra = $c['bezug'] === 'l-extra' ? $c['code'] : $piaExtra;
+}
+pruefe($s === 200 && $piaExtra !== '', 'Konto legt Leitungskennung für eine andere Person an');
+[$s] = rufe($api, 'POST', 'zentrale.uebernehmen', ['turnier' => $pc, 'zentrale' => 'Zentrale Pia', 'zentraleId' => 'z-pia0000001'], $pia);
+[$s2] = rufe($api, 'POST', 'zentrale.freigeben', ['turnier' => $pc, 'zentraleId' => 'z-pia0000001',
+    'codes' => [['rolle' => 'leitung', 'bezug' => $piaBezug, 'name' => 'Pia', 'code' => $piaKennung, 'gesperrt' => false],
+                ['rolle' => 'leitung', 'bezug' => 'l-extra', 'name' => 'Pia 2', 'code' => $piaExtra, 'gesperrt' => false],
+                ['rolle' => 'leitung', 'bezug' => 'l-z', 'name' => 'Zentrale', 'code' => '5839', 'gesperrt' => false]]], $pia);
+pruefe($s === 200 && $s2 === 200, 'Pias Turnier: Übernahme und Rückgabe');
+rufe($api, 'POST', 'mitglied.entfernen', ['sparte' => $lsp, 'konto' => $piaId], $lea);
+[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $pc, 'code' => $piaKennung]);
+[$s2] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $pc, 'code' => $piaExtra]);
+[$s3] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $pc, 'code' => '5839']);
+pruefe($s === 401 && $s2 === 200 && $s3 === 200, 'Nach Rückgabe von der Zentrale: eigene Kennung des entfernten Kontos gesperrt, für andere angelegte gelten weiter');
+// Neue Sparte: fremde Sicherungsempfänger weder beim Anlegen noch über die Zentrale
+[, $d] = registrierungMitMail($api, ['name' => 'Nina', 'email' => 'nina@example.org', 'passwort' => 'ninanina123', 'volljaehrig' => true, 'bedingungen' => true, 'verein' => 'Nina e. V.'], null, [], '10.18.0.5');
+$nina = $d['token'];
+$vorher = count($mailerS->mails);
+[$s] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Fremdcup', 'datum' => null, 'sicherungAn' => ['fremd9@example.org']], $nina);
+[, $d] = rufe($api, 'GET', 'turniere', null, $nina);
+pruefe($s === 403 && count($d['turniere']) === 0 && mailAn($mailerS, 'fremd9@example.org') === null, 'Neue Sparte: fremde Empfänger beim Anlegen abgewiesen, kein Turnier halb angelegt');
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Ninas Cup', 'datum' => null], $nina);
+$nc = $d['turnier']['id'];
+rufe($api, 'POST', 'zentrale.uebernehmen', ['turnier' => $nc, 'zentrale' => 'Zentrale Nina', 'zentraleId' => 'z-nina000001'], $nina);
+[$s] = rufe($api, 'POST', 'zentrale.freigeben', ['turnier' => $nc, 'zentraleId' => 'z-nina000001',
+    'einstellungen' => ['sicherungAn' => ['nina@example.org', 'fremd8@example.org']]], $nina);
+[, $d] = rufe($api, 'GET', 'turnier.einstellungen', null, $nina, ['id' => $nc]);
+pruefe($s === 200 && !str_contains(json_encode($d), 'fremd8') && mailAn($mailerS, 'fremd8@example.org') === null, 'Neue Sparte: Rückgabe von der Zentrale trägt keine fremden Empfänger ein');
+// Freigegebene Sparte: Rückgabe mit fremdem Empfänger verschickt die Bestätigung (nach dem Festschreiben)
+$zeit += 86_400 * 2;
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Leas Cup', 'datum' => null], $lea);
+$lc = $d['turnier']['id'];
+[$s] = rufe($api, 'POST', 'zentrale.uebernehmen', ['turnier' => $lc, 'zentrale' => 'Zentrale Lea', 'zentraleId' => 'z-lea0000001'], $lea);
+[$s2] = rufe($api, 'POST', 'zentrale.freigeben', ['turnier' => $lc, 'zentraleId' => 'z-lea0000001',
+    'einstellungen' => ['sicherungAn' => ['neu7@example.org']]], $lea);
 pruefe($s === 200 && $s2 === 200 && mailAn($mailerS, 'neu7@example.org') !== null, 'Rückgabe von der Zentrale: Bestätigungsmail an neuen Empfänger');
 
 echo "Paket 0.18a: SMTP, Warteschlange, Posteingang, Rundmail, Ergebnis-Mail, Verteiler\n";

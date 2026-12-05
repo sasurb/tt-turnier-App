@@ -51,6 +51,7 @@
     turnierId,
     leitung = false,
     kassenRecht = false,
+    schiriHelfer = [],
     darfAufrufen = true,
     darfPause = true,
     ich = null,
@@ -62,6 +63,7 @@
     turnierId: string;
     leitung?: boolean;
     kassenRecht?: boolean;
+    schiriHelfer?: string[];
     darfAufrufen?: boolean;
     darfPause?: boolean;
     /** Spieler mit Helfer-Recht: eigene Spiele ruft die Leitung auf */
@@ -73,6 +75,12 @@
   } = $props();
 
   let ersatzSpieler = $state<string | null>(null);
+  let schiriDialog = $state<HTMLDialogElement>();
+  let schiriZuweisung = $state<{ spiel: Spiel; tisch: number } | null>(null);
+  let schiriAuswahl = $state('');
+  $effect(() => {
+    if (schiriDialog && !schiriDialog.open) schiriDialog.showModal();
+  });
   let verfuegbarSpieler = $state<string | null>(null);
   let verfuegbarEingabe = $state('');
   let verfuegbarDialog = $state<HTMLDialogElement>();
@@ -506,7 +514,13 @@
   }
 
   /** Spiel an einen Tisch: frei → aufrufen; aufgerufen (nicht gestartet) → Aufruf ersetzen; läuft → Hinweis */
-  async function zuweisen(s: Spiel, nr: number) {
+  function schiriSpielerAuswahl(s: Spiel) {
+    const k = z.konkurrenzen[s.konkurrenz]!;
+    const beteiligt = [...spielerVon(k, s.a), ...spielerVon(k, s.b)];
+    return z.spielerReihe.filter(id => !amTisch.has(id) && !beteiligt.includes(id) && !inPause(z, id, Date.now()));
+  }
+
+  async function zuweisen(s: Spiel, nr: number, schiriUeberschrieben?: { spieler: string } | { name: string } | null) {
     if (z.tagEnde) return melden('Der Turniertag ist beendet.');
     const t = tischListe.find((x) => x.nr === nr);
     if (!t) return;
@@ -520,19 +534,40 @@
     if (beteiligt.some((id) => inPause(z, id, Date.now()))) return melden(T.leitstand.spielerInPause);
     const altBeteiligt = alt ? [...spielerVon(z.konkurrenzen[alt.konkurrenz]!, alt.a), ...spielerVon(z.konkurrenzen[alt.konkurrenz]!, alt.b)] : [];
     if (beteiligt.some((id) => amTisch.has(id) && !altBeteiligt.includes(id))) return melden(T.leitstand.spielerAmTisch);
+    if (schiriUeberschrieben && 'spieler' in schiriUeberschrieben
+      && (beteiligt.includes(schiriUeberschrieben.spieler) || amTisch.has(schiriUeberschrieben.spieler) || inPause(z, schiriUeberschrieben.spieler, Date.now()))) {
+      return melden('Der ausgewählte Schiedsrichter ist inzwischen beschäftigt. Bitte wähle eine andere Person.');
+    }
     const v = geraet.schiriVerlierer ? verliererAmTisch(z, nr, beteiligt) : null;
+    if (schiriUeberschrieben === undefined && schiriHelfer.length) {
+      schiriZuweisung = { spiel: s, tisch: nr };
+      schiriAuswahl = v ? `spieler:${v}` : '';
+      return;
+    }
     const zweiter = k.einst.art === 'mannschaft' && k.einst.zweiTische ? tischListe.find((x) => x.nr !== nr && !x.spiel && !x.gesperrt)?.nr : undefined;
+    const schiri = schiriUeberschrieben === undefined ? (v ? { spieler: v } : null) : schiriUeberschrieben;
     let ok = true;
     await alsEineAktion(async () => {
       if (alt) {
         automatik(turnierId).zurueckstellen(alt);
         ok = await senden(ART.spielAufrufZurueck, { konkurrenz: alt.konkurrenz, spiel: alt.id });
       }
-      if (ok) ok = await senden(ART.spielAufgerufen, { konkurrenz: s.konkurrenz, spiel: s.id, tisch: nr, ...(zweiter ? { tisch2: zweiter } : {}), ...(v ? { schiri: { spieler: v } } : {}) });
+      if (ok) ok = await senden(ART.spielAufgerufen, { konkurrenz: s.konkurrenz, spiel: s.id, tisch: nr, ...(zweiter ? { tisch2: zweiter } : {}), ...(schiri ? { schiri } : {}) });
     });
     if (!ok) return;
     const eigen = tischKonkurrenzVon(z, nr);
     melden(T.leitstand.aufgerufenMeldung(nr, paarText(s)) + (alt ? T.leitstand.ersetztMeldung : '') + (eigen && eigen !== s.konkurrenz ? T.leitstand.fremdeKonkurrenz(z.konkurrenzen[eigen]!.einst.name) : ''));
+  }
+
+  async function schiriZuweisungBestaetigen() {
+    const aufruf = schiriZuweisung;
+    if (!aufruf) return;
+    const auswahl = schiriAuswahl;
+    let schiri: { spieler: string } | { name: string } | null = null;
+    if (auswahl.startsWith('spieler:')) schiri = { spieler: auswahl.slice('spieler:'.length) };
+    else if (auswahl.startsWith('helfer:')) schiri = { name: auswahl.slice('helfer:'.length) };
+    schiriZuweisung = null;
+    await zuweisen(aufruf.spiel, aufruf.tisch, schiri);
   }
 
   /* ---------- Ziehen (Finger, Maus, Stift) wie im Reiter „Tische“ ---------- */
@@ -1085,6 +1120,33 @@
 
 {#if planen}
   <PlanenDialog {z} spiel={planen} {tischListe} {eintragen} schliessen={() => (planen = null)} />
+{/if}
+
+{#if schiriZuweisung}
+  {@const spielKonkurrenz = z.konkurrenzen[schiriZuweisung.spiel.konkurrenz]!}
+  {@const beteiligt = [...spielerVon(spielKonkurrenz, schiriZuweisung.spiel.a), ...spielerVon(spielKonkurrenz, schiriZuweisung.spiel.b)]}
+  {@const verlierer = verliererAmTisch(z, schiriZuweisung.tisch, beteiligt)}
+  <dialog class="karte verfuegbar-dialog" bind:this={schiriDialog} onclose={() => (schiriZuweisung = null)} aria-labelledby="schiri-zuweisung-titel" data-testid="ls-schiri-auswahl">
+    <h2 id="schiri-zuweisung-titel">Schiedsrichter für Tisch {schiriZuweisung.tisch}</h2>
+    <p><strong>{paarText(schiriZuweisung.spiel)}</strong></p>
+    <label for="ls-schiri">Schiedsrichter</label>
+    <select id="ls-schiri" bind:value={schiriAuswahl}>
+      <option value="">Ohne Schiedsrichter</option>
+      {#if verlierer}<option value={'spieler:' + verlierer}>{spielerName(z.spieler[verlierer])} ({T.tische.verliererVorher})</option>{/if}
+      {#if schiriSpielerAuswahl(schiriZuweisung.spiel).length}
+        <optgroup label={T.tische.schiriFrei}>
+          {#each schiriSpielerAuswahl(schiriZuweisung.spiel) as id (id)}<option value={'spieler:' + id}>{spielerName(z.spieler[id])}</option>{/each}
+        </optgroup>
+      {/if}
+      <optgroup label={T.tische.schiriHelfer}>
+        {#each schiriHelfer as name (name)}<option value={'helfer:' + name}>{name}</option>{/each}
+      </optgroup>
+    </select>
+    <div class="reihe">
+      <button type="button" onclick={async () => { await schiriZuweisungBestaetigen(); schiriDialog?.close(); }}>Aufrufen</button>
+      <button type="button" class="zweit" onclick={() => schiriDialog?.close()}>Abbrechen</button>
+    </div>
+  </dialog>
 {/if}
 
 {#if ziehen}

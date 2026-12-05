@@ -110,6 +110,7 @@
         if (zustand) zustand = mitKopf(berechnen(ereignisse));
       }
       sperre = a.turnier.zentrale || a.turnier.abgegeben ? { zentrale: a.turnier.zentrale ?? null, abgegeben: !!a.turnier.abgegeben } : null;
+      schiriHelfer = a.turnier.schiriHelfer ?? [];
       // Pool, Klassen und Kasse-Vorgaben gehören der Sparte des Turniers (ab 0.17)
       setzeAktiveSparte(a.turnier.sparte);
       if (kennung) {
@@ -138,6 +139,7 @@
           if (zerstoert || wechsel || s !== app.sitzung) return;
           bestaetigteKontoRechte = k.turnier.rechte ?? null;
           kontoIdentitaet = k.turnier.identitaet ?? null;
+          schiriHelfer = k.turnier.schiriHelfer ?? schiriHelfer;
         } else {
           bestaetigteKontoRechte = null;
           kontoIdentitaet = null;
@@ -248,6 +250,7 @@
   const reiterText = (r: keyof typeof T.reiter): string => (r === 'kasse' && zustand && (!darfAufgabe('startgeld') || !startgeldKassiert(zustand)) ? T.reiter.checkin : T.reiter[r]);
   /** Online: Turnier liegt auf einer Zentrale. Zentrale: Turnier wurde zurückgegeben. */
   let sperre = $state<{ zentrale: string | null; abgegeben: boolean } | null>(null);
+  let schiriHelfer = $state<string[]>([]);
   const erinnerung = $derived(
     lokal && zustand !== null && eintrag !== null && erinnerungFaellig(lokaleSicherung(id), zustand.anzahlEreignisse, ereignisse[0]?.zeit ?? eintrag.zuletzt, jetzt),
   );
@@ -1063,9 +1066,9 @@
       <MitteilungKarte z={zustand} turnierId={id} {ich} bind:einstellung={mitteilung} />
       <SpieleListe z={zustand} leitung={false} {ich} nurMeine mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
     {:else if aktiv === 'leitstand'}
-      <Leitstand z={zustand} turnierId={id} {leitung} darfAufrufen={leitung || darfAufgabe('tischaufruf')} darfPause={leitung || darfAufgabe('pause')} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
+      <Leitstand z={zustand} turnierId={id} {leitung} {schiriHelfer} darfAufrufen={leitung || darfAufgabe('tischaufruf')} darfPause={leitung || darfAufgabe('pause')} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
     {:else if aktiv === 'tische'}
-      <Tische z={zustand} turnierId={id} {leitung} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} darfAufrufen={leitung || darfAufgabe('tischaufruf')} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
+      <Tische z={zustand} turnierId={id} {leitung} {schiriHelfer} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} darfAufrufen={leitung || darfAufgabe('tischaufruf')} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
     {:else if aktiv === 'spiele'}
       {#if !leitung && rolle !== 'spieler' && zustand.spielerReihe.length}
         <MitteilungKarte z={zustand} turnierId={id} ich={null} bind:einstellung={mitteilung} zugeklappt />

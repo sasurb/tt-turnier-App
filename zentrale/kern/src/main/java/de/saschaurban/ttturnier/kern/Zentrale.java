@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 41354)
-Total output lines: 3120
-
 package de.saschaurban.ttturnier.kern;
 
 import java.nio.charset.StandardCharsets;
@@ -1160,7 +1157,790 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         Speicher.Turnier t = turnierLaden(a.q("turnier"), a);
         long ab;
         try {
-            ab = Long.parseLo…11354 tokens truncated…geschlossen“ bleibt als Anlass stehen, bis gesendet ist
+            ab = Long.parseLong(a.q("ab").isEmpty() ? "0" : a.q("ab"));
+        } catch (NumberFormatException x) {
+            ab = 0;
+        }
+        String sicht = sicht(a, t);
+        synchronized (this) {
+            List<Object> aus = new ArrayList<>();
+            boolean mehr = false;
+            // Laufnummern sind lückenlos 1..n, also direkt ab Position ab
+            int start = (int) Math.max(0, Math.min(ab, t.ereignisse.size()));
+            while (start > 0 && zahl(t.ereignisse.get(start - 1).get("seq"), 0) > ab) start--;
+            long bis = ab;
+            // Spieler und Zuschauer: Namen entfernter Spieler ersetzen (wie PHP, Etappe 10)
+            Set<String> weg = ("spieler".equals(sicht) || "zuschauer".equals(sicht) || "kurz".equals(sicht)) ? entfernteSpieler(t.ereignisse) : Collections.emptySet();
+            // Begleitpersonen für Zuschauer ohne Namen (wie PHP, ab 0.18)
+            Set<String> begl = ("zuschauer".equals(sicht) || "kurz".equals(sicht)) ? begleitpersonen(t.ereignisse) : Collections.emptySet();
+            // Mannschaften: noch nicht aufgedeckte Aufstellungen (wie PHP, ab 0.13)
+            Set<String> verdeckt = Collections.emptySet();
+            Set<String> offen = Collections.emptySet();
+            // Ab 0.24: Zuschauer ohne Kennung nur, solange das Turnier läuft (wie PHP)
+            String fenster = ("zuschauer".equals(sicht) || "kurz".equals(sicht)) ? zuschauerFenster(t) : null;
+            if ("station.ereignisse".equals(a.route) && "vor".equals(fenster)) fenster = "offen";
+            boolean nurKopf = fenster != null && !"offen".equals(fenster);
+            // Kasse-Helfer haben die volle Sicht (Zahlungen), sehen Aufstellungen aber erst nach dem Aufdecken (ab 0.16)
+            boolean kasseSicht = "voll".equals(sicht) && !leitungsSicht(a, t);
+            boolean checkinSicht = false;
+            if ("helfer".equals(sicht)) {
+                Map<String, Object> sz = sitzung(a);
+                checkinSicht = sz != null && !Collections.disjoint(aufgabenDerSitzung(sz), Arrays.asList("checkin", "tischaufruf"));
+            }
+            if (!"voll".equals(sicht) || kasseSicht) {
+                String bezug = null;
+                if ("spieler".equals(sicht) || "helfer".equals(sicht)) {
+                    try {
+                        Map<String, Object> sz = sitzung(a);
+                        bezug = sz == null || sz.get("bezug") == null ? null : String.valueOf(sz.get("bezug"));
+                    } catch (ApiFehler f) {
+                        bezug = null;
+                    }
+                }
+                List<Set<String>> v = verdeckteAufstellungen(t.ereignisse, bezug);
+                verdeckt = v.get(0);
+                offen = v.get(1);
+            }
+            for (int i = start; i < t.ereignisse.size(); i++) {
+                Map<String, Object> e = t.ereignisse.get(i);
+                long seq = zahl(e.get("seq"), 0);
+                if (seq <= ab) continue;
+                if (aus.size() == MAX_EREIGNISSE) { mehr = true; break; }
+                bis = seq;
+                // Zahlungen und Check-in nur in der vollen Sicht (wie PHP)
+                if (!"voll".equals(sicht) && NUR_VOLLE_SICHT.contains(e.get("art")) && !(checkinSicht && "teilnehmer.eingecheckt".equals(e.get("art")))) continue;
+                if (nurKopf && !FENSTER_ARTEN.contains(e.get("art"))) continue;
+                if (verdeckt.contains(String.valueOf(e.get("id")))) continue;
+                Map<String, Object> m = ausgabe(e, true);
+                aus.add("voll".equals(sicht) ? m : gefiltert(m, sicht, weg, begl));
+            }
+            Map<String, Object> antwort = Json.obj("ereignisse", aus, "hoechsteSeq", t.hoechsteSeq(), "mehr", mehr, "sicht", sicht, "bis", bis);
+            Set<String> filter = new TreeSet<>(weg);
+            for (String b : begl) filter.add("begleitung:" + b);
+            for (String b : offen) filter.add("aufgedeckt:" + b);
+            // Eigene Kennung für die Kasse-Sicht (wie PHP): Wechsel Kasse ↔ Leitung lädt alles neu
+            if (kasseSicht) filter.add("sicht:kasse");
+            if (checkinSicht) filter.add("sicht:checkin");
+            if (nurKopf) filter.add("fenster:" + fenster);
+            if (!filter.isEmpty()) antwort.put("filter", filterKennung(filter));
+            if (fenster != null) antwort.put("fenster", fenster);
+            return antwort;
+        }
+    }
+
+    /**
+     * Was ein Gerät beim Abholen sieht (Datenschutz, ab 0.9, wie server-php Api::sicht): Wer im
+     * Turnier angemeldet ist, bekommt alles; Zuschauer keine Jahrgänge, kein Geschlecht, keine
+     * Pool-Bezüge, keine Namen von Eintragenden und keine frei eingetippten Schiedsrichter-Namen,
+     * bei „Namen für Zuschauer: Kurzform“ auch nur „Max M.“.
+     */
+    /** Hat diese Anfrage Leitungsrechte im Turnier? (volle Sicht ohne verdeckte Aufstellungen) */
+    private boolean leitungsSicht(Anf a, Speicher.Turnier t) {
+        if (a.token == null) return false;
+        try {
+            Map<String, Object> s = sitzung(a);
+            return s != null && "leitung".equals(rechte(s, t));
+        } catch (ApiFehler f) {
+            return false;
+        }
+    }
+
+    private String sicht(Anf a, Speicher.Turnier t) {
+        if (a.token != null) {
+            Map<String, Object> s;
+            try {
+                s = sitzung(a);
+            } catch (ApiFehler f) {
+                s = null;
+            }
+            String r = s == null ? null : rechte(s, t);
+            if ("leitung".equals(r) || ("helfer".equals(r) && !Collections.disjoint(aufgabenDerSitzung(s), Arrays.asList("kasse", "startgeld")))) return "voll";
+            // Helfer ohne Aufgabe „Kasse“: alles außer Zahlungen, Check-in und Bankverbindung (wie PHP)
+            if ("helfer".equals(r) || ("spieler".equals(r) && wahr(s.get("helfer")))) return "helfer";
+            if ("spieler".equals(r)) return "spieler";
+        }
+        synchronized (this) {
+            for (int i = t.ereignisse.size() - 1; i >= 0; i--) {
+                Map<String, Object> e = t.ereignisse.get(i);
+                if (!"turnier.daten".equals(e.get("art"))) continue;
+                Map<String, Object> au = Json.alsObjekt(e.get("autor"));
+                String rolle = au == null ? "" : String.valueOf(au.get("rolle"));
+                if (!("leitung".equals(rolle) || "admin".equals(rolle) || "veranstalter".equals(rolle))) continue;
+                Map<String, Object> d = Json.alsObjekt(e.get("daten"));
+                Object n = d == null ? null : d.get("namen");
+                if ("kurz".equals(n)) return "kurz";
+                if ("voll".equals(n)) return "zuschauer";
+            }
+        }
+        return "zuschauer";
+    }
+
+    /** Kurzform eines Nachnamens: „Müller“ → „M.“ */
+    static String kurzname(String nachname) {
+        String n = nachname == null ? "" : nachname.trim();
+        if (n.isEmpty()) return "";
+        return n.substring(0, n.offsetByCodePoints(0, 1)).toUpperCase(Locale.GERMAN) + ".";
+    }
+
+    /** Mannschaften laut letzter Meldung der Leitung: "<konkurrenz>|<id>" → Daten (wie PHP Api::mannschaftenLaut) */
+    static Map<String, Map<String, Object>> mannschaftenLaut(List<Map<String, Object>> liste) {
+        Map<String, Map<String, Object>> aus = new HashMap<>();
+        for (Map<String, Object> e : liste) {
+            if (!"mannschaft.gemeldet".equals(e.get("art")) || !leitungAutor(e)) continue;
+            Map<String, Object> x = Json.alsObjekt(e.get("daten"));
+            if (x == null || Json.alsText(x.get("konkurrenz")) == null || Json.alsText(x.get("id")) == null || !(x.get("spieler") instanceof List)) continue;
+            aus.put(x.get("konkurrenz") + "|" + x.get("id"), x);
+        }
+        return aus;
+    }
+
+    /** Mannschaftsführung darf mit eigener Spieler-PIN nur eigene aktuelle Teammitglieder pausieren. */
+    private static boolean pauseEigeneMannschaften(List<Map<String, Object>> ereignisse, String fuehrer, Object daten) {
+        Map<String, Object> d = Json.alsObjekt(daten);
+        List<Object> ids = d == null ? null : Json.alsListe(d.get("spieler"));
+        if (fuehrer == null || fuehrer.isEmpty() || ids == null || ids.isEmpty() || ids.size() > 200) return false;
+        Map<String, Map<String, Object>> teams = mannschaftenLaut(ereignisse);
+        for (Object id : ids) {
+            if (!(id instanceof String)) return false;
+            boolean eigen = false;
+            for (Map<String, Object> team : teams.values()) {
+                List<?> spieler = Json.alsListe(team.get("spieler"));
+                if (fuehrer.equals(team.get("fuehrer")) && spieler != null && spieler.contains(id)) { eigen = true; break; }
+            }
+            if (!eigen) return false;
+        }
+        return true;
+    }
+
+    static boolean istMitglied(Map<String, Object> team, String spieler) {
+        if (team == null || spieler == null) return false;
+        for (Object o : (List<?>) team.get("spieler")) if (spieler.equals(o)) return true;
+        return false;
+    }
+
+    /** Aufstellung von Helfern und Spielern prüfen (wie PHP Api::aufstellungPruefen); null = in Ordnung */
+    static final List<String> AUFSTELLUNG_FELDER = Arrays.asList("konkurrenz", "spiel", "mannschaft", "gegner", "einzel", "doppel", "wechsel");
+
+    /** Ersatzregel und Wechsel laut Einträgen der Leitung (wie PHP Api::mannschaftsEinst): {ersatz, wechsel} */
+    static Object[] mannschaftsEinst(List<Map<String, Object>> liste, String konkurrenz) {
+        long ersatz = 0, eErsatz = 0;
+        boolean wechsel = false, eWechsel = false;
+        boolean gestartet = false, koGestartet = false;
+        for (Map<String, Object> e : liste) {
+            Object art = e.get("art");
+            if (!leitungAutor(e)) continue;
+            Map<String, Object> x = Json.alsObjekt(e.get("daten"));
+            if (x == null) continue;
+            if ("phase.gestartet".equals(art) && konkurrenz.equals(x.get("konkurrenz"))) {
+                gestartet = true; // Spielsystem fest, Endrunde bis zum K.-o.-Start änderbar (wie PHP)
+                koGestartet = koGestartet || "ko".equals(x.get("phase"));
+                continue;
+            }
+            boolean angelegt = "konkurrenz.angelegt".equals(art);
+            if ((!angelegt && !"konkurrenz.geaendert".equals(art)) || !konkurrenz.equals(x.get("id")) || (koGestartet && !angelegt)) continue;
+            if (angelegt) {
+                ersatz = 0;
+                wechsel = false;
+                eErsatz = 0;
+                eWechsel = false;
+            }
+            Map<String, Object> einst = Json.alsObjekt(x.get("einst"));
+            if (einst == null) continue;
+            Map<String, Object> m = gestartet && !angelegt ? null : Json.alsObjekt(einst.get("mannschaft"));
+            if (m != null) {
+                if (m.get("ersatz") instanceof Long && (Long) m.get("ersatz") >= 0 && (Long) m.get("ersatz") <= 4) ersatz = (Long) m.get("ersatz");
+                if (m.get("wechsel") instanceof Boolean) wechsel = (Boolean) m.get("wechsel");
+            }
+            // Endrunde mit eigenen Mannschaftsregeln: der Server nimmt das Großzügigere, die Engine entscheidet je Stufe
+            Map<String, Object> er = Json.alsObjekt(einst.get("endrunde"));
+            Map<String, Object> em = er == null ? null : Json.alsObjekt(er.get("mannschaft"));
+            if (em != null) {
+                if (em.get("ersatz") instanceof Long && (Long) em.get("ersatz") >= 0 && (Long) em.get("ersatz") <= 4) eErsatz = (Long) em.get("ersatz");
+                if (em.get("wechsel") instanceof Boolean) eWechsel = (Boolean) em.get("wechsel");
+            }
+        }
+        return new Object[] {Math.max(ersatz, eErsatz), wechsel || eWechsel};
+    }
+    static final String SPIEL_ID_MANNSCHAFT = "^(g\\d{1,3}-m-[A-Za-z0-9-]{4,38}-m-[A-Za-z0-9-]{4,38}|(ko|tr|vl|fi)-\\d{1,2}-\\d{1,3}|ko-p3)$";
+
+    static String aufstellungPruefen(List<Map<String, Object>> liste, Object daten, boolean spieler, boolean helfer, String bezug) {
+        Map<String, Object> d = Json.alsObjekt(daten);
+        if (d == null || !AUFSTELLUNG_FELDER.containsAll(d.keySet()) || Json.schreiben(d).getBytes(StandardCharsets.UTF_8).length > 4096) return "Aufstellung ungültig.";
+        String k = Json.alsText(d.get("konkurrenz"));
+        String spiel = Json.alsText(d.get("spiel"));
+        String m = Json.alsText(d.get("mannschaft"));
+        String g = Json.alsText(d.get("gegner"));
+        String muster = "^m-[A-Za-z0-9-]{4,38}$";
+        if (k == null || spiel == null || !spiel.matches(SPIEL_ID_MANNSCHAFT) || m == null || g == null || m.equals(g) || !m.matches(muster) || !g.matches(muster)) return "Aufstellung ungültig.";
+        java.util.regex.Matcher t = java.util.regex.Pattern.compile("^g\\d+-(.+)$").matcher(spiel);
+        if (t.matches() && !t.group(1).equals(m + "-" + g) && !t.group(1).equals(g + "-" + m)) return "Diese Mannschaften spielen nicht in dieser Begegnung.";
+        Map<String, Map<String, Object>> teams = mannschaftenLaut(liste);
+        Map<String, Object> team = teams.get(k + "|" + m);
+        if (team == null || !teams.containsKey(k + "|" + g)) return "Mannschaft nicht gemeldet.";
+        Map<String, Object> gegner = teams.get(k + "|" + g);
+        // ab 0.18 zählt auch die Führung (z. B. Begleitperson) als Mitglied
+        boolean mitglied = istMitglied(team, bezug) || istMitglied(gegner, bezug)
+            || (bezug != null && (bezug.equals(team.get("fuehrer")) || (gegner != null && bezug.equals(gegner.get("fuehrer")))));
+        if (spieler && (!helfer || mitglied) && (bezug == null || !bezug.equals(team.get("fuehrer")))) return "Die Aufstellung gibt die Mannschaftsführung ab.";
+        Object einzelRoh = d.get("einzel") == null ? new ArrayList<>() : d.get("einzel");
+        Object doppelRoh = d.get("doppel") == null ? new ArrayList<>() : d.get("doppel");
+        if (!(einzelRoh instanceof List) || !(doppelRoh instanceof List) || ((List<?>) einzelRoh).size() > 8 || ((List<?>) doppelRoh).size() > 8) return "Aufstellung ungültig.";
+        List<Object> alle = new ArrayList<>();
+        for (Object x : (List<?>) einzelRoh) if (x != null) alle.add(x);
+        List<Object> imDoppel = new ArrayList<>();
+        for (Object p : (List<?>) doppelRoh) {
+            if (p == null) continue;
+            if (!(p instanceof List) || ((List<?>) p).size() != 2 || java.util.Objects.equals(((List<?>) p).get(0), ((List<?>) p).get(1))) return "Aufstellung ungültig.";
+            imDoppel.addAll((List<?>) p);
+        }
+        List<Object> zusammen = new ArrayList<>(alle);
+        zusammen.addAll(imDoppel);
+        for (Object x : zusammen) if (!(x instanceof String) || !istMitglied(team, (String) x)) return "In der Aufstellung steht ein Spieler, der nicht zur Mannschaft gehört.";
+        Object[] me = mannschaftsEinst(liste, k);
+        int haeufig = 0;
+        for (Object x : alle) haeufig = Math.max(haeufig, Collections.frequency(alle, x));
+        if (alle.size() - new HashSet<>(alle).size() > (Long) me[0] || haeufig > 2 || new HashSet<>(imDoppel).size() != imDoppel.size() || zusammen.isEmpty()) return "Aufstellung ungültig (leer oder doppelt besetzt).";
+        if (d.containsKey("wechsel")) {
+            Object roh = d.get("wechsel");
+            Map<String, Object> w = roh instanceof List && ((List<?>) roh).isEmpty() ? new HashMap<>() : Json.alsObjekt(roh);
+            if (w == null || (!w.isEmpty() && !(Boolean) me[1]) || w.size() > 30) return "Wechsel ungültig.";
+            for (Map.Entry<String, Object> x : w.entrySet()) {
+                if (!x.getKey().matches("^[0-9]{1,2}$") || Integer.parseInt(x.getKey()) < 1 || !(x.getValue() instanceof String) || !istMitglied(team, (String) x.getValue())) return "Wechsel ungültig.";
+            }
+        }
+        int n = 0;
+        Set<Object> begegnungen = new HashSet<>();
+        for (Map<String, Object> e : liste) {
+            if (!"mannschaft.aufgestellt".equals(e.get("art"))) continue;
+            Map<String, Object> x = Json.alsObjekt(e.get("daten"));
+            if (x == null || !m.equals(x.get("mannschaft")) || !k.equals(x.get("konkurrenz"))) continue;
+            begegnungen.add(x.get("spiel"));
+            if (spiel.equals(x.get("spiel"))) n++;
+        }
+        if (!begegnungen.contains(spiel) && begegnungen.size() >= 200) return "Zu viele Aufstellungen für diese Mannschaft.";
+        return n >= 5 ? "Diese Aufstellung wurde schon zu oft geändert. Bitte die Turnierleitung fragen." : null;
+    }
+
+    /**
+     * Verdeckte Aufstellungen (wie PHP Api::verdeckteAus): aufgedeckt erst, wenn sich zwei Aufstellungen gegenseitig
+     * als Gegner nennen; vorher nur für die Spieler der eigenen Mannschaft. Ergebnis: [verdeckte IDs, aufgedeckte Begegnungen].
+     */
+    static List<Set<String>> verdeckteAufstellungen(List<Map<String, Object>> liste, String bezug) {
+        Set<String> verdeckt = new TreeSet<>();
+        Set<String> offen = new TreeSet<>();
+        Map<String, Set<String>> nennt = new HashMap<>(); // "<schluessel>|<mannschaft>" → Gegner
+        List<Map<String, Object>> auf = new ArrayList<>();
+        for (Map<String, Object> e : liste) {
+            if (!"mannschaft.aufgestellt".equals(e.get("art"))) continue;
+            auf.add(e);
+            Map<String, Object> d = Json.alsObjekt(e.get("daten"));
+            if (d == null || Json.alsText(d.get("konkurrenz")) == null || Json.alsText(d.get("spiel")) == null || Json.alsText(d.get("mannschaft")) == null || Json.alsText(d.get("gegner")) == null) continue;
+            nennt.computeIfAbsent(d.get("konkurrenz") + "|" + d.get("spiel") + "|" + d.get("mannschaft"), x -> new HashSet<>()).add((String) d.get("gegner"));
+        }
+        if (auf.isEmpty()) return Arrays.asList(verdeckt, offen);
+        Map<String, Map<String, Object>> teams = bezug == null ? Collections.emptyMap() : mannschaftenLaut(liste);
+        for (Map<String, Object> e : auf) {
+            Map<String, Object> d = Json.alsObjekt(e.get("daten"));
+            boolean ok = d != null && Json.alsText(d.get("konkurrenz")) != null && Json.alsText(d.get("spiel")) != null && Json.alsText(d.get("mannschaft")) != null && Json.alsText(d.get("gegner")) != null;
+            String id = String.valueOf(e.get("id"));
+            if (!ok) {
+                verdeckt.add(id);
+                continue;
+            }
+            String schluessel = d.get("konkurrenz") + "|" + d.get("spiel");
+            boolean aufgedeckt = nennt.getOrDefault(schluessel + "|" + d.get("gegner"), Collections.emptySet()).contains(d.get("mannschaft"));
+            if (aufgedeckt) offen.add(schluessel);
+            else if (!istMitglied(teams.get(d.get("konkurrenz") + "|" + d.get("mannschaft")), bezug)
+                && !(bezug != null && teams.get(d.get("konkurrenz") + "|" + d.get("mannschaft")) != null && bezug.equals(teams.get(d.get("konkurrenz") + "|" + d.get("mannschaft")).get("fuehrer")))) verdeckt.add(id);
+        }
+        return Arrays.asList(verdeckt, offen);
+    }
+
+    /** Fingerabdruck der Menge entfernter Spieler (wie PHP Api::filterKennung) */
+    static String filterKennung(Set<String> weg) {
+        List<String> ids = new ArrayList<>(weg);
+        Collections.sort(ids);
+        return sha256(String.join(",", ids)).substring(0, 16);
+    }
+
+    private static boolean leitungAutor(Map<String, Object> e) {
+        Map<String, Object> au = Json.alsObjekt(e.get("autor"));
+        String r = au == null ? "" : String.valueOf(au.get("rolle"));
+        return "leitung".equals(r) || "admin".equals(r) || "veranstalter".equals(r);
+    }
+
+    /** Spieler, die die Leitung je als Begleitperson eingetragen hat (wie PHP Api::begleitpersonen) */
+    static Set<String> begleitpersonen(List<Map<String, Object>> liste) {
+        // Vorsichtig (wie PHP): wer je als Begleitperson eingetragen war, bleibt für Zuschauer ohne Namen
+        Set<String> aus = new TreeSet<>();
+        for (Map<String, Object> e : liste) {
+            Object art = e.get("art");
+            if ((!"spieler.angelegt".equals(art) && !"spieler.geaendert".equals(art)) || !leitungAutor(e)) continue;
+            Map<String, Object> d = Json.alsObjekt(e.get("daten"));
+            if (d != null && d.get("id") instanceof String && Boolean.TRUE.equals(d.get("begleitung"))) aus.add((String) d.get("id"));
+        }
+        return aus;
+    }
+
+    /** Entfernte Spieler (spieler.entfernt nicht zurückgenommen, oder jedes Anlegen zurückgenommen) – wie PHP Api::entfernteAus */
+    static Set<String> entfernteSpieler(List<Map<String, Object>> liste) {
+        Map<String, String[]> ziel = new LinkedHashMap<>();
+        Map<String, Boolean> zurueck = new HashMap<>();
+        for (Map<String, Object> e : liste) {
+            String art = String.valueOf(e.get("art"));
+            if (!"spieler.angelegt".equals(art) && !"spieler.entfernt".equals(art) && !"eintrag.zurueckgenommen".equals(art)) continue;
+            Map<String, Object> d = Json.alsObjekt(e.get("daten"));
+            if (d == null) continue;
+            if ("eintrag.zurueckgenommen".equals(art)) {
+                if (!leitungAutor(e) || !(d.get("ereignisse") instanceof List)) continue;
+                boolean z = !Boolean.FALSE.equals(d.get("zurueck"));
+                List<?> ids = (List<?>) d.get("ereignisse");
+                for (int i = 0; i < Math.min(200, ids.size()); i++) {
+                    Object id = ids.get(i);
+                    if (id instanceof String && ziel.containsKey(id)) zurueck.put((String) id, z);
+                }
+                continue;
+            }
+            Object sp = d.get("id");
+            if (!(sp instanceof String) || ("spieler.entfernt".equals(art) && !leitungAutor(e))) continue;
+            String eid = String.valueOf(e.get("id"));
+            if (!ziel.containsKey(eid)) ziel.put(eid, new String[] {art, (String) sp});
+        }
+        Map<String, Boolean> angelegt = new HashMap<>();
+        Set<String> weg = new TreeSet<>();
+        for (Map.Entry<String, String[]> z : ziel.entrySet()) {
+            boolean gilt = !Boolean.TRUE.equals(zurueck.get(z.getKey()));
+            String sp = z.getValue()[1];
+            if ("spieler.angelegt".equals(z.getValue()[0])) angelegt.put(sp, angelegt.getOrDefault(sp, false) || gilt);
+            else if (gilt) weg.add(sp);
+        }
+        for (Map.Entry<String, Boolean> a : angelegt.entrySet()) if (!a.getValue()) weg.add(a.getKey());
+        return weg;
+    }
+
+    private static Map<String, Object> gefiltert(Map<String, Object> e, String sicht, Set<String> weg, Set<String> begl) {
+        if ("helfer".equals(sicht)) {
+            Map<String, Object> d0 = Json.alsObjekt(e.get("daten"));
+            String art0 = String.valueOf(e.get("art"));
+            boolean spielerArt = "spieler.angelegt".equals(art0) || "spieler.geaendert".equals(art0);
+            if (d0 == null || !(("turnier.daten".equals(art0) && d0.containsKey("kasse")) || spielerArt)) return e;
+            Map<String, Object> m = new LinkedHashMap<>(e);
+            Map<String, Object> d = new LinkedHashMap<>(d0);
+            d.remove("kasse");
+            if (spielerArt) {
+                // Datensparsamkeit (wie PHP): Jahrgang, Geschlecht, Pool-Bezug, Lizenz und LivePZ-Abgleich nur für Leitung und Kasse
+                d.remove("jahrgang");
+                d.remove("geschlecht");
+                d.remove("pool");
+                d.remove("lizenz");
+                d.remove("ttrGeschaetzt");
+                d.remove("abgleich"); // ab 0.22: LivePZ-Abgleich mit TTLive-Spieler-Nummer
+            }
+            m.put("daten", d);
+            return m;
+        }
+        boolean kurz = "kurz".equals(sicht);
+        boolean zuschauer = !"spieler".equals(sicht);
+        Map<String, Object> m = new LinkedHashMap<>(e);
+        Map<String, Object> au0 = Json.alsObjekt(e.get("autor"));
+        if (!zuschauer && au0 != null && au0.get("spieler") instanceof String && weg.contains(au0.get("spieler"))) {
+            // Entfernte Person hat selbst eingetragen: Name nicht mehr am Eintrag (wie PHP)
+            Map<String, Object> autor = new LinkedHashMap<>(au0);
+            autor.put("name", "");
+            m.put("autor", autor);
+        }
+        if (zuschauer) {
+            Map<String, Object> au = Json.alsObjekt(e.get("autor"));
+            Map<String, Object> autor = new LinkedHashMap<>();
+            autor.put("rolle", au == null ? "leitung" : au.get("rolle"));
+            autor.put("name", "");
+            if (au != null && au.containsKey("spieler")) autor.put("spieler", au.get("spieler"));
+            if (au != null && au.containsKey("helfer")) autor.put("helfer", au.get("helfer"));
+            if (au != null && au.containsKey("aufgaben")) autor.put("aufgaben", au.get("aufgaben"));
+            m.put("autor", autor);
+        }
+        Map<String, Object> d0 = Json.alsObjekt(e.get("daten"));
+        if (d0 == null) return m;
+        Map<String, Object> d = new LinkedHashMap<>(d0);
+        String art = String.valueOf(e.get("art"));
+        if ("turnier.daten".equals(art)) {
+            d.remove("kasse"); // Kasse und Bankverbindung nur für Leitung und Helfer
+        } else if ("spieler.angelegt".equals(art) || "spieler.geaendert".equals(art)) {
+            d.remove("jahrgang");
+            d.remove("geschlecht");
+            d.remove("pool");
+            d.remove("lizenz");
+            d.remove("ttrGeschaetzt");
+            d.remove("abgleich");
+            if (d.get("id") instanceof String && weg.contains(d.get("id"))) {
+                // Entfernter Spieler: keine Angaben zur Person mehr
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("id", d.get("id"));
+                if ("spieler.angelegt".equals(art)) {
+                    r.put("vorname", ENTFERNT_NAME);
+                    r.put("nachname", "");
+                    r.put("verein", "");
+                }
+                d = r;
+            } else if (zuschauer && d.get("id") instanceof String && begl.contains(d.get("id"))) {
+                // Begleitperson: für Zuschauer ohne Namen (wie PHP)
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("id", d.get("id"));
+                r.put("vorname", BEGLEITUNG_NAME);
+                r.put("nachname", "");
+                r.put("verein", "");
+                r.put("begleitung", true);
+                d = r;
+            } else if (kurz && d.get("nachname") instanceof String) d.put("nachname", kurzname((String) d.get("nachname")));
+        } else if ("spiel.aufgerufen".equals(art) && d.containsKey("schiri")) {
+            Map<String, Object> sc = Json.alsObjekt(d.get("schiri"));
+            Object sp = sc == null ? null : sc.get("spieler");
+            if (!(sp instanceof String)) {
+                if (zuschauer) d.remove("schiri");
+            } else if (zuschauer || weg.contains(sp)) {
+                d.put("schiri", Json.obj("spieler", sp));
+            }
+        }
+        m.put("daten", d);
+        return m;
+    }
+
+    private static Map<String, Object> ausgabe(Map<String, Object> e, boolean mitSeqZuerst) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        if (mitSeqZuerst) m.put("seq", e.get("seq"));
+        m.put("id", e.get("id"));
+        m.put("art", e.get("art"));
+        m.put("daten", e.get("daten"));
+        m.put("zeit", e.get("zeit"));
+        m.put("geraet", e.get("geraet"));
+        if (!mitSeqZuerst) m.put("seq", e.get("seq"));
+        m.put("empfangen", e.get("empfangen"));
+        m.put("autor", e.get("autor"));
+        return m;
+    }
+
+    private Map<String, Object> senden(Anf a) {
+        Speicher.Turnier t = turnierLaden(a.q("turnier"), a);
+        Map<String, Object> s = sitzung(a);
+        if (s == null) throw new ApiFehler("nicht_angemeldet", "Zum Eintragen bitte anmelden.");
+        String srolle = (String) s.get("rolle");
+        boolean darf = (t.id.equals(s.get("turnier")) && Arrays.asList("leitung", "helfer", "spieler").contains(srolle)) || istKonto(s);
+        if (!darf) throw new ApiFehler("keine_berechtigung", "Keine Berechtigung für dieses Turnier.");
+        List<Object> liste = Json.alsListe(a.rumpf.get("ereignisse"));
+        if (liste == null || liste.size() > MAX_EREIGNISSE) {
+            throw new ApiFehler("ungueltig", "Feld „ereignisse“ muss eine Liste mit höchstens " + MAX_EREIGNISSE + " Einträgen sein.");
+        }
+        if (t.ereignisse.size() + liste.size() > MAX_JE_TURNIER) {
+            throw new ApiFehler("zu_gross", "Das Turnier hat die Höchstzahl an Einträgen erreicht.");
+        }
+        String rolle = istKonto(s) ? "leitung" : srolle;
+        List<Object> aufgaben = "helfer".equals(rolle) ? aufgabenDerSitzung(s) : null;
+        List<String> erlaubt;
+        if ("spieler".equals(rolle)) {
+            erlaubt = new ArrayList<>(wahr(s.get("helfer")) ? ARTEN_SPIELER_HELFER : ARTEN_SPIELER);
+            erlaubt.add("spieler.pause");
+            erlaubt.add("spieler.pause_ende");
+        }
+        else if ("helfer".equals(rolle)) {
+            erlaubt = new ArrayList<>();
+            for (Object x : aufgaben) for (String art : ARTEN_JE_AUFGABE.get(String.valueOf(x))) if (!erlaubt.contains(art)) erlaubt.add(art);
+        } else erlaubt = null;
+        // Helfer und Spieler: höchstens 60 Sendungen pro Minute je Kennung (wie PHP, Schutz vor Dauerschleifen)
+        if ("helfer".equals(rolle) || "spieler".equals(rolle)) {
+            begrenzen("ev:" + sha256(a.token).substring(0, 24), 60, 60, "Zu viele Einträge in kurzer Zeit. Bitte kurz warten.");
+        }
+        Map<String, Object> autor = Json.obj("rolle", rolle, "name", s.get("name"));
+        if ("spieler".equals(rolle) && s.get("bezug") != null) {
+            autor.put("spieler", s.get("bezug"));
+            if (wahr(s.get("helfer"))) autor.put("helfer", true);
+        }
+        if (aufgaben != null) autor.put("aufgaben", aufgaben);
+
+        // Einzelne Einträge ablehnen statt den ganzen Block (ab 0.11, wie PHP)
+        List<Map<String, Object>> geprueft = new ArrayList<>();
+        List<Object> abgelehnt = new ArrayList<>();
+        for (Object o : liste) {
+            Map<String, Object> roh = Json.alsObjekt(o);
+            String eid = roh == null || Json.alsText(roh.get("id")) == null ? "" : kuerzen(Json.alsText(roh.get("id")), 64);
+            // Kein Objekt: einzeln ablehnen wie PHP (vorher NullPointerException → ganze Sendung 500)
+            if (roh == null) {
+                abgelehnt.add(Json.obj("id", "", "fehler", "ungueltig", "meldung", "Ereignis muss ein Objekt sein."));
+                continue;
+            }
+            if (roh.get("art") instanceof String && ((String) roh.get("art")).startsWith("station.")) {
+                abgelehnt.add(Json.obj("id", eid, "fehler", "keine_berechtigung", "meldung", "Stationsmeldungen nur über die Stations-API."));
+                continue;
+            }
+            if (erlaubt != null && !erlaubt.contains(roh.get("art"))) {
+                abgelehnt.add(Json.obj("id", eid, "fehler", "keine_berechtigung", "meldung",
+                    "helfer".equals(rolle) ? "Diese Aufgabe hat deine Helfer-PIN nicht." : "Mit dieser PIN dürfen nur Ergebnisse eingetragen werden."));
+                continue;
+            }
+            if ("spieler".equals(rolle) && Arrays.asList("spieler.pause", "spieler.pause_ende").contains(roh.get("art"))
+                && !pauseEigeneMannschaften(t.ereignisse, s.get("bezug") == null ? null : String.valueOf(s.get("bezug")), roh.get("daten"))) {
+                abgelehnt.add(Json.obj("id", eid, "fehler", "keine_berechtigung", "meldung", "Mit dieser PIN dürfen nur Spieler der eigenen Mannschaft pausieren."));
+                continue;
+            }
+            // Aufstellung von Helfern und Spielern: Inhalt wie die Engine prüfen (wie PHP)
+            if (!"leitung".equals(rolle) && "mannschaft.aufgestellt".equals(roh.get("art"))) {
+                String f;
+                synchronized (this) {
+                    // auch die schon geprüften Einträge dieser Sendung mitzählen (Grenze je Begegnung)
+                    List<Map<String, Object>> bisher = new ArrayList<>(t.ereignisse);
+                    bisher.addAll(geprueft);
+                    f = aufstellungPruefen(bisher, roh.get("daten"), "spieler".equals(rolle), wahr(s.get("helfer")), s.get("bezug") == null ? null : String.valueOf(s.get("bezug")));
+                }
+                if (f != null) {
+                    abgelehnt.add(Json.obj("id", eid, "fehler", "ungueltig", "meldung", f));
+                    continue;
+                }
+            }
+            if (ARTEN_MIT_ZEITPRUEFUNG.contains(roh.get("art")) && !zeitPlausibel(roh.get("zeit"))) {
+                abgelehnt.add(Json.obj("id", eid, "fehler", "ungueltig", "meldung", "Die Uhrzeit des Geräts weicht zu stark ab. Bitte die Uhr des Geräts prüfen."));
+                continue;
+            }
+            // Ersetzung (ab 0.21, nur Leitung): genau Konkurrenz, alter und neuer Spieler – kein Freitext (wie PHP)
+            if ("spieler.ersetzt".equals(roh.get("art"))) {
+                String f = ersetzungPruefen(roh.get("daten"));
+                if (f != null) {
+                    abgelehnt.add(Json.obj("id", eid, "fehler", "ungueltig", "meldung", f));
+                    continue;
+                }
+            }
+            try {
+                geprueft.add(ereignisPruefen(o));
+            } catch (ApiFehler f) {
+                if (!"ungueltig".equals(f.code)) throw f;
+                abgelehnt.add(Json.obj("id", eid, "fehler", "ungueltig", "meldung", f.getMessage()));
+            }
+        }
+
+        List<Object> angenommen = new ArrayList<>();
+        boolean abschluss = false;
+        synchronized (this) {
+            beschreibbar(t);
+            List<Map<String, Object>> neu = new ArrayList<>();
+            Map<String, Long> inDiesemAufruf = new HashMap<>();
+            long seq = t.hoechsteSeq();
+            LocalDate ende = gespeichertesEnddatum(t);
+            LocalDate eingang = berlinDatum(Instant.ofEpochSecond(jetzt()));
+            for (Map<String, Object> e : geprueft) {
+                String id = (String) e.get("id");
+                Integer pos = t.index.get(id);
+                if (pos != null) {
+                    angenommen.add(Json.obj("id", id, "seq", t.ereignisse.get(pos).get("seq")));
+                    continue;
+                }
+                Long schon = inDiesemAufruf.get(id);
+                if (schon != null) {
+                    angenommen.add(Json.obj("id", id, "seq", schon));
+                    continue;
+                }
+                Map<String, Object> z = new LinkedHashMap<>(e);
+                String art = (String) e.get("art");
+                Map<String, Object> daten = Json.alsObjekt(e.get("daten"));
+                String meldung = null;
+                if ("turnier.daten".equals(art) && daten.containsKey("enddatum")) {
+                    LocalDate datum = enddatumLesen(daten.get("enddatum"), Objects.toString(t.kopf.get("datum"), ""));
+                    if (datum == null && daten.get("enddatum") != null) {
+                        meldung = "Das Enddatum muss gültig sein und darf nicht vor dem Startdatum liegen.";
+                    } else ende = datum;
+                }
+                if (ende != null && eingang.isAfter(ende) && Arrays.asList("spiel.ergebnis", "spiel.aufgerufen", "phase.gestartet").contains(art)) {
+                    if ("spiel.ergebnis".equals(art) && rechtzeitigErfasst((String) e.get("zeit"), ende)) {
+                        z.put("art", "spiel.ergebnis_spaet");
+                    } else meldung = "Das Turnier ist beendet. Für neue Spiele bitte das Enddatum verlängern.";
+                }
+                if (meldung != null) {
+                    abgelehnt.add(Json.obj("id", id, "fehler", "ungueltig", "meldung", meldung));
+                    continue;
+                }
+                z.put("seq", ++seq);
+                z.put("empfangen", iso(jetzt()));
+                z.put("autor", autor);
+                z.put("online", false);
+                neu.add(z);
+                inDiesemAufruf.put(id, seq);
+                angenommen.add(Json.obj("id", id, "seq", seq));
+                abschluss = abschluss || ART_ABGESCHLOSSEN.equals(e.get("art"));
+            }
+            speicher.ereignisseAnhaengen(t, neu);
+            for (Map<String, Object> z : neu) t.aufnehmen(z);
+            if (abschluss) sicherungEinreihen(t, "Turnier abgeschlossen");
+            Map<String, Object> aus = Json.obj("angenommen", angenommen, "hoechsteSeq", t.hoechsteSeq());
+            if (!abgelehnt.isEmpty()) aus.put("abgelehnt", abgelehnt);
+            return aus;
+        }
+    }
+
+    private static LocalDate berlinDatum(Instant zeit) {
+        return zeit.atZone(ZoneId.of("Europe/Berlin")).toLocalDate();
+    }
+
+    private static boolean rechtzeitigErfasst(String zeit, LocalDate ende) {
+        try {
+            return !berlinDatum(Instant.parse(zeit)).isAfter(ende);
+        } catch (DateTimeParseException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Ab 0.24: Zeitfenster für Zuschauer ohne Kennung – „vor“ (noch keine Konkurrenz gestartet), „offen“ oder „nach“
+     * (mehr als 7 Tage nach dem Abschluss bzw. dem letzten Turniertag). Gleiche Regel wie PHP Api::zuschauerFenster.
+     */
+    String zuschauerFenster(Speicher.Turnier t) {
+        String letzte = null;
+        Object empfangen = null;
+        boolean gestartet = false;
+        for (Map<String, Object> e : t.ereignisse) {
+            Map<String, Object> verfasser = Json.alsObjekt(e.get("autor"));
+            if (verfasser == null || !"leitung".equals(verfasser.get("rolle"))) continue;
+            Object art = e.get("art");
+            if ("turnier.abgeschlossen".equals(art) || "turnier.wiedereroeffnet".equals(art)) {
+                letzte = (String) art;
+                empfangen = e.get("empfangen");
+            } else if ("phase.gestartet".equals(art)) {
+                gestartet = true;
+            }
+        }
+        Long ende = null;
+        if ("turnier.abgeschlossen".equals(letzte) && empfangen instanceof String) {
+            try {
+                ende = Instant.parse((String) empfangen).getEpochSecond();
+            } catch (DateTimeParseException x) {
+                ende = null;
+            }
+        }
+        if (ende == null) {
+            LocalDate tag = gespeichertesEnddatum(t);
+            String d = Objects.toString(t.kopf.get("datum"), "");
+            if (tag == null && d.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+                try {
+                    tag = LocalDate.parse(d);
+                } catch (DateTimeParseException x) {
+                    tag = null;
+                }
+            }
+            if (tag != null) ende = tag.atTime(23, 59, 59).toEpochSecond(ZoneOffset.ofHours(1));
+        }
+        if (ende != null && jetzt() > ende + ZUSCHAUER_TAGE_NACH_ENDE * 86400) return "nach";
+        return gestartet ? "offen" : "vor";
+    }
+
+    private static LocalDate gespeichertesEnddatum(Speicher.Turnier t) {
+        LocalDate ende = null;
+        for (Map<String, Object> eintrag : t.ereignisse) {
+            Map<String, Object> daten = Json.alsObjekt(eintrag.get("daten"));
+            Map<String, Object> verfasser = Json.alsObjekt(eintrag.get("autor"));
+            if ("turnier.daten".equals(eintrag.get("art")) && verfasser != null && "leitung".equals(verfasser.get("rolle"))
+                && daten != null && daten.containsKey("enddatum")) {
+                LocalDate datum = enddatumLesen(daten.get("enddatum"), Objects.toString(t.kopf.get("datum"), ""));
+                if (datum != null || daten.get("enddatum") == null) ende = datum;
+            }
+        }
+        return ende;
+    }
+
+    private static LocalDate enddatumLesen(Object wert, String startdatum) {
+        if (!(wert instanceof String) || !((String) wert).matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) return null;
+        try {
+            LocalDate datum = LocalDate.parse((String) wert);
+            return datum.getYear() > 0 && datum.toString().compareTo(startdatum) >= 0 ? datum : null;
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /** Prüft ein Ereignis wie der PHP-Server; liefert {id, art, daten, zeit, geraet}. */
+    static Map<String, Object> ereignisPruefen(Object o) {
+        Map<String, Object> e = Json.alsObjekt(o);
+        if (e == null) throw new ApiFehler("ungueltig", "Ereignis muss ein Objekt sein.");
+        String id = Json.alsText(e.get("id"));
+        String art = Json.alsText(e.get("art"));
+        String zeit = Json.alsText(e.get("zeit"));
+        String geraet = Json.alsText(e.get("geraet"));
+        Map<String, Object> daten = Json.alsObjekt(e.get("daten"));
+        if (id == null || !P_EREIGNIS_ID.matcher(id).matches()) throw new ApiFehler("ungueltig", "Ereignis-ID ungültig.");
+        if (art == null || !P_ART.matcher(art).matches()) throw new ApiFehler("ungueltig", "Ereignis-Art ungültig.");
+        if (zeit == null || zeit.length() > 40 || !P_ZEIT.matcher(zeit).matches()) throw new ApiFehler("ungueltig", "Ereignis-Zeit ungültig.");
+        if (geraet == null || !P_GERAET.matcher(geraet).matches()) throw new ApiFehler("ungueltig", "Geräte-ID ungültig.");
+        if (daten == null) throw new ApiFehler("ungueltig", "Ereignis-Daten müssen ein Objekt sein.");
+        if (Json.schreiben(daten).getBytes(StandardCharsets.UTF_8).length > MAX_DATEN_BYTES) {
+            throw new ApiFehler("ungueltig", "Ereignis-Daten sind zu groß.");
+        }
+        return Json.obj("id", id, "art", art, "daten", daten, "zeit", zeit, "geraet", geraet);
+    }
+
+    /* ---------------- Einstellungen und Sicherung ---------------- */
+
+    private synchronized Map<String, Object> einstellungen(Speicher.Turnier t, Anf a) {
+        leitungPruefen(a, t);
+        return Json.obj(
+            "sicherungAn", new ArrayList<Object>(empfaengerAus(t)),
+            "sicherungTakt", zahl(t.kopf.get("sicherungTakt"), 30),
+            "letzteSicherung", t.kopf.get("sicherungLetzte"),
+            "mail", mailBereit(),
+            "wartend", warteschlange.containsKey(t.id));
+    }
+
+    private Map<String, Object> einstellungenSetzen(Anf a) {
+        Speicher.Turnier t = turnierLaden(Json.alsText(a.rumpf.get("turnier")), a);
+        leitungPruefen(a, t);
+        synchronized (this) {
+            beschreibbar(t);
+            if (a.rumpf.containsKey("sicherungAn")) t.kopf.put("sicherungAn", empfaengerFeld(a.rumpf.get("sicherungAn")));
+            // Name und Datum (ab 0.11; die App trägt zusätzlich turnier.umbenannt ein)
+            if (a.rumpf.containsKey("name")) t.kopf.put("name", text(a, "name", 2, 160));
+            if (a.rumpf.containsKey("datum")) {
+                Object d = a.rumpf.get("datum");
+                if (d != null && !(d instanceof String && P_DATUM.matcher((String) d).matches())) throw new ApiFehler("ungueltig", "Datum im Format JJJJ-MM-TT angeben.");
+                LocalDate ende = gespeichertesEnddatum(t);
+                if (d instanceof String && ende != null && ((String) d).compareTo(ende.toString()) > 0) {
+                    throw new ApiFehler("ungueltig", "Das Startdatum darf nicht nach dem Enddatum liegen.");
+                }
+                t.kopf.put("datum", d);
+            }
+            if (a.rumpf.containsKey("sicherungTakt")) {
+                Long takt = Json.alsGanzzahl(a.rumpf.get("sicherungTakt"));
+                if (takt == null || !TAKTE.contains(takt)) throw new ApiFehler("ungueltig", "Ungültiger Abstand für die Sicherung.");
+                t.kopf.put("sicherungTakt", takt);
+            }
+            speicher.kopfSpeichern(t);
+            return einstellungen(t, a);
+        }
+    }
+
+    private Map<String, Object> sichernJetzt(Anf a) {
+        Speicher.Turnier t = turnierLaden(Json.alsText(a.rumpf.get("turnier")), a);
+        leitungPruefen(a, t);
+        if (!mailBereit()) {
+            throw new ApiFehler("nicht_eingerichtet", "Für Sicherungsmails das Online-Konto auf der Zentrale verbinden (Seite „Zentrale“).");
+        }
+        List<String> empf;
+        synchronized (this) {
+            empf = empfaengerAus(t);
+            if (empf.isEmpty()) throw new ApiFehler("ungueltig", "Bitte zuerst mindestens einen Empfänger eintragen.");
+            begrenzen("sichern|" + t.id, 3, 600, "Bitte einige Minuten warten, bevor erneut gesichert wird.");
+            sicherungEinreihen(t, "auf Anforderung");
+        }
+        warteschlangeSenden();
+        synchronized (this) {
+            boolean wartend = warteschlange.containsKey(t.id);
+            Map<String, Object> aus = Json.obj("ok", true, "gesendetAn", new ArrayList<Object>(empf), "zeit", iso(jetzt()), "wartend", wartend);
+            if (wartend) {
+                Object f = warteschlange.get(t.id).get("fehler");
+                if (f != null) aus.put("meldung", f);
+            }
+            return aus;
+        }
+    }
+
+    /** Sicherung für den Versand vormerken (eine je Turnier; die neueste zählt). */
+    private synchronized void sicherungEinreihen(Speicher.Turnier t, String anlass) {
+        if (empfaengerAus(t).isEmpty()) return;
+        Map<String, Object> alt = warteschlange.get(t.id);
+        // „Turnier abgeschlossen“ bleibt als Anlass stehen, bis gesendet ist
         if (alt != null && "Turnier abgeschlossen".equals(alt.get("anlass")) && !"auf Anforderung".equals(anlass)) anlass = "Turnier abgeschlossen";
         warteschlange.put(t.id, Json.obj("turnier", t.id, "anlass", anlass, "seit", alt == null ? iso(jetzt()) : alt.get("seit"), "fehler", null));
         speicher.speichereObjekt("warteschlange.json", warteschlange);
