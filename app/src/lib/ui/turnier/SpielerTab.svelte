@@ -12,8 +12,9 @@
   import { ohneKonkurrenz } from '../../engine/auswahl';
   import { hobbyStufe } from '../../engine/stufen';
   import { imPool, pool, poolLaden, poolSpeichern } from '../../pool.svelte';
-  import { klassenLaden } from '../../klassen.svelte';
-  import { anzeigeName, filtern, kategorienVon, kontext, zeilenVon, type Sortierung } from '../../spielerliste';
+  import { klassenLaden, vereinsVorgaben } from '../../klassen.svelte';
+  import { vorgabeFuer, type VereinsVorgabe } from '../../engine/vereinsvorgabe';
+  import { anzeigeName, filtern, kategorienVon, kontext, vereinVon, zeilenVon, type Sortierung } from '../../spielerliste';
   import Hilfe from '../Hilfe.svelte';
   import SpielerFilter from '../SpielerFilter.svelte';
   import SpielerForm from './SpielerForm.svelte';
@@ -114,6 +115,8 @@
         const p = pool.liste.find((x) => x.id === pid);
         if (!p || imTurnier.has(p.id)) continue;
         const id = kurzId();
+        const v = vorgabeFuer(vereinsVorgaben(), p.verein);
+        if (!vorgabeFuer(z.vereinsvorgaben ?? [], p.verein) && v && !(z.vereinsvorgaben ?? []).some(x => x.kurz === v.kurz)) await vereinInsTurnier(v);
         await eintragen(ART.spielerAngelegt, { id, ...fuersTurnier({ ...p, pool: p.id }) });
         await melden(id);
         n++;
@@ -124,7 +127,14 @@
     modus = '';
   }
 
-  async function neuAnlegen(d: SpielerDaten, inPool: boolean) {
+  async function vereinInsTurnier(v?: VereinsVorgabe) {
+    if (!v) return;
+    const alt = vorgabeFuer(z.vereinsvorgaben ?? [], v.verein);
+    if (alt?.kurz === v.kurz && alt.farbe === v.farbe) return;
+    await eintragen(ART.turnierDaten, { vereinsvorgabe: v });
+  }
+
+  async function neuAnlegen(d: SpielerDaten, inPool: boolean, _weiterer: boolean, v?: VereinsVorgabe) {
     if (z.spielerReihe.some((id) => {
       const s = z.spieler[id]!;
       return s.vorname.toLowerCase() === d.vorname.toLowerCase() && s.nachname.toLowerCase() === d.nachname.toLowerCase() && s.verein.toLowerCase() === d.verein.toLowerCase();
@@ -137,6 +147,7 @@
     }
     const id = kurzId();
     await alsEineAktion(async () => {
+      await vereinInsTurnier(v);
       await eintragen(ART.spielerAngelegt, { id, ...fuersTurnier({ ...d, pool: poolId }) });
       await melden(id);
     });
@@ -144,14 +155,17 @@
   }
 
   /** Nur geänderte Felder senden: so überschreibt eine Bearbeitung nie Angaben, die das Gerät gar nicht kennt */
-  async function aendern(id: string, d: SpielerDaten) {
+  async function aendern(id: string, d: SpielerDaten, v?: VereinsVorgabe) {
     const alt = z.spieler[id]!;
     const neu = fuersTurnier({ ...d, pool: alt.pool });
     const geaendert: Record<string, unknown> = Object.fromEntries(Object.entries(neu).filter(([f, v]) => (alt as unknown as Record<string, unknown>)[f] !== v && !(v === null && (alt as unknown as Record<string, unknown>)[f] === undefined)));
     const geschaetzt = !!neu.ttrGeschaetzt;
     if (geschaetzt !== !!alt.ttrGeschaetzt) geaendert.ttrGeschaetzt = geschaetzt;
     else delete geaendert.ttrGeschaetzt;
-    if (Object.keys(geaendert).length) await eintragen(ART.spielerGeaendert, { id, ...geaendert });
+    await alsEineAktion(async () => {
+      await vereinInsTurnier(v);
+      if (Object.keys(geaendert).length) await eintragen(ART.spielerGeaendert, { id, ...geaendert });
+    });
     bearbeite = null;
   }
 
@@ -199,12 +213,24 @@
   {/if}
 
   {#if modus && offeneKonkurrenzen.length}
-    <fieldset class="melden-in">
-      <legend>{T.tspieler.meldenIn}<Hilfe text={T.tspieler.meldenInHilfe} /></legend>
-      {#each offeneKonkurrenzen as id (id)}
-        <label class="haken"><input type="checkbox" value={id} bind:group={meldenIn} />{z.konkurrenzen[id]!.einst.name}</label>
-      {/each}
-    </fieldset>
+    {#if modus === 'pool'}
+      <details class="melden-dropdown" data-testid="pool-konkurrenz-auswahl">
+        <summary>{T.tspieler.meldenIn} ({meldenIn.filter((id) => offeneKonkurrenzen.includes(id)).length} ausgewählt)</summary>
+        <fieldset class="melden-in">
+          <legend>Direkt in Konkurrenzen melden <Hilfe text={T.tspieler.meldenInHilfe} /></legend>
+          {#each offeneKonkurrenzen as id (id)}
+            <label class="haken"><input type="checkbox" value={id} bind:group={meldenIn} />{z.konkurrenzen[id]!.einst.name}</label>
+          {/each}
+        </fieldset>
+      </details>
+    {:else}
+      <fieldset class="melden-in">
+        <legend>{T.tspieler.meldenIn}<Hilfe text={T.tspieler.meldenInHilfe} /></legend>
+        {#each offeneKonkurrenzen as id (id)}
+          <label class="haken"><input type="checkbox" value={id} bind:group={meldenIn} />{z.konkurrenzen[id]!.einst.name}</label>
+        {/each}
+      </fieldset>
+    {/if}
   {/if}
 
   {#if modus === 'pool'}
@@ -232,14 +258,14 @@
       {/if}
     </div>
   {:else if modus === 'neu'}
-    <SpielerForm angaben={z.angaben} mitPool {vereine} andere={z.spielerReihe.map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} knopf={T.tspieler.hinzufuegen} speichern={neuAnlegen} abbrechen={() => (modus = '')} />
+    <SpielerForm turnierVorgaben={z.vereinsvorgaben ?? []} angaben={z.angaben} mitPool {vereine} andere={z.spielerReihe.map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} knopf={T.tspieler.hinzufuegen} speichern={neuAnlegen} abbrechen={() => (modus = '')} />
   {/if}
 
   {#if bearbeite && z.spieler[bearbeite]}
     {@const id = bearbeite}
     <div class="bearbeiten" data-testid="spieler-bearbeiten">
       <h3>{T.tspieler.bearbeitenTitel(spielerName(z.spieler[id]))}</h3>
-      <SpielerForm angaben={z.angaben} {vereine} andere={z.spielerReihe.filter((x) => x !== id).map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} start={z.spieler[id]!} knopf={T.tspieler.speichern} speichern={(d) => aendern(id, d)} abbrechen={() => (bearbeite = null)} />
+      <SpielerForm turnierVorgaben={z.vereinsvorgaben ?? []} angaben={z.angaben} {vereine} andere={z.spielerReihe.filter((x) => x !== id).map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} start={z.spieler[id]!} knopf={T.tspieler.speichern} speichern={(d, _pool, _weiterer, v) => aendern(id, d, v)} abbrechen={() => (bearbeite = null)} />
     </div>
   {/if}
 
@@ -274,10 +300,11 @@
           </th></tr>
           {#each zeile.ids as id (id)}
             {@const s = z.spieler[id]!}
+            {@const verein = vereinVon(lk, id)}
             <tr class="eintrag" class:aktiv={bearbeite === id} style="--gruppe:{zeile.k.farbe}" data-testid="teilnehmer-eintrag">
               <th class="name" scope="row">{anzeigeName(s, liste.nachVorname)}</th>
               <td class="leise meta">
-                {s.verein}{#each z.angaben as a (a)}{#if s[a] != null && s[a] !== ''}{' · '}{a === 'geschlecht' ? T.tspieler.geschlechter[String(s[a])] : a === 'ttr' && s.ttrGeschaetzt ? T.einstufung.stufe(s.ttr!, hobbyStufe(s.ttr!)?.id ?? null) : s[a]}{/if}{/each}
+                {#if verein.name}<span class="verein" style:--vereinsfarbe={verein.farbe}>{verein.name}<small>{verein.kurz}</small></span>{/if}{#each z.angaben as a (a)}{#if s[a] != null && s[a] !== ''}{' · '}{a === 'geschlecht' ? T.tspieler.geschlechter[String(s[a])] : a === 'ttr' && s.ttrGeschaetzt ? T.einstufung.stufe(s.ttr!, hobbyStufe(s.ttr!)?.id ?? null) : s[a]}{/if}{/each}
               </td>
               {#if mitKonkurrenzen}
                 {@const t = teilnahmen(z, id)}
@@ -305,9 +332,13 @@
 </section>
 
 <style>
+  .verein small { margin-inline-start: .4em; border-bottom: 2px solid var(--vereinsfarbe); }
   .haken { display: flex; gap: 10px; align-items: center; font-weight: 400; margin: 6px 0; }
   .haken input { width: 22px; height: 22px; min-height: 0; flex: none; }
   .haken.aus { opacity: 0.55; }
+  .melden-dropdown { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--linie); border-radius: 10px; }
+  .melden-dropdown summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
+  .melden-dropdown summary:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
   .pool { margin-top: 12px; }
   .melden-in { border: 0; padding: 0; margin: 12px 0 0; }
   .melden-in legend { font-weight: 700; display: flex; align-items: center; gap: 6px; padding: 0; }

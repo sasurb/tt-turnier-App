@@ -97,6 +97,7 @@ public final class KernTest {
         Zentrale.ohneWarten = true;
         json();
         gptOnlineAdresse();
+        pinMigration();
         protokoll();
         ergebnisfrist();
         etappe9();
@@ -109,6 +110,43 @@ public final class KernTest {
         System.out.println();
         System.out.println(anzahl + " Prüfungen, " + fehler + " Fehler");
         System.exit(fehler == 0 ? 0 : 1);
+    }
+
+    /** Gespeicherte vier- und achtstellige Zugangscodes werden beim Start einmalig erneuert. */
+    static void pinMigration() throws Exception {
+        Path verzeichnis = neuerOrdner();
+        Speicher daten = new Speicher(verzeichnis);
+        Speicher.Turnier alt = new Speicher.Turnier("PINTEST1", Json.obj("id", "PINTEST1", "name", "Pin-Test"));
+        alt.codes.add(Json.obj("rolle", "leitung", "bezug", "l1", "name", "Leitung", "code", "58392174", "gesperrt", false, "angelegt", 1L));
+        alt.codes.add(Json.obj("rolle", "spieler", "bezug", "sp1", "name", "Anna", "code", "73910482", "gesperrt", false, "angelegt", 1L));
+        alt.codes.add(Json.obj("rolle", "spieler", "bezug", "sp2", "name", "Ben", "code", "004271", "gesperrt", false, "angelegt", 1L));
+        alt.codes.add(Json.obj("rolle", "helfer", "bezug", "h1", "name", "Helfer", "code", "0042", "gesperrt", false, "angelegt", 1L));
+        daten.turnierAnlegen(alt);
+        daten.speichereObjekt("sitzungen.json", Json.obj(
+            "altes-spielertoken", Json.obj("turnier", "PINTEST1", "rolle", "spieler", "bezug", "sp1", "ablauf", 20000000000L),
+            "altes-stationstoken", Json.obj("turnier", "PINTEST1", "rolle", "station_spielfeld", "bezug", "spielfeld", "ablauf", 20000000000L),
+            "zentrale-konto", Json.obj("turnier", "PINTEST1", "rolle", "konto", "bezug", "verwaltung", "ablauf", 20000000000L)
+        ));
+        Zentrale z = new Zentrale(daten, new PlattformJvm(null), new Online(2000), () -> uhr);
+        Map<String, Object> sitzungen = daten.ladeObjekt("sitzungen.json");
+        pruefe(!sitzungen.containsKey("altes-spielertoken") && !sitzungen.containsKey("altes-stationstoken")
+            && sitzungen.containsKey("zentrale-konto"),
+            "PIN-Migration: alte Spieler-/Stationstokens vor dem Wechsel widerrufen, Zentrale-Konto erhalten");
+        Speicher.Turnier neu = daten.ladeTurniere().get("PINTEST1");
+        String pinLeitung = (String) neu.codes.get(0).get("code");
+        String pinSpielerin = (String) neu.codes.get(1).get("code");
+        String vorhanden = (String) neu.codes.get(2).get("code");
+        pruefe(Zentrale.codeGueltig(pinLeitung) && Zentrale.codeGueltig(pinSpielerin)
+            && "004271".equals(vorhanden)
+            && Zentrale.codeGueltig(Json.alsText(neu.codes.get(3).get("code")))
+            && !pinLeitung.equals(pinSpielerin) && !pinLeitung.equals(vorhanden) && !pinSpielerin.equals(vorhanden)
+            && !"58392174".equals(pinLeitung) && !"73910482".equals(pinSpielerin),
+            "PIN-Migration: sechsstellige, unterschiedliche PINs für alte Zugänge");
+        Zentrale zweiteInstanz = new Zentrale(daten, new PlattformJvm(null), new Online(2000), () -> uhr);
+        Speicher.Turnier unveraendert = daten.ladeTurniere().get("PINTEST1");
+        pruefe(pinLeitung.equals(unveraendert.codes.get(0).get("code")) && pinSpielerin.equals(unveraendert.codes.get(1).get("code"))
+            && "004271".equals(unveraendert.codes.get(2).get("code")),
+            "PIN-Migration: Wiederanlauf verändert die neuen PINs nicht");
     }
 
     static void gptOnlineAdresse() throws Exception {
@@ -228,7 +266,7 @@ public final class KernTest {
         String helgaKennung = null;
         for (Object o : a.l("codes")) if ("l-helga".equals(Json.alsObjekt(o).get("bezug"))) helgaKennung = (String) Json.alsObjekt(o).get("code");
         pruefe(a.s == 200 && helgaKennung != null, "zweite Leitungskennung angelegt");
-        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung.substring(0, 4) + " " + helgaKennung.substring(4)), null);
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung.substring(0, 3) + " " + helgaKennung.substring(3)), null);
         pruefe(a.s == 200 && "leitung".equals(a.t("rolle")) && "Helga".equals(a.t("name")), "Leitungskennung mit Namen");
         String leitB = a.t("token");
         a = rufe(z, "POST", "code.sperren", Json.obj("turnier", tid, "rolle", "leitung", "bezug", "l-helga", "gesperrt", true), leitA);
@@ -373,6 +411,13 @@ public final class KernTest {
         pruefe(a.s == 200 && a.l("klassen").isEmpty(), "Konto-Einstellungen leer");
         a = rufe(z, "POST", "konto.einstellungen", Json.obj("klassen", liste("A", " B ", "A", "")), konto);
         pruefe(a.s == 200 && a.l("klassen").size() == 2, "Klassen gespeichert");
+        a = rufe(z, "POST", "konto.einstellungen", Json.obj("vereinsvorgabe",
+            Json.obj("verein", "TTC Muster", "kurz", "ttc", "farbe", "#be185d")), konto);
+        pruefe(a.s == 200 && a.l("klassen").size() == 2, "Vereinsvorgabe ändert Klassen nicht");
+        a = rufe(z, "GET", "konto.einstellungen", null, konto);
+        pruefe(a.l("vereinsvorgaben").size() == 1
+            && "TTC".equals(Json.alsObjekt(a.l("vereinsvorgaben").get(0)).get("kurz")), "Vereinsvorgabe steht auf anderen Geräten bereit");
+
         // 0.23: Wertungsskala wie beim PHP-Server geprüft
         List<Object> skala = liste(
             Json.obj("id", "H1", "name", "Anfänger", "bis", 1000L, "start", 950L), Json.obj("id", "H2", "name", "H2", "bis", 1100L, "start", 1025L),
@@ -445,11 +490,13 @@ public final class KernTest {
         rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("d-0000007", "turnier.wiedereroeffnet", Json.obj()))), leitB, q("turnier", tid), false);
 
         System.out.println("Zugriffsschutz");
-        for (int i = 0; i < 30; i++) rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "99999999"), null);
-        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "99999998"), null);
-        pruefe(a.s == 429, "falsche Kennungen nach 30 Fehlversuchen gebremst");
+        for (int i = 0; i < 30; i++) rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null);
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null);
+        pruefe(a.s == 429, "falsche sechsstellige PINs nach sechs Fehlversuchen gebremst");
         a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung), null);
-        pruefe(a.s == 200, "richtige Kennung trotz Bremse angenommen (Hallen-WLAN)");
+        pruefe(a.s == 200, "richtige PIN trotz Bremse angenommen (Hallen-WLAN)");
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null);
+        pruefe(a.s == 429, "richtige PIN setzt Fehlversuchslimit nicht zurück");
         for (int i = 0; i < 30; i++) rufe(z, "GET", "turnier", null, null, q("id", String.valueOf(20000000 + i)), false);
         a = rufe(z, "GET", "turnier", null, null, q("id", "20000099"), false);
         pruefe(a.s == 429, "Durchprobieren von Turnierkennungen wird gebremst");
@@ -563,6 +610,10 @@ public final class KernTest {
         String a2 = spielerToken(z, tid, leit, "a2");
         String b1 = spielerToken(z, tid, leit, "b1");
         String spiel = "g0-m-aaaa-m-bbbb";
+        a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-pause-eigen", "spieler.pause", Json.obj("spieler", liste("a2"), "bis", "2027-01-15T10:10:00Z")))), a1, q("turnier", tid), false);
+        pruefe(a.s == 200 && a.l("angenommen").size() == 1, "Mannschaftsführung mit eigener PIN pausiert einen Spieler des eigenen Teams");
+        a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-pause-fremd", "spieler.pause", Json.obj("spieler", liste("b1"), "bis", "2027-01-15T10:10:00Z")))), a1, q("turnier", tid), false);
+        pruefe(a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 1, "Mannschaftsführung kann Spieler eines fremden Teams nicht pausieren");
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-0000006", "mannschaft.aufgestellt", Json.obj("konkurrenz", "m", "spiel", spiel, "mannschaft", "m-aaaa", "gegner", "m-bbbb", "einzel", liste("a1", "a2"))))), a2, q("turnier", tid), false);
         pruefe(abgelehnt(a, "ungueltig"), "Spieler ohne Führung: Aufstellung abgelehnt");
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-0000016", "mannschaft.aufgestellt", Json.obj("konkurrenz", "m", "spiel", spiel, "mannschaft", "m-aaaa", "gegner", "m-bbbb", "einzel", liste())))), a1, q("turnier", tid), false);
@@ -691,6 +742,24 @@ public final class KernTest {
         pruefe(a.s == 200 && a.l("angenommen").isEmpty(), "Leitstand: Spielerkennung ohne Helferrecht abgelehnt");
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("k-0000109", "tisch.konkurrenz", Json.obj("tisch", 1L, "konkurrenz", "k")))), leit, q("turnier", tid), false);
         pruefe(a.s == 200 && a.l("angenommen").size() == 1, "Leitstand: Leitung ordnet Tisch zu");
+        a = rufe(z, "POST", "codes.anlegen", Json.obj("turnier", tid, "eintraege", liste(
+            Json.obj("rolle", "helfer", "bezug", "h-checkin", "name", "Empfang", "aufgaben", liste("checkin")))), leit);
+        String checkinCode = null;
+        for (Object eintrag : a.l("codes")) {
+            Map<String, Object> e = Json.alsObjekt(eintrag);
+            if ("h-checkin".equals(e.get("bezug"))) checkinCode = (String)e.get("code");
+        }
+        String checkin = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", checkinCode), null).t("token");
+        a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(
+            ev("k-0000300", "teilnehmer.eingecheckt", Json.obj("spieler", "sp1", "da", true)),
+            ev("k-0000301", "startgeld.gebucht", Json.obj("id", "b3001", "spieler", "sp1", "betrag", 100L, "art", "bar")),
+            ev("k-0000302", "spieler.pause_ende", Json.obj("spieler", liste("sp1"))))), checkin, q("turnier", tid), false);
+        pruefe(a.s == 200 && a.l("angenommen").size() == 1 && a.l("abgelehnt").size() == 2, "Einzelrecht Check-in: keine Buchung und keine Pause");
+        a = rufe(z, "GET", "events", null, checkin, q("turnier", tid), false);
+        String sichtbar = Json.schreiben(a.g("ereignisse"));
+        pruefe(sichtbar.contains("teilnehmer.eingecheckt") && !sichtbar.contains("startgeld.gebucht") && !sichtbar.contains("DE89370400440532013000"),
+            "Einzelrecht Check-in: keine Bankdaten oder Buchungen");
+
         Map<String, Object> vor = ev("k-0000110", "spieler.pause", Json.obj("spieler", liste("sp1"), "bis", "2099-01-01T01:00:00Z"));
         vor.put("zeit", Instant.now().plusSeconds(3600).toString());
         Map<String, Object> ohneZone = ev("k-0000111", "spiel.gestartet", Json.obj("konkurrenz", "k", "spiel", "x"));

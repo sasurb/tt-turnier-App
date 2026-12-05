@@ -32,12 +32,12 @@ export const HANDBUCH: HandbuchKapitel[] = [
     id: 'start',
     titel: 'Erste Schritte',
     fuer: ['leitung', 'helfer', 'spieler', 'zuschauer'],
-    einleitung: 'Die App läuft im Browser auf Handy, Tablet und PC – ohne Installation. Wer welche Rechte hat, entscheidet die Kennung, mit der man ein Turnier öffnet.',
+    einleitung: 'Die App läuft im Browser auf Handy, Tablet und PC – ohne Installation. Mit der Turnierkennung öffnest du ein Turnier; die persönliche PIN bestimmt, ob du als Spieler, Helfer oder Leitung mitarbeiten darfst.',
     abschnitte: [
       {
         titel: 'Rollen',
         text: [
-          '• Turnierleitung: legt Turniere, Spieler und Konkurrenzen an, lost aus, trägt alles ein und verteilt Kennungen. Dafür braucht es ein Konto („Turnierleitung“) oder eine Leitungskennung.',
+          '• Turnierleitung: legt Turniere, Spieler und Konkurrenzen an, lost aus, trägt alles ein und verteilt PINs. Dafür braucht es ein Konto („Turnierleitung“) oder eine Leitungs-PIN.',
           '• Helfer: tragen je nach Aufgabe Ergebnisse ein, rufen Spiele auf, kassieren das Startgeld oder entscheiden als Oberschiedsrichter.',
           '• Spieler: sehen ihre Spiele unter „Meine Spiele“ und tragen ihre eigenen Ergebnisse ein.',
           '• Zuschauer: öffnen das Turnier nur mit der Turnierkennung und sehen Spiele, Tabellen und Ergebnisse – ohne etwas zu ändern.',
@@ -46,7 +46,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Einem Turnier beitreten',
         text: [
-          'Auf der Startseite „Turnier beitreten“ wählen, die Turnierkennung eingeben und danach die eigene Kennung (Spieler-, Helfer- oder Leitungskennung). Ohne eigene Kennung bist du Zuschauer.',
+          'Auf der Startseite „Turnier beitreten“ wählen, die Turnierkennung eingeben und danach die eigene PIN (Spieler-, Helfer- oder Leitungs-PIN). Ohne eigene PIN bist du Zuschauer.',
           'Schneller geht es mit dem persönlichen Link oder QR-Code, den die Turnierleitung verteilt: einmal öffnen, fertig. Das Gerät merkt sich den Zugang.',
         ],
       },
@@ -96,7 +96,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
         text: [
           '• Spartenleitung: leitet alle Turniere der Sparte, lädt Personen ein (Spartenleitung oder Turnierleitung), gibt Turnierleitungen das Recht „Turniere anlegen“, verwaltet Ausschüsse und Veranstaltungen. Es kann mehrere Spartenleitungen geben.',
           '• Turnierleitung: leitet die Turniere, zu denen sie eingeladen wurde (unter „Zugänge“ → „Turnierleitung mit Konto“); mit dem Recht „Turniere anlegen“ legt sie selbst welche an. Sie arbeitet mit dem Spielerpool der Sparte.',
-          '• Ohne Konto geht es weiter mit Kennungen: Leitungs-, Helfer- und Spielerkennungen gelten nur für ein Turnier.',
+          '• Ohne Konto geht es weiter mit PINs: Leitungs-, Helfer- und Spieler-PINs gelten nur für ein Turnier.',
           'Mehrere Sparten (z. B. eigene Jugendabteilung): unter „Sparte“ → „Weitere Sparte anlegen“. Welche Sparte gerade gilt, wählst du dort; öffnest du ein Turnier, gilt seine Sparte.',
         ],
       },
@@ -185,9 +185,9 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Zugänge verteilen',
         text: [
-          'Unter „Zugänge“ gibt es drei Bereiche: weitere Turnierleiter, Helfer und Spieler. Jede Person bekommt eine eigene 8-stellige Kennung – als Link, QR-Code oder auf dem Druckbogen. Kennungen lassen sich einzeln sperren und neu ausgeben.',
-          'Einem Spieler kannst du zusätzlich Helfer-Rechte geben; er braucht dann nur eine Kennung.',
-          'Online mit eingerichtetem Mailversand steht neben jedem Namen ein E-Mail-Feld: Adresse eintippen und „Zugang per Mail versenden“ – die Mail enthält Link, Turnierkennung und persönliche Kennung. Die Adresse wird nur für den Versand benutzt und nicht gespeichert. Bei Jugendturnieren bitte die Adresse der Erziehungsberechtigten nehmen. Auf der Zentrale gibt es das nicht (QR-Code oder Zettel).',
+          'Unter „Zugänge“ gibt es drei Bereiche: weitere Turnierleiter, Helfer und Spieler. Jede Person bekommt eine eigene PIN aus sechs Ziffern, angezeigt in zwei Dreierblöcken (z. B. 004 271). Du kannst sie per Link, QR-Code oder Druckbogen verteilen. PINs lassen sich einzeln sperren und neu ausgeben.',
+          'Einem Spieler kannst du zusätzlich Helfer-Rechte geben; er braucht dann nur eine PIN.',
+          'Online mit eingerichtetem Mailversand steht neben jedem Namen ein E-Mail-Feld: Adresse eintippen und „Zugang per Mail versenden“ – die Mail enthält Link, Turnierkennung und persönliche PIN. Die Adresse wird nur für den Versand benutzt und nicht gespeichert. Bei Jugendturnieren bitte die Adresse der Erziehungsberechtigten nehmen. Auf der Zentrale gibt es das nicht (QR-Code oder Zettel).',
         ],
       },
     ],
@@ -412,7 +412,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
     id: 'helfer',
     titel: 'Helfer und ihre Aufgaben',
     fuer: ['leitung', 'helfer'],
-    einleitung: 'Jede Helferkennung hat eine oder mehrere Aufgaben. Die Turnierleitung stellt sie unter „Zugänge“ ein; Änderungen gelten sofort.',
+    einleitung: 'Jede Helfer-PIN hat eine oder mehrere Aufgaben. Die Turnierleitung stellt sie unter „Zugänge“ ein; Änderungen gelten sofort.',
     abschnitte: [
       {
         titel: 'Aufgaben',
@@ -459,7 +459,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Aufstellung und Ergebnisse',
         text: [
-          'Ein Tipp auf die Begegnung öffnet die Aufstellungen und die Spiele. Die Mannschaftsführung gibt mit ihrer Spielerkennung die Aufstellung ab – die des Gegners sieht sie erst, wenn beide abgegeben haben. Leere Positionen gehen kampflos an den Gegner.',
+          'Ein Tipp auf die Begegnung öffnet die Aufstellungen und die Spiele. Die Mannschaftsführung gibt mit ihrer Spieler-PIN die Aufstellung ab – die des Gegners sieht sie erst, wenn beide abgegeben haben. Leere Positionen gehen kampflos an den Gegner.',
           'Spieler tragen ihre eigenen Spiele ein, die Mannschaftsführung alle Spiele ihrer Begegnung; der Gegner bestätigt wie gewohnt. Leitung und Helfer tragen amtlich ein.',
           'Ist die Begegnung entschieden, entfallen die übrigen Spiele (außer bei „Alle Spiele austragen“). Sieg 2:0, Unentschieden 1:1 Punkte. Tabelle nach Punkten, Spiel-, Satz- und Balldifferenz, dann direkter Vergleich. Im K.-o. entscheiden bei Gleichstand Sätze, dann Bälle, dann das Los der Turnierleitung.',
           'Unter „Drucken“ gibt es den Spielbericht je Begegnung mit Aufstellungen, Satzergebnissen und Unterschriftenfeldern.',
@@ -512,14 +512,14 @@ export const HANDBUCH: HandbuchKapitel[] = [
     titel: 'Nachrichten, Posteingang und Verteiler',
     fuer: ['leitung', 'helfer', 'spieler'],
     einleitung:
-      'Die Turnierleitung erreicht alle Beteiligten direkt in der App: Jede Kennung hat einen Posteingang (Glocke oben im Turnier). Wer sich online angemeldet hat, bekommt Nachrichten zusätzlich per E-Mail.',
+      'Die Turnierleitung erreicht alle Beteiligten direkt in der App: Jede PIN hat einen Posteingang (Glocke oben im Turnier). Wer sich online angemeldet hat, bekommt Nachrichten zusätzlich per E-Mail.',
     abschnitte: [
       {
         titel: 'Posteingang',
         text: [
-          'Mit deiner Kennung angemeldet, zeigt die Glocke 🔔 neben dem Turniernamen, wie viele Nachrichten neu sind. Antippen öffnet den Posteingang; dabei gelten die Nachrichten als gelesen.',
+          'Mit deiner PIN angemeldet, zeigt die Glocke 🔔 neben dem Turniernamen, wie viele Nachrichten neu sind. Antippen öffnet den Posteingang; dabei gelten die Nachrichten als gelesen.',
           'Kommt eine neue Nachricht, während das Turnier offen ist, erscheint oben ein Hinweis. Die App fragt alle zwei Minuten nach.',
-          'Mit einem Konto (ohne Kennung) siehst du statt des Posteingangs ✉ die gesendeten Nachrichten des Turniers und wie viele E-Mails noch in der Warteschlange sind.',
+          'Mit einem Konto (ohne PIN) siehst du statt des Posteingangs ✉ die gesendeten Nachrichten des Turniers und wie viele E-Mails noch in der Warteschlange sind.',
         ],
       },
       {
@@ -529,7 +529,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
           '• alle Teilnehmer oder die einer Konkurrenz',
           '• eingecheckt bzw. noch nicht eingecheckt (z. B. „Bitte bis 9:45 an der Kasse melden“)',
           '• Mannschaftsführung, Helfer, weitere Turnierleitungen',
-          '• Warteliste der Online-Anmeldung (nur per E-Mail, weil sie noch keine Kennung haben)',
+          '• Warteliste der Online-Anmeldung (nur per E-Mail, weil sie noch keine PIN haben)',
           'Mit dem Häkchen „zusätzlich per E-Mail“ bekommen Online-Angemeldete die Nachricht auch als Mail, bei Gruppenanmeldungen die Mannschaftsleitung. Die Mails gehen gedrosselt raus; bei vielen Empfängern dauert es einige Minuten. Auf der Zentrale gibt es nur den Posteingang.',
           'Höchstens 10 Nachrichten je Turnier und Tag.',
         ],
@@ -537,7 +537,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Ergebnisse verschicken',
         text: [
-          'Nach „Turnier abschließen“ (Einstellungen) erscheint „Ergebnisse verschicken“. Jede Person mit Kennung bekommt ihre Platzierung und die Ergebnisliste in den Posteingang, Online-Angemeldete zusätzlich per E-Mail.',
+          'Nach „Turnier abschließen“ (Einstellungen) erscheint „Ergebnisse verschicken“. Jede Person mit PIN bekommt ihre Platzierung und die Ergebnisliste in den Posteingang, Online-Angemeldete zusätzlich per E-Mail.',
           'Die Liste folgt euren Einstellungen: Namen in Kurzform, wenn so eingestellt (bei Jugendturnieren immer), verdeckte Konkurrenzen ohne Stand. Vorher unter „Sichtbarkeit“ veröffentlichen.',
           'Das geht höchstens dreimal je Turnier – z. B. nach einer Korrektur und erneutem Abschluss.',
         ],
@@ -598,7 +598,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Ohne Netz kassieren',
         text: [
-          'Jemand zahlt vorab, z. B. beim Training in der Halle ohne Netz? Kein Problem: Öffne das Turnier einmal mit Netz auf deinem Handy (als Leitung oder mit einer Helferkennung mit Aufgabe Kasse). Danach öffnen sich App und Turnier auch offline. Buchungen und Check-ins werden auf dem Handy gespeichert und automatisch nachgetragen, sobald wieder Netz da ist. Oben steht so lange „Kein Netz“ und die Zahl der wartenden Einträge.',
+          'Jemand zahlt vorab, z. B. beim Training in der Halle ohne Netz? Kein Problem: Öffne das Turnier einmal mit Netz auf deinem Handy (als Leitung oder mit einer Helfer-PIN mit Aufgabe Kasse). Danach öffnen sich App und Turnier auch offline. Buchungen und Check-ins werden auf dem Handy gespeichert und automatisch nachgetragen, sobald wieder Netz da ist. Oben steht so lange „Kein Netz“ und die Zahl der wartenden Einträge.',
         ],
       },
     ],
@@ -649,7 +649,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
   },
   {
     id: 'datenschutz',
-    titel: 'Jugendturnier, Löschfristen, Kennungen',
+    titel: 'Jugendturnier, Löschfristen, PINs',
     fuer: ['leitung'],
     einleitung: 'Was die App für den Datenschutz tut – und was ihr als Verein dazu einstellt.',
     abschnitte: [
@@ -669,7 +669,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Turnierkennung',
         text: [
-          'Die App vergibt eine zufällige Kennung aus 8 Zeichen ohne verwechselbare Zeichen (z. B. „K7QM 3XRP“). Du kannst auch eine Wunschkennung wählen (4–12 Zeichen, z. B. „VM-2027“) – leichter anzusagen, aber auch leichter zu erraten; bei Jugendturnieren besser die Zufallskennung. Groß/klein ist egal. Gelöschte Kennungen sind 180 Tage gesperrt.',
+          'Die App vergibt eine zufällige Turnierkennung aus 8 Zeichen ohne verwechselbare Zeichen (z. B. „K7QM 3XRP“). Du kannst auch eine Wunschkennung wählen (4–12 Zeichen, z. B. „VM-2027“) – leichter anzusagen, aber auch leichter zu erraten; bei Jugendturnieren besser die Zufallskennung. Groß/klein ist egal. Gelöschte Turnierkennungen sind 180 Tage gesperrt.',
         ],
       },
     ],
@@ -683,7 +683,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Sicherung',
         text: [
-          'Unter „Einstellungen“ stellst du bis zu 3 Empfänger und den Takt ein (Standard: alle 30 Minuten, nur bei Änderungen). Die Mail enthält eine lesbare Übersicht und die Sicherungsdatei. Fügt jemand mit einer Leitungskennung Empfänger hinzu, bekommt dein Konto eine Mail.',
+          'Unter „Einstellungen“ stellst du bis zu 3 Empfänger und den Takt ein (Standard: alle 30 Minuten, nur bei Änderungen). Die Mail enthält eine lesbare Übersicht und die Sicherungsdatei. Fügt jemand mit einer Leitungs-PIN Empfänger hinzu, bekommt dein Konto eine Mail.',
           '„Wiederherstellen“ (Startseite) legt aus einer Sicherungsdatei ein neues Turnier an.',
         ],
       },
@@ -727,10 +727,10 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Häufige Fragen',
         text: [
-          '• „Nicht angemeldet – Einträge werden nicht gesendet“: Die Kennung wurde gesperrt oder neu ausgegeben. Neuen Link von der Turnierleitung holen.',
-          '• „Eintrag abgelehnt“: Der Server hat einen Eintrag nicht angenommen, etwa weil deine Kennung diese Aufgabe nicht hat. Mit „Verwerfen“ entfernen.',
+          '• „Nicht angemeldet – Einträge werden nicht gesendet“: Die PIN wurde gesperrt oder neu ausgegeben. Neuen Link von der Turnierleitung holen.',
+          '• „Eintrag abgelehnt“: Der Server hat einen Eintrag nicht angenommen, etwa weil deine PIN diese Aufgabe nicht hat. Mit „Verwerfen“ entfernen.',
           '• Einträge warten: Das Gerät ist offline. Einfach weitermachen – gesendet wird automatisch.',
-          '• Zu viele Versuche: Nach mehreren falschen Kennungen bremst der Server. Ein paar Minuten warten.',
+          '• Zu viele Versuche: Nach mehreren falschen PINs bremst der Server. Ein paar Minuten warten.',
           '• Fehler gefunden oder Wunsch? Über „Kontakt“ unten auf jeder Seite.',
         ],
       },

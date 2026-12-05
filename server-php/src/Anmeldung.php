@@ -16,6 +16,8 @@ namespace TtTurnier;
 final class Anmeldung
 {
     private const BESTAETIGEN_DAUER = 86400;
+    private const EMAIL_TAGE = 28;
+    private const EMAIL_EINWILLIGUNG_FASSUNG = 'turnierkontakt-1';
     private const LOESCHEN_NACH_TAGEN = 30;          // shared/protokoll.ts ANMELDUNG_LOESCHEN_NACH_TAGEN
     private const MAX_KONKURRENZEN = 30;
     /** Bestätigte Anmeldungen je Turnier */
@@ -82,6 +84,7 @@ final class Anmeldung
         $e['konkurrenzen'] = array_map(static fn(array $k): array => [
             'id' => $k['id'], 'name' => $k['name'], 'art' => $k['art'], 'max' => $k['max'], 'startgeld' => $k['startgeld'],
             'form' => self::formVon($k), 'min' => $k['min'] ?? null, 'maxSpieler' => $k['maxSpieler'] ?? null,
+            'freigegeben' => ($k['freigegeben'] ?? true) !== false,
         ], $e['konkurrenzen']);
         $e['gruppen'] = ($e['gruppen'] ?? true) !== false;
         return $e;
@@ -255,6 +258,9 @@ final class Anmeldung
             'bank' => $z['bestaetigt'] !== null ? ($e['bank'] ?? null) : null,
             'zweck' => self::zweck($t, $z),
             'abmeldbar' => $this->abmeldbar($t),
+            'hatMail' => $z['email'] !== '',
+            'emailEinwilligung' => $z['email'] !== '' && !empty($z['d']['emailEinwilligung']['bestaetigt']),
+            'emailLoeschbar' => $z['email'] !== '' && $z['bestaetigt'] !== null && !self::istGruppe($z),
             'bestaetigt' => $z['bestaetigt'] !== null,
             'gruppe' => self::istGruppe($z),
         ] + (self::istGruppe($z) && $z['bestaetigt'] !== null ? [
@@ -296,7 +302,9 @@ final class Anmeldung
 
     private function mailen(array $t, string $an, string $betreff, string $text): void
     {
-        $this->api->mail($an, $betreff, $text, null, null, $this->leitungMail($t));
+        if ($an !== '' && $this->api->mailBereit()) {
+            $this->api->mail($an, $betreff, $text, null, null, $this->leitungMail($t), (string)$t['id']);
+        }
     }
 
     /** Höchstens so viele Hinweis-Mails „Neue Anmeldung“ je Turnier und Tag */
@@ -308,7 +316,7 @@ final class Anmeldung
      */
     private function leitungHinweisen(array $t, array $e, array $z, array $zeilen, bool $geaendert = false): void
     {
-        if (($e['hinweisMail'] ?? true) === false) {
+        if (!$this->api->mailBereit() || ($e['hinweisMail'] ?? true) === false) {
             return;
         }
         $an = $this->leitungMail($t);
@@ -375,22 +383,32 @@ final class Anmeldung
         return [
             'turnier' => ['id' => (string)$t['id'], 'name' => (string)$t['name'], 'datum' => $t['datum'], 'veranstalter' => (string)($t['veranstalter'] ?? '')],
             'einstellungen' => self::ausgabe($e),
-            'moeglich' => $this->moeglich($t, $e) && $this->api->mailBereit() && (!$this->api->jugendturnier((string)$t['id']) || ($e['gruppen'] ?? true) !== false),
+            'moeglich' => $this->moeglich($t, $e) && count(array_filter($e['konkurrenzen'], self::freigegeben(...))) > 0 && (!$this->api->jugendturnier((string)$t['id']) || ($e['gruppen'] ?? true) !== false),
             // ab 0.17: Jugendturnier – keine Einzelanmeldung online (Frage 8C), ab 0.18 aber Gruppenanmeldung
             'jugend' => $this->api->jugendturnier((string)$t['id']),
             'einzel' => !$this->api->jugendturnier((string)$t['id']),
             'gruppe' => ($e['gruppen'] ?? true) !== false,
+            'mail' => $this->api->mailBereit(),
             'belegung' => self::belegung($e, $this->zeilen((string)$t['id'])),
-            // ab 0.23: Wertungsskala der Sparte für die Einstufung (null = Standard)
-            'skala' => $this->api->skalaDerSparte($t['sparte_id'] === null ? null : (int)$t['sparte_id']),
+            // Persönliche Skala des anlegenden Kontos, ersatzweise die Skala der Sparte.
+            'skala' => $this->api->skalaDesTurniers($t),
         ];
+    }
+
+    private function optionaleAdresse(Anfrage $a): string
+    {
+        $roh = $a->rumpf['email'] ?? '';
+        if (is_string($roh) && trim($roh) === '') {
+            return '';
+        }
+        if (!$this->api->mailBereit()) {
+            throw new ApiFehler('nicht_eingerichtet', 'Hier ist nur die Anmeldung ohne E-Mail möglich.');
+        }
+        return $this->api->email($a);
     }
 
     public function senden(Anfrage $a): array
     {
-        if (!$this->api->mailBereit()) {
-            throw new ApiFehler('nicht_eingerichtet', 'Auf diesem Server ist kein Mailversand eingerichtet.');
-        }
         $this->api->begrenzen('anmeldung|' . $a->ip, 30, 3600, 'Von diesem Anschluss kamen gerade viele Anmeldungen. Bitte später erneut versuchen.');
         $this->api->fangfeld($a);
         $t = $this->api->turnierLaden((string)($a->rumpf['turnier'] ?? ''));
@@ -412,7 +430,7 @@ final class Anmeldung
             'verein' => is_string($r['verein'] ?? null) ? mb_substr(trim($r['verein']), 0, 120) : '',
             'ttr' => null, 'klasse' => null, 'geschlecht' => null, 'jahrgang' => null,
         ];
-        $email = $this->api->email($a);
+        $email = $this->optionaleAdresse($a);
         $pflicht = $e['angaben'] ?? [];
         // Datensparsamkeit: nur die Angaben speichern, die die Leitung verlangt (sonst verwerfen)
         foreach (['ttr', 'klasse', 'geschlecht', 'jahrgang'] as $f) {
@@ -457,8 +475,12 @@ final class Anmeldung
             throw new ApiFehler('ungueltig', 'Online anmelden können sich nur Volljährige. Unter 18 meldet euch bitte über euren Verein bzw. eine Mannschaftsleitung bei der Turnierleitung.');
         }
         $d['volljaehrig'] = true;
+        if ($email !== '' && ($r['emailEinwilligung'] ?? false) === true) {
+            $d['emailEinwilligung'] = ['fassung' => self::EMAIL_EINWILLIGUNG_FASSUNG, 'beantragt' => $this->api->jetzt(), 'herkunft' => 'einzelanmeldung'];
+        }
+
         // Ab 0.18: Einwilligung in Ankündigungen der Sparte (Verteiler); bestätigt mit dem Link der Anmeldung
-        if (($r['verteiler'] ?? false) === true) {
+        if ($email !== '' && ($r['verteiler'] ?? false) === true) {
             $d['verteiler'] = true;
         }
         $wahl = $r['konkurrenzen'] ?? null;
@@ -471,7 +493,7 @@ final class Anmeldung
             $w = $w instanceof \stdClass ? get_object_vars($w) : $w;
             $kid = is_array($w) && is_string($w['id'] ?? null) ? $w['id'] : '';
             $kk = self::konkurrenzVon($e, $kid);
-            if ($kk === null || isset($gesehen[$kid])) {
+            if ($kk === null || !self::freigegeben($kk) || isset($gesehen[$kid])) {
                 throw new ApiFehler('ungueltig', 'Unbekannte Konkurrenz gewählt.');
             }
             $gesehen[$kid] = true;
@@ -489,6 +511,9 @@ final class Anmeldung
             $eintrag = ['id' => $kid, 'status' => null, 'partner' => $partner === '' ? null : $partner, 'seit' => null];
             // Ab 0.17 (Frage 11B): Partner/in bestätigt selbst per Mail – Adresse nur dafür, nie in der Liste der Leitung
             if ($partner !== '') {
+                if ($email === '') {
+                    throw new ApiFehler('ungueltig', 'Für eine Einladung an deine Doppelpartnerin oder deinen Doppelpartner brauchen wir auch deine bestätigte E-Mail-Adresse. Eine Paarmeldung ohne E-Mail ist über die Gruppenanmeldung möglich.');
+                }
                 $pm = is_string($w['partnerEmail'] ?? null) ? mb_strtolower(trim($w['partnerEmail'])) : '';
                 if (!filter_var($pm, FILTER_VALIDATE_EMAIL) || mb_strlen($pm) > 190) {
                     throw new ApiFehler('ungueltig', 'Bitte die E-Mail-Adresse von ' . $partner . ' angeben – die Partnerin bzw. der Partner bestätigt die Meldung selbst.');
@@ -509,14 +534,16 @@ final class Anmeldung
         $zeilen = $this->zeilen((string)$t['id']);
         // Je Adresse höchstens 5 Mails pro Stunde. Die Antwort ist immer gleich – sie verrät nicht, ob und wer
         // angemeldet ist; über der Grenze geht nur keine Mail mehr raus.
-        $mailSchluessel = 'anmeldung-mail|' . hash('sha256', $email);
-        if ($this->api->anzahlVersuche($mailSchluessel, 3600) >= 5) {
-            return ['ok' => true, 'mail' => true];
+        if ($email !== '') {
+            $mailSchluessel = 'anmeldung-mail|' . hash('sha256', $email);
+            if ($this->api->anzahlVersuche($mailSchluessel, 3600) >= 5) {
+                return ['ok' => true, 'mail' => true];
+            }
+            $this->api->fehlversuch($mailSchluessel);
         }
-        $this->api->fehlversuch($mailSchluessel);
         // Gleiche Person nochmals: keine zweite Anmeldung, sondern eine Mail mit neuem Link
         foreach ($zeilen as $z) {
-            if ($z['email'] === $email && mb_strtolower(self::name($z)) === mb_strtolower(trim($d['vorname'] . ' ' . $d['nachname']))) {
+            if ($email !== '' && $z['email'] === $email && mb_strtolower(self::name($z)) === mb_strtolower(trim($d['vorname'] . ' ' . $d['nachname']))) {
                 $schluessel = $this->neuerSchluessel($z);
                 $this->mailen($t, $email, "Anmeldung: {$t['name']}", "Hallo,\n\n"
                     . "für diese E-Mail-Adresse gibt es bei „{$t['name']}“ schon eine Anmeldung. Über diesen Link siehst du den Stand"
@@ -537,6 +564,10 @@ final class Anmeldung
             'INSERT INTO gpt_anmeldungen (turnier_id, id, email, daten, schluessel_hash, angelegt, bestaetigt, spieler) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)',
             [$t['id'], $id, $email, json_encode($d, JSON_UNESCAPED_UNICODE), hash('sha256', $schluessel), $this->api->jetzt()]
         );
+        if ($email === '') {
+            // Der individuelle Stand-Link wird ausschließlich an die neu anmeldende Sitzung zurückgegeben.
+            return ['ok' => true, 'mail' => false, 'schluessel' => $schluessel];
+        }
         // Erste Mail ohne frei eingegebenen Text (Namen) – sie geht an eine noch unbestätigte Adresse
         $this->mailen($t, $email, "Bitte bestätigen: Anmeldung {$t['name']}", "Hallo,\n\n"
             . "bitte bestätige die Anmeldung zu „{$t['name']}“ (" . self::datumText($t) . ") über diesen Link:\n\n"
@@ -612,7 +643,7 @@ final class Anmeldung
             throw new ApiFehler('abgelaufen', 'Für dieses Turnier gibt es keine Gruppenanmeldung.');
         }
         $r = $a->rumpf ?? [];
-        $email = $this->api->email($a);
+        $email = $this->optionaleAdresse($a);
         $d = [
             'typ' => 'gruppe',
             'vorname' => $this->api->text($a, 'vorname', 1, 80),
@@ -627,7 +658,7 @@ final class Anmeldung
         }
         $d['volljaehrig'] = true;
         $d['eltern'] = true;
-        if (($r['verteiler'] ?? false) === true) {
+        if ($email !== '' && ($r['verteiler'] ?? false) === true) {
             $d['verteiler'] = true;
         }
         $d += $this->gruppeLesen($r, $e, $d['verein']);
@@ -635,11 +666,13 @@ final class Anmeldung
             $d['konkurrenzen'][$i]['nr'] = $i; // feste Nummer je Meldung (IDs im Turnier „m-<Anmeldung><nr>“)
         }
         $zeilen = $this->zeilen((string)$t['id']);
-        $mailSchluessel = 'anmeldung-mail|' . hash('sha256', $email);
-        if ($this->api->anzahlVersuche($mailSchluessel, 3600) >= 5) {
-            return ['ok' => true, 'mail' => true];
+        if ($email !== '') {
+            $mailSchluessel = 'anmeldung-mail|' . hash('sha256', $email);
+            if ($this->api->anzahlVersuche($mailSchluessel, 3600) >= 5) {
+                return ['ok' => true, 'mail' => true];
+            }
+            $this->api->fehlversuch($mailSchluessel);
         }
-        $this->api->fehlversuch($mailSchluessel);
         $bestaetigt = count(array_filter($zeilen, static fn(array $z): bool => $z['bestaetigt'] !== null));
         if ($bestaetigt >= self::MAX_JE_TURNIER || count($zeilen) - $bestaetigt >= self::MAX_UNBESTAETIGT) {
             throw new ApiFehler('zu_viele_versuche', 'Für dieses Turnier sind gerade keine weiteren Anmeldungen möglich. Bitte später erneut versuchen.');
@@ -652,6 +685,9 @@ final class Anmeldung
             'INSERT INTO gpt_anmeldungen (turnier_id, id, email, daten, schluessel_hash, angelegt, bestaetigt, spieler) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)',
             [$t['id'], $id, $email, json_encode($d, JSON_UNESCAPED_UNICODE), hash('sha256', $schluessel), $this->api->jetzt()]
         );
+        if ($email === '') {
+            return ['ok' => true, 'mail' => false, 'schluessel' => $schluessel];
+        }
         $this->mailen($t, $email, "Bitte bestätigen: Gruppenanmeldung {$t['name']}", "Hallo,\n\n"
             . "bitte bestätige die Gruppenanmeldung zu „{$t['name']}“ (" . self::datumText($t) . ") über diesen Link:\n\n"
             . $this->link($t, $schluessel) . "\n\n"
@@ -690,7 +726,7 @@ final class Anmeldung
             $m = $m instanceof \stdClass ? get_object_vars($m) : $m;
             $kk = is_array($m) && is_string($m['konkurrenz'] ?? null) ? self::konkurrenzVon($e, $m['konkurrenz']) : null;
             $idx = is_array($m) ? ($m['personen'] ?? null) : null;
-            if ($kk === null || !is_array($idx) || !array_is_list($idx) || $idx === []) {
+            if ($kk === null || ($pidVon === [] && !self::freigegeben($kk)) || !is_array($idx) || !array_is_list($idx) || $idx === []) {
                 throw new ApiFehler('ungueltig', 'Unbekannte Konkurrenz oder Meldung ohne Personen.');
             }
             $wer = [];
@@ -767,7 +803,7 @@ final class Anmeldung
                 return $id;
             }
         }
-        throw new ApiFehler('serverfehler', 'Es konnte keine Kennung erzeugt werden.');
+        throw new ApiFehler('serverfehler', 'Es konnte keine Anmelde-ID erzeugt werden.');
     }
 
     /** Anmeldung zum Schlüssel aus dem Link (gebremst gegen Durchprobieren) */
@@ -817,6 +853,48 @@ final class Anmeldung
         return $this->stand2($t, $z);
     }
 
+    public function emailLoeschen(Anfrage $a): array
+    {
+        [$t] = $this->zumSchluessel($a);
+        return $this->gesperrt((string)$t['id'], function () use ($a): array {
+            [$t, $z] = $this->zumSchluessel($a);
+            $z = $this->emailEntfernen($z, 'anmeldelink');
+            return $this->stand2($t, $z);
+        });
+    }
+
+    /** Die Turnierleitung bearbeitet hier einen verifizierten Löschantrag, etwa aus ihrem Postfach. */
+    public function emailLoeschenLeitung(Anfrage $a): array
+    {
+        $t = $this->leitung($a, true);
+        return $this->gesperrt((string)$t['id'], function () use ($a, $t): array {
+            $z = $this->zeile($t, (string)($a->rumpf['id'] ?? ''));
+            $this->emailEntfernen($z, 'turnierleitung');
+            return $this->listeAusgabe($t);
+        });
+    }
+
+    private function emailEntfernen(array $z, string $herkunft): array
+    {
+        if ($z['bestaetigt'] === null || self::istGruppe($z)) {
+            throw new ApiFehler('keine_berechtigung', 'Die E-Mail einer bestätigten Einzelanmeldung kann hier entfernt werden.');
+        }
+        if ($z['email'] === '') {
+            return $z;
+        }
+        $z['d']['emailLoeschung'] = ['zeit' => $this->api->jetzt(), 'herkunft' => $herkunft];
+        $this->db->ausfuehren(
+            'UPDATE gpt_anmeldungen SET email = ?, daten = ? WHERE turnier_id = ? AND id = ?',
+            ['', json_encode($z['d'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $z['turnier_id'], $z['id']]
+        );
+        // Eine Adresse kann mit getrennten Meldungen zum gleichen Turnier gehören.
+        if ($this->db->eine('SELECT id FROM gpt_anmeldungen WHERE turnier_id = ? AND email = ? AND bestaetigt IS NOT NULL LIMIT 1', [$z['turnier_id'], $z['email']]) === null) {
+            $this->db->ausfuehren('DELETE FROM gpt_mail_warteschlange WHERE turnier_id = ? AND an = ?', [$z['turnier_id'], $z['email']]);
+        }
+        $z['email'] = '';
+        return $z;
+    }
+
     private function stand2(array $t, array $z): array
     {
         return $this->stand($t, self::einst($t) ?? self::leer(), $z, $this->zeilen((string)$t['id']));
@@ -828,11 +906,16 @@ final class Anmeldung
         $e = self::einst($t) ?? self::leer();
         $neu = false;
         if ($z['bestaetigt'] === null) {
-            $this->gesperrt((string)$t['id'], function () use ($t, $e, &$z, &$neu): void {
+            $this->gesperrt((string)$t['id'], function () use ($t, &$e, &$z, &$neu): void {
+                $e = self::einst($this->api->turnierLaden((string)$t['id'])) ?? self::leer();
                 // in der Sperre neu lesen: Doppelklick/zwei Tabs bestätigen nur einmal
-                $frisch = $this->db->eine('SELECT bestaetigt FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
-                if ($frisch === null || $frisch['bestaetigt'] !== null) {
-                    return;
+                $frisch = $this->db->eine('SELECT bestaetigt, schluessel_hash, angelegt FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $z['id']]);
+                if ($frisch === null || !hash_equals((string)$frisch['schluessel_hash'], (string)$z['schluessel_hash'])) {
+                    throw new ApiFehler('falsche_zugangsdaten', 'Dieser Bestätigungslink ist nicht mehr gültig.');
+                }
+                if ($frisch['bestaetigt'] !== null) return;
+                if ((int)$frisch['angelegt'] < $this->api->jetzt() - self::BESTAETIGEN_DAUER) {
+                    throw new ApiFehler('abgelaufen', 'Der Bestätigungslink ist abgelaufen. Bitte melde dich neu an.');
                 }
                 $neu = true;
                 $zeilen = $this->zeilen((string)$t['id']);
@@ -840,6 +923,11 @@ final class Anmeldung
                 $jetzt = $this->api->jetzt();
                 foreach ($z['d']['konkurrenzen'] as $i => $k) {
                     $kk = self::konkurrenzVon($e, $k['id']);
+                    if ($kk !== null && !self::freigegeben($kk)) {
+                        $z['d']['konkurrenzen'][$i]['status'] = 'abgemeldet';
+                        $z['d']['konkurrenzen'][$i]['seit'] = $jetzt;
+                        continue;
+                    }
                     $frei = $kk === null || $kk['max'] === null || $b[$k['id']]['plaetze'] < (int)$kk['max'];
                     // Wer schon wartet, bleibt hinten: keine Plätze vorbei an der Warteliste
                     if ($frei && $kk !== null && $b[$k['id']]['warteliste'] > 0) {
@@ -852,6 +940,9 @@ final class Anmeldung
                     }
                 }
                 $z['bestaetigt'] = $jetzt;
+                if ($z['email'] !== '' && isset($z['d']['emailEinwilligung'])) {
+                    $z['d']['emailEinwilligung']['bestaetigt'] = $jetzt;
+                }
                 $this->speichern($z);
             });
         }
@@ -1075,9 +1166,11 @@ final class Anmeldung
         $e = self::einst($t) ?? self::leer();
         $r = $a->rumpf ?? [];
         // Neue Meldungen nur, solange die (Gruppen-)Anmeldung offen ist; sonst nur Ändern und Streichen (Befund M1)
-        $neueErlaubt = $this->moeglich($t, $e) && ($e['gruppen'] ?? true) !== false;
         $tid = (string)$t['id'];
-        $frei = $this->gesperrt($tid, function () use ($t, $e, &$z, $r, $tid, $neueErlaubt): array {
+        $frei = $this->gesperrt($tid, function () use ($t, &$e, &$z, $r, $tid): array {
+            $frisch = $this->api->turnierLaden($tid);
+            $e = self::einst($frisch) ?? self::leer();
+            $neueErlaubt = $this->moeglich($frisch, $e) && ($e['gruppen'] ?? true) !== false;
             // in der Sperre frisch lesen – auch die Vergabe neuer Personen-Kennungen (Befund N2)
             $z = $this->zeile($t, (string)$z['id']);
             $alt = [];
@@ -1132,7 +1225,7 @@ final class Anmeldung
                 if ($this->konkurrenzGestartet($tid, (string)$k['id'])) {
                     throw new ApiFehler('konflikt', '„' . $name((string)$k['id']) . '“ läuft schon – nachmelden bitte über die Turnierleitung.');
                 }
-                if (!$neueErlaubt) {
+                if (!$neueErlaubt || !self::freigegeben(self::konkurrenzVon($e, (string)$k['id']) ?? [])) {
                     throw new ApiFehler('abgelaufen', 'Die Anmeldung ist geschlossen – neue Meldungen („' . $name((string)$k['id']) . '“) nur über die Turnierleitung.');
                 }
                 $kk = self::konkurrenzVon($e, (string)$k['id']);
@@ -1317,6 +1410,58 @@ final class Anmeldung
         return $this->listeAusgabe($this->leitung($a, false));
     }
 
+    private static function konkurrenzLesen(mixed $k): array
+    {
+        $k = $k instanceof \stdClass ? get_object_vars($k) : $k;
+        if (!is_array($k) || !is_string($k['id'] ?? null) || !preg_match('/^[a-z0-9]{1,16}$/', $k['id'])) {
+            throw new ApiFehler('ungueltig', 'Ungültige Konkurrenz.');
+        }
+        $max = $k['max'] ?? null;
+        $geld = $k['startgeld'] ?? null;
+        $vorab = $k['vorab'] ?? 0;
+        return [
+            ...(($k['freigegeben'] ?? true) === false ? ['freigegeben' => false] : []),
+            'id' => $k['id'],
+            'name' => is_string($k['name'] ?? null) && trim($k['name']) !== '' ? mb_substr(trim($k['name']), 0, 80) : $k['id'],
+            'art' => $art = in_array($k['art'] ?? null, ['einzel', 'doppel', 'mixed', 'mannschaft'], true) ? $k['art'] : 'einzel',
+            'max' => is_int($max) && $max >= 1 && $max <= 1000 ? $max : null,
+            'startgeld' => is_int($geld) && $geld > 0 && $geld <= 100000 ? $geld : null,
+            'vorab' => is_int($vorab) && $vorab >= 0 && $vorab <= 1000 ? $vorab : 0,
+            // ab 0.18: Anmeldeform (einzeln, als Paar/Mannschaft oder beides) und Sollstärke der Mannschaften
+            'form' => self::formLesen($art, $k['form'] ?? null),
+            'min' => $art === 'mannschaft' ? self::staerke($k['min'] ?? null, 1) : null,
+            'maxSpieler' => $art === 'mannschaft' ? max(self::staerke($k['min'] ?? null, 1), self::staerke($k['maxSpieler'] ?? null, self::staerke($k['min'] ?? null, 1) + 2)) : null,
+        ];
+    }
+
+    private static function freigegeben(array $konkurrenz): bool
+    {
+        return ($konkurrenz['freigegeben'] ?? true) !== false;
+    }
+
+    public function freigabeSetzen(Anfrage $a): array
+    {
+        $t = $this->leitung($a, true);
+        $id = (string)$t['id'];
+        $neu = self::konkurrenzLesen($a->rumpf['konkurrenz'] ?? null);
+        $offen = $a->rumpf['freigegeben'] ?? null;
+        if (!is_bool($offen)) throw new ApiFehler('ungueltig', 'Bitte angeben, ob die Konkurrenz freigegeben ist.');
+        return $this->gesperrt($id, function () use ($id, $neu, $offen) {
+            $t = $this->api->turnierLaden($id);
+            $e = self::einst($t) ?? self::leer();
+            $kid = $neu['id'];
+            $liste = array_column($e['konkurrenzen'], null, 'id');
+            $liste[$kid] = $liste[$kid] ?? $neu;
+            if (count($liste) > self::MAX_KONKURRENZEN) throw new ApiFehler('ungueltig', 'Zu viele Konkurrenzen für die Online-Anmeldung.');
+            if ($offen) unset($liste[$kid]['freigegeben']);
+            else $liste[$kid]['freigegeben'] = false;
+            $e['konkurrenzen'] = array_values($liste);
+            $t['anmeldung'] = json_encode($e, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $this->db->ausfuehren('UPDATE gpt_turniere SET anmeldung = ? WHERE id = ?', [$t['anmeldung'], $id]);
+            return $this->listeAusgabe($t);
+        });
+    }
+
     public function einstellungenSetzen(Anfrage $a): array
     {
         $t = $this->leitung($a, true);
@@ -1324,9 +1469,6 @@ final class Anmeldung
         $offen = ($r['offen'] ?? false) === true;
         if ($offen && $t['datum'] === null) {
             throw new ApiFehler('ungueltig', 'Bitte zuerst ein Turnierdatum eintragen – Anmeldungen werden 30 Tage danach gelöscht.');
-        }
-        if ($offen && !$this->api->mailBereit()) {
-            throw new ApiFehler('nicht_eingerichtet', 'Auf diesem Server ist kein Mailversand eingerichtet.');
         }
         $schluss = $r['schluss'] ?? null;
         if ($schluss !== null && (!is_string($schluss) || strlen($schluss) > 40 || strtotime($schluss) === false)) {
@@ -1337,27 +1479,7 @@ final class Anmeldung
             throw new ApiFehler('ungueltig', 'Höchstens ' . self::MAX_KONKURRENZEN . ' Konkurrenzen.');
         }
         $konk = [];
-        foreach ($liste as $k) {
-            $k = $k instanceof \stdClass ? get_object_vars($k) : $k;
-            if (!is_array($k) || !is_string($k['id'] ?? null) || !preg_match('/^[a-z0-9]{1,16}$/', $k['id'])) {
-                throw new ApiFehler('ungueltig', 'Ungültige Konkurrenz.');
-            }
-            $max = $k['max'] ?? null;
-            $geld = $k['startgeld'] ?? null;
-            $vorab = $k['vorab'] ?? 0;
-            $konk[] = [
-                'id' => $k['id'],
-                'name' => is_string($k['name'] ?? null) && trim($k['name']) !== '' ? mb_substr(trim($k['name']), 0, 80) : $k['id'],
-                'art' => $art = in_array($k['art'] ?? null, ['einzel', 'doppel', 'mixed', 'mannschaft'], true) ? $k['art'] : 'einzel',
-                'max' => is_int($max) && $max >= 1 && $max <= 1000 ? $max : null,
-                'startgeld' => is_int($geld) && $geld > 0 && $geld <= 100000 ? $geld : null,
-                'vorab' => is_int($vorab) && $vorab >= 0 && $vorab <= 1000 ? $vorab : 0,
-                // ab 0.18: Anmeldeform (einzeln, als Paar/Mannschaft oder beides) und Sollstärke der Mannschaften
-                'form' => self::formLesen($art, $k['form'] ?? null),
-                'min' => $art === 'mannschaft' ? self::staerke($k['min'] ?? null, 1) : null,
-                'maxSpieler' => $art === 'mannschaft' ? max(self::staerke($k['min'] ?? null, 1), self::staerke($k['maxSpieler'] ?? null, self::staerke($k['min'] ?? null, 1) + 2)) : null,
-            ];
-        }
+        foreach ($liste as $k) $konk[] = self::konkurrenzLesen($k);
         $angaben = is_array($r['angaben'] ?? null) ? array_values(array_intersect(self::ANGABEN, $r['angaben'])) : [];
         $bank = $r['bank'] ?? null;
         $bank = $bank instanceof \stdClass ? get_object_vars($bank) : $bank;
@@ -1497,16 +1619,56 @@ final class Anmeldung
         $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE bestaetigt IS NULL AND angelegt < ?', [$this->api->jetzt() - self::BESTAETIGEN_DAUER]);
     }
 
-    /** Wartung: unbestätigte nach 24 Stunden, alle 30 Tage nach dem Turniertag */
+    /** Wartung: E-Mail endet nach 28 Tagen; die Anmeldedaten regulär nach 30 Tagen. */
     public function aufraeumen(): void
     {
         $this->unbestaetigteLoeschen();
-        $grenze = gmdate('Y-m-d', $this->api->jetzt() - self::LOESCHEN_NACH_TAGEN * 86400);
-        $this->db->ausfuehren(
-            'DELETE FROM gpt_anmeldungen WHERE turnier_id IN (SELECT id FROM gpt_turniere WHERE datum IS NOT NULL AND datum < ?)',
-            [$grenze]
+        $jetzt = $this->api->jetzt();
+        $zone = new \DateTimeZone('Europe/Berlin');
+        $heute = (new \DateTimeImmutable('@' . $jetzt))->setTimezone($zone);
+        $grenze = $heute->modify('-' . self::EMAIL_TAGE . ' days')->format('Y-m-d');
+        $ersatz = $jetzt - self::LOESCHEN_SPAETESTENS_TAGE * 86400;
+        $turniere = $this->db->alle(
+            "SELECT t.id, t.datum FROM gpt_turniere t WHERE EXISTS (
+                SELECT 1 FROM gpt_anmeldungen a WHERE a.turnier_id = t.id AND a.bestaetigt IS NOT NULL
+                AND (t.datum <= ? OR a.angelegt < ? OR EXISTS (
+                    SELECT 1 FROM gpt_ereignisse e WHERE e.turnier_id = t.id AND e.art = 'turnier.abgeschlossen' AND e.empfangen <= ?
+                ))
+            )",
+            [$grenze, $ersatz, $heute->modify('-' . self::EMAIL_TAGE . ' days')->getTimestamp()]
         );
-        // Ersatzfrist, falls das Turnierdatum weit verschoben wurde
-        $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE angelegt < ?', [$this->api->jetzt() - self::LOESCHEN_SPAETESTENS_TAGE * 86400]);
+        foreach ($turniere as $t) {
+            $this->gesperrt((string)$t['id'], function () use ($t, $jetzt, $zone, $ersatz): void {
+                $frisch = $this->db->eine('SELECT id, datum FROM gpt_turniere WHERE id = ?', [$t['id']]);
+                if ($frisch === null) return;
+                $ende = $this->api->turnierEndeFuerAnmeldung($frisch);
+                $endZeit = $ende === null ? null : (new \DateTimeImmutable('@' . $ende))->setTimezone($zone);
+                $emailFaellig = $endZeit !== null && $endZeit->modify('+' . self::EMAIL_TAGE . ' days')->getTimestamp() <= $jetzt;
+                $anmeldungFaellig = $endZeit !== null && $endZeit->modify('+' . self::LOESCHEN_NACH_TAGEN . ' days')->getTimestamp() <= $jetzt;
+                foreach ($this->zeilen((string)$t['id']) as $z) {
+                    if ($z['bestaetigt'] === null) continue;
+                    $gruppe = self::istGruppe($z);
+                    $einwilligung = $z['email'] !== '' && !empty($z['d']['emailEinwilligung']['bestaetigt']);
+                    if ($einwilligung) {
+                        if ($anmeldungFaellig && !isset($z['d']['nurTurnierkontakt'])) {
+                            unset($z['d']['ttr'], $z['d']['ttrGeschaetzt'], $z['d']['klasse'], $z['d']['jahrgang'], $z['d']['geschlecht']);
+                            foreach ($z['d']['konkurrenzen'] as &$k) {
+                                unset($k['partnerEmail'], $k['partnerHash']);
+                            }
+                            unset($k);
+                            $z['d']['nurTurnierkontakt'] = true;
+                            $this->speichern($z);
+                        }
+                        continue;
+                    }
+                    if (!$gruppe && ($emailFaellig || $anmeldungFaellig || (int)$z['angelegt'] < $ersatz)) {
+                        $z = $this->emailEntfernen($z, 'frist');
+                    }
+                    if ($anmeldungFaellig || (int)$z['angelegt'] < $ersatz) {
+                        $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$z['turnier_id'], $z['id']]);
+                    }
+                }
+            });
+        }
     }
 }

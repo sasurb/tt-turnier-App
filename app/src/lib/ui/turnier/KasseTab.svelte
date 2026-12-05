@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { pinAnzeige } from '../../code';
   import { ART } from '@shared/protokoll';
   import { T } from '../../texte';
+  import { api } from '../../dienste';
   import { linkZu } from '../../router.svelte';
   import { alsEineAktion } from '../../aktion';
   import { kurzId } from '../../engine/ids';
-  import { centAus, euro } from '../../engine/modell';
+  import { centAus, euro, spielerName } from '../../engine/modell';
   import { kassenListeAlphabetisch, kassenSumme, kassenZeile, mannschaftAnwesend, ohneCheckin, quittungsNr, spaltenweise, startgeldKassiert, type KassenZeile } from '../../engine/kasse';
   import { giroCode } from '../../engine/girocode';
   import type { Buchung, TurnierZustand } from '../../engine/zustand';
@@ -22,8 +24,11 @@
     z,
     turnierId,
     leitung,
+    pinToken = null,
+    darfCheckin = true,
+    darfZahlung = true,
     eintragen,
-  }: { z: TurnierZustand; turnierId: string; leitung: boolean; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown> } = $props();
+  }: { z: TurnierZustand; turnierId: string; leitung: boolean; pinToken?: string | null; darfCheckin?: boolean; darfZahlung?: boolean; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown> } = $props();
 
   let suche = $state('');
   let filter = $state<'alle' | 'fehlt' | 'offen' | 'da'>('alle');
@@ -33,11 +38,47 @@
   let giro = $state<string | null>(null);
   let fehler = $state('');
   let hinweis = $state('');
+  let pin = $state<{ spieler: string; wert: string } | null>(null);
+  let pinLaedt = $state(false);
+
+  async function pinAusgeben(x: KassenZeile) {
+    if (!leitung || !pinToken || pinLaedt) return;
+    if (pin?.spieler === x.spieler) {
+      pin = null;
+      return;
+    }
+    pin = null;
+    pinLaedt = true;
+    fehler = '';
+    try {
+      const passt = (c: { rolle: string; bezug: string }) => c.rolle === 'spieler' && c.bezug === x.spieler;
+      const vorhanden = (await api.codes(pinToken, turnierId)).codes.find(passt);
+      const eintrag = vorhanden ?? (await api.codesAnlegen(pinToken, turnierId, [
+        { rolle: 'spieler', bezug: x.spieler, name: x.name },
+      ])).codes.find(passt);
+      if (!eintrag || eintrag.gesperrt) throw new Error('Die PIN ist nicht verfügbar. Prüfe den Zugang unter „Zugänge“.');
+      pin = { spieler: x.spieler, wert: eintrag.code };
+    } catch (e) {
+      fehler = e instanceof Error ? e.message : String(e);
+    } finally {
+      pinLaedt = false;
+    }
+  }
+
+  async function pinKopieren() {
+    if (!pin) return;
+    try {
+      await navigator.clipboard.writeText(pinAnzeige(pin.wert));
+      hinweis = 'PIN kopiert.';
+    } catch {
+      fehler = 'Die PIN konnte nicht kopiert werden. Du kannst sie markieren und selbst kopieren.';
+    }
+  }
 
   const liste = $derived(kassenListeAlphabetisch(z));
   const summe = $derived(kassenSumme(z));
   /** Ab 0.25: Kassieren, Beträge, Quittungen und Siegprämien nur, wenn „Startgeld kassieren“ an ist und es ein Startgeld gibt */
-  const mitStartgeld = $derived(startgeldKassiert(z));
+  const mitStartgeld = $derived(darfZahlung && startgeldKassiert(z));
   const gefiltert = $derived(
     liste.filter((x) => {
       const q = suche.trim().toLowerCase();
@@ -97,6 +138,29 @@
   function offenFuer(spieler: string[]) {
     return spieler.reduce((s, sid) => s + Math.max(0, kassenZeile(z, sid).offen), 0);
   }
+  let vorschlag = $state<{ name: string; spieler: string[] } | null>(null);
+  let ausgewaehlt = $state<string[]>([]);
+  let uebernimmt = $state(false);
+  function mannschaftVorschlagen(spieler: string[], name: string, fuehrer?: string | null) {
+    const mitglieder = fuehrer
+      ? [...new Set(mannschaften.filter(({ m }) => m.fuehrer === fuehrer).flatMap(({ m }) => m.spieler))]
+      : spieler;
+    vorschlag = {
+      name: fuehrer && z.spieler[fuehrer] ? spielerName(z.spieler[fuehrer]!) : name,
+      spieler: mitglieder.filter(id => !!z.spieler[id] && !z.spieler[id]!.begleitung),
+    };
+    ausgewaehlt = [...vorschlag.spieler];
+  }
+  async function vorschlagUebernehmen() {
+    if (!vorschlag || !ausgewaehlt.length || uebernimmt) return;
+    uebernimmt = true;
+    try {
+      await mannschaftDa([...ausgewaehlt], vorschlag.name);
+      if (!fehler) vorschlag = null;
+    } finally {
+      uebernimmt = false;
+    }
+  }
   async function mannschaftDa(spieler: string[], name: string) {
     fehler = '';
     try {
@@ -104,7 +168,7 @@
         for (const sid of spieler) {
           if (z.checkin[sid] !== true) await eintragen(ART.teilnehmerEingecheckt, { spieler: sid, da: true });
           const offen = kassenZeile(z, sid).offen;
-          if (offen > 0) await eintragen(ART.startgeldGebucht, { id: kurzId(), spieler: sid, betrag: offen, art: 'bar' });
+          if (mitStartgeld && offen > 0) await eintragen(ART.startgeldGebucht, { id: kurzId(), spieler: sid, betrag: offen, art: 'bar' });
         }
       });
       hinweis = T.checkin.gebucht(name);
@@ -152,7 +216,7 @@
   <div class="titel-zeile">
     <h2>{mitStartgeld ? T.kasse.titel : T.kasse.titelCheckin}<Hilfe text={mitStartgeld ? T.kasse.hilfe : T.kasse.hilfeCheckin} /></h2>
     <div class="titel-knoepfe">
-      <a class="knopf zweit" href={linkZu(`druck/${turnierId}/kasse`)} data-testid="kasse-druck">{mitStartgeld ? T.kasse.kassenliste : T.kasse.checkinListe}</a>
+      {#if darfZahlung}<a class="knopf zweit" href={linkZu(`druck/${turnierId}/kasse`)} data-testid="kasse-druck">{mitStartgeld ? T.kasse.kassenliste : T.kasse.checkinListe}</a>{/if}
       {#if leitung}
         <span class="streichen"><button class="gefahr" onclick={streichen} data-testid="kasse-streichen">{T.kasse.streichen}</button><Hilfe text={T.kasse.streichenHilfe} /></span>
       {/if}
@@ -167,7 +231,7 @@
   {/if}
 </section>
 
-{#if (z.checkinPflicht && offeneKonkurrenzen.length) || mannschaften.length}
+{#if darfCheckin && ((z.checkinPflicht && offeneKonkurrenzen.length) || mannschaften.length)}
 <div class="neben raster-pc">
 {#if z.checkinPflicht && offeneKonkurrenzen.length}
   <section class="karte" data-testid="checkin-konkurrenzen">
@@ -185,17 +249,32 @@
     <ul class="liste">
       {#each mannschaften as { k, m } (`${k.id}|${m.id}`)}
         {@const a = mannschaftAnwesend(z, k, m.id)}
-        {@const offen = offenFuer(m.spieler)}
+        {@const offen = mitStartgeld ? offenFuer(m.spieler) : 0}
         <li class="reihe">
           <span class="wachsen"><strong>{m.name}</strong> <span class="leise">· {k.einst.name}</span><br /><span class="leise" class:warn={a.da < a.min}>{T.checkin.mannschaftStand(a.da, m.spieler.length)}{a.da < a.min ? ` – ${T.mannschaft.unterbesetzt(a.da, a.min)}` : ''}</span></span>
           {#if a.da < m.spieler.length || offen > 0}
-            <button class="zweit klein ok" onclick={() => mannschaftDa(m.spieler, m.name)} data-testid="mannschaft-da">{T.checkin.mannschaftDa(mitStartgeld && offen > 0 ? euro(offen) : '')}</button>
+            <button class="zweit klein ok" onclick={() => mannschaftVorschlagen(m.spieler, m.name, m.fuehrer)} data-testid="mannschaft-da">{T.checkin.mannschaftDa(mitStartgeld && offen > 0 ? euro(offen) : '')}</button>
           {:else}
             <span class="marke">✓ {T.kasse.da}</span>
           {/if}
         </li>
       {/each}
     </ul>
+    {#if vorschlag}
+      <fieldset data-testid="mannschaft-checkin-vorschlag">
+        <legend>Anwesenheit für {vorschlag.name}</legend>
+        {#each vorschlag.spieler as id (id)}
+          <label class="haken">
+            <input type="checkbox" value={id} bind:group={ausgewaehlt} disabled={uebernimmt} />
+            {spielerName(z.spieler[id]!)}
+          </label>
+        {/each}
+        <div class="reihe">
+          <button type="button" class="ok" disabled={uebernimmt || !ausgewaehlt.length} onclick={vorschlagUebernehmen}>Check-in übernehmen</button>
+          <button type="button" class="zweit" disabled={uebernimmt} onclick={() => (vorschlag = null)}>Abbrechen</button>
+        </div>
+      </fieldset>
+    {/if}
   </section>
 {/if}
 </div>
@@ -226,7 +305,8 @@
     {#each spalte as x (x.spieler)}
       <li class="zeile" class:da={x.da}>
         <div class="oben">
-          <button class="checkin" class:an={x.da} aria-pressed={x.da} onclick={() => checkin(x)} data-testid="checkin">{x.da ? `✓ ${T.kasse.da}` : T.kasse.nichtDa}</button>
+          {#if darfCheckin}<button class="checkin" class:an={x.da} aria-pressed={x.da} onclick={() => checkin(x)} data-testid="checkin">{x.da ? `✓ ${T.kasse.da}` : T.kasse.nichtDa}</button>
+          {:else}<span class="marke">{x.da ? T.kasse.da : T.kasse.nichtDa}</span>{/if}
           <div class="wachsen name">
             <strong>{x.sortName}</strong>
             {#if x.verein}<span class="leise"> · {x.verein}</span>{/if}
@@ -244,6 +324,17 @@
             <button class="zweit klein geld" aria-expanded={offen === x.spieler} aria-label={T.kasse.kassierenFuer(x.name)} title={T.kasse.kassierenFuer(x.name)} onclick={() => aufklappen(x)} data-testid="kassieren">€</button>
           {/if}
         </div>
+        {#if leitung && pinToken && x.da}
+          <div class="pin-ausgabe">
+            <button type="button" class="zweit klein" aria-expanded={pin?.spieler === x.spieler} disabled={pinLaedt} onclick={() => pinAusgeben(x)}>
+              {pin?.spieler === x.spieler ? 'PIN ausblenden' : 'PIN ausgeben'}
+            </button>
+            {#if pin?.spieler === x.spieler}
+              <strong data-testid="checkin-pin">{pinAnzeige(pin.wert)}</strong>
+              <button type="button" class="zweit klein" onclick={pinKopieren}>PIN kopieren</button>
+            {/if}
+          </div>
+        {/if}
         {#if offen === x.spieler}
           <div class="kassieren">
             {#if x.posten.length}<p class="leise">{x.posten.map((p) => `${p.name} ${euro(p.betrag)}`).join(' · ')}</p>{/if}
@@ -326,6 +417,8 @@
   .werkzeug { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { border-radius: 999px; padding: 0 14px; }
+  .pin-ausgabe { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .5rem; }
+  .pin-ausgabe strong { font-variant-numeric: tabular-nums; }
   .zeile .oben { display: flex; gap: 10px; align-items: center; }
   .name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .geld { flex: none; width: 48px; min-width: 48px; padding: 0; margin-left: auto; font-size: 1.15rem; font-weight: 700; }

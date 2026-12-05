@@ -1,17 +1,20 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import { ART } from '@shared/protokoll';
+  import { spielNummer } from '../../engine/abfragen';
   import { T } from '../../texte';
-  import { anstehendeSpiele, beschaeftigt, freierTisch, name, rundeVon, tischeNachPlan, tische, verliererAmTisch } from '../../engine/abfragen';
+  import { anstehendeSpiele, beschaeftigt, fehlendeCheckins, freierTisch, name, rundeVon, tischeNachPlan, tische, verliererAmTisch } from '../../engine/abfragen';
   import { autoNochAmTisch, autoSchreiben, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { spielerName, uhrzeitText, type Spiel } from '../../engine/modell';
   import { gelernteSatzMinuten, zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
-  import { spielerVon, type TurnierZustand } from '../../engine/zustand';
+  import { inPause, spielerVon, type TurnierZustand } from '../../engine/zustand';
   import { Ansager, ansageText, aufrufeVon, neueAufrufe, type AufrufGeraet } from '../../ansage';
   import { tischAnzeigen, type TischAnzeige } from '../../engine/tischanzeige';
   import Hilfe from '../Hilfe.svelte';
   import { mindestpauseWahl } from '../../spielerliste';
   import TischFlaeche from './TischFlaeche.svelte';
+  import SpielstartDialog from './SpielstartDialog.svelte';
+  import { kassenZeile, startgeldKassiert } from '../../engine/kasse';
 
   /**
    * Tische und Spielaufruf. Leitung und Helfer rufen Spiele an freie Tische, wählen einen
@@ -22,6 +25,8 @@
     z,
     turnierId,
     leitung = false,
+    kassenRecht = false,
+    schiriHelfer = [],
     ich = null,
     darfAufrufen,
     mitSchiri,
@@ -31,6 +36,8 @@
     z: TurnierZustand;
     turnierId: string;
     leitung?: boolean;
+    kassenRecht?: boolean;
+    schiriHelfer?: string[];
     /** Spieler mit Helfer-Recht: eigene Spiele werden nicht automatisch aufgerufen */
     ich?: string | null;
     darfAufrufen: boolean;
@@ -124,19 +131,28 @@
   /** Schiedsrichter-Vorschläge: Spieler, die gerade weder spielen noch pfeifen (und nicht im Spiel) */
   function schiriVorschlaege(s: Spiel) {
     const b = beteiligte(s);
-    return z.spielerReihe.filter((id) => !belegt.has(id) && !b.includes(id));
+    return z.spielerReihe.filter((id) => !belegt.has(id) && !b.includes(id) && !inPause(z, id, Date.now()));
+  }
+  function schiriVerlierer(s: Spiel, tisch: number) {
+    const v = verliererAmTisch(z, tisch, beteiligte(s));
+    return v && schiriVorschlaege(s).includes(v) ? v : null;
   }
   function vorbereiten(s: Spiel, tisch?: number) {
     fehler = '';
     const t = tisch ?? frei ?? 0;
-    const v = t ? verliererAmTisch(z, t, beteiligte(s)) : null;
+    const v = t ? schiriVerlierer(s, t) : null;
     aufruf = { spiel: s, tisch: t, tisch2: zweiTische(s) ? (freieTische.find((x) => x !== t) ?? 0) : 0, schiri: v ?? '', schiriName: '' };
   }
-  const verlierer = $derived(aufruf && aufruf.tisch ? verliererAmTisch(z, aufruf.tisch, beteiligte(aufruf.spiel)) : null);
+  const verlierer = $derived(aufruf && aufruf.tisch ? schiriVerlierer(aufruf.spiel, aufruf.tisch) : null);
   async function aufrufen(e: SubmitEvent) {
     e.preventDefault();
     if (!aufruf || !aufruf.tisch) return;
-    const schiri = aufruf.schiri === '_name' ? (aufruf.schiriName.trim() ? { name: aufruf.schiriName.trim() } : null) : aufruf.schiri ? { spieler: aufruf.schiri } : null;
+    const helfer = aufruf.schiri.startsWith('_helfer:') ? aufruf.schiri.slice('_helfer:'.length) : '';
+    const schiri = aufruf.schiri === '_name' ? (aufruf.schiriName.trim() ? { name: aufruf.schiriName.trim() } : null) : helfer ? { name: helfer } : aufruf.schiri ? { spieler: aufruf.schiri } : null;
+    if (schiri && 'spieler' in schiri && schiri.spieler && !schiriVorschlaege(aufruf.spiel).includes(schiri.spieler)) {
+      fehler = 'Der ausgewählte Schiedsrichter ist inzwischen beschäftigt oder in Pause. Bitte wähle eine andere Person.';
+      return;
+    }
     try {
       const t2 = zweiTische(aufruf.spiel) && aufruf.tisch2 && aufruf.tisch2 !== aufruf.tisch ? { tisch2: aufruf.tisch2 } : {};
       await eintragen(ART.spielAufgerufen, { konkurrenz: aufruf.spiel.konkurrenz, spiel: aufruf.spiel.id, tisch: aufruf.tisch, ...t2, ...(schiri ? { schiri } : {}) });
@@ -257,7 +273,7 @@
   }
 
   /* ---------- Ziehen auf einen Tisch (Finger, Maus, Stift) ---------- */
-  let ziehen = $state<{ spiel: Spiel; x: number; y: number; ziel: number | null } | null>(null);
+  let ziehen = $state<{ spiel: Spiel; pointerId: number; x: number; y: number; ziel: number | null } | null>(null);
   let ablageHinweis = $state('');
   function zielUnter(x: number, y: number): number | null {
     const el = document.elementFromPoint(x, y)?.closest('[data-tisch]') as HTMLElement | null;
@@ -271,10 +287,10 @@
     } catch {
       /* ohne Capture geht es auch: Bewegungen kommen weiter am Griff an */
     }
-    ziehen = { spiel: s, x: e.clientX, y: e.clientY, ziel: null };
+    ziehen = { spiel: s, pointerId: e.pointerId, x: e.clientX, y: e.clientY, ziel: null };
   }
   function griffBewegen(e: PointerEvent) {
-    if (!ziehen) return;
+    if (!ziehen || ziehen.pointerId !== e.pointerId) return;
     ziehen.x = e.clientX;
     ziehen.y = e.clientY;
     ziehen.ziel = zielUnter(e.clientX, e.clientY);
@@ -283,11 +299,14 @@
     else if (e.clientY > innerHeight - 70) scrollBy(0, 14);
   }
   async function griffHoch(e: PointerEvent) {
-    if (!ziehen) return;
+    if (!ziehen || ziehen.pointerId !== e.pointerId) return;
     const z0 = ziehen;
     ziehen = null;
     const nr = zielUnter(e.clientX, e.clientY) ?? z0.ziel;
     if (nr !== null) await ablegen(z0.spiel, nr);
+  }
+  function griffAbbrechen(e: PointerEvent) {
+    if (ziehen?.pointerId === e.pointerId) ziehen = null;
   }
   async function ablegen(s: Spiel, nr: number) {
     fehler = '';
@@ -296,7 +315,8 @@
     if (!t || t.gesperrt) return;
     if (!t.spiel) {
       // freier Tisch: sofort aufrufen (Schiedsrichter wie beim automatischen Belegen)
-      const v = geraet.schiriVerlierer ? verliererAmTisch(z, nr, beteiligte(s)) : null;
+      const kandidat = geraet.schiriVerlierer ? verliererAmTisch(z, nr, beteiligte(s)) : null;
+      const v = kandidat && schiriVorschlaege(s).includes(kandidat) ? kandidat : null;
       const t2 = zweiTische(s) ? freieTische.find((x) => x !== nr) : undefined;
       await eintragen(ART.spielAufgerufen, { konkurrenz: s.konkurrenz, spiel: s.id, tisch: nr, ...(t2 ? { tisch2: t2 } : {}), ...(v ? { schiri: { spieler: v } } : {}) });
       ablageHinweis = T.tische.abgelegt(nr);
@@ -306,11 +326,22 @@
     }
   }
 
+  let startDialogSpiel = $state<Spiel | null>(null);
+  async function starten(s: Spiel) {
+    if (kassenRecht && startgeldKassiert(z) && fehlendeCheckins(z, s).some((id) => kassenZeile(z, id).offen > 0)) {
+      startDialogSpiel = s;
+      return;
+    }
+    await eintragen(ART.spielGestartet, { konkurrenz: s.konkurrenz, spiel: s.id });
+  }
   const SATZ_MINUTEN = [2, 3, 4, 5, 6, 7, 8, 10];
   function namen(ids: string[]) {
     return ids.map((id) => spielerName(z.spieler[id])).join(', ');
   }
 </script>
+
+<!-- Auf dem iPad erfolgt das Loslassen oft außerhalb des Griff-Elements. -->
+<svelte:window onpointermove={griffBewegen} onpointerup={griffHoch} onpointercancel={griffAbbrechen} />
 
 
 
@@ -330,6 +361,7 @@
           <span class="zustaende">
             {#if s && a.hinweis === 'strittig'}<span class="marke strittig">{T.tische.strittig}</span>
             {:else if s && a.hinweis === 'zu_bestaetigen'}<span class="marke offen">{T.tische.zuBestaetigen}</span>{/if}
+            {#if s && darfAufrufen && fehlendeCheckins(z, s).length}<span class="marke warn" data-testid="tisch-ohne-checkin" title="Anwesenheit wird erst beim Spielstart bestätigt.">Ohne Check-in: {namen(fehlendeCheckins(z, s))}</span>{/if}
             {#if a.zustand === 'gesperrt'}<span class="marke">{T.tische.gesperrt}</span>
             {:else if a.zustand === 'frei'}<span class="marke frei">{T.tische.frei}</span>
             {:else if a.aufgerufen}<span class="marke aufgerufen">{T.tische.aufgerufen}</span>
@@ -384,6 +416,11 @@
           <option value={id}>{spielerName(z.spieler[id])}</option>
         {/each}
       </optgroup>
+      {#if schiriHelfer.length}
+        <optgroup label={T.tische.schiriHelfer}>
+          {#each schiriHelfer as name (name)}<option value={'_helfer:' + name}>{name}</option>{/each}
+        </optgroup>
+      {/if}
       <option value="_name">{T.tische.schiriName}</option>
     </select>
     {#if aufruf.schiri === '_name'}
@@ -440,16 +477,14 @@
               aria-label={T.tische.griff(`${name(z, a.spiel.a)} – ${name(z, a.spiel.b)}`)}
               title={T.tische.ziehenHilfe}
               onpointerdown={(e) => griffRunter(e, a.spiel)}
-              onpointermove={griffBewegen}
-              onpointerup={griffHoch}
-              onpointercancel={() => (ziehen = null)}
+
               data-testid="griff">⠿</button
             >
           {/if}
           <div class="wachsen">
             <strong>{name(z, a.spiel.a)} – {name(z, a.spiel.b)}</strong>
             <div class="leise klein">
-              {ort(a.spiel)}{a.wartetAuf.length ? ` · ${T.tische.wartetAuf(namen(a.wartetAuf))}` : ''}{a.inPause.length ? ` · ${T.tische.inPause(namen(a.inPause))}` : ''}{a.ab ? ` · ${T.tische.ab(a.ab)}` : ''}
+              {ort(a.spiel)}{darfAufrufen && fehlendeCheckins(z, a.spiel).length ? ` · Ohne Check-in: ${namen(fehlendeCheckins(z, a.spiel))}` : ''}{a.wartetAuf.length ? ` · ${T.tische.wartetAuf(namen(a.wartetAuf))}` : ''}{a.inPause.length ? ` · ${T.tische.inPause(namen(a.inPause))}` : ''}{a.ab ? ` · ${T.tische.ab(a.ab)}` : ''}
               {#if a.spiel.plan?.tisch} · <span class="geplant">{T.spiele.tisch(a.spiel.plan.tisch)}</span>{/if}
               {#if geschaetzt && !geschaetzt.laeuft} · <span class="geplant">{T.spiele.ca(uhrzeitText(geschaetzt.start))}</span>{/if}
             </div>
@@ -556,7 +591,7 @@
     <div class="dkopf">
       <div>
         <div class="leise klein">{a.ort ?? T.tische.funktionen}</div>
-        <h2 id="tisch-auswahl-titel">{T.tische.tisch(a.nr)}{#if s}: {name(z, s.a)} – {name(z, s.b)}{/if}</h2>
+        <h2 id="tisch-auswahl-titel">{T.tische.tisch(a.nr)}{#if s}: {name(z, s.a)} – {name(z, s.b)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}{/if}</h2>
         {#if s && mitSchiri && s.schiri}<div class="leise klein">{T.spiele.schiri(s.schiri.name)}</div>{/if}
       </div>
       <button class="zweit klein neutral" onclick={schliessen} aria-label={T.app.schliessen}>✕</button>
@@ -564,7 +599,7 @@
     <div class="dknoepfe">
       {#if s}
         {#if !s.gestartet}
-          <button class="zweit ok" onclick={() => { const sp = s; schliessen(); void eintragen(ART.spielGestartet, { konkurrenz: sp.konkurrenz, spiel: sp.id }); }} data-testid="tisch-start">▶ {T.tische.starten}</button>
+          <button class="zweit ok" onclick={() => { const sp = s; schliessen(); void starten(sp); }} data-testid="tisch-start">▶ {T.tische.starten}</button>
         {:else}
           <button class="zweit ok" onclick={() => { const sp = s; schliessen(); void eintragen(ART.spielZettelZurueck, { konkurrenz: sp.konkurrenz, spiel: sp.id }); }} data-testid="tisch-ende">■ {T.tische.spielende}</button>
         {/if}
@@ -604,6 +639,10 @@
   <div class="geist" style="left:{ziehen.x}px; top:{ziehen.y}px" aria-hidden="true">{name(z, ziehen.spiel.a)} – {name(z, ziehen.spiel.b)}</div>
 {/if}
 
+{#if startDialogSpiel}
+  <SpielstartDialog {z} spiel={startDialogSpiel} {kassenRecht} {eintragen} schliessen={() => (startDialogSpiel = null)} />
+{/if}
+
 <style>
   /* Handy/Tablet: Reihenfolge wie bisher untereinander; PC: Tische oben über die ganze Breite, darunter nächste Spiele links, Gerät und Zeitplan rechts */
   .tische-raster { display: flex; flex-direction: column; }
@@ -632,7 +671,8 @@
   .kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .marke.frei { color: var(--blau); border-color: var(--blau); }
   .ort { min-width: 0; font-size: 0.85rem; color: var(--leise); overflow-wrap: anywhere; }
-  .zustaende { display: flex; gap: 4px; flex: none; }
+  .zustaende { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; min-width: 0; }
+  .zustaende .marke.warn { white-space: normal; overflow-wrap: anywhere; }
   .marke.laeuft { color: var(--gruen); border-color: var(--gruen); }
   .marke.aufgerufen { color: #1c1917; background: #facc15; border-color: #ca8a04; }
   .marke.offen { color: var(--orange-text); border-color: var(--orange); }

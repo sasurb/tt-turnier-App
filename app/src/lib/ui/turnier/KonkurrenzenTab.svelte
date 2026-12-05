@@ -1,7 +1,7 @@
 <script lang="ts">
   import TtrGrenzenWahl from './TtrGrenzenWahl.svelte';
   import { vorlageErkennen } from '../../engine/stufen';
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { ART } from '@shared/protokoll';
   import { T } from '../../texte';
   import { kurzId } from '../../engine/ids';
@@ -18,10 +18,14 @@
   import { angeboten } from '../../engine/auswahl';
   import { alsVorgabe, favoritenLaden, favoritenSetzen, type Favorit } from '../../favoriten.svelte';
 
-  let { z, turnierId = '', eintragen, ziel = null }: { z: TurnierZustand; turnierId?: string; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: string | null } = $props();
+  let { z, turnierId = '', eintragen, ziel = null, onlineFreigabe, ersatz = null }: { z: TurnierZustand; turnierId?: string; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: string | null; onlineFreigabe?: Snippet<[string]>; ersatz?: string | null } = $props();
   // svelte-ignore state_referenced_locally
   let neu = $state(z.konkurrenzReihe.length === 0);
   let assistent = $state(false);
+  // Bei vorhandenen Konkurrenzen die Anlage standardmäßig einklappen.
+  // Die Entscheidung bleibt danach während der Ansicht manuell änderbar.
+  // svelte-ignore state_referenced_locally
+  let formularOffen = $state(z.konkurrenzReihe.length === 0);
   // Vorgabe aus dem Startassistenten (Leistungsklassen des Turniers)
   // svelte-ignore state_referenced_locally
   let nach = $state<'klasse' | 'ttr'>(z.klassenVorgabe?.nach === 'ttr' ? 'ttr' : 'klasse');
@@ -124,6 +128,7 @@
   async function anlegen(e: KonkurrenzEinstellungen) {
     await eintragen(ART.konkurrenzAngelegt, { id: kurzId(), einst: e });
     neu = false;
+    formularOffen = false;
   }
 
   /** Vorschau des Assistenten: je Klasse die Spieler */
@@ -180,6 +185,7 @@
       });
       assistent = false;
       neu = false;
+      formularOffen = false;
     } finally {
       laeuft = false;
     }
@@ -192,6 +198,42 @@
 
 <section class="karte">
   <h2>{T.konk.titel}</h2>
+  <button type="button" class="zweit klein" data-testid="konkurrenz-anlage-umschalten" aria-expanded={formularOffen} onclick={() => { if (!formularOffen) { neu = true; assistent = false; } formularOffen = !formularOffen; }}>{formularOffen ? '▾ Konkurrenzanlage einklappen' : '+ Neue Konkurrenz'}</button>
+  {#if zusammenlegbar.length >= 2}
+      <span class="mit-hilfe">
+      <button class="zweit" onclick={() => (zlOffen = !zlOffen)} aria-expanded={zlOffen} data-testid="zusammenlegen">{T.konk.zusammenlegen}</button>
+      <span data-testid="zusammenlegen-hilfe"><Hilfe text={T.konk.zusammenlegenHilfe} /></span>
+      </span>
+    {/if}
+    {#if zlOffen}
+      <div class="zusammen" data-testid="zusammenlegen-form">
+        <h3>{T.konk.zusammenlegen}</h3>
+        <div class="zl-raster">
+          <div>
+            <label for="zlv">{T.konk.zusammenlegenVon}</label>
+            <select id="zlv" bind:value={zlVon} onchange={() => (zlNach = '')}>
+              <option value="">–</option>
+              {#each zusammenlegbar as k (k.id)}<option value={k.id}>{k.einst.name} ({k.meldungen.length})</option>{/each}
+            </select>
+          </div>
+          <div>
+            <label for="zln">{T.konk.zusammenlegenNach}</label>
+            <select id="zln" bind:value={zlNach} disabled={!zlVon}>
+              <option value="">–</option>
+              {#each zlZiele as k (k.id)}<option value={k.id}>{k.einst.name} ({k.meldungen.length})</option>{/each}
+            </select>
+          </div>
+        </div>
+        <label for="zlname">{T.konk.zusammenlegenName}</label>
+        <input id="zlname" bind:value={zlName} maxlength="80" placeholder={z.konkurrenzen[zlNach]?.einst.name ?? ''} />
+        <div class="reihe" style="margin-top:12px">
+          <button class="ok" disabled={!zlVon || !zlNach || laeuft} onclick={zusammenlegen} data-testid="zusammenlegen-knopf">{T.konk.zusammenlegenKnopf}</button>
+          <button class="zweit neutral" onclick={() => (zlOffen = false)}>{T.app.abbrechen}</button>
+        </div>
+      </div>
+    {/if}
+    {#if zlHinweis}<p class="meldung ok" role="status">{zlHinweis}</p>{/if}
+  {#if formularOffen}
   <p class="leise">{T.konk.text}</p>
   {#if neu}
     {#if favoriten.length}
@@ -248,48 +290,17 @@
     <div class="reihe">
       <button class="ok" onclick={() => (neu = true)}>+ {T.konk.neu}</button>
       <button class="zweit" onclick={() => (assistent = true)} data-testid="klassen-assistent">{T.konk.klassenAssistent}</button>
-      {#if zusammenlegbar.length >= 2}
-        <span class="mit-hilfe">
-          <button class="zweit" onclick={() => (zlOffen = !zlOffen)} aria-expanded={zlOffen} data-testid="zusammenlegen">{T.konk.zusammenlegen}</button>
-          <span data-testid="zusammenlegen-hilfe"><Hilfe text={T.konk.zusammenlegenHilfe} /></span>
-        </span>
-      {/if}
+
     </div>
-    {#if zlOffen}
-      <div class="zusammen" data-testid="zusammenlegen-form">
-        <h3>{T.konk.zusammenlegen}</h3>
-        <div class="zl-raster">
-          <div>
-            <label for="zlv">{T.konk.zusammenlegenVon}</label>
-            <select id="zlv" bind:value={zlVon} onchange={() => (zlNach = '')}>
-              <option value="">–</option>
-              {#each zusammenlegbar as k (k.id)}<option value={k.id}>{k.einst.name} ({k.meldungen.length})</option>{/each}
-            </select>
-          </div>
-          <div>
-            <label for="zln">{T.konk.zusammenlegenNach}</label>
-            <select id="zln" bind:value={zlNach} disabled={!zlVon}>
-              <option value="">–</option>
-              {#each zlZiele as k (k.id)}<option value={k.id}>{k.einst.name} ({k.meldungen.length})</option>{/each}
-            </select>
-          </div>
-        </div>
-        <label for="zlname">{T.konk.zusammenlegenName}</label>
-        <input id="zlname" bind:value={zlName} maxlength="80" placeholder={z.konkurrenzen[zlNach]?.einst.name ?? ''} />
-        <div class="reihe" style="margin-top:12px">
-          <button class="ok" disabled={!zlVon || !zlNach || laeuft} onclick={zusammenlegen} data-testid="zusammenlegen-knopf">{T.konk.zusammenlegenKnopf}</button>
-          <button class="zweit neutral" onclick={() => (zlOffen = false)}>{T.app.abbrechen}</button>
-        </div>
-      </div>
-    {/if}
-    {#if zlHinweis}<p class="meldung ok" role="status">{zlHinweis}</p>{/if}
+
+  {/if}
   {/if}
 </section>
 </div>
 
 <div class="liste-konk" data-testid="konkurrenz-liste">
 {#each z.konkurrenzReihe as id (id)}
-  <KonkurrenzDetail {z} k={z.konkurrenzen[id]!} poolListe={pool.liste} {eintragen} ziel={ziel === id} />
+  <KonkurrenzDetail {z} k={z.konkurrenzen[id]!} poolListe={pool.liste} {eintragen} ziel={ziel === id} {onlineFreigabe} ersatz={ziel === id ? ersatz : null} />
 {/each}
 </div>
 </div>

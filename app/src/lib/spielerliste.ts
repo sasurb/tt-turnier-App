@@ -4,6 +4,7 @@
  * Reine Funktionen ohne Oberfläche, damit beide Listen gleich sortieren und filtern.
  */
 import { T } from './texte';
+import { VEREINSFARBEN, freiesVereinskuerzel, vereinSchluessel, vorgabeFuer } from './engine/vereinsvorgabe';
 import { gruppenName, kuerzelVon, spielerName, type SpielerDaten } from './engine/modell';
 import { spielerVon, type TurnierZustand } from './engine/zustand';
 
@@ -11,7 +12,7 @@ export type Sortierung = 'gruppe' | 'klasse' | 'verein' | 'name';
 export const SORTIERUNGEN: readonly Sortierung[] = ['gruppe', 'klasse', 'verein', 'name'];
 
 /** Feste Farben mit genug Kontrast zu weißer Schrift (auch im dunklen Modus und bei Sonnenlicht) */
-export const FARBEN = ['#1d4ed8', '#6d28d9', '#0f766e', '#be185d', '#92400e', '#334155', '#0e7490', '#a21caf'] as const;
+export const FARBEN = VEREINSFARBEN;
 export const FARBE_OHNE = '#94a3b8';
 
 export interface VereinInfo {
@@ -24,12 +25,26 @@ export function vereinKuerzel(z: TurnierZustand): Map<string, VereinInfo> {
   const namen = [...new Set(z.spielerReihe.map((id) => (z.spieler[id]?.verein ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   const aus = new Map<string, VereinInfo>();
   const vergeben = new Set<string>();
+  const jeVerein = new Map<string, VereinInfo>();
+  // Festgelegte Kürzel haben Vorrang. Bei konkurrierenden Vorgaben behält
+  // der alphabetisch erste Verein das Kürzel und der andere seine Farbe.
+  for (const v of namen) {
+    const key = vereinSchluessel(v);
+    const vorgabe = vorgabeFuer(z.vereinsvorgaben ?? [], v);
+    if (!vorgabe || vergeben.has(vorgabe.kurz) || jeVerein.has(key)) continue;
+    jeVerein.set(key, { kurz: vorgabe.kurz, farbe: vorgabe.farbe });
+    vergeben.add(vorgabe.kurz);
+  }
   namen.forEach((v, i) => {
-    const wort = v.split(/[\s.\-/]+/).filter((w) => /\p{L}/u.test(w)).sort((a, b) => b.length - a.length)[0] ?? v;
-    let kurz = wort.slice(0, 3).toUpperCase();
-    for (let n = 2; vergeben.has(kurz); n++) kurz = `${wort.slice(0, 3).toUpperCase()}${n}`;
-    vergeben.add(kurz);
-    aus.set(v, { kurz, farbe: FARBEN[i % FARBEN.length]! });
+    const key = vereinSchluessel(v);
+    let info = jeVerein.get(key);
+    if (!info) {
+      const kurz = freiesVereinskuerzel(v, vergeben);
+      info = { kurz, farbe: vorgabeFuer(z.vereinsvorgaben ?? [], v)?.farbe ?? FARBEN[i % FARBEN.length]! };
+      jeVerein.set(key, info);
+      vergeben.add(kurz);
+    }
+    aus.set(v, info);
   });
   return aus;
 }

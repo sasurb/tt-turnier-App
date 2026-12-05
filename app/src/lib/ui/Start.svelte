@@ -29,9 +29,9 @@
   const mailVerfuegbar = $derived(app.server.art === 'bereit' && app.server.info.mail !== false);
   const zentrale = $derived(istZentrale());
   const zentralGeraet = $derived(amGeraetDerZentrale());
-  /** Neue Turniere: angemeldete Leitung (auch Zentrale) oder Demo ohne Server */
+  /** Auch auf der bekannten, gerade offline betriebenen Web-App sind rein lokale Turniere möglich. */
   // ab 0.17: angemeldet und in einer Sparte mit Recht „Turniere anlegen“ (Zentrale wie bisher)
-  const darfAnlegen = $derived((bereit && !!angemeldet && kannAnlegen()) || demo);
+  const darfAnlegen = $derived((bereit && !!angemeldet && kannAnlegen()) || demo || offline);
   const serverStatus = $derived.by(() => {
     switch (app.server.art) {
       case 'bereit': return offline ? 'Offline' : zentrale ? 'Zentrale im WLAN' : 'Online-Betrieb';

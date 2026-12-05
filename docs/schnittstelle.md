@@ -49,16 +49,16 @@ Die Typen stehen in [`shared/protokoll.ts`](../shared/protokoll.ts).
 | POST | `konto.sperren` | Admin | `{id, gesperrt}`; Sperre beendet alle Sitzungen des Kontos |
 | POST | `konto.anmeldung` | Admin | `{id, anmeldung: auto\|frei\|gesperrt}` – Online-Anmeldung für das Konto (ab 0.12) |
 | GET | `turniere` | Konto | eigene Turniere; Admin mit `&alle=1` alle |
-| POST | `turnier.anlegen` | Konto | `{name, datum, sicherungAn?}` → `{turnier, token, leitung}`; `turnier.id` ist die 8-stellige Turnierkennung, `leitung` die erste Leitungskennung (auf den Kontonamen) |
+| POST | `turnier.anlegen` | Konto | `{name, datum, sicherungAn?}` → `{turnier, token, leitung}`; `turnier.id` ist die 8-stellige Turnierkennung, `leitung` die erste Leitungs-PIN (auf den Kontonamen) |
 | GET | `turnier&id=…` | offen | Name, Datum, Turnierleitung (`veranstalter`); mit Token zusätzlich `rechte` (`leitung`/`helfer`/`spieler`/null) und `spieler` |
-| POST | `turnier.zugang` | offen | `{turnier, code}` → `{token, rolle, name, spieler?, helfer?}`. `code` ist eine Leitungs-, Helfer- oder Spielerkennung (8 Ziffern); der Name steht an der Kennung |
+| POST | `turnier.zugang` | offen | `{turnier, code}` → `{token, rolle, name, spieler?, helfer?}`. `code` ist eine Leitungs-, Helfer- oder Spieler-PIN (6 Ziffern); der Name steht an der PIN |
 | GET | `codes&turnier=…` | Leitung | `{codes: [{rolle, bezug, name, code, gesperrt, helfer?}]}` – Rollen `leitung`, `helfer`, `spieler` |
-| POST | `codes.anlegen` | Leitung | `{turnier, eintraege: [{rolle, bezug, name}]}` – fehlende Kennungen erzeugen, Namen nachziehen; vorhandene bleiben |
-| POST | `code.neu` | Leitung | `{turnier, rolle, bezug}` → neue Kennung; Anmeldungen mit der alten enden |
-| POST | `code.sperren` | Leitung | `{turnier, rolle, bezug, gesperrt}`; Sperre beendet Anmeldungen. Die letzte gültige Leitungskennung lässt sich nicht sperren |
-| POST | `code.entfernen` | Leitung | `{turnier, rolle, bezug}` (z. B. Helfer streichen; die letzte Leitungskennung bleibt) |
-| POST | `code.helfer` | Leitung | `{turnier, bezug, helfer}` – Spielerkennung zusätzlich mit Helferrecht (eine Kennung, beide Rechte) |
-| POST | `turnier.loeschen` | Eigentümer-Konto/Admin | `{turnier, passwort}` – löscht Turnier, Ereignisse, Kennungen, Sitzungen endgültig (DSGVO-Speicherbegrenzung) |
+| POST | `codes.anlegen` | Leitung | `{turnier, eintraege: [{rolle, bezug, name}]}` – fehlende PINs erzeugen, Namen nachziehen; vorhandene bleiben |
+| POST | `code.neu` | Leitung | `{turnier, rolle, bezug}` → neue PIN; Anmeldungen mit der alten enden |
+| POST | `code.sperren` | Leitung | `{turnier, rolle, bezug, gesperrt}`; Sperre beendet Anmeldungen. Die letzte gültige Leitungs-PIN lässt sich nicht sperren |
+| POST | `code.entfernen` | Leitung | `{turnier, rolle, bezug}` (z. B. Helfer streichen; die letzte Leitungs-PIN bleibt) |
+| POST | `code.helfer` | Leitung | `{turnier, bezug, helfer}` – Spieler-PIN zusätzlich mit Helferrecht (eine PIN, beide Rechte) |
+| POST | `turnier.loeschen` | Eigentümer-Konto/Admin | `{turnier, passwort}` – löscht Turnier, Ereignisse, PINs, Sitzungen endgültig (DSGVO-Speicherbegrenzung) |
 | GET | `konto.einstellungen` | Konto | `{klassen}` – Begriffe für Leistungsklassen |
 | POST | `konto.einstellungen` | Konto | `{klassen?}` (max. 40 Begriffe) |
 | GET | `pool` | Konto | Spielerpool des eigenen Kontos |
@@ -114,27 +114,16 @@ stehen in den Konkurrenz-Einstellungen (`art`, `trostrunde`, `finaleWiederholung
 Die Auslosung wird mit ihrem Ergebnis gespeichert (nicht nur mit dem Zufallswert), damit spätere
 App-Versionen mit geänderten Verfahren alte Turniere unverändert anzeigen.
 
-## Kennungen (ab 0.6)
+## Turnierkennung und persönliche PINs (ab Version 12 des Datenbankschemas)
 
-Alle Kennungen haben 8 Ziffern, geschrieben als zwei Viererblöcke („4839 2017“).
+**Turnierkennung:** `turnier.id` ist die unabhängig von der Anmeldung geltende öffentliche Kennung (acht gut unterscheidbare Zeichen oder 4–12 Zeichen als Wunschkennung).
 
-- **Turnierkennung** = `turnier.id`, öffentlich, aber nicht auflistbar. Der Server bremst das
-  Durchprobieren: höchstens 30 Abfragen *unbekannter* Kennungen je Anschluss in 15 Minuten; bekannte
-  Turniere bleiben immer erreichbar (im Hallen-WLAN teilen sich alle Geräte eine Adresse). IPv6 wird
-  je /64-Netz gezählt. Ältere Turniere behalten ihre 10-stellige Kennung.
-- **Leitungs-, Helfer- und Spielerkennungen** liegen nur in der Tabelle `codes` (je Person eine, mit
-  Namen), nicht in den öffentlich lesbaren Ereignissen; nicht alle Ziffern gleich, keine Ziffernfolge,
-  je Turnier eindeutig. Die Leitung sieht sie, sperrt sie einzeln und gibt sie neu aus. Beim Anlegen eines
-  Turniers entsteht die erste Leitungskennung auf den Namen des Kontos; weitere Leitungspersonen
-  legt jede Leitung an. Ein Spieler kann zusätzlich Helferrecht bekommen (`code.helfer`): seine Einträge
-  in fremden Spielen gelten wie vom Helfer (`autor.helfer = true`), die in eigenen wie vom Spieler.
-- Persönlicher Link: `…/#/c/<turnier>/<kennung>` (meldet direkt an). Bremsen bei `turnier.zugang`,
-  ohne richtige Kennungen auszusperren: ab dem 5. Fehlversuch je Anschluss und Turnier wächst eine
-  Wartezeit (bis 2 s), ab 30 bekommen *falsche* Kennungen 429; je Turnier insgesamt werden nach 200
-  Fehlversuchen in 15 Minuten nur noch richtige Kennungen angenommen. Richtige Kennungen setzen den
-  Zähler des Anschlusses zurück.
-- Das Konto-Token wird in der App nie am Turnier gespeichert; die Rechte des Kontos liefert
-  `GET turnier` mit Token (`rechte`). Nach „Abmelden“ ist das Gerät sofort Zuschauer.
+**Persönliche PIN:** Jede Leitungsperson, jeder Helfer und jeder Spieler hat innerhalb eines Turniers eine eigene, genau sechsstellige numerische PIN einschließlich möglicher führender Nullen. Die Felder heißen aus Gründen der Protokollkompatibilität weiterhin `code`/`codes`; in der Oberfläche heißen sie PIN/PINs. Sechs gleiche Ziffern oder auf-/absteigende Folgen sind nicht zulässig. Die PINs werden kryptographisch zufällig und pro Turnier eindeutig vergeben. Die Leitung kann sie einzeln sperren oder erneuern; sie stehen nicht in den öffentlichen Ereignissen. Die erste Leitungs-PIN entsteht beim Anlegen eines Turniers auf den Kontonamen.
+
+- Persönlicher Link: `…/#/c/<turnier>/<pin>`; Zugang durch `POST turnier.zugang {turnier, code}`. Persönliche Links verwenden genau sechs Ziffern am Stück.
+- Rate-Limit bei falschen PINs: Verzögerung ab dem zweiten Fehlversuch je Anschluss/Turnier (bis 2 Sekunden), 429 ab sechs Fehlversuchen; nach mehr als 30 Fehlversuchen je Turnier in 15 Minuten werden weitere falsche Versuche abgewiesen. Richtige PINs funktionieren im gemeinsam genutzten Hallen-WLAN weiterhin.
+- **Bestandsmigration:** Beim Upgrade des PHP-Datenbankschemas auf Version 13 werden bisherige vier- und achtstellige persönliche Codes transaktional auf sechsstellige PINs erneuert; vorhandene persönliche Sitzungen und Stationssitzungen enden, Kontoanmeldungen bleiben. Die Leitung muss neue PINs und QR-Zettel aushändigen; Turnierkennungen, Spieler und Ergebnisse bleiben unverändert. Die Java-Zentrale führt bei ihrem Start eine entsprechende persistente, idempotente Umstellung durch.
+- **PIN-Format:** Anzeige und E-Mail verwenden zwei Dreierblöcke. Der Abgleich mit der Zentrale verwendet die von `info.pinLaenge` gemeldete Version.
 
 ## Veröffentlichung und Leistungsklassen (App-Ereignisse)
 
@@ -151,7 +140,7 @@ Alle Kennungen haben 8 Ziffern, geschrieben als zwei Viererblöcke („4839 2017
 `GET events` liefert je nach Anmeldung eine von vier Sichten (`sicht` in der Antwort):
 
 - `voll`: Leitung, Eigentümer, Admin, Helfer und Spieler mit Helfer-Recht
-- `spieler`: Spielerkennung – ohne `jahrgang`, `geschlecht`, `pool` (Datenminimierung)
+- `spieler`: Spieler-PIN – ohne `jahrgang`, `geschlecht`, `pool` (Datenminimierung)
 - `zuschauer`: ohne Token, mit ungültigem Token oder ohne Rechte im Turnier, gefiltert wie folgt:
 - `spieler.angelegt` / `spieler.geaendert`: ohne `jahrgang`, `geschlecht`, `pool`
 - `spiel.aufgerufen`: `schiri` nur noch als `{spieler}`; frei eingetippte Namen fallen weg
@@ -263,9 +252,9 @@ nach der Rückgabe; Lesen bleibt möglich. `TurnierInfo.zentrale` nennt die Zent
 
 ## Etappe 9 (ab 0.11, Schema 7)
 
-### Aufgaben der Helferkennungen
+### Aufgaben der Helfer-PINs
 
-Helferkennungen haben Aufgaben (`codes.aufgaben`, fehlt = `["ergebnisse","aufruf"]`). Der Server liest sie bei
+Helfer-PINs haben Aufgaben (`codes.aufgaben`, fehlt = `["ergebnisse","aufruf"]`). Der Server liest sie bei
 jedem Senden aus der Kennung – Änderungen über `POST code.aufgaben {turnier, bezug, aufgaben}` (nur Leitung)
 gelten sofort, ohne neue Anmeldung. Erlaubte Arten je Aufgabe (`ARTEN_JE_AUFGABE`):
 
@@ -351,7 +340,7 @@ das Turnierdatum nicht entfernen. Die Bankverbindung liefert nur der Stand einer
 
 - **Aufstellungen für die Kasse:** Helfer mit Aufgabe `kasse` haben weiter die Sicht `voll`, bekommen aber noch nicht
   aufgedeckte `mannschaft.aufgestellt` erst nach dem Aufdecken (wie Helfer ohne Mannschaft); die Antwort trägt dann
-  `filter` mit den aufgedeckten Begegnungen. Nur Leitung (Eigentümer-Konto, Leitungskennung, Admin) sieht alles
+  `filter` mit den aufgedeckten Begegnungen. Nur Leitung (Eigentümer-Konto, Leitungs-PIN, Admin) sieht alles
   ungefiltert. PHP `Api::leitungsSicht`, Java `Zentrale.leitungsSicht`.
 - **Neue Ereignisarten und Felder (nur App, Server unverändert außer obigem Filter):**
   `teilnehmer.zurueck` (`{konkurrenz, id}`, nur Leitung) nimmt einen ausdrücklichen Rückzug zurück, wenn dadurch kein
@@ -384,7 +373,7 @@ Pool und Konto-Einstellungen gehen an die Sparte; Turnierkennungen werden in Gro
 
 ### Rechte
 
-Leitung eines Turniers: Leitungskennung des Turniers, Administrator, Spartenleitung der Sparte des Turniers oder
+Leitung eines Turniers: Leitungs-PIN des Turniers, Administrator, Spartenleitung der Sparte des Turniers oder
 Konto mit Zugang (`turnier_zugaenge`) und Mitgliedschaft in der Sparte. Konten müssen die aktuelle Fassung der
 Nutzungsbedingungen angenommen haben (`konto.bedingungen`), sonst antworten Konto-Routen mit `bedingungen` (403).
 

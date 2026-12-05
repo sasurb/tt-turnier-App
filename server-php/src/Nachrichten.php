@@ -104,6 +104,12 @@ final class Nachrichten
             if ($this->db->ausfuehren('UPDATE gpt_mail_warteschlange SET naechster = ? WHERE id = ? AND naechster = ?', [$jetzt + 900, (int)$z['id'], (int)$z['naechster']]) !== 1) {
                 continue;
             }
+            // Beim Widerruf zwischen Einreihen und Versand kann die Empfängeradresse inzwischen fehlen.
+            if ($z['turnier_id'] !== null && in_array($z['art'], ['rundmail', 'ergebnis'], true)
+                && $this->db->eine('SELECT id FROM gpt_anmeldungen WHERE turnier_id = ? AND email = ? AND bestaetigt IS NOT NULL LIMIT 1', [$z['turnier_id'], $z['an']]) === null) {
+                $this->db->ausfuehren('DELETE FROM gpt_mail_warteschlange WHERE id = ?', [(int)$z['id']]);
+                continue;
+            }
             $zusatz = json_decode((string)($z['zusatz'] ?? ''), true);
             $ok = $this->mailer->senden(new Mail((string)$z['an'], (string)$z['betreff'], (string)$z['text'], $z['antwort'] === null ? null : (string)$z['antwort'], null, null, 'application/json', is_array($zusatz) ? $zusatz : []));
             $this->api->fehlversuch('mail-versand');
@@ -145,7 +151,7 @@ final class Nachrichten
     {
         $s = $this->api->sitzung($a);
         if ($s === null) {
-            throw new ApiFehler('nicht_angemeldet', 'Der Posteingang gehört zu einer Kennung. Bitte mit deiner Kennung anmelden.');
+            throw new ApiFehler('nicht_angemeldet', 'Bitte melde dich mit deiner persönlichen PIN an, um den Posteingang zu öffnen.');
         }
         if ($s['konto_id'] === null && $s['turnier_id'] === $t['id'] && in_array($s['rolle'], ['spieler', 'helfer', 'leitung'], true) && $s['bezug'] !== null) {
             return [(string)$s['rolle'], (string)$s['bezug']];
@@ -256,7 +262,7 @@ final class Nachrichten
             return $aus;
         }
         $zeilen = [];
-        foreach ($this->db->alle('SELECT id, email, bestaetigt FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL', [$turnier]) as $z) {
+        foreach ($this->db->alle('SELECT id, email, bestaetigt FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL AND email <> ?', [$turnier, '']) as $z) {
             $zeilen[(string)$z['id']] = mb_strtolower((string)$z['email']);
         }
         foreach ($spieler as $id) {
@@ -276,7 +282,7 @@ final class Nachrichten
             return $aus;
         }
         $will = array_fill_keys($konkurrenzen, true);
-        foreach ($this->db->alle('SELECT email, daten FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL', [$turnier]) as $z) {
+        foreach ($this->db->alle('SELECT email, daten FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL AND email <> ?', [$turnier, '']) as $z) {
             $d = json_decode((string)$z['daten'], true);
             foreach (is_array($d['konkurrenzen'] ?? null) ? $d['konkurrenzen'] : [] as $k) {
                 if (isset($will[$k['id'] ?? '']) && ($k['status'] ?? '') === 'warteliste') {

@@ -18,7 +18,7 @@
   let link = $state('');
   let meldung = $state<{ ok: boolean; text: string } | null>(null);
 
-  const moeglich = $derived(app.server.art === 'bereit' && !!app.server.info.sparten && !!app.sitzung);
+  const moeglich = $derived(app.server.art === 'bereit' && !app.server.offline && !app.server.info.zentrale && !!app.server.info.sparten && !!app.sitzung);
   /** Einladen dürfen Spartenleitung und Turnierleitungen mit Recht „Turniere anlegen“ (die Einladung gibt Zugriff auf den Pool) */
   const einladenErlaubt = $derived(!!aktiveSparte()?.anlegen || app.sitzung?.konto.rolle === 'admin');
 
@@ -70,6 +70,7 @@
       <p class="leise">{T.sparte.offeneEinladungen}: {daten.einladungen.map((x) => x.name).join(', ')}</p>
     {/if}
     {#if einladenErlaubt}
+    <p class="leise">Die einzuladende Person muss bereits ein Konto eröffnet haben.</p>
     <form onsubmit={einladen}>
       <div class="reihe">
         <input class="wachsen" bind:value={name} placeholder={T.sparte.einladungName} aria-label={T.sparte.einladungName} minlength="2" maxlength="120" required autocomplete="off" />

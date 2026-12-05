@@ -111,7 +111,7 @@
   function formularAus(e: AnmeldungEinstellungen) {
     offen = e.offen;
     schluss = e.schluss ? lokaleZeit(e.schluss) : '';
-    auswahl = e.konkurrenzen.length ? e.konkurrenzen.map((k) => k.id) : [...z.konkurrenzReihe];
+    auswahl = e.konkurrenzen.length ? e.konkurrenzen.filter(k => k.freigegeben !== false).map(k => k.id) : [...z.konkurrenzReihe];
     formen = Object.fromEntries(e.konkurrenzen.filter((k) => k.form).map((k) => [k.id, k.form!]));
     gruppen = e.gruppen !== false;
     angaben = [...e.angaben];
@@ -128,7 +128,7 @@
     return {
       offen: o,
       schluss: schluss ? new Date(schluss).toISOString() : null,
-      konkurrenzen: konkurrenzenFuer(auswahl),
+      konkurrenzen: konkurrenzenFuer(z.konkurrenzReihe.filter(id => auswahl.includes(id) || einst?.konkurrenzen.some(k => k.id === id))).map(k => auswahl.includes(k.id) ? k : { ...k, freigegeben: false }),
       hinweis: hinweisText.trim(),
       angaben: angaben.filter((a) => z.angaben.includes(a as never)) as AnmeldungEinstellungen['angaben'],
       bank: mitBank ? bank : null,
@@ -151,7 +151,7 @@
       if (frisch.length || uebernahmePlanen(z, a.anmeldungen).schritte.length) aufgeklappt = true;
       fehler = '';
       // Konkurrenzen (Namen, Höchstzahl, Startgeld, von Hand Gemeldete) still nachziehen
-      const neu = konkurrenzenFuer(a.einstellungen.konkurrenzen.map((k) => k.id));
+      const neu = konkurrenzenFuer(a.einstellungen.konkurrenzen.map(k => k.id)).map(k => a.einstellungen.konkurrenzen.find(alt => alt.id === k.id)?.freigegeben === false ? { ...k, freigegeben: false } : k);
       // Bei leerem oder noch unvollständigem Gerätespeicher darf die Serverbelegung nicht überschrieben werden.
       const vollstaendig = neu.length > 0 && neu.length === a.einstellungen.konkurrenzen.length;
       const konkAnders = vollstaendig && JSON.stringify(neu) !== JSON.stringify(a.einstellungen.konkurrenzen);
@@ -200,6 +200,16 @@
       fehler = fehlerText(x, T.app.fehlerAllgemein);
     }
   }
+  async function emailLoeschen(a: AnmeldungEintrag) {
+    if (!confirm(`Hast du den Löschantrag für ${a.vorname} ${a.nachname} geprüft? Die E-Mail-Adresse wird gelöscht. Die Meldung bleibt bestehen.`)) return;
+    try {
+      liste = (await api.anmeldungEmailLoeschenLeitung(token, turnierId, a.id)).anmeldungen;
+      fehler = '';
+    } catch (x) {
+      fehler = fehlerText(x, T.app.fehlerAllgemein);
+    }
+  }
+
   async function loeschen(a: AnmeldungEintrag) {
     if (!confirm(T.anm.loeschenFrage)) return;
     try {
@@ -286,7 +296,7 @@
             </div>
             <div class="leise">
               {[a.verein, a.ttr !== null ? `TTR ${a.ttr}` : '', a.klasse ?? '', a.jahrgang ? String(a.jahrgang) : ''].filter(Boolean).join(' · ')}
-              {#if a.verein || a.ttr !== null} · {/if}<a href="mailto:{a.email}">{a.email}</a>
+              {#if a.email}{#if a.verein || a.ttr !== null} · {/if}<a href="mailto:{a.email}">{a.email}</a>{/if}
             </div>
             {#if a.typ === 'gruppe' && a.personen}
               <p class="leise personen">{a.personen.map((p) => [`${p.vorname} ${p.nachname}`, p.ttr !== null ? `TTR ${p.ttr}` : '', p.klasse ?? '', p.jahrgang ? String(p.jahrgang) : ''].filter(Boolean).join(' · ')).join('; ')}</p>
@@ -308,6 +318,9 @@
                   </li>
                 {/each}
               </ul>
+            {/if}
+            {#if a.bestaetigt && a.email && a.typ !== 'gruppe'}
+              <button type="button" class="klein zweit" onclick={() => emailLoeschen(a)}>E-Mail auf Antrag löschen</button>
             {/if}
             <button class="klein gefahr" onclick={() => loeschen(a)}>{T.anm.loeschen}</button>
           </li>

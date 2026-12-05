@@ -30,9 +30,9 @@ function jgj(t = new Baukasten()) {
 describe('Etappe 9: Aufgaben der Helfer (feinere Rechte)', () => {
   it('Standard-Helfer (ohne Angabe) trägt ein und ruft auf; Kasse nicht', () => {
     expect(aufgabenVon(HELFER)).toEqual(['ergebnisse', 'aufruf']);
-    expect(aufgabenVon({ ...LEITUNG })).toEqual(['ergebnisse', 'aufruf', 'kasse', 'oberschiri']);
+    expect(aufgabenVon({ ...LEITUNG })).toEqual(['startgeld', 'checkin', 'tischaufruf', 'ergebnisse', 'pause', 'oberschiri', 'aufruf', 'kasse']);
     expect(aufgabenVon({ rolle: 'spieler', name: 'x', helfer: true })).toEqual(['ergebnisse', 'aufruf']);
-    expect(aufgabenVon({ rolle: 'helfer', name: 'x', aufgaben: ['oberschiri', 'nix' as never, 'kasse'] })).toEqual(['kasse', 'oberschiri']);
+    expect(aufgabenVon({ rolle: 'helfer', name: 'x', aufgaben: ['oberschiri', 'nix' as never, 'kasse'] })).toEqual(['oberschiri', 'kasse']);
     const t = jgj();
     const s = Object.values(t.z.konkurrenzen.k!.spiele)[0]!;
     t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: s.id, tisch: 1 }, HELFER);

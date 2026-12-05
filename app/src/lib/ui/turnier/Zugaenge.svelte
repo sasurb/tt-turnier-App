@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { ALLE_AUFGABEN, HELFER_STANDARD, type Aufgabe, type CodeEintrag, type CodeRolle } from '@shared/protokoll';
+  import { hatAufgabe, HELFER_AUFGABEN, HELFER_STANDARD, type Aufgabe, type CodeEintrag, type CodeRolle } from '@shared/protokoll';
   import { T } from '../../texte';
   import { api } from '../../dienste';
   import { app } from '../../app.svelte';
-  import { codeAnzeige } from '../../code';
+  import { codeAnzeige, pinAnzeige } from '../../code';
   import { kurzId } from '../../engine/ids';
   import { spielerName } from '../../engine/modell';
   import type { TurnierZustand } from '../../engine/zustand';
@@ -13,14 +13,14 @@
   import KontoZugaenge from './KontoZugaenge.svelte';
 
   /**
-   * Zugänge eines Online-Turniers: je Person eine 8-stellige Kennung.
+   * Zugänge eines Online-Turniers: je Person eine sechsstellige PIN.
    * Drei aufklappbare Abschnitte: Turnierleitung, Helfer, Spieler. Ein Spieler kann zusätzlich
-   * Helfer sein („Aus Spielern wählen“) – er behält seine eine Kennung.
-   * Ab 0.23 steht neben jedem Namen ein E-Mail-Feld: „Zugang per Mail versenden“ schickt Link und Kennung. Die
+   * Helfer sein („Aus Spielern wählen“) – er behält seine eine PIN.
+   * Ab 0.23 steht neben jedem Namen ein E-Mail-Feld: „Zugang per Mail versenden“ schickt Link und PIN. Die
    * Adresse wird nur für den Versand benutzt und nirgends gespeichert (Entscheidung 1A vom 30.11.2026); bei
    * Jugendturnieren ist es die Adresse der Erziehungsberechtigten (2A).
    */
-  let { z, id, token, turnierName }: { z: TurnierZustand; id: string; token: string; turnierName: string } = $props();
+  let { z, id, token, turnierName, onAenderung }: { z: TurnierZustand; id: string; token: string; turnierName: string; onAenderung: () => Promise<void> } = $props();
 
   let codes = $state<CodeEintrag[]>([]);
   let fehler = $state('');
@@ -30,7 +30,10 @@
   let leitungName = $state('');
   let helferName = $state('');
   let vorlage = $state(0);
+  let neueAufgaben = $state<Aufgabe[]>([...HELFER_AUFGABEN]);
+  const bearbeitbareAufgaben = [...HELFER_AUFGABEN, 'oberschiri'] as const;
   let aufgabenHinweis = $state('');
+  let aufgabenSpeichern = $state(false);
   let ausSpielern = $state(false);
   let spielerSuche = $state('');
   let spielerWahl = $state('');
@@ -39,7 +42,7 @@
   /* ---------- Zugang per Mail (ab 0.23) ---------- */
   const zentrale = $derived(app.server.art === 'bereit' && !!app.server.info.zentrale);
   const mailMoeglich = $derived(app.server.art === 'bereit' && !!app.server.info.mail && !!app.server.info.anmeldung && !zentrale);
-  /** Eingetippte Adressen je Kennung (nur bis zum Versand im Speicher dieser Seite) */
+  /** Eingetippte Adressen je PIN (nur bis zum Versand im Speicher dieser Seite) */
   let adressen = $state<Record<string, string>>({});
   let leitungMail = $state('');
   let helferMail = $state('');
@@ -90,7 +93,7 @@
     }
   }
 
-  // Fehlende Spielerkennungen anlegen und geänderte Namen nachziehen
+  // Fehlende Spieler-PINs anlegen und geänderte Namen nachziehen
   let abgleich = '';
   $effect(() => {
     if (laedt) return;
@@ -101,7 +104,7 @@
     abgleich = schluessel;
     api
       .codesAnlegen(token, id, fehlt)
-      .then((a) => (codes = a.codes))
+      .then(async (a) => { codes = a.codes; await onAenderung(); })
       .catch((x) => (fehler = x instanceof Error ? x.message : String(x)));
   });
 
@@ -109,8 +112,9 @@
     void laden();
   });
 
-  function ersetzen(c: CodeEintrag) {
+  async function ersetzen(c: CodeEintrag) {
     codes = codes.map((x) => (x.rolle === c.rolle && x.bezug === c.bezug ? c : x));
+    await onAenderung();
   }
   function melden(x: unknown) {
     fehler = x instanceof Error ? x.message : String(x);
@@ -118,14 +122,14 @@
   async function neu(rolle: CodeRolle, bezug: string) {
     if (!confirm(T.codes.neuFrage)) return;
     try {
-      ersetzen((await api.codeNeu(token, id, rolle, bezug)).code);
+      await ersetzen((await api.codeNeu(token, id, rolle, bezug)).code);
     } catch (x) {
       melden(x);
     }
   }
   async function sperren(c: CodeEintrag) {
     try {
-      ersetzen((await api.codeSperren(token, id, c.rolle, c.bezug, !c.gesperrt)).code);
+      await ersetzen((await api.codeSperren(token, id, c.rolle, c.bezug, !c.gesperrt)).code);
     } catch (x) {
       melden(x);
     }
@@ -138,9 +142,10 @@
       return;
     }
     try {
-      const aufgaben = rolle === 'helfer' ? [...T.aufgaben.vorlagen[vorlage]!.aufgaben] : undefined;
+      const aufgaben = rolle === 'helfer' ? [...neueAufgaben] : undefined;
       const bezug = (rolle === 'leitung' ? 'l-' : 'h-') + kurzId();
       codes = (await api.codesAnlegen(token, id, [{ rolle, bezug, name: n.trim(), ...(aufgaben ? { aufgaben } : {}) }])).codes;
+      await onAenderung();
       if (rolle === 'leitung') (leitungName = ''), (leitungMail = '');
       else (helferName = ''), (helferMail = '');
       fehler = '';
@@ -155,6 +160,7 @@
     try {
       await api.codeEntfernen(token, id, c.rolle, c.bezug);
       codes = codes.filter((x) => !(x.rolle === c.rolle && x.bezug === c.bezug));
+      await onAenderung();
     } catch (x) {
       melden(x);
     }
@@ -162,26 +168,30 @@
   async function helferRecht(bezug: string, an: boolean) {
     if (!an && !confirm(T.codes.helferRechtFrage)) return;
     try {
-      ersetzen((await api.codeHelfer(token, id, bezug, an)).code);
+      await ersetzen((await api.codeHelfer(token, id, bezug, an)).code);
       spielerWahl = '';
       spielerSuche = '';
     } catch (x) {
       melden(x);
     }
   }
-  /** Aufgabe einer Helferkennung an- oder abschalten (gilt sofort) */
-  async function aufgabeUmschalten(c: CodeEintrag, a: Aufgabe) {
-    const alt = c.aufgaben ?? [...HELFER_STANDARD];
+  /** Aufgabe einer Helfer-PIN an- oder abschalten (gilt sofort) */
+  async function aufgabeUmschalten(c: CodeEintrag, a: (typeof bearbeitbareAufgaben)[number]) {
+    if (aufgabenSpeichern) return;
+    const alt = bearbeitbareAufgaben.filter(recht => hatAufgabe(c.aufgaben ?? HELFER_STANDARD, recht));
     const neu = alt.includes(a) ? alt.filter((x) => x !== a) : [...alt, a];
     if (!neu.length) {
       aufgabenHinweis = T.aufgaben.mindestensEine;
       return;
     }
+    aufgabenSpeichern = true;
     try {
-      ersetzen((await api.codeAufgaben(token, id, c.bezug, ALLE_AUFGABEN.filter((x) => neu.includes(x)))).code);
+      await ersetzen((await api.codeAufgaben(token, id, c.bezug, neu)).code);
       aufgabenHinweis = T.aufgaben.geaendert;
     } catch (x) {
       melden(x);
+    } finally {
+      aufgabenSpeichern = false;
     }
   }
   async function kopieren(c: string) {
@@ -219,7 +229,7 @@
     <div class="oben">
       <span class="wachsen"><strong>{titel}</strong>{#if zusatz}<span class="marke">{zusatz}</span>{/if}</span>
       {#if c}
-        <strong class="code" data-testid="code">{codeAnzeige(c.code)}</strong>
+        <strong class="code" data-testid="code">{pinAnzeige(c.code)}</strong>
         {#if c.gesperrt}<span class="marke">{T.codes.gesperrt}</span>{/if}
       {:else}
         <span class="leise">…</span>
@@ -258,28 +268,23 @@
       {#if c.rolle === 'helfer'}
         <div class="aufgaben" role="group" aria-label={T.aufgaben.titel} data-testid="aufgaben">
           <span class="leise">{T.aufgaben.titel}:</span>
-          {#each ALLE_AUFGABEN as a (a)}
-            {@const an = (c.aufgaben ?? HELFER_STANDARD).includes(a)}
-            <button class="chip" class:aktiv={an} aria-pressed={an} onclick={() => aufgabeUmschalten(c, a)}>{an ? '✓ ' : ''}{T.aufgaben.namen[a]}</button>
+          {#each bearbeitbareAufgaben as a (a)}
+            {@const an = hatAufgabe(c.aufgaben ?? HELFER_STANDARD, a)}
+            <label class="haken"><input type="checkbox" checked={an} disabled={aufgabenSpeichern} onchange={(e) => {
+              e.currentTarget.checked = an;
+              void aufgabeUmschalten(c, a);
+            }} />{T.aufgaben.namen[a]}</label>
           {/each}
         </div>
       {/if}
       {#if qrOffen === c.code}
-        <div class="qr-gross"><QrCode text={link(c.code)} groesse={220} label="{titel}: {codeAnzeige(c.code)}" /></div>
+        <div class="qr-gross"><QrCode text={link(c.code)} groesse={220} label="{titel}: {pinAnzeige(c.code)}" /></div>
       {/if}
     {/if}
   </li>
 {/snippet}
 
-<p class="leise">{T.codes.text}</p>
-{#if !laedt}
-  {#if mailMoeglich}
-    <p class="leise mail-hinweis">{T.codes.mailHinweis}<Hilfe text={T.codes.mailHilfe} /></p>
-    {#if z.jugend}<p class="meldung info" data-testid="zugang-jugend">{T.codes.mailJugend}</p>{/if}
-  {:else}
-    <p class="leise mail-hinweis">{zentrale ? T.codes.mailZentrale : T.codes.mailAus}</p>
-  {/if}
-{/if}
+{#if mailMoeglich && z.jugend}<p class="meldung info" data-testid="zugang-jugend">{T.codes.mailJugend}</p>{/if}
 {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
 {#if laedt}
   <p class="leise">{T.app.laden}</p>
@@ -329,10 +334,16 @@
       <form class="reihe" onsubmit={(e) => (e.preventDefault(), anlegen('helfer', helferName))}>
         <input class="wachsen" bind:value={helferName} placeholder={T.codes.helferName} aria-label={T.codes.helferName} maxlength="120" autocomplete="off" />
         {#if mailMoeglich}<input class="wachsen" type="email" bind:value={helferMail} placeholder={T.codes.mailOptional} aria-label={T.codes.mailOptionalLabel(T.codes.helfer)} maxlength="254" autocomplete="off" />{/if}
-        <select bind:value={vorlage} aria-label={T.aufgaben.vorlage} data-testid="helfer-vorlage">
+        <select bind:value={vorlage} onchange={() => (neueAufgaben = bearbeitbareAufgaben.filter(recht => hatAufgabe(T.aufgaben.vorlagen[vorlage]!.aufgaben, recht)))} aria-label={T.aufgaben.vorlage} data-testid="helfer-vorlage">
           {#each T.aufgaben.vorlagen as v, i (v.name)}<option value={i}>{v.name}</option>{/each}
         </select>
-        <button type="submit" class="zweit ok" disabled={!helferName.trim()}>{helferMail.trim() && mailMoeglich ? T.codes.anlegenUndMail : T.codes.helferAnlegen}</button>
+        <fieldset class="aufgaben">
+          <legend>{T.aufgaben.titel}</legend>
+          {#each bearbeitbareAufgaben as a (a)}
+            <label class="haken"><input type="checkbox" value={a} bind:group={neueAufgaben} />{T.aufgaben.namen[a]}</label>
+          {/each}
+        </fieldset>
+        <button type="submit" class="zweit ok" disabled={!helferName.trim() || !neueAufgaben.length}>{helferMail.trim() && mailMoeglich ? T.codes.anlegenUndMail : T.codes.helferAnlegen}</button>
       </form>
     {/if}
     {#if helfer.length || spielerHelfer.length}<button class="zweit klein drucken" onclick={() => drucken('helfer')}>{T.codes.drucken}</button>{/if}
@@ -366,7 +377,7 @@
         <div class="zt">{turnierName}</div>
         <div class="zn">{e.titel}</div>
         <div class="zk">{T.codes.turnierKennung}: {codeAnzeige(id)}</div>
-        <div class="zc">{T.codes.deineKennung}: <strong>{codeAnzeige(e.c.code)}</strong></div>
+        <div class="zc">{T.codes.deineKennung}: <strong>{pinAnzeige(e.c.code)}</strong></div>
         <div class="zl">{link(e.c.code)}</div>
         <div class="zh">{T.codes.druckText}</div>
       </div>
@@ -388,11 +399,8 @@
   .mail-stand { margin: 4px 0 0; font-size: 0.9rem; font-weight: 600; }
   .mail-stand.ok { color: var(--t-ok); }
   .mail-stand.fehler { color: var(--rot); }
-  .mail-hinweis { display: flex; align-items: center; flex-wrap: wrap; }
   .neu-form input[type='email'] { min-width: 12rem; }
   .aufgaben { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
-  .chip { min-height: 44px; border-radius: 999px; padding: 0 12px; background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); font-weight: 600; }
-  .chip.aktiv { background: var(--k-primaer); color: var(--k-primaer-text); border-color: var(--k-primaer); }
   .qr-gross { margin-top: 10px; }
   .drucken { margin-top: 10px; }
   .haken { display: flex; gap: 10px; align-items: center; font-weight: 400; margin: 12px 0 6px; }
@@ -401,7 +409,7 @@
   .auswahl select { min-height: 0; }
   .druckbogen { display: none; }
   @media print {
-    :global(body *) { visibility: hidden; }
+    :global(body:has(.druckbogen) *) { visibility: hidden; }
     .druckbogen, .druckbogen :global(*) { visibility: visible; }
     .druckbogen { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; position: absolute; left: 0; top: 0; width: 100%; padding: 8mm; background: #fff; color: #000; }
     .zettel { display: flex; gap: 4mm; border: 1px dashed #999; padding: 4mm; break-inside: avoid; font-size: 10pt; }

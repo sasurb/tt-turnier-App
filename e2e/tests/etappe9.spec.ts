@@ -212,11 +212,14 @@ test('Online-Anmeldung, Warteliste, Übernahme, Kasse mit Quittung, Helfer mit A
   const helfer = page.getByTestId('zugaenge-helfer');
   await helfer.locator('summary').click();
   await helfer.getByLabel('Name des Helfers').fill('Eva Kasse');
+  const neueAufgaben = helfer.locator('fieldset').getByRole('checkbox', { checked: true });
+  await expect(neueAufgaben).toHaveCount(5);
   await helfer.getByTestId('helfer-vorlage').selectOption({ label: 'Kasse (Check-in und Startgeld)' });
   await helfer.getByRole('button', { name: 'Helfer hinzufügen' }).click();
   const eva = helfer.locator('li', { hasText: 'Eva Kasse' });
-  await expect(eva.getByTestId('aufgaben').getByRole('button', { name: '✓ Kasse & Check-in' })).toBeVisible();
-  await expect(eva.getByTestId('aufgaben').getByRole('button', { name: 'Ergebnisse', exact: true })).toBeVisible();
+  await expect(eva.getByTestId('aufgaben').getByRole('checkbox', { name: 'Kasse (Startgeld)' })).toBeChecked();
+  await expect(eva.getByTestId('aufgaben').getByRole('checkbox', { name: 'Check-in' })).toBeChecked();
+  await expect(eva.getByTestId('aufgaben').getByRole('checkbox', { name: 'Ergebnisse', exact: true })).not.toBeChecked();
   const evaCode = (await eva.getByTestId('code').innerText()).replace(/\s/g, '');
   await layoutPruefen(page, helfer);
   await bild(page, '96-helfer-aufgaben');
@@ -236,6 +239,27 @@ test('Online-Anmeldung, Warteliste, Übernahme, Kasse mit Quittung, Helfer mit A
   await expect(cemZeile.getByTestId('checkin')).toHaveText('✓ Da');
   await expect(h.getByTestId('kasse-checkin')).toContainText('2 von 2');
   await bild(h, '97-helfer-kasse');
+  // Check-in allein: Anwesenheit bleibt bedienbar, Buchung und Kassenbeträge verschwinden.
+  await eva.getByTestId('aufgaben').getByRole('checkbox', { name: 'Kasse (Startgeld)' }).click();
+  await expect(eva.getByTestId('aufgaben').getByRole('checkbox', { name: 'Kasse (Startgeld)' })).not.toBeChecked();
+  await h.reload();
+  await reiterOeffnen(h, 'Check-in');
+  await expect(cemZeile.getByTestId('checkin')).toHaveText('✓ Da');
+  await expect(h.getByTestId('kassieren')).toHaveCount(0);
+  await expect(h.getByTestId('kasse-betraege')).toHaveCount(0);
+  await cemZeile.getByTestId('checkin').click();
+  await expect(cemZeile.getByTestId('checkin')).not.toHaveText('✓ Da');
+  await cemZeile.getByTestId('checkin').click();
+  await expect(cemZeile.getByTestId('checkin')).toHaveText('✓ Da');
+  const aufgaben = eva.getByTestId('aufgaben');
+  await aufgaben.getByRole('checkbox', { name: 'Pausen erfassen' }).click();
+  await expect(aufgaben.getByRole('checkbox', { name: 'Pausen erfassen' })).toBeChecked();
+  await aufgaben.getByRole('checkbox', { name: 'Check-in' }).click();
+  await expect(aufgaben.getByRole('checkbox', { name: 'Check-in' })).not.toBeChecked();
+  await h.reload();
+  await reiterOeffnen(h, 'Leitstand');
+  await expect(h.getByTestId('ls-pause')).toBeVisible();
+  await expect(h.getByTestId('ls-betrieb')).toHaveCount(0);
   await k2.close();
 
   // Spieler Cem: Aufruf aufs Handy, sobald sein Spiel an den Tisch kommt
@@ -269,4 +293,67 @@ test('Online-Anmeldung, Warteliste, Übernahme, Kasse mit Quittung, Helfer mit A
   await expect(s.getByRole('button', { name: 'Aufruf zurücknehmen' })).toHaveCount(0);
   await s.keyboard.press('Escape');
   await k3.close();
+});
+
+test('Paket 10.5: Helfer als Schiedsrichter unter Tische und im Leitstand auswählen', async ({ page }, info) => {
+  const suffix = info.project.name;
+  await page.goto('./#/anmelden');
+  await page.getByLabel('E-Mail').fill(ADMIN.email);
+  await page.getByLabel('Passwort', { exact: true }).fill(ADMIN.passwort);
+  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await page.getByTestId('neues-turnier').click();
+  await page.getByLabel('Name des Turniers').fill(`Schiedsrichterwahl ${suffix}`);
+  await page.getByLabel('Startdatum', { exact: true }).fill('2027-03-21');
+  await page.getByRole('button', { name: 'Turnier anlegen' }).click();
+  await angabenSetzen(page, { tische: '2' });
+
+  // Ein Helfer mit ausschließlich dem Recht zum Spielaufruf muss als Name angeboten werden, ohne seine PIN preiszugeben.
+  await reiterOeffnen(page, 'Zugänge');
+  const zugaenge = page.getByTestId('zugaenge-helfer');
+  await zugaenge.locator('summary').click();
+  await zugaenge.getByLabel('Name des Helfers').fill(`Tom ${suffix}`);
+  await zugaenge.getByTestId('helfer-vorlage').selectOption({ label: 'Sprecher (nur Spielaufruf)' });
+  await zugaenge.getByRole('button', { name: 'Helfer hinzufügen' }).click();
+  const tom = zugaenge.locator('li', { hasText: `Tom ${suffix}` });
+  await expect(tom).toBeVisible();
+
+  await reiterOeffnen(page, /^Teilnehmer/);
+  await page.getByRole('button', { name: '+ Neuer Teilnehmer' }).click();
+  for (const name of ['Ada', 'Ben', 'Cem', 'Dora']) {
+    await page.getByLabel('Vorname').fill(`${name}${suffix}`);
+    await page.getByLabel('Nachname').fill('Test');
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await expect(page.getByText(`${name}${suffix} Test ✓`)).toBeVisible();
+  }
+  await reiterOeffnen(page, 'Konkurrenzen');
+  await page.getByLabel('Name', { exact: true }).fill('Herren');
+  await page.getByLabel(/Jeder gegen jeden/).check();
+  await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
+  const konkurrenz = page.getByTestId('konkurrenz').filter({ hasText: 'Herren' });
+  for (const name of ['Ada', 'Ben', 'Cem', 'Dora']) {
+    await konkurrenz.getByRole('checkbox', { name: `${name}${suffix} Test` }).check();
+  }
+  await konkurrenz.getByRole('button', { name: 'Auslosen' }).click();
+  page.once('dialog', (d) => void d.accept());
+  await konkurrenz.getByTestId('starten').click();
+
+  // Unter „Tische“ bleibt die freie Spielerauswahl erhalten und wird um den Helfer ergänzt.
+  await reiterOeffnen(page, 'Tische');
+  await page.getByTestId('naechste').getByRole('button', { name: 'An Tisch 1' }).first().click();
+  const tischAufruf = page.getByTestId('aufruf');
+  await tischAufruf.getByLabel('Schiedsrichter').selectOption({ label: `Tom ${suffix}` });
+  await page.getByTestId('aufrufen').click();
+  await expect(page.getByTestId('tisch-1')).toContainText(`SR: Tom ${suffix}`);
+
+  // Dieselbe Helferauswahl steht auch bei der direkten Tischzuweisung im Leitstand bereit.
+  await reiterOeffnen(page, 'Leitstand');
+  const leitstand = page.getByTestId('leitstand');
+  const freieZuweisung = leitstand.locator('[data-testid="ls-spiel"] [data-testid="ls-auf-tisch"]:not(:disabled)').first();
+  await expect(freieZuweisung).toBeVisible();
+  await freieZuweisung.selectOption({ label: 'Tisch 2' });
+  const schiriDialog = page.getByTestId('ls-schiri-auswahl');
+  await expect(schiriDialog).toBeVisible();
+  await schiriDialog.getByLabel('Schiedsrichter').selectOption({ label: `Tom ${suffix}` });
+  await schiriDialog.getByRole('button', { name: 'Aufrufen' }).click();
+  await expect(leitstand.getByTestId('ls-tisch-2')).toContainText(`SR: Tom ${suffix}`);
 });

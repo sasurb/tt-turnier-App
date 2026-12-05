@@ -5,7 +5,7 @@
 
   /** Kompakte Tischfläche: ausschließlich aktuelles Spiel, keine Ergebnis-Historie und keine leeren Punktestandfelder. */
   let {
-    anzeige: a, label, aktion = null, leerText = null, details = [], ende = null, zeitTestId = undefined, endeTestId = undefined,
+    anzeige: a, label, aktion = null, leerText = null, details = [], ende = null, zeitTestId = undefined, endeTestId = undefined, ohneNummer = false,
   }: {
     anzeige: TischAnzeige;
     label: string;
@@ -15,6 +15,7 @@
     ende?: number | null;
     zeitTestId?: string;
     endeTestId?: string;
+    ohneNummer?: boolean;
   } = $props();
 
   const seiten = $derived(a.spiel && a.a && a.b ? [a.a, a.b] : null);
@@ -22,7 +23,7 @@
 </script>
 
 {#snippet inhalt()}
-  <span class="nr">{a.nr}</span>
+  {#if !ohneNummer}<span class="nr">{a.nr}</span>{/if}
   <span class="netz" aria-hidden="true"></span>
   {#if seiten}
     {#each seiten as s, i (i)}
@@ -44,11 +45,11 @@
 {/snippet}
 
 {#if aktion}
-  <button type="button" class="tt" class:frei={a.zustand === 'frei'} class:gesperrt={a.zustand === 'gesperrt'} class:aufgerufen={a.zustand === 'laeuft' && a.aufgerufen} class:belegt={!!a.spiel} onclick={aktion} aria-label={label} data-testid="tischflaeche">
+  <button type="button" class="tt" class:ohneNummer class:frei={a.zustand === 'frei'} class:gesperrt={a.zustand === 'gesperrt'} class:aufgerufen={a.zustand === 'laeuft' && a.aufgerufen} class:belegt={!!a.spiel} onclick={aktion} aria-label={label} data-testid="tischflaeche">
     {@render inhalt()}
   </button>
 {:else}
-  <div class="tt" class:frei={a.zustand === 'frei'} class:gesperrt={a.zustand === 'gesperrt'} class:aufgerufen={a.zustand === 'laeuft' && a.aufgerufen} class:belegt={!!a.spiel} role="img" aria-label={label} data-testid="tischflaeche">
+  <div class="tt" class:ohneNummer class:frei={a.zustand === 'frei'} class:gesperrt={a.zustand === 'gesperrt'} class:aufgerufen={a.zustand === 'laeuft' && a.aufgerufen} class:belegt={!!a.spiel} role="img" aria-label={label} data-testid="tischflaeche">
     {@render inhalt()}
   </div>
 {/if}
@@ -77,7 +78,7 @@
     text-align: left;
     gap: 0;
   }
-  .tt.belegt { padding-top: 1.2em; }
+  .tt.belegt:not(.ohneNummer) { padding-top: 1.2em; }
   button.tt { cursor: pointer; min-height: 44px; }
   button.tt:hover { background: var(--tt-flaeche); filter: brightness(1.08); }
   button.tt:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }

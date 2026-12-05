@@ -161,16 +161,17 @@ test('Leitstand: Platzierungsrunde direkt unter dem Konkurrenznamen starten', as
 
   // Jetzt steht „Platzierungsrunde“ im Leitstand direkt unter dem Namen der Konkurrenz
   await reiterOeffnen(page, 'Leitstand');
-  const kopf = ls.locator('.spalte-kopf').first();
-  await expect(kopf.locator('h4').first()).toContainText('Platzrunde');
-  await expect(kopf.getByTestId('platz-starten')).toBeVisible();
-  await expect(kopf.getByTestId('platz-vorschau')).toContainText('Plätze 1–2');
+  const spalte = ls.locator('[data-testid^="ls-spalte-"]').first();
+  await expect(spalte.locator('.spalte-kopf h4').first()).toContainText('Platzrunde');
+  const stufe = spalte.locator('[data-testid^="ls-stufenwechsel-"]');
+  await expect(stufe.getByTestId('platz-starten')).toBeVisible();
+  await expect(stufe.getByTestId('platz-vorschau')).toContainText('Plätze 1–2');
   // Namen der Konkurrenz nicht doppelt
-  await expect(kopf.locator('strong', { hasText: 'Platzrunde' })).toHaveCount(0);
+  await expect(spalte.locator('strong', { hasText: 'Platzrunde' })).toHaveCount(0);
   await layoutPruefen(page, ls);
   await bild(page, 'p28-04-leitstand-platzrunde');
   page.once('dialog', (d) => void d.accept());
-  await kopf.getByTestId('platz-starten').click();
+  await stufe.getByTestId('platz-starten').click();
   await expect(ls.getByTestId('platz-starten')).toHaveCount(0);
   await expect(ls.getByTestId('ls-spiel').first()).toBeVisible();
   expect(fehler).toEqual([]);

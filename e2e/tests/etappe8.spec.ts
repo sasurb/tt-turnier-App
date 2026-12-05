@@ -127,8 +127,8 @@ test('Rückgängig, Nachmelden, Zeitplan, Vorplanen und Ziehen auf Tische', asyn
     const g = (await griff.boundingBox())!;
     const p = { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, bubbles: true };
     await griff.dispatchEvent('pointerdown', { ...p, clientX: g.x + 5, clientY: g.y + 5 });
-    for (let i = 1; i <= 4; i++) await griff.dispatchEvent('pointermove', { ...p, clientX: zx, clientY: zy + i });
-    await griff.dispatchEvent('pointerup', { ...p, clientX: zx, clientY: zy + 4 });
+    for (let i = 1; i <= 4; i++) await page.locator('body').dispatchEvent('pointermove', { ...p, clientX: zx, clientY: zy + i });
+    await page.locator('body').dispatchEvent('pointerup', { ...p, clientX: zx, clientY: zy + 4 });
   } else {
     const g = (await griff.boundingBox())!;
     await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
@@ -217,7 +217,11 @@ test('Lasttest: 128 Spieler in 32 Gruppen bleiben bedienbar', async ({ page }) =
   await page.getByTestId('spiel').first().click();
   const dlg = page.getByRole('dialog');
   for (const sz of [1, 2, 3]) {
-    await dlg.getByTestId(`satz-${sz}`).getByRole('radio').first().click();
+    const gewinner = dlg.getByTestId(`satz-${sz}`).getByRole('radio').first();
+    // Wie bei der Bedienung per Touch zum nächsten Satz im langen Dialog scrollen.
+    await gewinner.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await gewinner.click();
+    await expect(gewinner).toHaveAttribute('aria-checked', 'true');
     await dlg.getByLabel(`Punkte des Verlierers Satz ${sz}`).fill('7');
   }
   await dlg.getByRole('button', { name: 'Ergebnis speichern' }).click();

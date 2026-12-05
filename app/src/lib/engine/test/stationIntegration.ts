@@ -19,7 +19,11 @@ export async function stationIntegration(api:Api, konto:string) {
   b.e(ART.spielGestartet,{konkurrenz:'k',spiel:spiel.id},LEITUNG);
   const gesendet=await api.senden(tid,turnier.token,b.liste.map((e,i)=>({id:'kiosk-seed-'+String(i).padStart(4,'0'),art:e.art,daten:e.daten,zeit:e.zeit,geraet:'kiosk-test'})));
   expect(gesendet.abgelehnt??[]).toEqual([]);
-  const codes=await api.codesAnlegen(turnier.token,tid,['a','b','c'].map(id=>({rolle:'spieler' as const,bezug:id,name:id})));
+  const codes=await api.codesAnlegen(turnier.token,tid,[
+    ...['a','b','c'].map(id=>({rolle:'spieler' as const,bezug:id,name:id})),
+    {rolle:'helfer' as const,bezug:'ergebnis',name:'Ergebnishelfer',aufgaben:['ergebnisse']},
+    {rolle:'helfer' as const,bezug:'kasse',name:'Kassenhelfer',aufgaben:['kasse']},
+  ]);
   const code=(id:string)=>codes.codes.find(x=>x.bezug===id)!.code;
   const spielfeld=await api.stationOeffnen({turnier:tid,modus:'spielfeld',code:turnier.leitung.code});
   const pause=await api.stationOeffnen({turnier:tid,modus:'pausenraum',maxPause:15,code:turnier.leitung.code});
@@ -32,10 +36,14 @@ export async function stationIntegration(api:Api, konto:string) {
   let stand=await lesen(spielfeld.token);
   const base={konkurrenz:'k',spiel:spiel.id,a:spiel.a!,b:spiel.b!,ergebnis:{saetze:[[11,8],[11,7]] as [number,number][]}};
   const codeA=code(spiel.a!),codeB=code(spiel.b!);
+  const helferPIN=code('ergebnis'), helferKasse=code('kasse');
   const id=(n:number)=>'st-'+String(n).padStart(32,'0');
   await expect(api.abholen(tid,0,spielfeld.token)).rejects.toMatchObject({status:403});
   await expect(api.stationEreignisse(spielfeld.token,'FREMD123',0)).rejects.toMatchObject({status:403});
   await expect(api.stationPruefen(spielfeld.token,turnier.leitung.code)).rejects.toMatchObject({status:403});
+  await expect(api.stationPruefen(spielfeld.token,turnier.leitung.code,'ergebnis')).resolves.toMatchObject({rolle:'leitung',darfErgebnis:true});
+  await expect(api.stationPruefen(spielfeld.token,helferPIN,'ergebnis')).resolves.toMatchObject({rolle:'helfer',darfErgebnis:true});
+  await expect(api.stationPruefen(spielfeld.token,helferKasse,'ergebnis')).rejects.toMatchObject({status:403});
   await expect(api.stationMelden(spielfeld.token,{...base,id:id(1),seq:stand.seq,codeA,codeB:codeA})).rejects.toMatchObject({status:400});
   await expect(api.stationMelden(spielfeld.token,{...base,id:id(2),seq:stand.seq,codeA,codeB:'00000000'})).rejects.toMatchObject({status:401});
   await expect(api.stationMelden(pause.token,{id:id(3),seq:stand.seq,codeA:code('c'),codeB:code('c'),minuten:16})).rejects.toMatchObject({status:400});
@@ -44,11 +52,10 @@ export async function stationIntegration(api:Api, konto:string) {
   stand=await lesen(pause.token);
   expect(inPause(stand.z,'c',Date.now())).toBe(true);
   expect(stand.z.warnungen.some(w=>w.ereignis===p.id)).toBe(false);
-  await expect(api.stationMelden(spielfeld.token,{...base,id:id(6),seq:stand.seq-1,codeA,codeB})).rejects.toMatchObject({status:409});
-  // Direkter manipulierter Request mit gültigem, aber nicht beteiligtem Spieler: keine fachliche Wirkung.
-  const falsch=await api.stationMelden(spielfeld.token,{...base,id:id(7),seq:stand.seq,codeA,codeB:code('c')});
+  await expect(api.stationMelden(spielfeld.token,{...base,id:id(6),seq:stand.seq-1,codeA,codeB,spielerA:spiel.a!,spielerB:spiel.b!})).rejects.toMatchObject({status:409});
+  // Eine Spieler-PIN außerhalb der beiden gemeldeten Spielseiten wird bereits vom Server abgewiesen.
+  await expect(api.stationMelden(spielfeld.token,{...base,id:id(7),seq:stand.seq,codeA,codeB:code('c'),spielerA:spiel.a!,spielerB:spiel.b!})).rejects.toMatchObject({status:403});
   stand=await lesen(spielfeld.token);
-  expect(stand.z.warnungen.some(w=>w.ereignis===falsch.id)).toBe(true);
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBe(1);
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]!.eintrag).toBeNull();
   const einzelSatz = {id:id(9),seq:stand.seq,codeA,codeB,konkurrenz:'k',spiel:spiel.id,a:spiel.a!,b:spiel.b!,nummer:1,satz:[11,8] as [number,number]};
@@ -56,7 +63,7 @@ export async function stationIntegration(api:Api, konto:string) {
   stand=await lesen(spielfeld.token);
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]).toMatchObject({stationsSaetze:[[11,8]],status:'offen',tisch:1,eintrag:null});
   const aufgabe = {aufgabe:'a' as const, saetze:[[11,8]] as [number,number][], laufend:[7,3] as [number,number]};
-  const anfrage={...base,ergebnis:aufgabe,id:id(8),seq:stand.seq,codeA,codeB};
+  const anfrage={...base,ergebnis:aufgabe,id:id(8),seq:stand.seq,codeA,codeB,spielerA:spiel.a!,spielerB:spiel.b!};
   const erg=await api.stationMelden(spielfeld.token,anfrage);
   const wieder=await api.stationMelden(spielfeld.token,anfrage);
   expect(wieder.seq).toBe(erg.seq);
@@ -66,7 +73,23 @@ export async function stationIntegration(api:Api, konto:string) {
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]!.eintrag?.ergebnis).toMatchObject({
     art:'aufgabe', gewinner:'b', saetze:[[11,8],[7,11],[0,11]], satzA:1, satzB:2
   });
-  for(const c of [codeA,codeB,code('c')])expect(JSON.stringify(stand.raw)).not.toContain(c);
+  const zweitesSpiel=Object.values(stand.z.konkurrenzen.k!.spiele).find(x=>x.id!==spiel.id&&x.a&&x.b&&!x.eintrag)!;
+  const aufruf=await api.senden(tid,turnier.token,[
+    {id:'kiosk-helper-pause-ende',art:ART.spielerPauseEnde,daten:{spieler:['c']},zeit:new Date().toISOString(),geraet:'kiosk-helper-test'},
+    {id:'kiosk-helper-call',art:ART.spielAufgerufen,daten:{konkurrenz:'k',spiel:zweitesSpiel.id,tisch:2},zeit:new Date().toISOString(),geraet:'kiosk-helper-test'},
+    {id:'kiosk-helper-start',art:ART.spielGestartet,daten:{konkurrenz:'k',spiel:zweitesSpiel.id},zeit:new Date().toISOString(),geraet:'kiosk-helper-test'},
+  ]);
+  expect(aufruf.abgelehnt??[]).toEqual([]);
+  stand=await lesen(spielfeld.token);
+  expect(stand.z.konkurrenzen.k!.spiele[zweitesSpiel.id]).toMatchObject({tisch:2,gestartet:expect.anything()});
+  const helferErgebnisMeldung=await api.stationMelden(spielfeld.token,{
+    id:id(10),seq:stand.seq,konkurrenz:'k',spiel:zweitesSpiel.id,a:zweitesSpiel.a!,b:zweitesSpiel.b!,
+    codeA:helferPIN,spielerA:zweitesSpiel.a!,spielerB:zweitesSpiel.b!,ergebnis:{saetze:[[11,8],[11,7]]},
+  });
+  stand=await lesen(spielfeld.token);
+  expect(stand.z.warnungen.some(w=>w.ereignis===helferErgebnisMeldung.id)).toBe(false);
+  expect(stand.z.konkurrenzen.k!.spiele[zweitesSpiel.id]!.stand).toBe('bestaetigt');
+  for(const c of [codeA,codeB,code('c'),helferPIN,helferKasse])expect(JSON.stringify(stand.raw)).not.toContain(c);
   const normal=await api.senden(tid,turnier.token,[{id:'forged-station-01',art:ART.stationErgebnis,daten:{},geraet:'kiosk-test',zeit:new Date().toISOString()}]);
   expect(normal.abgelehnt?.[0]?.fehler).toBe('keine_berechtigung');
   await expect(api.stationBeenden(spielfeld.token,{turnier:tid,code:codeA})).rejects.toMatchObject({status:403});

@@ -1,12 +1,11 @@
 <script lang="ts">
   import Einstufung from './Einstufung.svelte';
-  import { skalaSetzen } from '../engine/stufen';
   import { onMount } from 'svelte';
   import type { AnmeldungInfo, AnmeldungStand } from '@shared/protokoll';
   import { T } from '../texte';
   import { api, serverPruefen } from '../dienste';
   import { fehlerText } from '../app.svelte';
-  import { linkZu } from '../router.svelte';
+  import { gehe, linkZu } from '../router.svelte';
   import { euro } from '../engine/modell';
   import { giroCode, ibanAnzeige } from '../engine/girocode';
   import Hilfe from './Hilfe.svelte';
@@ -18,7 +17,7 @@
    * Öffentliche Online-Anmeldung zu einem Turnier (#/meldung/<turnier>) und – mit dem Schlüssel aus
    * der Mail (#/meldung/<turnier>/<schlüssel>) – Bestätigung, Stand, Startgeld mit GiroCode und Abmelden.
    */
-  let { turnier, schluessel = null }: { turnier: string; schluessel?: string | null } = $props();
+  let { turnier, schluessel = null, modus = null }: { turnier: string; schluessel?: string | null; modus?: 'einzel' | 'gruppe' | null } = $props();
 
   let laedt = $state(true);
   let fehler = $state('');
@@ -37,11 +36,13 @@
   let datenschutz = $state(false);
   /** Ab 0.18: Ankündigungen künftiger Turniere (Verteiler der Sparte) */
   let verteiler = $state(false);
+  let emailEinwilligung = $state(false);
+  let emailGeloescht = $state(false);
   let website = $state(''); // Fangfeld für Bots
   /** Ab 0.18: selbst anmelden oder als Mannschaftsleitung eine Gruppe */
   let art = $state<'einzel' | 'gruppe'>('einzel');
   /** Konkurrenzen, für die man sich einzeln anmelden kann (ganze Mannschaften nur über die Gruppenanmeldung) */
-  const einzelKonkurrenzen = $derived((info?.einstellungen.konkurrenzen ?? []).filter((k) => !(k.art === 'mannschaft' && (k.form ?? 'gruppe') === 'gruppe')));
+  const einzelKonkurrenzen = $derived((info?.einstellungen.konkurrenzen ?? []).filter((k) => !(k.art === 'mannschaft' && (k.form ?? 'gruppe') === 'gruppe') && !(info?.mail === false && k.art !== 'einzel' && k.form === 'gruppe')));
 
   const pflicht = $derived(new Set(info?.einstellungen.angaben ?? []));
   const datum = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
@@ -49,7 +50,7 @@
   const vollstaendig = $derived(
     !!f.vorname.trim() &&
       !!f.nachname.trim() &&
-      /.+@.+\..+/.test(f.email.trim()) &&
+      (!f.email.trim() || /.+@.+\..+/.test(f.email.trim())) &&
       gewaehlt.length > 0 &&
       datenschutz &&
       volljaehrig &&
@@ -71,10 +72,10 @@
       // Nur ansehen – bestätigt wird per Knopf (Mail-Scanner öffnen Links, ohne dass jemand zustimmt)
       if (schluessel) stand = await api.anmeldungStand(turnier, schluessel);
       else {
-        info = await api.anmeldungInfo(turnier);
-        skalaSetzen(info.skala ?? null); // ab 0.23: Einstufung mit der Skala der Sparte
+        const a = await api.anmeldungInfo(turnier);
+        info = { ...a, einstellungen: { ...a.einstellungen, konkurrenzen: a.einstellungen.konkurrenzen.filter(k => k.freigegeben !== false) } };
         wahl = Object.fromEntries(info.einstellungen.konkurrenzen.map((k) => [k.id, { an: info!.einstellungen.konkurrenzen.length === 1, partner: '', partnerEmail: '' }]));
-        if (info.einzel === false && info.gruppe) art = 'gruppe';
+        if (info.gruppe && (info.einzel === false || modus === 'gruppe')) art = 'gruppe';
       }
     } catch (x) {
       fehler = fehlerText(x, T.app.fehlerAllgemein);
@@ -101,7 +102,7 @@
     fehler = '';
     try {
       const zahl = (t: string) => (t.trim() === '' ? null : Number(t));
-      await api.anmeldungSenden({
+      const antwort = await api.anmeldungSenden({
         turnier,
         vorname: f.vorname.trim(),
         nachname: f.nachname.trim(),
@@ -117,11 +118,27 @@
           .map(([id, w]) => ({ id, ...(w.partner.trim() && info?.einstellungen.konkurrenzen.find((k) => k.id === id)?.form !== 'einzel' ? { partner: w.partner.trim(), partnerEmail: w.partnerEmail.trim() } : {}) })),
         volljaehrig,
         datenschutz,
-        ...(verteiler ? { verteiler: true } : {}),
+        ...(f.email.trim() && emailEinwilligung ? { emailEinwilligung: true } : {}),
+        ...(f.email.trim() && verteiler ? { verteiler: true } : {}),
         website,
       });
+      if (antwort.schluessel) { gehe(`meldung/${turnier}/${antwort.schluessel}`); return; }
       gesendet = true;
       scrollTo(0, 0);
+    } catch (x) {
+      fehler = fehlerText(x, T.app.fehlerAllgemein);
+    } finally {
+      sendet = false;
+    }
+  }
+
+  async function emailLoeschen() {
+    if (!schluessel || sendet || !confirm('Die E-Mail-Adresse für dieses Turnier löschen? Deine Anmeldung bleibt bestehen.')) return;
+    sendet = true;
+    fehler = '';
+    try {
+      stand = await api.anmeldungEmailLoeschen(turnier, schluessel);
+      emailGeloescht = true;
     } catch (x) {
       fehler = fehlerText(x, T.app.fehlerAllgemein);
     } finally {
@@ -179,12 +196,13 @@
 {:else if stand}
   {#if stand.turnier.datum}<p class="leise">{datum(stand.turnier.datum)}</p>{/if}
   {#if !stand.bestaetigt}
-    <div class="meldung info" role="status">{T.meldung.bitteBestaetigen}</div>
+    <div class="meldung info" role="status">{stand.hatMail === false ? 'Bitte bestätige die Anmeldung direkt hier.' : T.meldung.bitteBestaetigen}</div>
     {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
     <button class="breit ok" disabled={sendet} onclick={bestaetigen} data-testid="meldung-jetzt-bestaetigen">{T.meldung.jetztBestaetigen}</button>
   {:else}
     <div class="meldung ok" role="status" data-testid="meldung-bestaetigt">{abgemeldet ? T.meldung.abgemeldetText : T.meldung.bestaetigt}</div>
   {/if}
+  {#if stand.bestaetigt && fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
   <section class="karte">
     <h2>{T.meldung.stand}</h2>
     <p><strong>{stand.vorname} {stand.nachname}</strong></p>
@@ -232,7 +250,19 @@
       {/if}
     </section>
   {/if}
-  <p class="leise">{T.meldung.linkAufheben}</p>
+  {#if stand.emailLoeschbar || emailGeloescht}
+    <section class="karte">
+      <h2>E-Mail für dieses Turnier</h2>
+      {#if emailGeloescht}
+        <p role="status">Die E-Mail-Adresse wurde entfernt. Deine Anmeldung bleibt bestehen.</p>
+      {:else}
+        <p>{stand.emailEinwilligung ? 'Deine Einwilligung für weitere Nachrichten zu diesem Turnier ist aktiv.' : 'Deine Adresse wird vier Wochen nach Turnierende entfernt.'}</p>
+        <button type="button" class="zweit" disabled={sendet} onclick={emailLoeschen}>{stand.emailEinwilligung ? 'Widerrufen und E-Mail löschen' : 'E-Mail löschen'}</button>
+        <p class="leise">Alternativ erreichst du die Turnierleitung per Antwort auf die Bestätigungs-E-Mail. Den Betreiber erreichst du über <a href={linkZu('kontakt')}>Kontakt</a>.</p>
+      {/if}
+    </section>
+  {/if}
+  <p class="leise">{stand.hatMail === false ? 'Speichere die Adresse dieser Seite, um später den Stand zu prüfen oder die Anmeldung zu ändern. Gib den persönlichen Link nicht weiter.' : T.meldung.linkAufheben}</p>
 {:else if fehler && !info}
   <div class="meldung fehler" role="alert">{fehler}</div>
   <a class="knopf zweit" href={linkZu('')}>{T.app.zurueck}</a>
@@ -268,8 +298,17 @@
       <label>{T.meldung.nachname}<input bind:value={f.nachname} autocomplete="family-name" maxlength="80" required /></label>
       <label>{T.meldung.verein}<input bind:value={f.verein} autocomplete="organization" maxlength="120" list="meldung-vereine" data-testid="meldung-verein" /></label>
       <datalist id="meldung-vereine">{#each vereinsVorschlaege() as v (v)}<option value={v}></option>{/each}</datalist>
+      {#if info.mail !== false}
       <div class="label-zeile"><label for="m-email">{T.meldung.email}</label><Hilfe text={T.meldung.emailHilfe} /></div>
-      <input id="m-email" type="email" bind:value={f.email} autocomplete="email" maxlength="190" required />
+      <input id="m-email" type="email" bind:value={f.email} autocomplete="email" maxlength="190" aria-describedby="m-email-hinweis" />
+      <p class="leise" id="m-email-hinweis">Die Angabe deiner E-Mail-Adresse ist freiwillig. Ohne zusätzliche Einwilligung löschen wir sie automatisch vier Wochen (28 Tage) nach Turnierende.</p>
+      {#if f.email.trim()}
+        <label class="haken">
+          <input type="checkbox" bind:checked={emailEinwilligung} data-testid="meldung-email-einwilligung" />
+          <span>Ich bin einverstanden, dass meine E-Mail-Adresse über das Turnierende hinaus gespeichert und für spätere Spielaufrufe, Turnieraufrufe und Nachrichten zu diesem Turnier verwendet wird. Ich kann die Einwilligung auf meiner Anmeldeseite widerrufen oder der Turnierleitung per E-Mail schreiben.</span>
+        </label>
+      {/if}
+      {:else}<p class="leise">Du bestätigst die Anmeldung direkt im Browser.</p>{/if}
       {#if pflicht.has('ttr')}
         <fieldset class="ttr-frage">
           <legend>{T.einstufung.hatTtr}</legend>
@@ -277,7 +316,7 @@
           <label class="wahl"><input type="radio" name="hat-ttr" value="nein" bind:group={hatTtr} onchange={() => (f.ttr = '')} />{T.einstufung.nein}</label>
         </fieldset>
         {#if hatTtr === 'ja'}<label>{T.einstufung.qttr}<input bind:value={f.ttr} inputmode="numeric" maxlength="4" /></label>{/if}
-        {#if hatTtr === 'nein'}<Einstufung sofort uebernehmen={(wert) => (f.ttr = String(wert))} />{/if}
+        {#if hatTtr === 'nein'}<Einstufung sofort skala={info.skala ?? null} uebernehmen={(wert) => (f.ttr = String(wert))} />{/if}
       {/if}
       {#if pflicht.has('klasse')}<label>{T.meldung.klasse}<input bind:value={f.klasse} maxlength="40" /></label>{/if}
       {#if pflicht.has('geschlecht')}
@@ -296,7 +335,7 @@
             <input type="checkbox" bind:checked={wahl[k.id]!.an} data-testid="meldung-konkurrenz" />
             <span>{k.name} <span class="leise">· {frei(k.id)}{k.startgeld ? ` · ${T.meldung.startgeld(euro(k.startgeld))}` : ''}</span></span>
           </label>
-          {#if (k.art === 'doppel' || k.art === 'mixed') && k.form !== 'einzel' && wahl[k.id]!.an}
+          {#if info.mail !== false && (k.art === 'doppel' || k.art === 'mixed') && k.form !== 'einzel' && wahl[k.id]!.an}
             <label class="einzug">{T.meldung.partner}<input bind:value={wahl[k.id]!.partner} maxlength="80" /></label>
             {#if wahl[k.id]!.partner.trim()}
               <div class="einzug">
@@ -315,10 +354,10 @@
       {#if zuJung}<div class="meldung info">{T.meldung.zuJung}</div>{/if}
       <p class="leise textbaustein">{T.textbaustein.text(info.turnier.veranstalter)}</p>
       <label class="haken"><input type="checkbox" bind:checked={datenschutz} data-testid="meldung-datenschutz" /> <span>{T.meldung.datenschutz} <a href={linkZu('datenschutz')} target="_blank" rel="noopener">{T.meldung.datenschutzLink}</a></span></label>
-      <div class="label-zeile">
+      {#if f.email.trim()}<div class="label-zeile">
         <label class="haken"><input type="checkbox" bind:checked={verteiler} data-testid="meldung-verteiler" /> {T.verteiler.ausAnmeldung}</label>
         <Hilfe text={T.verteiler.hilfe} />
-      </div>
+      </div>{/if}
       <div class="fang" aria-hidden="true"><label for="mw">Website</label><input id="mw" bind:value={website} tabindex="-1" autocomplete="off" /></div>
       {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
       <button type="submit" class="breit ok" disabled={sendet || !vollstaendig} data-testid="meldung-senden">{T.meldung.senden}</button>

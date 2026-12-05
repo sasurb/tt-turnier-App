@@ -6,8 +6,11 @@
     wert = $bindable(''),
     neu = false,
     min = 0,
-  }: { id: string; wert?: string; neu?: boolean; min?: number } = $props();
+    kennung = false,
+    disabled = false,
+  }: { id: string; wert?: string; neu?: boolean; min?: number; kennung?: boolean; disabled?: boolean } = $props();
   let sichtbar = $state(false);
+
 </script>
 
 <div class="pw">
@@ -15,7 +18,12 @@
     {id}
     type={sichtbar ? 'text' : 'password'}
     bind:value={wert}
-    autocomplete={neu ? 'new-password' : 'current-password'}
+    autocomplete={kennung ? 'off' : neu ? 'new-password' : 'current-password'}
+    inputmode={kennung ? 'numeric' : undefined}
+    pattern={kennung ? '[0-9]{3} ?[0-9]{3}' : undefined}
+    data-1p-ignore={kennung ? '' : undefined}
+    data-lpignore={kennung ? 'true' : undefined}
+    {disabled}
     minlength={min || undefined}
     autocapitalize="off"
     spellcheck="false"
@@ -27,6 +35,7 @@
     aria-label={sichtbar ? T.app.passwortVerbergen : T.app.passwortZeigen}
     title={sichtbar ? T.app.passwortVerbergen : T.app.passwortZeigen}
     aria-pressed={sichtbar}
+    {disabled}
     onclick={() => (sichtbar = !sichtbar)}
   >
     {#if sichtbar}
