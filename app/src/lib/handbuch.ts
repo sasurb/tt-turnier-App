@@ -185,7 +185,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Zugänge verteilen',
         text: [
-          'Unter „Zugänge“ gibt es drei Bereiche: weitere Turnierleiter, Helfer und Spieler. Jede Person bekommt eine eigene sechsstellige PIN – als Link, QR-Code oder auf dem Druckbogen. PINs lassen sich einzeln sperren und neu ausgeben.',
+          'Unter „Zugänge“ gibt es drei Bereiche: weitere Turnierleiter, Helfer und Spieler. Jede Person bekommt eine eigene PIN aus sechs Ziffern, angezeigt in zwei Dreierblöcken (z. B. 004 271). Du kannst sie per Link, QR-Code oder Druckbogen verteilen. PINs lassen sich einzeln sperren und neu ausgeben.',
           'Einem Spieler kannst du zusätzlich Helfer-Rechte geben; er braucht dann nur eine PIN.',
           'Online mit eingerichtetem Mailversand steht neben jedem Namen ein E-Mail-Feld: Adresse eintippen und „Zugang per Mail versenden“ – die Mail enthält Link, Turnierkennung und persönliche PIN. Die Adresse wird nur für den Versand benutzt und nicht gespeichert. Bei Jugendturnieren bitte die Adresse der Erziehungsberechtigten nehmen. Auf der Zentrale gibt es das nicht (QR-Code oder Zettel).',
         ],
