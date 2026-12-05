@@ -10,10 +10,9 @@
   import { fehlerText } from '../app.svelte';
   import { klassen, skalaSpeichern } from '../klassen.svelte';
   import { aktiveSkala, istStandardSkala, skalaPruefen, standardSkala } from '../engine/stufen';
-  import { aktiveSparte, spartenMoeglich } from '../sparte.svelte';
   import Hilfe from './Hilfe.svelte';
 
-  const darf = $derived(!spartenMoeglich() || aktiveSparte()?.rolle === 'spartenleitung');
+  const darf = true; // Zugang zu dieser Seite ist auf die Turnierleitung beschränkt.
 
   /** Formularwerte als Text (Eingabefelder), gefüllt aus der aktiven Skala */
   type Zeile = { id: SkalaStufe['id']; name: string; bis: string; start: string };
@@ -62,7 +61,7 @@
 </script>
 
 <details class="karte" data-testid="skala">
-  <summary>{T.skala.titel}{#if klassen.skala}<span class="marke">{T.skala.eigen}</span>{/if}</summary>
+  <summary>Einstufung der Leistungsklassen und Hobbystufen{#if klassen.skala}<span class="marke">{T.skala.eigen}</span>{/if}</summary>
   <p class="leise">{T.skala.text}<Hilfe text={T.skala.hilfe} /></p>
   {#if !darf}<p class="meldung info">{T.skala.nurLeitung}</p>{/if}
   <form onsubmit={absenden}>

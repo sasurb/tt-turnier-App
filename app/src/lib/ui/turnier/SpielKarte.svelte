@@ -1,6 +1,6 @@
 <script lang="ts">
   import { T } from '../../texte';
-  import { spielErgebnisText, name, nameLang, rundeVon, vorgabeVon } from '../../engine/abfragen';
+  import { spielNummer, ergebnisHerkunft, spielErgebnisText, fehlendeCheckins, name, nameLang, rundeVon, vorgabeVon } from '../../engine/abfragen';
   import { spielerName, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
   import { seiteVon, type TurnierZustand } from '../../engine/zustand';
   import { teileVon, zwischenstand } from '../../engine/mannschaft';
@@ -12,6 +12,7 @@
     ich = null,
     mitKonkurrenz = true,
     mitSchiri = false,
+    checkinSichtbar = false,
     zeit = null,
     oeffnen,
   }: {
@@ -21,6 +22,7 @@
     ich?: string | null;
     mitKonkurrenz?: boolean;
     mitSchiri?: boolean;
+    checkinSichtbar?: boolean;
     /** geschätzter Beginn „HH:MM“ (Zeitplan) */
     zeit?: string | null;
     oeffnen: () => void;
@@ -58,8 +60,9 @@
   const bitteBestaetigen = $derived(!!seiteIch && spiel.stand === 'eingetragen' && !!spiel.eintrag && !spiel.eintrag.amtlich && spiel.eintrag.seite !== seiteIch);
 </script>
 
-<button class="spiel" class:amtisch={amTisch} class:fertig={spiel.status === 'gespielt'} class:hinweis={bitteBestaetigen || spiel.stand === 'angefochten' || spiel.stand === 'konflikt'} onclick={oeffnen} data-testid="spiel">
+<button class="spiel" class:amtisch={amTisch} class:fertig={spiel.status === 'gespielt'} class:hinweis={bitteBestaetigen || spiel.stand === 'angefochten' || spiel.stand === 'konflikt'} onclick={oeffnen} data-testid="spiel" data-ergebnisstand={spiel.stand}>
   <span class="ort leise">
+    {#if spielNummer(spiel)}<strong>Spiel {spielNummer(spiel)}</strong> · {/if}
     {#if amTisch}<strong class="tisch">{T.spiele.tisch(spiel.tisch!, spiel.tisch2)}</strong> ·{/if}
     {mitKonkurrenz ? `${k.einst.name} · ` : ''}{ort}{#if amTisch && mitSchiri && spiel.schiri} · {T.spiele.schiri(spiel.schiri.name)}{/if}{#if vorgabe}{' · '}<strong>{T.spiele.vorgabeKurz(nameLang(z, vorgabe.seite === 'a' ? spiel.a : spiel.b), vorgabe.punkte)}</strong>{/if}
   </span>
@@ -87,7 +90,8 @@
     {#if planText}<span class="marke plan">{T.spiele.geplant(planText)}</span>{/if}
     {#if bitteBestaetigen}<span class="marke warn">{T.spiele.bestaetigenNoetig}</span>
     {:else if spiel.stand === 'angefochten' || spiel.stand === 'konflikt'}<span class="marke warn">{T.spiele[spiel.stand]}</span>
-    {:else if spiel.stand === 'eingetragen'}<span class="marke">{T.spiele.eingetragen}</span>{/if}
+    {:else if ergebnisHerkunft(spiel)}<span class="leise">{ergebnisHerkunft(spiel)}</span>{/if}
+    {#if checkinSichtbar && spiel.status === 'offen' && fehlendeCheckins(z, spiel).length}<span class="marke warn" data-testid="spiel-ohne-checkin">Ohne Check-in: {fehlendeCheckins(z, spiel).map(id => spielerName(z.spieler[id])).join(', ')}</span>{/if}
     {#if spiel.gestrichen}<span class="marke">{T.spiele.gestrichen}</span>{/if}
     {#if spiel.kampflosDurchRueckzug}<span class="marke">{T.spiele.kampflosRueckzug}</span>{/if}
   </span>
@@ -123,7 +127,9 @@
   .sieger .spielstand { color: var(--gruen); }
   .sieger { color: var(--gruen); font-weight: 750; }
   .ich { text-decoration: underline; text-underline-offset: 3px; }
-  .erg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
+  .erg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; font-variant-numeric: tabular-nums; }
+  /* Check-in-Hinweise mit mehreren Namen dürfen auf schmalen Geräten umbrechen. */
+  .erg .marke { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .marke.warn { color: var(--orange-text); border-color: var(--orange); }
   .marke.plan { color: var(--blau); border-color: var(--blau); }
   .zeit { font-weight: 600; color: var(--blau); }

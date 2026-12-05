@@ -108,6 +108,8 @@ test('Kasse & Check-in offline, Spieler-Rubrik, Angaben unter Konkurrenzen, Spie
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise((ok) => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }));
   });
+  await expect(page.getByText('Verbunden', { exact: true })).toBeVisible();
+  await expect(page.getByText(/\d+ (?:Eintrag wartet|Einträge warten)/)).toHaveCount(0);
   await page.context().setOffline(true);
   await page.reload();
   await expect(page.getByTestId('offline')).toBeVisible();
@@ -124,7 +126,7 @@ test('Kasse & Check-in offline, Spieler-Rubrik, Angaben unter Konkurrenzen, Spie
   // Wieder Netz: automatisch nachgetragen
   await page.context().setOffline(false);
   await page.evaluate(() => dispatchEvent(new Event('online')));
-  await expect(page.getByText(/Einträge? wartet?/)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByText(/\d+ (?:Eintrag wartet|Einträge warten)/)).toHaveCount(0, { timeout: 20_000 });
   await expect(page.getByTestId('offline')).toHaveCount(0);
 
   // Zweites Gerät der Leitung sieht die Buchung vom Server

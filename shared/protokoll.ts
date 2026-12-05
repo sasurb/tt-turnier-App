@@ -6,7 +6,7 @@
  */
 
 export const PROTOKOLL_VERSION = 1;
-/** Server-Version, ab der 8-stellige Kennungen gelten (InfoAntwort.kennungen) */
+/** Historischer Mindeststand der Zugangsschnittstelle (InfoAntwort.kennungen). Persönliche PINs haben sechs Ziffern. */
 export const KENNUNGEN_AB = '0.6.0';
 
 /** Höchstzahl Ereignisse je Sende-Aufruf und je Abhol-Antwort. */
@@ -19,10 +19,10 @@ export const MAX_DATEN_BYTES = 16_384;
  * Rollen (ab 0.6):
  * - admin: Administrator des Servers
  * - veranstalter: Konto einer Turnierleitung (in der Oberfläche „Turnierleitung“); legt Turniere an
- * - leitung: mit Leitungskennung in einem Turnier angemeldet (oder Eigentümer-Konto)
+ * - leitung: mit Leitungs-PIN in einem Turnier angemeldet (oder Eigentümer-Konto)
  * - helfer: trägt alle Ergebnisse ein
  * - spieler: trägt eigene Ergebnisse ein (mit Helfer-Recht auch alle)
- * - zuschauer: ohne Kennung, nur lesen
+ * - zuschauer: ohne PIN, nur lesen
  */
 export type Rolle = 'admin' | 'veranstalter' | 'leitung' | 'helfer' | 'spieler' | 'zuschauer';
 
@@ -30,28 +30,40 @@ export type Rolle = 'admin' | 'veranstalter' | 'leitung' | 'helfer' | 'spieler' 
 export interface Autor {
   rolle: Rolle;
   name: string;
-  /** Bei Rolle „spieler“: ID des Spielers im Turnier (setzt der Server anhand der Spielerkennung). */
+  /** Bei Rolle „spieler“: ID des Spielers im Turnier (setzt der Server anhand der Spieler-PIN). */
   spieler?: string;
   /** Spieler, der zusätzlich Helfer ist: darf alle Ergebnisse eintragen (fremde gelten amtlich, eigene wie bei Spielern). */
   helfer?: boolean;
-  /** Ab 0.11, nur Rolle „helfer“: Aufgaben dieser Helferkennung (fehlt = HELFER_STANDARD) */
+  /** Ab 0.11, nur Rolle „helfer“: Aufgaben dieser Helfer-PIN (fehlt = HELFER_STANDARD) */
   aufgaben?: Aufgabe[];
 }
 
 /**
- * Aufgaben einer Helferkennung (ab 0.11, „feinere Rechte“):
+ * Aufgaben einer Helfer-PIN (ab 0.11, „feinere Rechte“):
  * - ergebnisse: Ergebnisse eintragen (amtlich)
  * - aufruf: Spiele an Tische aufrufen, Aufruf zurücknehmen (Sprecher)
  * - kasse: Check-in und Startgeld (Kasse)
  * - oberschiri: Ergebnisse eintragen, Anfechtungen/Konflikte entscheiden, Ergebnisse zurücksetzen (Oberschiedsrichter)
- * Spielerkennungen mit Helfer-Recht haben immer HELFER_STANDARD.
+ * Spieler-PINs mit Helfer-Recht haben immer HELFER_STANDARD.
  */
-export type Aufgabe = 'ergebnisse' | 'aufruf' | 'kasse' | 'oberschiri';
-export const ALLE_AUFGABEN: readonly Aufgabe[] = ['ergebnisse', 'aufruf', 'kasse', 'oberschiri'];
+export type Aufgabe = 'ergebnisse' | 'tischaufruf' | 'startgeld' | 'checkin' | 'pause' | 'oberschiri' | 'aufruf' | 'kasse';
+export const HELFER_AUFGABEN = ['startgeld', 'checkin', 'tischaufruf', 'ergebnisse', 'pause'] as const;
+export const ALLE_AUFGABEN: readonly Aufgabe[] = [...HELFER_AUFGABEN, 'oberschiri', 'aufruf', 'kasse'];
 export const HELFER_STANDARD: readonly Aufgabe[] = ['ergebnisse', 'aufruf'];
+
+/** Alte PINs und Ereignisse behalten die bis dahin gemeinsam vergebenen Rechte. */
+export function hatAufgabe(aufgaben: readonly Aufgabe[], aufgabe: Aufgabe): boolean {
+  return aufgaben.includes(aufgabe)
+    || ((aufgabe === 'tischaufruf' || aufgabe === 'pause') && aufgaben.includes('aufruf'))
+    || ((aufgabe === 'startgeld' || aufgabe === 'checkin') && aufgaben.includes('kasse'));
+}
 /** Ereignis-Arten je Aufgabe (Server-Whitelist und Prüfung in der Engine) */
 export const ARTEN_JE_AUFGABE: Record<Aufgabe, readonly string[]> = {
   ergebnisse: ['spiel.ergebnis', 'mannschaft.aufgestellt'],
+  tischaufruf: ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck'],
+  startgeld: ['startgeld.gebucht', 'startgeld.storniert', 'praemie.ausgezahlt'],
+  checkin: ['teilnehmer.eingecheckt', 'konkurrenz.checkin'],
+  pause: ['spieler.pause', 'spieler.pause_ende'],
   aufruf: ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende'],
   kasse: ['startgeld.gebucht', 'startgeld.storniert', 'teilnehmer.eingecheckt', 'konkurrenz.checkin', 'praemie.ausgezahlt'],
   oberschiri: ['spiel.ergebnis', 'spiel.entschieden', 'spiel.zurueckgesetzt', 'mannschaft.aufgestellt'],
@@ -67,16 +79,15 @@ export const NUR_VOLLE_SICHT: readonly string[] = ['startgeld.gebucht', 'startge
 export const ID_MUSTER = /^[a-z0-9]{1,16}$/;
 
 /**
- * Kennungen (ab 0.6): Turnier, Leitung, Helfer und Spieler haben 8-stellige Ziffernkennungen,
- * geschrieben als zwei Viererblöcke („4839 2017“). Turnierkennungen vergibt der Server beim Anlegen,
- * alle anderen Kennungen gelten nur innerhalb ihres Turniers. Weder Leitungs- noch Spielerkennungen
+ * Persönliche PINs für Leitung, Helfer und Spieler: sechs Ziffern, nur innerhalb des Turniers gültig.
+ * Die eigenständige Turnierkennung identifiziert das Turnier und bleibt 8 Zeichen oder Wunschkennung. Weder Leitungs- noch Spieler-PINs
  * stehen in den öffentlich lesbaren Ereignissen.
  */
-export const KENNUNG_MUSTER = /^[0-9]{8}$/;
+export const KENNUNG_MUSTER = /^[0-9]{6}$/;
 /**
  * Turnierkennung auf dem Server (ab 0.17): Zufall aus 8 Zeichen ohne Verwechsler (TURNIER_KENNUNG_ZEICHEN, Anzeige
  * „K7QM 3XRP“) oder Wunschkennung 4–12 Zeichen A–Z, 0–9, Bindestrich (nicht am Rand). Ohne Groß/klein: Server und
- * App wandeln in Großbuchstaben. Ältere Kennungen aus 8 Ziffern passen ebenfalls.
+ * App wandeln in Großbuchstaben. Ältere Turnierkennungen aus 8 Ziffern passen ebenfalls.
  */
 export const TURNIER_KENNUNG_MUSTER = /^[A-Z0-9][A-Z0-9-]{2,10}[A-Z0-9]$/;
 export const TURNIER_KENNUNG_ZEICHEN = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -98,7 +109,7 @@ export interface NeuesEreignis {
   daten: Record<string, unknown>;
   /** Zeitpunkt auf dem Gerät (ISO 8601). */
   zeit: string;
-  /** Kennung des Geräts. */
+  /** PIN des Geräts. */
   geraet: string;
 }
 
@@ -276,8 +287,10 @@ export interface TurnierInfo {
   rechte?: 'leitung' | 'helfer' | 'spieler' | null;
   /** Stabiler Bezug für ausstehende Aktionen, nur für die eigene bestätigte Anmeldung. */
   identitaet?: string;
-  /** Ab 0.11, mit Anmeldung als Helfer: Aufgaben dieser Kennung */
+  /** Ab 0.11, mit Anmeldung als Helfer: Aufgaben dieser PIN */
   aufgaben?: Aufgabe[];
+  /** Namen aktiver Helfer; nur für Turnierleitung bzw. Helfer mit Tischaufrufrecht */
+  schiriHelfer?: string[];
   /** Online-Server (ab 0.5): Name der Zentrale, auf der das Turnier gerade läuft – dann online nur lesbar */
   zentrale?: string | null;
   zentraleId?: string | null;
@@ -325,9 +338,9 @@ export interface InfoAntwort {
   mail?: boolean;
   /** Spieler-/Helfer-Codes, Spielerpool und Übersicht in der Sicherungsmail (ab Server 0.4) */
   codes?: boolean;
-  /** 8-stellige Kennungen, Leitungskennungen je Person, Konto-Einstellungen (ab Server 0.6) */
+  /** sechsstellige PINs, Leitungs-PINs je Person, Konto-Einstellungen (ab Server 0.6) */
   kennungen?: boolean;
-  /** Aufgaben für Helferkennungen, abgelehnte Einzel-Einträge (ab Server 0.11) */
+  /** Aufgaben für Helfer-PINs, abgelehnte Einzel-Einträge (ab Server 0.11) */
   aufgaben?: boolean;
   /** Online-Anmeldung mit Warteliste (ab Server 0.11; nur online mit Mailversand) */
   anmeldung?: boolean;
@@ -335,7 +348,7 @@ export interface InfoAntwort {
   sparten?: boolean;
   /** Aktuelle Fassung der Nutzungsbedingungen (ab 0.17) */
   bedingungen?: string;
-  /** Posteingang je Kennung, Rundmail, Ergebnis-Mail, Verteiler (ab 0.18; die Zentrale nur Posteingang) */
+  /** Posteingang je PIN, Rundmail, Ergebnis-Mail, Verteiler (ab 0.18; die Zentrale nur Posteingang) */
   nachrichten?: boolean;
   /** Nur bei der Android-Zentrale (ab 0.5) */
   zentrale?: {
@@ -438,7 +451,7 @@ export interface PasswortAendernAnfrage {
 export interface TurniereAntwort {
   turniere: TurnierInfo[];
 }
-/** POST turnier.anlegen (Turnierleitungs-Konto/Admin). Der Server legt eine Leitungskennung für die anlegende Person an. */
+/** POST turnier.anlegen (Turnierleitungs-Konto/Admin). Der Server legt eine Leitungs-PIN für die anlegende Person an. */
 export interface TurnierAnlegenAnfrage {
   name: string;
   datum: string | null;
@@ -453,17 +466,17 @@ export interface TurnierAnlegenAntwort {
   turnier: TurnierInfo;
   /** Leitungs-Token für dieses Turnier, damit das Konto sofort leiten kann. */
   token: string;
-  /** Leitungskennung der anlegenden Person (ab 0.6) */
+  /** Leitungs-PIN der anlegenden Person (ab 0.6) */
   leitung: CodeEintrag;
 }
 /** GET turnier&id=… – öffentlich; mit Token zusätzlich `turnier.rechte` */
 export interface TurnierAntwort {
   turnier: TurnierInfo;
 }
-/** POST turnier.zugang – mit einer Kennung (Leitung, Helfer oder Spieler) anmelden */
+/** POST turnier.zugang – mit einer PIN (Leitung, Helfer oder Spieler) anmelden */
 export interface TurnierZugangAnfrage {
   turnier: string;
-  /** Kennung, 8 Ziffern */
+  /** Persönliche PIN, sechs Ziffern */
   code: string;
 }
 
@@ -482,15 +495,25 @@ export interface StationOeffnenAntwort extends StationStatus {
   /** Nur station.*-Routen; niemals in den normalen Sitzungsspeicher übernehmen. */
   token: string;
 }
-/** POST station.beenden, mit Stationstoken und gültiger Leitungs-/Helferkennung. */
+/** POST station.beenden, mit Stationstoken und gültiger Leitungs-/Helfer-PIN. */
 export type StationBeendenAnfrage = TurnierZugangAnfrage;
 type StationsErgebnis =
   | { saetze: [number, number][] }
   | { aufgabe: 'a' | 'b'; saetze: [number, number][]; laufend: [number, number] }
   | { stand: [number, number]; aufgabe?: 'a' | 'b' };
-export type StationMeldung = { id: string; seq: number; codeA: string; codeB: string } & (
-  { minuten: number } | { konkurrenz: string; spiel: string; a: string; b: string } & ({ ergebnis: StationsErgebnis } | { satz: [number, number]; nummer: number })
+type StationsKennungen = { codeA: string; codeB: string };
+type StationsSpiel = { konkurrenz: string; spiel: string; a: string; b: string };
+export type StationMeldung = { id: string; seq: number } & (
+  ({ minuten: number } & StationsKennungen)
+  | (StationsSpiel & { codeA: string; codeB?: string; spielerA?: string; spielerB?: string; ergebnis: StationsErgebnis })
+  | (StationsSpiel & { satz: [number, number]; nummer: number })
 );
+export interface StationPruefenAntwort {
+  rolle: 'leitung' | 'helfer' | 'spieler';
+  spieler?: string;
+  helfer?: boolean;
+  darfErgebnis: boolean;
+}
 export interface StationMeldungAntwort { id: string; seq: number; spieler: string }
 
 /**
@@ -563,19 +586,19 @@ export interface TurnierZugangAntwort {
   token: string;
   rolle: Rolle;
   identitaet?: string;
-  /** Name, unter dem Einträge erscheinen (steht an der Kennung) */
+  /** Name, unter dem Einträge erscheinen (steht an der PIN) */
   name?: string;
-  /** Bei Spielerkennungen: ID des Spielers im Turnier */
+  /** Bei Spieler-PINs: ID des Spielers im Turnier */
   spieler?: string;
-  /** Spielerkennung mit Helfer-Recht */
+  /** Spieler-PIN mit Helfer-Recht */
   helfer?: boolean;
-  /** Helferkennung: Aufgaben (ab 0.11) */
+  /** Helfer-PIN: Aufgaben (ab 0.11) */
   aufgaben?: Aufgabe[];
 }
 
-/* ---------- Kennungen für Leitung, Helfer und Spieler (ab Server 0.4, 8-stellig ab 0.6) ----------
- * Kennungen liegen nur auf dem Server, nie in den öffentlich lesbaren Ereignissen.
- * Mit einer Kennung meldet man sich über POST turnier.zugang an.
+/* ---------- PINs für Leitung, Helfer und Spieler (ab Server 0.4, sechsstellig ab 2026-12) ----------
+ * PINs liegen nur auf dem Server, nie in den öffentlich lesbaren Ereignissen.
+ * Mit einer PIN meldet man sich über POST turnier.zugang an.
  */
 export type CodeRolle = 'leitung' | 'helfer' | 'spieler';
 export interface CodeEintrag {
@@ -583,24 +606,24 @@ export interface CodeEintrag {
   /** Spieler-ID im Turnier bzw. vom Gerät vergebene Helfer-/Leitungs-ID */
   bezug: string;
   name: string;
-  /** 8 Ziffern */
+  /** Persönliche PIN, sechs Ziffern */
   code: string;
   gesperrt: boolean;
-  /** Nur bei Spielerkennungen: darf zusätzlich alle Ergebnisse eintragen */
+  /** Nur bei Spieler-PINs: darf zusätzlich alle Ergebnisse eintragen */
   helfer?: boolean;
-  /** Nur bei Helferkennungen (ab 0.11): Aufgaben; Standard HELFER_STANDARD */
+  /** Nur bei Helfer-PINs (ab 0.11): Aufgaben; Standard HELFER_STANDARD */
   aufgaben?: Aufgabe[];
 }
 /** GET codes&turnier=… – nur Leitung */
 export interface CodesAntwort {
   codes: CodeEintrag[];
 }
-/** POST codes.anlegen – fehlende Kennungen erzeugen, Namen aktualisieren (vorhandene Kennungen bleiben) */
+/** POST codes.anlegen – fehlende PINs erzeugen, Namen aktualisieren (vorhandene PINs bleiben) */
 export interface CodesAnlegenAnfrage {
   turnier: string;
   eintraege: { rolle: CodeRolle; bezug: string; name: string; aufgaben?: Aufgabe[] }[];
 }
-/** POST code.neu – neue Kennung ausgeben; die alte gilt nicht mehr, Anmeldungen damit enden */
+/** POST code.neu – neue PIN ausgeben; die alte gilt nicht mehr, Anmeldungen damit enden */
 export interface CodeNeuAnfrage {
   turnier: string;
   rolle: CodeRolle;
@@ -610,15 +633,15 @@ export interface CodeNeuAnfrage {
 export interface CodeSperrenAnfrage extends CodeNeuAnfrage {
   gesperrt: boolean;
 }
-/** POST code.entfernen – z. B. Helfer streichen. Die letzte nicht gesperrte Leitungskennung lässt sich nicht entfernen. */
+/** POST code.entfernen – z. B. Helfer streichen. Die letzte nicht gesperrte Leitungs-PIN lässt sich nicht entfernen. */
 export type CodeEntfernenAnfrage = CodeNeuAnfrage;
-/** POST code.helfer – Spielerkennung zusätzlich Helfer-Recht geben oder nehmen (ab 0.6) */
+/** POST code.helfer – Spieler-PIN zusätzlich Helfer-Recht geben oder nehmen (ab 0.6) */
 export interface CodeHelferAnfrage {
   turnier: string;
   bezug: string;
   helfer: boolean;
 }
-/** POST code.aufgaben – Aufgaben einer Helferkennung ändern (ab 0.11). Gilt sofort, ohne neue Anmeldung. */
+/** POST code.aufgaben – Aufgaben einer Helfer-PIN ändern (ab 0.11). Gilt sofort, ohne neue Anmeldung. */
 export interface CodeAufgabenAnfrage {
   turnier: string;
   bezug: string;
@@ -626,7 +649,7 @@ export interface CodeAufgabenAnfrage {
 }
 /**
  * POST code.mail (ab 0.23, nur Turnierleitung, nur PHP-Server mit Mailversand und freigegebener Sparte): schickt
- * Link und Kennung einer Person per Mail. Die Adresse wird nur für den Versand benutzt und nicht gespeichert.
+ * Link und PIN einer Person per Mail. Die Adresse wird nur für den Versand benutzt und nicht gespeichert.
  * Antwort { ok: true }. Die Zentrale kennt die Route nicht (Fehler nicht_eingerichtet).
  */
 export interface CodeMailAnfrage {
@@ -643,11 +666,11 @@ export const PAUSE_MAX_SPIELER = 200;
 export const PAUSE_WAHL = [10, 15, 30] as const;
 
 /**
- * Arten, die mit Spieler- bzw. Helfer-Kennung gesendet werden dürfen. Alles andere nur die Leitung.
- * Eine Spielerkennung mit Helferrecht darf beides. Ab 0.11 richtet sich eine Helferkennung nach ihren
+ * Arten, die mit Spieler- bzw. Helfer-PIN gesendet werden dürfen. Alles andere nur die Leitung.
+ * Eine Spieler-PIN mit Helferrecht darf beides. Ab 0.11 richtet sich eine Helfer-PIN nach ihren
  * Aufgaben (ARTEN_JE_AUFGABE); ARTEN_HELFER entspricht HELFER_STANDARD.
  */
-/** Ab 0.19: Diese Helfer-Arten darf eine Spielerkennung mit Helferrecht nicht senden (Pausen nur durch Leitung/Helferkennung) */
+/** Ab 0.19: Diese Helfer-Arten darf eine Spieler-PIN mit Helferrecht nicht senden (Pausen nur durch Leitung/Helfer-PIN) */
 export const ARTEN_NICHT_FUER_SPIELER = ['spieler.pause', 'spieler.pause_ende'] as const;
 /** Ab 0.19: Neue Arten, deren Gerätezeit die Server prüfen (höchstens ZEIT_TOLERANZ_MINUTEN in der Zukunft, ISO in UTC) */
 export const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'tisch.konkurrenz'] as const;
@@ -660,6 +683,12 @@ export const ARTEN_HELFER = [
 
 /* ---------- Einstellungen des Kontos (ab 0.6) ---------- */
 /** GET konto.einstellungen / POST konto.einstellungen – eigenes Konto */
+export interface VereinsVorgabe {
+  verein: string;
+  kurz: string;
+  farbe: string;
+}
+
 export interface KontoEinstellungen {
   /** Begriffe für Leistungsklassen, die die App beim Tippen vorschlägt */
   klassen: string[];
@@ -667,6 +696,7 @@ export interface KontoEinstellungen {
   kasse?: KasseEinstellungen | null;
   /** Ab 0.23: eigene Wertungsskala der Sparte (null = Standard); ändern darf nur die Spartenleitung */
   skala?: SkalaStufe[] | null;
+  vereinsvorgaben?: VereinsVorgabe[];
 }
 
 /**
@@ -761,7 +791,7 @@ export interface SendenAntwort {
   angenommen: { id: string; seq: number }[];
   hoechsteSeq: number;
   /**
-   * Ab 0.11: Einträge, die der Server einzeln ablehnt (ungültig oder für diese Kennung nicht erlaubt).
+   * Ab 0.11: Einträge, die der Server einzeln ablehnt (ungültig oder für diese PIN nicht erlaubt).
    * Alle anderen sind angenommen; die Geräte senden abgelehnte nicht erneut.
    */
   abgelehnt?: { id: string; fehler: FehlerCode; meldung: string }[];
@@ -775,7 +805,7 @@ export interface AbholenAntwort {
   mehr: boolean;
   /**
    * Ab 0.9 (Datenschutz): „voll“ für Leitung, Helfer und Spieler mit Helfer-Recht; „spieler“ für
-   * Spielerkennungen (ohne Jahrgang, Geschlecht, Pool-Bezug); sonst „zuschauer“ (zusätzlich ohne Namen
+   * Spieler-PINs (ohne Jahrgang, Geschlecht, Pool-Bezug); sonst „zuschauer“ (zusätzlich ohne Namen
    * von Eintragenden und frei eingetippte Schiedsrichter) bzw. „kurz“ (zusätzlich Nachname als „M.“).
    * Ändert sich die Sicht, holt das Gerät alles neu ab.
    */
@@ -787,9 +817,9 @@ export interface AbholenAntwort {
    */
   filter?: string;
   /**
-   * Ab 0.24 (nur Sichten zuschauer/kurz): Zeitfenster für Zuschauer ohne Kennung. „vor“ (keine Konkurrenz gestartet)
+   * Ab 0.24 (nur Sichten zuschauer/kurz): Zeitfenster für Zuschauer ohne PIN. „vor“ (keine Konkurrenz gestartet)
    * und „nach“ (mehr als 7 Tage nach dem Ende) liefern nur turnier.angelegt/umbenannt/daten/abgeschlossen/wiedereroeffnet;
-   * die Filter-Kennung enthält dann „fenster:…“, damit Geräte beim Wechsel alles neu abholen.
+   * die Filter-PIN enthält dann „fenster:…“, damit Geräte beim Wechsel alles neu abholen.
    */
   fenster?: 'vor' | 'offen' | 'nach';
   /**
@@ -876,9 +906,11 @@ export const ART = {
    * Rechte wie spiel.gestartet. Das Spiel steht danach unter „Ergebnis fehlt“ und wird nicht wieder aufgerufen.
    */
   spielZettelZurueck: 'spiel.zettel_zurueck',
+  spielFortgesetzt: 'spiel.fortgesetzt',
   /**
-   * Ab 0.19: Spieler in Pause schicken (Daten: { spieler: [IDs, ≤ 200], bis: ISO-Zeit, höchstens 120 Minuten nach
-   * dem Eintrag }). Bis dahin ruft niemand ihre Spiele auf (Engine). Rechte wie spiel.gestartet, nicht für sich selbst.
+   * Spieler in Pause schicken (Daten: { spieler: [IDs, ≤ 200], bis: ISO-Zeit, höchstens 120 Minuten nach
+   * dem Eintrag }). Leitung/Helfer benötigen Pausenrecht. Mannschaftsführungen dürfen nur Spieler ihrer eigenen
+   * gemeldeten Mannschaften verwalten. Bis dahin ruft niemand ihre Spiele auf (Engine).
    */
   spielerPause: 'spieler.pause',
   /** Ab 0.19: Pause vorzeitig beenden (Daten: { spieler: [IDs] }) */
@@ -943,6 +975,8 @@ export const ART = {
  */
 export type AnmeldeStatus = 'platz' | 'warteliste' | 'abgemeldet';
 export interface AnmeldungKonkurrenz {
+  /** Fehlt bei bisher freigegebenen Konkurrenzen. */
+  freigegeben?: boolean;
   /** Konkurrenz-ID im Turnier */
   id: string;
   name: string;
@@ -1000,6 +1034,8 @@ export interface AnmeldungInfo {
   /** Ab 0.18: Einzelanmeldung möglich (nicht bei Jugendturnieren) bzw. Gruppenanmeldung angeboten */
   einzel?: boolean;
   gruppe?: boolean;
+  /** Ohne Mailversand wird die Anmeldung direkt im Browser bestätigt. */
+  mail?: boolean;
   /** Je Konkurrenz: vergebene Plätze und Länge der Warteliste (ohne Namen) */
   belegung: Record<string, { plaetze: number; warteliste: number }>;
   /** Ab 0.23: Wertungsskala der Sparte für die Einstufung (null = Standard) */
@@ -1011,7 +1047,8 @@ export interface AnmeldungSendenAnfrage {
   vorname: string;
   nachname: string;
   verein: string;
-  email: string;
+  email?: string;
+  emailEinwilligung?: boolean;
   ttr?: number | null;
   /** TTR aus der Einstufung (kein Q-TTR) – ab 0.15 */
   ttrGeschaetzt?: boolean;
@@ -1033,6 +1070,9 @@ export interface AnmeldungSendenAnfrage {
 }
 /** Sicht der angemeldeten Person auf ihre Anmeldung (nach Bestätigung bzw. über den Link aus der Mail) */
 export interface AnmeldungStand {
+  hatMail?: boolean;
+  emailEinwilligung?: boolean;
+  emailLoeschbar?: boolean;
   turnier: { id: string; name: string; datum: string | null };
   vorname: string;
   nachname: string;
@@ -1061,7 +1101,7 @@ export interface GruppenStand {
 }
 /**
  * Ab 0.24: POST anmeldung.gruppe_aendern { turnier, schluessel, personen, meldungen } → AnmeldungStand. Personen mit
- * bekannter pid bleiben dieselben (neue bekommen eine neue Kennung), Meldungen mit gleicher Nummer und Konkurrenz behalten
+ * bekannter pid bleiben dieselben (neue bekommen eine neue PIN), Meldungen mit gleicher Nummer und Konkurrenz behalten
  * ihren Platz; Weggefallene gelten als abgemeldet. Laufende Konkurrenzen ändert nur die Turnierleitung.
  */
 export interface GruppenAenderungAnfrage {
@@ -1080,7 +1120,7 @@ export interface GruppenAnmeldungAnfrage {
   vorname: string;
   nachname: string;
   verein: string;
-  email: string;
+  email?: string;
   volljaehrig: boolean;
   erziehungsberechtigte: boolean;
   datenschutz: boolean;
@@ -1228,7 +1268,7 @@ export interface OnlineTurnier extends TurnierInfo {
 }
 
 /* ---------- Nachrichten (ab 0.18) ----------
- * Posteingang je Kennung im Turnier (Spieler, Helfer, Leitung) – keine Spielerkonten. Die Turnierleitung schickt
+ * Posteingang je PIN im Turnier (Spieler, Helfer, Leitung) – keine Spielerkonten. Die Turnierleitung schickt
  * Rundmails an Gruppen (die App bestimmt die Spieler-IDs, der Server kennt keine Turnierlogik); Online-Angemeldete
  * bekommen sie zusätzlich per Mail (gedrosselte Warteschlange). Nach „Turnier abschließen“ gehen die Ergebnisse
  * mit der eigenen Platzierung raus. Die Zentrale stellt nur in den Posteingang zu.

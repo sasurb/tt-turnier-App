@@ -107,20 +107,10 @@ test('Leitstand: Namen nach Namensform, Wartezeit bei der länger wartenden Seit
   await erstes.getByTestId('ls-auf-tisch').selectOption({ label: 'Tisch 1' });
   await ls.getByTestId('ls-start-1').click();
   await ls.getByTestId('ls-ende-1').click();
-  // In jedem noch offenen Spiel steht die Zeit höchstens bei einer Seite: bei der, die noch nicht gespielt hat
-  const offen = ls.getByTestId('ls-spiel');
-  const n = await offen.count();
-  let mitZeit = 0;
-  for (let i = 0; i < n; i++) {
-    const w = offen.nth(i).getByTestId('ls-wartezeit');
-    const c = await w.count();
-    expect(c).toBeLessThanOrEqual(1);
-    if (c) {
-      mitZeit++;
-      await expect(w).toHaveText('noch kein Spiel');
-    }
-  }
-  expect(mitZeit).toBeGreaterThan(0);
+  // Bei vier wartenden Seiten wird das längste Viertel auf genau einer Spielkarte gezeigt.
+  const angezeigt = ls.getByTestId('ls-wartezeit');
+  await expect(angezeigt).toHaveCount(1);
+  await expect(angezeigt).toHaveText('noch kein Spiel');
 
   // Mindestpause im Pausenbereich einstellen → gilt auch unter „Tische“
   const mp = liste.getByTestId('ls-mindestpause-wahl');

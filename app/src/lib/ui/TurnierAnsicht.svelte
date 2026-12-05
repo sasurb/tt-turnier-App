@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setzeAktiveSparte } from '../sparte.svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
-  import { ALLE_AUFGABEN, ART, HELFER_STANDARD, type Aufgabe, type Rolle, type TurnierEinstellungen as Einstellungen } from '@shared/protokoll';
+  import { ALLE_AUFGABEN, ART, hatAufgabe, HELFER_STANDARD, type Aufgabe, type Rolle, type AnmeldungEinstellungen, type TurnierEinstellungen as Einstellungen } from '@shared/protokoll';
   import { T } from '../texte';
   import { ersetze, linkZu } from '../router.svelte';
   import { api, serverPruefen, speicher } from '../dienste';
@@ -40,6 +40,9 @@
   import KonkurrenzenTab from './turnier/KonkurrenzenTab.svelte';
   import Zugaenge from './turnier/Zugaenge.svelte';
   import Mitmachen from './turnier/Mitmachen.svelte';
+  import OeffentlicheAnmeldung from './turnier/OeffentlicheAnmeldung.svelte';
+  import Eingabestationen from './turnier/Eingabestationen.svelte';
+  import { anmeldeKonkurrenzen } from '../engine/anmeldung';
   import ErgebnisDialog from './turnier/ErgebnisDialog.svelte';
   import BegegnungDialog from './turnier/BegegnungDialog.svelte';
   import QrCode from './turnier/QrCode.svelte';
@@ -74,7 +77,7 @@
   app.hinweis = null;
 
   let zugangFehler = $state('');
-  let kopiert = $state<'' | 'link' | 'code'>('');
+  let kopiert = $state<'' | 'link' | 'anmeldung' | 'code'>('');
   let qrOffen = $state(false);
   let jetzt = $state(Date.now());
   let offen = $state<{ k: string; s: string } | null>(null);
@@ -107,6 +110,7 @@
         if (zustand) zustand = mitKopf(berechnen(ereignisse));
       }
       sperre = a.turnier.zentrale || a.turnier.abgegeben ? { zentrale: a.turnier.zentrale ?? null, abgegeben: !!a.turnier.abgegeben } : null;
+      schiriHelfer = a.turnier.schiriHelfer ?? [];
       // Pool, Klassen und Kasse-Vorgaben gehören der Sparte des Turniers (ab 0.17)
       setzeAktiveSparte(a.turnier.sparte);
       if (kennung) {
@@ -135,6 +139,7 @@
           if (zerstoert || wechsel || s !== app.sitzung) return;
           bestaetigteKontoRechte = k.turnier.rechte ?? null;
           kontoIdentitaet = k.turnier.identitaet ?? null;
+          schiriHelfer = k.turnier.schiriHelfer ?? schiriHelfer;
         } else {
           bestaetigteKontoRechte = null;
           kontoIdentitaet = null;
@@ -183,7 +188,7 @@
   const aufgaben = $derived<readonly Aufgabe[]>(
     leitung ? ALLE_AUFGABEN : rolle === 'helfer' ? (eintrag?.aufgaben ?? HELFER_STANDARD) : rolle === 'spieler' && eintrag?.helfer ? HELFER_STANDARD : [],
   );
-  const darfAufgabe = (a: Aufgabe) => aufgaben.includes(a);
+  const darfAufgabe = (a: Aufgabe) => hatAufgabe(aufgaben, a);
   /** Fremde Ergebnisse eintragen (amtlich) */
   const helferRecht = $derived(!leitung && (darfAufgabe('ergebnisse') || darfAufgabe('oberschiri')));
   /** Posteingang je Kennung und Rundmail (ab Server 0.18) */
@@ -191,6 +196,43 @@
   let postfachHinweis = $state<string | null>(null);
   let postfach: { neuLaden: () => Promise<void> } | undefined = $state();
   const anmeldungMoeglich = $derived(!lokal && app.server.art === 'bereit' && !!app.server.info.anmeldung && !app.server.info.zentrale);
+  let onlineFreigaben = $state<AnmeldungEinstellungen | null>(null);
+  let freigabeLaden = $state(false);
+  let freigabeFehler = $state('');
+  let freigabeSpeichern = $state(false);
+  $effect(() => {
+    const token = schreibToken;
+    if (!token || !leitung || !anmeldungMoeglich || (aktiv !== 'konkurrenzen' && aktiv !== 'zugaenge')) return;
+    let aktuell = true;
+    freigabeLaden = true;
+    freigabeFehler = '';
+    api.anmeldungen(token, id).then(a => {
+      if (aktuell) onlineFreigaben = a.einstellungen;
+    }).catch(x => {
+      if (aktuell) freigabeFehler = fehlerText(x, T.app.fehlerAllgemein);
+    }).finally(() => {
+      if (aktuell) freigabeLaden = false;
+    });
+    return () => { aktuell = false; };
+  });
+
+  async function konkurrenzFreigeben(kid: string, offen: boolean) {
+    if (!zustand || !schreibToken || freigabeSpeichern) return false;
+    const [konkurrenz] = anmeldeKonkurrenzen(zustand, [kid]);
+    if (!konkurrenz) return false;
+    freigabeSpeichern = true;
+    freigabeFehler = '';
+    try {
+      onlineFreigaben = (await api.anmeldungFreigabe(schreibToken, id, konkurrenz, offen)).einstellungen;
+      return true;
+    } catch (x) {
+      freigabeFehler = fehlerText(x, T.app.fehlerAllgemein);
+      return false;
+    } finally {
+      freigabeSpeichern = false;
+    }
+  }
+
   /** Token, mit dem dieses Gerät sendet: Kennung vor Konto */
   const schreibToken = $derived(eintrag?.token ?? kontoToken);
   function identitaetFuer(token: string): string | null {
@@ -201,21 +243,25 @@
   const darfSchreiben = $derived(lokal || !!schreibToken);
   const name = $derived(zustand?.name || eintrag?.name || '');
   const link = $derived(`${appBasis()}#/t/${id}`);
+  const anmeldelink = $derived(`${appBasis()}#/meldung/${id}`);
   const teilenNativ = typeof navigator !== 'undefined' && (!!navigator.share || !!nativ());
   const verdeckt = $derived(!!zustand && etwasVerdeckt(zustand));
   /** Ab 0.25: ohne „Startgeld kassieren“ heißt der Bereich nur „Check-in“ */
-  const reiterText = (r: keyof typeof T.reiter): string => (r === 'kasse' && zustand && !startgeldKassiert(zustand) ? T.reiter.checkin : T.reiter[r]);
+  const reiterText = (r: keyof typeof T.reiter): string => (r === 'kasse' && zustand && (!darfAufgabe('startgeld') || !startgeldKassiert(zustand)) ? T.reiter.checkin : T.reiter[r]);
   /** Online: Turnier liegt auf einer Zentrale. Zentrale: Turnier wurde zurückgegeben. */
   let sperre = $state<{ zentrale: string | null; abgegeben: boolean } | null>(null);
+  let schiriHelfer = $state<string[]>([]);
   const erinnerung = $derived(
     lokal && zustand !== null && eintrag !== null && erinnerungFaellig(lokaleSicherung(id), zustand.anzahlEreignisse, ereignisse[0]?.zeit ?? eintrag.zuletzt, jetzt),
   );
 
-  type Reiter = 'meine' | 'spiele' | 'leitstand' | 'tische' | 'tabellen' | 'teilnehmer' | 'kasse' | 'konkurrenzen' | 'zugaenge' | 'drucken' | 'pool' | 'einstellungen';
+  type Reiter = 'meine' | 'spiele' | 'leitstand' | 'tische' | 'tabellen' | 'teilnehmer' | 'kasse' | 'konkurrenzen' | 'zugaenge' | 'stationen' | 'drucken' | 'pool' | 'einstellungen';
+  const spielfeldStation = $derived(!lokal && (leitung || (rolle === 'helfer' && (darfAufgabe('ergebnisse') || darfAufgabe('oberschiri')))));
+  const pausenStation = $derived(!lokal && leitung);
   /** „Tische“ erscheint, sobald eine Konkurrenz läuft */
   const mitTischen = $derived(!!zustand && Object.values(zustand.konkurrenzen).some((k) => k.gestartet.gruppen || k.gestartet.ko));
   /** Leitstand (ab 0.19) für Leitung und Helfer mit „Spielaufruf“, sobald eine Konkurrenz läuft */
-  const mitLeitstand = $derived(mitTischen && (leitung || darfAufgabe('aufruf')));
+  const mitLeitstand = $derived((mitTischen && (leitung || darfAufgabe('tischaufruf'))) || (rolle === 'helfer' && darfAufgabe('pause')));
   const reiterListe = $derived<Reiter[]>(
     leitung
       ? [
@@ -224,10 +270,11 @@
           ...(mitTischen ? ['tabellen' as const] : []),
           'spiele',
           ...(mitTischen ? ['tische' as const] : []),
+          ...(spielfeldStation || pausenStation ? ['stationen' as const] : []),
           'teilnehmer',
           'kasse',
           'konkurrenzen',
-          ...(lokal ? [] : ['zugaenge' as const]),
+          'zugaenge',
           'drucken',
           'pool',
           'einstellungen',
@@ -235,14 +282,14 @@
       : rolle === 'spieler'
         ? ['meine', ...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(eintrag?.helfer ? ['drucken' as const] : [])]
         : rolle === 'helfer'
-          ? [...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(darfAufgabe('kasse') ? ['kasse' as const] : []), 'drucken']
+          ? [...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(spielfeldStation ? ['stationen' as const] : []), ...((darfAufgabe('startgeld') || darfAufgabe('checkin')) ? ['kasse' as const] : []), 'drucken']
           : ['tabellen', 'spiele', ...(mitTischen ? ['tische' as const] : [])],
   );
   /** Reiterleiste am Handy: aktiven Reiter in die Mitte rollen (Schatten an den Rändern zeigen „hier geht es weiter“) */
   let mehrOffen = $state(false);
   const hauptReiter = new Set(['meine', 'leitstand', 'spiele', 'tische', 'tabellen']);
   function navGruppe(r: Reiter): string {
-    return hauptReiter.has(r) ? 'Turnierbetrieb' : ['teilnehmer', 'kasse', 'konkurrenzen'].includes(r) ? 'Organisation' : 'Verwaltung';
+    return hauptReiter.has(r) || r === 'stationen' ? 'Turnierbetrieb' : ['teilnehmer', 'kasse', 'konkurrenzen'].includes(r) ? 'Organisation' : 'Verwaltung';
   }
   let reiterNav = $state<HTMLElement | null>(null);
   $effect(() => {
@@ -278,10 +325,10 @@
       : rolle === 'spieler'
         ? 'meine'
         : rolle === 'helfer'
-          ? aufgaben.length === 1 && aufgaben[0] === 'kasse'
+          ? aufgaben.length > 0 && aufgaben.every(a => a === 'startgeld' || a === 'checkin' || a === 'kasse')
             ? 'kasse'
-            : aufgaben.length === 1 && aufgaben[0] === 'aufruf' && mitTischen
-              ? breit
+            : aufgaben.length === 1 && (darfAufgabe('tischaufruf') || darfAufgabe('pause')) && mitLeitstand
+              ? breit || !darfAufgabe('tischaufruf')
                 ? 'leitstand'
                 : 'tische'
               : 'spiele'
@@ -555,7 +602,7 @@
   $effect(() => {
     const z = zustand;
     void automatikTakt;
-    if (!z || laedt || wechsel || !mitTischen || !(leitung || darfAufgabe('aufruf')) || sperre?.zentrale || sperre?.abgegeben || !geraetVon(id).automatisch) return;
+    if (!z || laedt || wechsel || !mitTischen || !(leitung || darfAufgabe('tischaufruf')) || sperre?.zentrale || sperre?.abgegeben || !geraetVon(id).automatisch) return;
     const meinSpieler = ich;
     untrack(() => automatik(id).schritt(z, meinSpieler, eintragen));
   });
@@ -752,7 +799,7 @@
     void eintragen(ART.turnierDaten, { veroeffentlichung: { tabellen: true, ko: true }, alleKonkurrenzen: true }).then(() => (hinweis = T.einstellungen.veroeffentlicht));
   }
 
-  async function kopieren(was: 'link' | 'code', text: string) {
+  async function kopieren(was: 'link' | 'anmeldung' | 'code', text: string) {
     try {
       await navigator.clipboard.writeText(text);
       kopiert = was;
@@ -762,14 +809,14 @@
     }
   }
 
-  async function linkTeilen() {
+  async function linkTeilen(url: string) {
     const n = nativ();
     if (n) {
-      n.textTeilen(name, `${T.app.titel}: ${name}\n${link}`);
+      n.textTeilen(name, `${T.app.titel}: ${name}\n${url}`);
       return;
     }
     try {
-      await navigator.share({ title: name, text: `${T.app.titel}: ${name}`, url: link });
+      await navigator.share({ title: name, text: `${T.app.titel}: ${name}`, url });
     } catch {
       /* abgebrochen */
     }
@@ -845,6 +892,20 @@
   }
 </script>
 
+{#snippet freigabe(kid: string)}
+  {@const eintrag = onlineFreigaben?.konkurrenzen.find(k => k.id === kid)}
+  {@const frei = !!eintrag && eintrag.freigegeben !== false}
+  <label class="freigabe">
+    <input type="checkbox" checked={frei} disabled={freigabeLaden || freigabeSpeichern || !onlineFreigaben}
+      onchange={async (e) => {
+        const feld = e.currentTarget;
+        if (!(await konkurrenzFreigeben(kid, feld.checked))) feld.checked = frei;
+      }}
+      data-testid="freigabe-{kid}" />
+    <span>Online-Anmeldung für {zustand?.konkurrenzen[kid]?.einst.name}</span>
+  </label>
+{/snippet}
+
 {#if laedt}
   <p class="leise">{T.app.laden}</p>
 {:else if fehler}
@@ -868,8 +929,10 @@
       <a class="knopf ok breit" href={linkZu(`live/${id}`)} data-testid="zuschauer-live">{T.zuschauer.liveOeffnen}</a>
     {/if}
   </section>
+  {#if anmeldungMoeglich}<OeffentlicheAnmeldung {id} />{/if}
   <details class="karte mitmachen" open={!!zugangFehler}>
     <summary>{T.zugang.titel}</summary>
+    <p class="leise kennungsrollen">Spieler nutzen ihre persönliche PIN. Helfer übernehmen je nach Freigabe Check-in, Kasse, Spielaufruf, Ergebnisse oder Pausen. Die Turnierleitung verwaltet das Turnier.</p>
     <Mitmachen anmelden={mitCodeAnmelden} fehler={zugangFehler} />
   </details>
 {:else}
@@ -992,16 +1055,7 @@
 
 
   {#if zustand}
-    {#if !lokal && (leitung || rolle === 'helfer') && (aktiv === 'leitstand' || aktiv === 'tische' || aktiv === 'spiele')}
-      <section class="karte" data-testid="station-zugaenge">
-        <h3>Geschützte Eingabestationen</h3>
-        <div class="reihe">
-          {#if leitung || darfAufgabe('ergebnisse') || darfAufgabe('oberschiri')}<a class="knopf zweit" href={linkZu(`station/${id}/spielfeld`)}>Spielfeld – Satzpunkte</a>{/if}
-          {#if leitung}<a class="knopf zweit" href={linkZu(`station/${id}/pausenraum`)}>Pausenraum</a>{/if}
-        </div>
-        <p class="leise">Nur auf einem dafür vorgesehenen Gerät öffnen. Nach Freigabe werden die gewöhnlichen Anmeldungen dieses Browsers entfernt.</p>
-      </section>
-    {/if}
+
     {#if aktiv === 'meine'}
       {#if aufrufIch?.spielt}
         <div class="meldung aufruf" role="status" data-testid="mein-aufruf">{T.spiele.duSpielst(aufrufIch.spielt.tisch!, gegnerVon(aufrufIch.spielt))}</div>
@@ -1012,9 +1066,9 @@
       <MitteilungKarte z={zustand} turnierId={id} {ich} bind:einstellung={mitteilung} />
       <SpieleListe z={zustand} leitung={false} {ich} nurMeine mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
     {:else if aktiv === 'leitstand'}
-      <Leitstand z={zustand} turnierId={id} {leitung} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
+      <Leitstand z={zustand} turnierId={id} {leitung} {schiriHelfer} darfAufrufen={leitung || darfAufgabe('tischaufruf')} darfPause={leitung || darfAufgabe('pause')} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
     {:else if aktiv === 'tische'}
-      <Tische z={zustand} turnierId={id} {leitung} {ich} darfAufrufen={leitung || darfAufgabe('aufruf')} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
+      <Tische z={zustand} turnierId={id} {leitung} {schiriHelfer} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} darfAufrufen={leitung || darfAufgabe('tischaufruf')} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
     {:else if aktiv === 'spiele'}
       {#if !leitung && rolle !== 'spieler' && zustand.spielerReihe.length}
         <MitteilungKarte z={zustand} turnierId={id} ich={null} bind:einstellung={mitteilung} zugeklappt />
@@ -1042,7 +1096,7 @@
           {/each}
         </section>
       {/if}
-      <SpieleListe z={zustand} leitung={leitung || helferRecht} auslosungLink={leitung ? `t/${id}/konkurrenzen` : null} stufeEintragen={leitung ? eintragen : undefined} tischLink={mitTischen && (leitung || darfAufgabe('aufruf')) ? `t/${id}/tische` : null} {ich} mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
+      <SpieleListe z={zustand} leitung={leitung || helferRecht} auslosungLink={leitung ? `t/${id}/konkurrenzen` : null} stufeEintragen={leitung ? eintragen : undefined} tischLink={mitTischen && (leitung || darfAufgabe('tischaufruf')) ? `t/${id}/tische` : null} {ich} mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
     {:else if aktiv === 'tabellen'}
       {#if leitung && verdeckt}
         <div class="meldung info reihe" role="status">
@@ -1084,34 +1138,64 @@
       <p class="leise">{T.pool.textTurnier}</p>
       <PoolVerwaltung imTurnier={poolImTurnier} />
     {:else if aktiv === 'kasse'}
-      <KasseTab z={zustand} turnierId={id} {leitung} {eintragen} />
+      <KasseTab z={zustand} turnierId={id} {leitung} darfCheckin={leitung || darfAufgabe('checkin')} darfZahlung={leitung || darfAufgabe('startgeld')} pinToken={leitung && !lokal ? schreibToken : null} {eintragen} />
     {:else if aktiv === 'konkurrenzen'}
-      <KonkurrenzenTab z={zustand} turnierId={id} {eintragen} ziel={weitere[0] ?? null} />
+      {#if anmeldungMoeglich && freigabeFehler}<p role="alert" class="meldung fehler">{freigabeFehler}</p>{/if}
+      <KonkurrenzenTab z={zustand} turnierId={id} {eintragen} ziel={weitere[0] ?? null} ersatz={weitere[1] === 'ersetzen' ? weitere[2] ?? null : null} onlineFreigabe={anmeldungMoeglich ? freigabe : undefined} />
     {:else if aktiv === 'drucken'}
       <DruckExport z={zustand} {id} {leitung} {lokal} />
+    {:else if aktiv === 'stationen'}
+      <Eingabestationen {id} spielfeld={spielfeldStation} pausenraum={pausenStation} />
     {:else if aktiv === 'zugaenge'}
-      <div class="raster-pc zugaenge-raster">
-      <section class="karte">
-        <h2>{T.turnier.teilen}</h2>
-        <p class="leise">{T.turnier.teilenHinweis}</p>
-        <div class="code-zeile">
-          <span>{T.turnier.kennung}<Hilfe text={T.turnier.kennungHilfe} /></span>
-          <strong class="code-gross" data-testid="turnierkennung">{codeAnzeige(id)}</strong>
-          <button class="zweit klein" onclick={() => kopieren('code', id)}>{kopiert === 'code' ? T.turnier.kopiert : T.turnier.kennungKopieren}</button>
-          <button class="zweit klein" aria-expanded={qrOffen} onclick={() => (qrOffen = !qrOffen)}>{T.turnier.qr}</button>
-        </div>
-        {#if qrOffen}<div class="qr-gross"><QrCode text={link} groesse={220} label="{name}: {codeAnzeige(id)}" /></div>{/if}
-        <p class="leise live-zeile"><a href={linkZu(`live/${id}`)}>{T.live.oeffnen}</a> · <a href={linkZu(`druck/${id}/aushang`)}>{T.druck.arten.aushang}</a></p>
-        <div class="reihe">
-          <input class="wachsen" readonly value={link} aria-label="Link" onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
-          {#if teilenNativ}<button onclick={linkTeilen}>{T.turnier.linkTeilen}</button>{/if}
-          <button class="zweit" onclick={() => kopieren('link', link)}>{kopiert === 'link' ? T.turnier.kopiert : T.turnier.linkKopieren}</button>
-        </div>
-      </section>
-      {#if schreibToken}
-        <Zugaenge z={zustand} {id} token={schreibToken} turnierName={name} />
+      <details class="karte">
+        <summary>Informationen zu Zugängen und Anmeldung</summary>
+        {#if lokal}
+          <p>Dieses Turnier ist lokal auf diesem Gerät gespeichert. Für öffentliche Ansichts- und Anmeldelinks muss es online geführt werden.</p>
+        {:else}
+          <p>{T.turnier.teilenHinweis}</p>
+          <p>{T.codes.text}</p>
+          <p>{app.server.art === 'bereit' && app.server.info.mail && anmeldungMoeglich ? T.codes.mailHinweis : app.server.art === 'bereit' && app.server.info.zentrale ? T.codes.mailZentrale : T.codes.mailAus}</p>
+          {#if !anmeldungMoeglich}<p>Öffentliche Anmeldungen stehen nur auf dem Online-Server zur Verfügung.</p>{/if}
+        {/if}
+      </details>
+      {#if !lokal}
+        <section class="karte">
+          <h2>{T.turnier.teilen}</h2>
+          <div class="code-zeile">
+            <span>{T.turnier.kennung}<Hilfe text={T.turnier.kennungHilfe} /></span>
+            <strong class="code-gross" data-testid="turnierkennung">{codeAnzeige(id)}</strong>
+            <button class="zweit klein" onclick={() => kopieren('code', id)}>{kopiert === 'code' ? T.turnier.kopiert : T.turnier.kennungKopieren}</button>
+            <button class="zweit klein" aria-expanded={qrOffen} onclick={() => (qrOffen = !qrOffen)}>{T.turnier.qr}</button>
+          </div>
+          {#if qrOffen}<div class="qr-gross"><QrCode text={link} groesse={220} label="{name}: {codeAnzeige(id)}" /></div>{/if}
+          <p class="leise live-zeile"><a href={linkZu(`live/${id}`)}>{T.live.oeffnen}</a> · <a href={linkZu(`druck/${id}/aushang`)}>{T.druck.arten.aushang}</a></p>
+          {#snippet teilziel(titel: string, url: string, ziel: 'link' | 'anmeldung')}
+            <div class="teilziel" data-testid="teilen-{ziel}">
+              <h3><a href={url}>{titel}</a></h3>
+              <div class="reihe">
+                <input class="wachsen" readonly value={url} aria-label="{titel} – Link" onfocus={(e) => e.currentTarget.select()} />
+                {#if teilenNativ}<button onclick={() => linkTeilen(url)}>{T.turnier.linkTeilen}</button>{/if}
+                <button class="zweit" onclick={() => kopieren(ziel, url)}>{kopiert === ziel ? T.turnier.kopiert : T.turnier.linkKopieren}</button>
+              </div>
+            </div>
+          {/snippet}
+          {@render teilziel('Turnier ansehen', link, 'link')}
+          {#if anmeldungMoeglich}{@render teilziel('Zum Turnier anmelden', anmeldelink, 'anmeldung')}{/if}
+        </section>
+        {#if schreibToken}
+          {#if anmeldungMoeglich && zustand.konkurrenzReihe.length}
+            <section class="karte" data-testid="anmeldungsfreigaben">
+              <h2>Online-Anmeldung je Konkurrenz</h2>
+              {#if onlineFreigaben && !onlineFreigaben.offen}
+                <p class="leise">Die Online-Anmeldung des Turniers ist geschlossen. <a href={linkZu(`t/${id}/teilnehmer/anmeldungen`)}>Online-Anmeldung einrichten</a></p>
+              {/if}
+              {#if freigabeFehler}<p role="alert" class="meldung fehler">{freigabeFehler}</p>{/if}
+              {#each zustand.konkurrenzReihe as kid (kid)}{@render freigabe(kid)}{/each}
+            </section>
+          {/if}
+          <Zugaenge z={zustand} {id} token={schreibToken} turnierName={name} onAenderung={infoLaden} />
+        {/if}
       {/if}
-      </div>
     {:else if aktiv === 'einstellungen'}
       <TurnierEinstellungen
         {id}
@@ -1305,9 +1389,14 @@
     .schmal .zaehler { position: absolute; top: 0; right: 0; margin: 0; }
     .turnier[data-bereich='meine'] .hauptteil { max-width: 52rem; }
     .turnier[data-bereich='pool'] .hauptteil { max-width: 72rem; }
-    .zugaenge-raster { --spalte: 28rem; }
   }
   .zaehler { margin-left: 6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--k-warn); color: var(--k-warn-text); font-size: 0.85rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .freigabe { display: flex; gap: 8px; align-items: center; min-height: 44px; margin: 0; }
+  .freigabe input { width: 22px; height: 22px; min-height: 0; }
+  .kennungsrollen { margin: 0 0 8px; }
+  .teilziel { margin-top: 16px; }
+  .teilziel .reihe { flex-wrap: wrap; }
+  .teilziel input { min-width: 10rem; }
   .code-zeile {
     display: flex;
     align-items: center;

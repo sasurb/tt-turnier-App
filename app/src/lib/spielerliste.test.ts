@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { vereinsVorgabeLesen, vorgabeErsetzen } from './engine/vereinsvorgabe';
+import { leererZustand } from './engine/zustand';
+import { vereinKuerzel } from './spielerliste';
 import { kurzNameNach, kurzNamenVon, mindestpauseWahl, seitenWartezeit, wartezeitBei } from './spielerliste';
 
 const p = (vorname: string, nachname: string) => ({ vorname, nachname });
@@ -53,5 +56,30 @@ describe('Mindestpause-Auswahl (0.27)', () => {
   it('Standardwerte, abweichender Wert wird einsortiert', () => {
     expect(mindestpauseWahl(5)).toEqual([0, 2, 3, 5, 8, 10, 15]);
     expect(mindestpauseWahl(7)).toEqual([0, 2, 3, 5, 7, 8, 10, 15]);
+  });
+});
+
+describe('Vereinsvorgaben', () => {
+  it('validiert Kürzel und Farben und ersetzt einen Verein unabhängig von Großschreibung', () => {
+    expect(vereinsVorgabeLesen({verein:'TTC Husum',kurz:'abcdef',farbe:'#1d4ed8'})).toBeNull();
+    expect(vereinsVorgabeLesen({verein:'TTC Husum',kurz:'HUS',farbe:'red'})).toBeNull();
+    const v = vereinsVorgabeLesen({verein:' TTC Husum ',kurz:'hus',farbe:'#1d4ed8'})!;
+    expect(v.kurz).toBe('HUS');
+    expect(vorgabeErsetzen([v], {...v,verein:'ttc husum',kurz:'TH'})).toHaveLength(1);
+  });
+  it('benutzt die Turniervorgabe auf allen Geräten und reserviert ihr Kürzel', () => {
+    const z = leererZustand();
+    z.spieler = { a: {id:'a',vorname:'A',nachname:'A',verein:'TTC Husum'}, b:{id:'b',vorname:'B',nachname:'B',verein:'TTC Husum II'} };
+    z.spielerReihe = ['a','b'];
+    z.vereinsvorgaben = [{verein:'ttc husum',kurz:'HUS',farbe:'#be185d'}];
+    const m = vereinKuerzel(z);
+    expect(m.get('TTC Husum')).toEqual({kurz:'HUS',farbe:'#be185d'});
+    expect(m.get('TTC Husum II')?.kurz).not.toBe('HUS');
+    z.vereinsvorgaben.push({ verein: 'TTC Husum II', kurz: 'HUS', farbe: '#0f766e' });
+    z.spieler.c = { id: 'c', vorname: 'C', nachname: 'C', verein: 'TTC HUSUM' };
+    z.spielerReihe.push('c');
+    const kollidiert = vereinKuerzel(z);
+    expect(kollidiert.get('TTC HUSUM')).toEqual(kollidiert.get('TTC Husum'));
+    expect(kollidiert.get('TTC Husum II')).toEqual({ kurz: 'HUS2', farbe: '#0f766e' });
   });
 });

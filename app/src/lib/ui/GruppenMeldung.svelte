@@ -8,7 +8,7 @@
   import { T } from '../texte';
   import { api } from '../dienste';
   import { fehlerText } from '../app.svelte';
-  import { linkZu } from '../router.svelte';
+  import { gehe, linkZu } from '../router.svelte';
   import { euro } from '../engine/modell';
   import Hilfe from './Hilfe.svelte';
   import { vereinsVorschlaege } from '../vereine';
@@ -133,7 +133,7 @@
       : !!leitung.vorname.trim() &&
       !!leitung.nachname.trim() &&
       leitung.verein.trim().length >= 2 &&
-      /.+@.+\..+/.test(leitung.email.trim()) &&
+      (!leitung.email.trim() || /.+@.+\..+/.test(leitung.email.trim())) &&
       personen.length > 0 &&
       personen.every(personOk) &&
       meldungen.length > 0 &&
@@ -172,7 +172,7 @@
       return;
     }
     try {
-      await api.anmeldungSenden({
+      const antwort = await api.anmeldungSenden({
         turnier,
         typ: 'gruppe',
         vorname: leitung.vorname.trim(),
@@ -182,7 +182,7 @@
         volljaehrig,
         erziehungsberechtigte: eltern,
         datenschutz,
-        ...(verteiler ? { verteiler: true } : {}),
+        ...(leitung.email.trim() && verteiler ? { verteiler: true } : {}),
         personen: personen.map((p) => ({
           vorname: p.vorname.trim(),
           nachname: p.nachname.trim(),
@@ -194,6 +194,7 @@
         meldungen,
         website,
       });
+      if (antwort.schluessel) { gehe(`meldung/${turnier}/${antwort.schluessel}`); return; }
       gesendet();
     } catch (x) {
       fehler = fehlerText(x, T.app.fehlerAllgemein);
@@ -214,8 +215,11 @@
   </div>
   <label>{T.meldung.gruppe.verein}<input bind:value={leitung.verein} autocomplete="organization" maxlength="120" list="gruppe-vereine" /></label>
   <datalist id="gruppe-vereine">{#each vereinsVorschlaege() as v (v)}<option value={v}></option>{/each}</datalist>
+  {#if info.mail !== false}
   <div class="label-zeile"><label for="g-email">{T.meldung.email}</label><Hilfe text={T.meldung.emailHilfe} /></div>
-  <input id="g-email" type="email" bind:value={leitung.email} autocomplete="email" maxlength="190" />
+  <input id="g-email" type="email" bind:value={leitung.email} autocomplete="email" maxlength="190" aria-describedby="g-email-hinweis" />
+  <p class="leise" id="g-email-hinweis">Die Angabe ist freiwillig. Ohne E-Mail bestätigst du die Anmeldung direkt im Browser.</p>
+  {:else}<p class="leise">Du bestätigst die Gruppenanmeldung direkt im Browser.</p>{/if}
   {/if}
 
   <h2>{T.meldung.gruppe.personen} <span class="leise">({personen.length})</span><Hilfe text={T.meldung.gruppe.personenHilfe} /></h2>
@@ -309,7 +313,7 @@
   <label class="haken"><input type="checkbox" bind:checked={eltern} data-testid="g-eltern" /> {T.meldung.gruppe.eltern}</label>
   <p class="leise textbaustein">{T.textbaustein.text(info.turnier.veranstalter)}</p>
   <label class="haken"><input type="checkbox" bind:checked={datenschutz} data-testid="g-datenschutz" /> <span>{T.meldung.datenschutz} <a href={linkZu('datenschutz')} target="_blank" rel="noopener">{T.meldung.datenschutzLink}</a></span></label>
-  <label class="haken"><input type="checkbox" bind:checked={verteiler} /> {T.verteiler.ausAnmeldung}</label>
+  {#if leitung.email.trim()}<label class="haken"><input type="checkbox" bind:checked={verteiler} /> {T.verteiler.ausAnmeldung}</label>{/if}
   <div class="fang" aria-hidden="true"><label for="gw">Website</label><input id="gw" bind:value={website} tabindex="-1" autocomplete="off" /></div>
   {/if}
   {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}

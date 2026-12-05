@@ -1,6 +1,7 @@
 <script lang="ts">
   import { gruppeVorlaeufig, vorlaeufigePlatzierungen, wertungVorlaeufig } from '../engine/modell';
   import { onDestroy, onMount } from 'svelte';
+  import { spielNummer } from '../engine/abfragen';
   import { T } from '../texte';
   import { linkZu, ersetze } from '../router.svelte';
   import { api, serverPruefen, speicher } from '../dienste';
@@ -17,8 +18,9 @@
   import { codeAnzeige } from '../code';
   import { appBasis } from '../zentrale.svelte';
   import { seiteDrucken } from '../nativ';
-  import { druckEinstellungen, setzeDruckEinstellungen, type DruckEinstellungen, DRUCK_ARTEN, type DruckArt } from '../druck';
+  import { druckEinstellungen, setzeDruckEinstellungen, type DruckEinstellungen, DRUCK_ARTEN, type DruckArt, URKUNDENVORLAGEN, type UrkundenVorlage } from '../druck';
   import QrCode from './turnier/QrCode.svelte';
+  import UrkundenMotiv from './turnier/UrkundenMotiv.svelte';
   import { aufstellungenKomplett, positionsName, systemVon, teileVon, zwischenstand } from '../engine/mannschaft';
   import Hilfe from './Hilfe.svelte';
   import { euro } from '../engine/modell';
@@ -327,6 +329,12 @@
         </div>
       {:else if aktiv === 'urkunden'}
         <div>
+          <label for="urkunden-vorlage">Urkundenvorlage</label>
+          <select id="urkunden-vorlage" value={e.urkundeVorlage} onchange={(ev) => einstellen({ urkundeVorlage: ev.currentTarget.value as UrkundenVorlage })}>
+            {#each Object.entries(URKUNDENVORLAGEN) as [id, titel] (id)}<option value={id}>{titel}</option>{/each}
+          </select>
+        </div>
+        <div>
           <label for="dp">{T.druck.plaetze}</label>
           <select id="dp" value={e.urkundePlaetze} onchange={(ev) => einstellen({ urkundePlaetze: Number(ev.currentTarget.value) })}>
             {#each [1, 2, 3, 4, 8] as n (n)}<option value={n}>{T.druck.plaetzeBis(n)}</option>{/each}
@@ -510,7 +518,7 @@
               <header>
                 <div>
                   <div class="klein">{z.name}</div>
-                  <div class="fett">{k.einst.name} · {rundeVon(k, s)}</div>
+                  <div class="fett">{k.einst.name} · {rundeVon(k, s)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}</div>
                 </div>
                 <div class="tischfeld">{T.druck.tisch}<strong>{s.tisch ?? ''}</strong></div>
               </header>
@@ -585,7 +593,7 @@
               </table>
               <ol class="spielfolge">
                 {#each k.reihenfolge.map((sid) => k.spiele[sid]!).filter((s) => s.phase === 'gruppen' && s.gruppe === g.nr && s.status !== 'entfallen') as s (s.id)}
-                  <li><span>{T.druck.rundeKurz(s.runde)}</span> {name(z, s.a, k)} – {name(z, s.b, k)} <strong>{s.ergebnis ? spielErgebnisText(z, s, s.ergebnis) : ''}</strong>{s.gestrichen ? ` (${T.druck.gestrichen})` : ''}</li>
+                  <li><span>{T.druck.rundeKurz(s.runde)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}</span> {name(z, s.a, k)} – {name(z, s.b, k)} <strong>{s.ergebnis ? spielErgebnisText(z, s, s.ergebnis) : ''}</strong>{s.gestrichen ? ` (${T.druck.gestrichen})` : ''}</li>
                 {/each}
               </ol>
             </section>
@@ -610,6 +618,7 @@
                       <div class="spiele">
                         {#each sp.spiele as s (s.id)}
                           <div class="box">
+                            {#if s.nummer}<span class="klein">Spiel {spielNummer(s)}</span>{/if}
                             {#each ['a', 'b'] as const as seite (seite)}
                               {@const frei = seite === 'a' ? s.aFrei : s.bFrei}
                               {@const tid = seite === 'a' ? s.a : s.b}
@@ -739,9 +748,10 @@
         <p class="leer">{T.druck.keineUrkunden}</p>
       {/if}
       {#each urkunden as u, i (u.k.id + u.id + u.zusatz + i)}
-        <section class="urkunde">
+        <section class="urkunde" data-vorlage={e.urkundeVorlage}>
           <div class="rahmen">
             {#if e.logo}<img class="logo" src={e.logo} alt="" />{/if}
+            <UrkundenMotiv vorlage={e.urkundeVorlage} />
             <h1>{T.druck.urkunde}</h1>
             <p class="anlass">{z.name}</p>
             <p class="name">{nameLang(z, u.id, u.k)}</p>
@@ -852,18 +862,53 @@
   .kennung { font-family: ui-monospace, monospace; font-size: 18pt; letter-spacing: 0.1em; }
   .schritte { text-align: left; display: inline-block; font-size: 12pt; margin: 6mm auto; }
 
-  .urkunde { break-after: page; height: 270mm; display: flex; }
+  .urkunde {
+    --urkunden-akzent: #1f3f6e;
+    --urkunden-hell: #edf2f8;
+    break-after: page;
+    min-height: 270mm;
+    display: flex;
+    color: #17212d;
+    print-color-adjust: exact;
+  }
   .urkunde:last-child { break-after: auto; }
-  .rahmen { flex: 1; border: 3mm double #1f3f6e; padding: 18mm 14mm; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4mm; }
-  .logo { max-height: 32mm; max-width: 70mm; object-fit: contain; }
-  .urkunde h1 { font-size: 40pt; letter-spacing: 0.12em; color: #1f3f6e; margin-top: 6mm; font-family: Georgia, 'Times New Roman', serif; }
-  .anlass { font-size: 16pt; }
-  .urkunde .name { font-size: 28pt; font-weight: 700; margin-top: 12mm; font-family: Georgia, 'Times New Roman', serif; }
-  .urkunde .verein { font-size: 14pt; color: #333; }
-  .urkunde .text { font-size: 14pt; margin-top: 8mm; }
-  .urkunde .platz { font-size: 34pt; font-weight: 800; color: #1f3f6e; }
-  .urkunde .fuss { margin-top: auto; width: 100%; display: flex; justify-content: space-between; align-items: flex-end; font-size: 11pt; }
-  .urkunde .linie { border-top: 1px solid #000; min-width: 60mm; padding-top: 1mm; }
+  .urkunde[data-vorlage='schlaeger'] { --urkunden-akzent: #962e2b; --urkunden-hell: #fff3ef; }
+  .urkunde[data-vorlage='tisch'] { --urkunden-akzent: #07565f; --urkunden-hell: #eaf5f3; }
+  .urkunde[data-vorlage='ballwechsel'] { --urkunden-akzent: #753b11; --urkunden-hell: #fff3df; }
+  .urkunde[data-vorlage='podium'] { --urkunden-akzent: #47336b; --urkunden-hell: #f3edfa; }
+  .rahmen {
+    flex: 1;
+    min-width: 0;
+    border: 2mm double var(--urkunden-akzent);
+    padding: 14mm 12mm;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 4mm;
+    overflow-wrap: anywhere;
+  }
+  [data-vorlage='schlaeger'] .rahmen { border: 1px solid var(--urkunden-akzent); border-top-width: 7mm; border-radius: 2mm; }
+  [data-vorlage='tisch'] .rahmen { border-width: 1mm; border-style: solid; box-shadow: inset 0 0 0 3mm var(--urkunden-hell); }
+  [data-vorlage='ballwechsel'] .rahmen { border-style: none; border-block: 4mm solid var(--urkunden-akzent); background: linear-gradient(160deg, var(--urkunden-hell), #fff 42%); }
+  [data-vorlage='podium'] .rahmen { border: 1px solid var(--urkunden-akzent); border-bottom-width: 8mm; background: linear-gradient(#fff 55%, var(--urkunden-hell)); }
+  .logo { max-height: 26mm; max-width: min(100%, 70mm); object-fit: contain; }
+  .urkunde h1 { font-size: 34pt; letter-spacing: .12em; color: var(--urkunden-akzent); margin: 0; font-family: Georgia, 'Times New Roman', serif; }
+  .anlass { font-size: 16pt; margin: 0; }
+  .urkunde .name { font-size: 27pt; font-weight: 700; margin: 5mm 0 0; font-family: Georgia, 'Times New Roman', serif; }
+  .urkunde .verein { font-size: 14pt; color: #333; margin: 0; }
+  .urkunde .text { font-size: 14pt; margin: 5mm 0 0; }
+  .urkunde .platz { font-size: 31pt; font-weight: 800; color: var(--urkunden-akzent); margin: 0; }
+  .urkunde .fuss { margin-top: auto; padding-top: 6mm; width: 100%; display: flex; justify-content: space-between; align-items: flex-end; gap: 4mm; font-size: 11pt; }
+  .urkunde .linie { border-top: 1px solid #000; flex: 0 1 60mm; padding-top: 1mm; }
+  @media screen and (max-width: 640px) {
+    .urkunde { min-height: 147vw; }
+    .rahmen { padding: 6mm 3mm; gap: 2mm; }
+    .urkunde h1 { font-size: clamp(17pt, 6vw, 29pt); letter-spacing: .08em; }
+    .urkunde .name { font-size: clamp(15pt, 4.7vw, 24pt); }
+    .urkunde .platz { font-size: clamp(19pt, 6vw, 27pt); }
+    .urkunde .anlass, .urkunde .verein, .urkunde .text { font-size: 11pt; }
+  }
 
   .kassentab .z { text-align: right; white-space: nowrap; }
   .kassentab .m { text-align: center; }
@@ -896,6 +941,6 @@
     .dokument { box-shadow: none; margin: 0; padding: 0; max-width: none; }
     .seite.quer { page: quer; }
     .zettel { min-height: 133mm; }
-    .urkunde { height: 276mm; }
+    .urkunde { min-height: 276mm; break-inside: avoid; }
   }
 </style>

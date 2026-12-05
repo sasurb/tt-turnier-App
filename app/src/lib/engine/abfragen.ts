@@ -446,6 +446,7 @@ export interface Anstehend {
   pausiert: string[];
   /** Geplant oder Konkurrenz beginnt erst um diese Uhrzeit („HH:MM“), sonst null */
   ab: string | null;
+  nichtVerfuegbar: string[];
   /**
    * Ab 0.19: Wartezeit in Minuten des am längsten wartenden Beteiligten (seit Ende seines letzten Spiels);
    * null = noch niemand hat gespielt (wartet seit Turnierbeginn).
@@ -466,6 +467,14 @@ export function aufrufbar(s: Spiel): boolean {
   return s.status === 'offen' && !s.eintrag && s.tisch === null && !s.gesperrt && !s.ende;
 }
 
+/** Spieler, deren Anwesenheit noch nicht durch Check-in oder tatsächlichen Spielstart bestätigt ist. */
+export function fehlendeCheckins(z: TurnierZustand, s: Spiel): string[] {
+  const k = z.konkurrenzen[s.konkurrenz];
+  if (!k) return [];
+  return [...new Set([...spielerVon(k, s.a), ...spielerVon(k, s.b)])]
+    .filter((id) => !!z.spieler[id] && z.checkin[id] !== true);
+}
+
 /** Offene Spiele je Spieler (noch nicht gespielt, inkl. aufgerufener) – für den Vorrang bei gleicher Wartezeit */
 function offeneJeSpieler(z: TurnierZustand): Map<string, number> {
   const aus = new Map<string, number>();
@@ -475,6 +484,11 @@ function offeneJeSpieler(z: TurnierZustand): Map<string, number> {
     for (const id of [...spielerVon(k, s.a), ...spielerVon(k, s.b)]) aus.set(id, (aus.get(id) ?? 0) + 1);
   }
   return aus;
+}
+
+function wartebeginn(z: TurnierZustand, ende: Map<string, string>, id: string): string | null {
+  return [ende.get(id), z.pauseSeit[id], z.tagStart].reduce<string | null>((neuster, zeit) =>
+    zeit && (!neuster || zeit > neuster) ? zeit : neuster, null);
 }
 
 /**
@@ -501,7 +515,7 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
   const faellig = (x: { ab: string | null; s: Spiel }) => !!x.s.plan?.zeit && uhrzeitMs(x.s.plan.zeit, jetzt) <= jetzt;
   /** Wartezeit in ms (Infinity = noch nicht gespielt) */
   const warte = (id: string) => {
-    const t = ende.get(id);
+    const t = wartebeginn(z, ende, id);
     // ganze Sekunden: exakter (transitiver) Vergleich, kleine Uhrunterschiede spielen keine Rolle
     return t ? Math.floor(Math.max(0, jetzt - Date.parse(t)) / 1000) * 1000 : Infinity;
   };
@@ -516,8 +530,9 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
     const pausiert = beteiligt.filter((id) => !b.has(id) && inPause(z, id, jetzt));
     const inMindestpause = z.pause > 0 ? beteiligt.filter((id) => !b.has(id) && !pausiert.includes(id) && (pauseMinuten(ende, id, jetzt) ?? Infinity) < z.pause) : [];
     const spaeter = x.ab !== null && uhrzeitMs(x.ab, jetzt) > jetzt;
-    const bereit = wartetAuf.length === 0 && inMindestpause.length === 0 && pausiert.length === 0 && !spaeter;
-    return { ...x, beteiligt, lang, kurz, meiste, wartetAuf, pausiert, inMindestpause, spaeter, bereit };
+    const bereit = !z.tagEnde && new Set(beteiligt).size === beteiligt.length && wartetAuf.length === 0 && inMindestpause.length === 0 && pausiert.length === 0 && !spaeter;
+    const nichtVerfuegbar = beteiligt.filter(id => Date.parse(z.verfuegbarAb[id] ?? '') > jetzt);
+    return { ...x, beteiligt, lang, kurz, meiste, wartetAuf, pausiert, inMindestpause, spaeter, bereit, nichtVerfuegbar };
   });
   const gleich = (a: number, c: number) => a === c;
   const reihe = (x: (typeof daten)[number], y: (typeof daten)[number]) =>
@@ -540,6 +555,7 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
     inPause: x.inMindestpause,
     pausiert: x.pausiert,
     ab: x.spaeter ? x.ab : null,
+    nichtVerfuegbar: x.nichtVerfuegbar,
     wartet: x.lang === Infinity ? null : Math.floor(x.lang / 60_000),
   }));
 }
@@ -547,7 +563,12 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
 /** Ab 0.19: Wartezeit je Spieler in Minuten seit dem Ende seines letzten Spiels (fehlt = noch nicht gespielt) */
 export function wartezeiten(z: TurnierZustand, jetzt: number): Map<string, number> {
   const aus = new Map<string, number>();
-  for (const [id, t] of letztesSpielEnde(z)) aus.set(id, Math.max(0, Math.floor((jetzt - Date.parse(t)) / 60_000)));
+  const ende = letztesSpielEnde(z);
+  const bis = z.tagEnde ? Math.min(jetzt, Date.parse(z.tagEnde)) : jetzt;
+  for (const id of z.spielerReihe) {
+    const t = wartebeginn(z, ende, id);
+    if (t) aus.set(id, Math.max(0, Math.floor((bis - Date.parse(t)) / 60_000)));
+  }
   return aus;
 }
 
@@ -595,8 +616,11 @@ export function automatischeAufrufe(
   ich: string | null = null,
   /** Spiele, die gerade nicht aufgerufen werden sollen (Schlüssel „konkurrenz/spiel“) */
   zurueckgestellt: ReadonlySet<string> = new Set(),
+  /** Bei tatsächlichem Auto-Aufruf: nur bereits eingecheckte Beteiligte. Andere Aufrufer (z.B. Zeitplan) können ohne diese Sperre simulieren. */
+  checkinErforderlich = false,
 ): { spiel: Spiel; tisch: number; tisch2: number | null; schiri: string | null }[] {
-  const frei = tische(z).filter((t) => !t.gesperrt && !t.spiel).map((t) => t.nr);
+  if (z.tagEnde) return [];
+  const frei = tische(z).filter(t => !t.gesperrt && !t.spiel && !z.tischAutomatikAus.includes(t.nr)).map(t => t.nr);
   if (!frei.length) return [];
   const aus: { spiel: Spiel; tisch: number; tisch2: number | null; schiri: string | null }[] = [];
   const tischWeg = new Set<number>();
@@ -605,7 +629,7 @@ export function automatischeAufrufe(
   // Konkurrenzen mit Spielen, die noch auf einen Aufruf warten (auch wenn die Spieler gerade beschäftigt sind)
   const nochAnstehend = new Set(alle.map((a) => a.spiel.konkurrenz));
   const kandidaten = alle.filter((a) => {
-    if (!a.bereit) return false;
+    if (!a.bereit || a.nichtVerfuegbar.length || (checkinErforderlich && fehlendeCheckins(z, a.spiel).length > 0)) return false;
     const k = z.konkurrenzen[a.spiel.konkurrenz]!;
     const beteiligt = [...spielerVon(k, a.spiel.a), ...spielerVon(k, a.spiel.b)];
     return !(ich && beteiligt.includes(ich)) && !zurueckgestellt.has(`${a.spiel.konkurrenz}/${a.spiel.id}`);
@@ -769,4 +793,20 @@ export function ungeprueftIn(z: TurnierZustand, k: KonkurrenzZustand): number {
     const s = z.spieler[id]!;
     return abzugleichen(s) && !!teilnehmerVon(k, id) && !geprueft(s, z.wertung);
   }).length;
+}
+
+/** Spielnummer für Anzeigen und Ausdrucke. */
+export function spielNummer(spiel: Spiel): string {
+  return spiel.nummer === undefined ? '' : String(spiel.nummer).padStart(3, '0');
+}
+
+/** Herkunft eines amtlichen Ergebnisses bzw. einer bestätigten Spielermeldung. */
+export function ergebnisHerkunft(spiel: Spiel): string {
+  const x = spiel.eintrag;
+  if (!x || spiel.stand !== 'bestaetigt') return '';
+  if (!x.amtlich) return 'Von beiden Spielseiten bestätigt';
+  const rolle = x.von?.rolle;
+  const name = x.von?.name;
+  if (!name) return '';
+  return `${rolle === 'helfer' || rolle === 'spieler' ? 'Helfer' : 'Turnierleitung'} · ${name}`;
 }

@@ -10,6 +10,13 @@
 - Eine unterbrochene Erstmigration kann Tabellen und Indizes wiederverwenden. Gleichzeitige Migrationen werden serialisiert. Der SQL-Fehler beim Lesen der Schema-Version bleibt bei Verbindungs- oder Berechtigungsproblemen sichtbar.
 - Beide MySQL-Sperren für die Anfragenbegrenzung verwenden einen GPT-eigenen Namen. Ein Regressionstest prüft die Wiederaufnahme einschließlich Erhalt vorhandener GPT-Daten unter SQLite und MySQL.
 
+## Lokale Korrekturen in PR #27 · Abnahme vom 05.12.2026
+
+- Der PIN-Beitritt navigiert jetzt beim ausdrücklichen Antippen direkt zur Anmeldung. Der Browserlauf hatte den Formular-Submit in einem PIN-Test nicht ausgelöst.
+- Im breiten Leitstand stehen Start- und Zurücksteuerung am Tisch neben der Namensanzeige.
+- Der Platzrunden-Browsertest sucht Startknopf und Vorschau in der Stufenwechsel-Komponente unterhalb des Konkurrenzkopfs.
+- Die Korrekturen bestanden in 39 Chromium-Browserfällen auf Handy, Tablet und PC sowie in Typprüfung und 365 App-Tests. Vollständiger GitHub-Lauf und WebKit-Prüfung stehen aus.
+
 ## 0.29.1-gpt.2 · Integrationsprüfung
 
 ### Serverstatus auf der Startseite

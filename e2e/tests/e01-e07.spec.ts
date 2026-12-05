@@ -37,10 +37,26 @@ test('F-006: Ergebniseingabe, Spiele, Tische und Navigation im Hoch- und Querfor
       await expect(navigation).toBeVisible();
       const mehr = navigation.getByRole('button', { name: 'Mehr', exact: true });
       const ohneUeberlauf = async () => {
-        expect(await page.evaluate(() => {
+        const diagnose = await page.evaluate(() => {
           const root = document.scrollingElement!;
-          return root.scrollWidth - root.clientWidth;
-        })).toBeLessThanOrEqual(1);
+          const breite = root.clientWidth;
+          const ueberlauf = root.scrollWidth - breite;
+          const kandidaten = ueberlauf > 1
+            ? Array.from(document.querySelectorAll('body *')).flatMap((element) => {
+                const rect = element.getBoundingClientRect();
+                if (rect.width === 0 || rect.height === 0 || (rect.right <= breite + 1 && rect.left >= -1)) return [];
+                return [{
+                  tag: element.tagName.toLowerCase(),
+                  testid: element.getAttribute('data-testid'),
+                  klasse: typeof element.className === 'string' ? element.className.slice(0, 100) : '',
+                  links: Math.round(rect.left),
+                  rechts: Math.round(rect.right),
+                }];
+              }).slice(0, 12)
+            : [];
+          return { ueberlauf, kandidaten };
+        });
+        expect(diagnose.ueberlauf, 'Horizontaler Überlauf – auffällige DOM-Elemente: ' + JSON.stringify(diagnose.kandidaten)).toBeLessThanOrEqual(1);
       };
       if (width <= 600) {
         await expect(mehr).toBeVisible();

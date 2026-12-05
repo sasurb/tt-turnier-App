@@ -1,4 +1,4 @@
-import { ablageLesen, ablageSchreiben } from './einstellungen';
+import { ablageSchreiben } from './einstellungen';
 
 export const FARBSCHEMATA = ['system', 'hell', 'dunkel'] as const;
 export const DICHTEN = ['standard', 'kompakt'] as const;
@@ -7,10 +7,13 @@ type Dichte = (typeof DICHTEN)[number];
 
 const SCHLUESSEL = 'darstellung';
 const systemDunkel = matchMedia('(prefers-color-scheme: dark)');
-const gespeichert = ablageLesen<Partial<{ farbschema: Farbschema; dichte: Dichte }> | null>(SCHLUESSEL, null);
-export const darstellung = $state({
-  farbschema: FARBSCHEMATA.find((w) => w === gespeichert?.farbschema) ?? 'system',
-  dichte: DICHTEN.find((w) => w === gespeichert?.dichte) ?? 'standard',
+
+// Die dauerhafte Fußzeilenwahl entfällt. Alte manuelle Auswahl nicht erneut
+// übernehmen, da sie ohne das weggefallene Formular nicht zurückgesetzt werden könnte.
+// Die Oberfläche folgt dem Systemfarbschema und dem responsiven Layout.
+export const darstellung = $state<{ farbschema: Farbschema; dichte: Dichte }>({
+  farbschema: 'system',
+  dichte: 'standard',
 });
 
 function anwenden() {
@@ -24,6 +27,7 @@ export function darstellungStarten() {
   systemDunkel.addEventListener('change', anwenden);
 }
 
+/** Für alternative Einstelloberflächen weiterhin verfügbar, nicht mehr im Fußbereich. */
 export function darstellungSetzen(wahl: Partial<{ farbschema: Farbschema; dichte: Dichte }>) {
   Object.assign(darstellung, wahl);
   ablageSchreiben(SCHLUESSEL, $state.snapshot(darstellung));

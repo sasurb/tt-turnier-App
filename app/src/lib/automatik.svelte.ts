@@ -51,7 +51,7 @@ class Lauf {
    */
   schritt(z: TurnierZustand, ich: string | null, eintragen: Eintragen) {
     const g = geraetVon(this.turnier);
-    if (!g.automatisch || z.abgeschlossen) return;
+    if (!g.automatisch || z.abgeschlossen || z.tagEnde) return;
     const t = Date.now();
     for (const [k, u] of this.unterwegs) {
       const [kid, sid] = k.split('/');
@@ -65,7 +65,7 @@ class Lauf {
     for (const [k, bis] of this.zurueckgestellt) if (bis < t) this.zurueckgestellt.delete(k);
     const sperre = new Set([...this.zurueckgestellt.keys(), ...this.unterwegs.keys()]);
     const tischeUnterwegs = new Set([...this.unterwegs.values()].map((u) => u.tisch));
-    for (const p of automatischeAufrufe(z, t, g.schiriVerlierer, ich, sperre)) {
+    for (const p of automatischeAufrufe(z, t, g.schiriVerlierer, ich, sperre, true)) {
       if (tischeUnterwegs.has(p.tisch)) continue;
       const schl = `${p.spiel.konkurrenz}/${p.spiel.id}`;
       this.unterwegs.set(schl, { tisch: p.tisch, seit: t });

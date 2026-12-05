@@ -38,12 +38,16 @@
   let jugend = $state(false);
   let loeschenNach = $state<12 | 24>(12);
 
-  const onlineMoeglich = $derived(app.server.art === 'bereit' && !!app.sitzung);
-  /** „Nur dieses Gerät“ gibt es nur in der Demo ohne Server und am Gerät der Zentrale */
-  const lokalMoeglich = $derived(app.server.art === 'keiner' || amGeraetDerZentrale());
+  const onlineMoeglich = $derived(app.server.art === 'bereit' && !app.server.offline && !!app.sitzung);
+  /** Offline muss auf der installierten Web-App eine lokale Neuanlage möglich bleiben. */
+  const lokalMoeglich = $derived(app.server.art === 'keiner' || amGeraetDerZentrale() || (app.server.art === 'bereit' && !!app.server.offline));
   const zentrale = $derived(istZentrale());
   let wahl = $state<'online' | 'lokal' | null>(null);
   const modus = $derived(wahl ?? (onlineMoeglich ? 'online' : 'lokal'));
+  // Ein einmal gewählter Modus darf bei Verbindungswechsel nicht stillschweigend wechseln.
+  $effect(() => {
+    if (wahl === null && app.server.art !== 'pruefe') wahl = onlineMoeglich ? 'online' : 'lokal';
+  });
 
   /* Assistent */
   const SCHRITTE = T.assistent.schritte.length;
@@ -70,7 +74,7 @@
 
   onMount(() => {
     // Turniere legt nur die angemeldete Turnierleitung an (bzw. die Demo ohne Server)
-    if (app.server.art === 'bereit' && !app.sitzung && !amGeraetDerZentrale()) gehe('anmelden');
+    if (app.server.art === 'bereit' && !app.sitzung && !amGeraetDerZentrale() && !app.server.offline) gehe('anmelden');
   });
 
   function nameOk(): boolean {
@@ -147,6 +151,11 @@
    */
   async function anlegen(mitAssistent: boolean) {
     fehler = '';
+    if (modus === 'online' && !onlineMoeglich) {
+      fehler = 'Für ein Online-Turnier ist eine Serververbindung erforderlich. Wähle ausdrücklich „Nur dieses Gerät“ oder stelle die Verbindung wieder her.';
+      schritt = 0;
+      return;
+    }
     if (!nameOk()) return;
     if (mitAssistent && auswahlFehler) {
       fehler = auswahlFehler;
@@ -244,7 +253,7 @@
         </div>
       </div>
 
-      {#if lokalMoeglich && (onlineMoeglich || app.server.art !== 'keiner')}
+      {#if (lokalMoeglich || wahl === 'lokal') && (onlineMoeglich || app.server.art !== 'keiner')}
         <fieldset>
           <legend>{T.neu.wo}</legend>
           <label class="wahl" class:aktiv={modus === 'online'} class:aus={!onlineMoeglich}>
@@ -267,6 +276,9 @@
             </span>
           </label>
         </fieldset>
+      {/if}
+      {#if modus === 'lokal' && app.server.art === 'bereit'}
+        <p class="meldung info" data-testid="lokal-offline-hinweis">Dieses Turnier bleibt nur auf diesem Gerät. Es wird nach Wiederherstellung der Internetverbindung nicht automatisch zum Online-Turnier. Erstelle regelmäßig eine lokale Sicherungsdatei.</p>
       {/if}
 
       <div class="haken-zeile">

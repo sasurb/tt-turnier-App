@@ -89,7 +89,7 @@ export type Geschlecht = 'm' | 'w' | 'd';
 /** Angaben, die die Turnierleitung zusätzlich zu Name und Verein im Turnier führen kann */
 export type Angabe = 'ttr' | 'klasse' | 'geschlecht' | 'jahrgang';
 export const ALLE_ANGABEN: readonly Angabe[] = ['ttr', 'klasse', 'geschlecht', 'jahrgang'];
-export const STANDARD_ANGABEN: readonly Angabe[] = ['ttr', 'klasse'];
+export const STANDARD_ANGABEN: readonly Angabe[] = ['ttr', 'klasse', 'geschlecht'];
 
 import type { WertungsAbgleich } from './livepz';
 
@@ -430,6 +430,8 @@ export type SpielStatus =
 
 export interface Spiel {
   id: string;
+  nummer?: number;
+  fortsetzung?: ErgebnisEingabe;
   konkurrenz: string;
   phase: PhaseArt;
   /** Gruppennummer (0 = A), nur in Gruppen */

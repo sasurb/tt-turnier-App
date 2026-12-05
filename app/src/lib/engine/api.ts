@@ -5,6 +5,7 @@ import type {
   Aufgabe,
   AnmeldeStatus,
   AnmeldungEinstellungen,
+  AnmeldungKonkurrenz,
   AnmeldungenAntwort,
   AnmeldungInfo,
   AnmeldungSendenAnfrage,
@@ -21,6 +22,7 @@ import type {
   InfoAntwort,
   KontenAntwort,
   KontoEinstellungen,
+  VereinsVorgabe,
   Konto,
   KontoAnlegenAnfrage,
   LoginAntwort,
@@ -38,7 +40,7 @@ import type {
   TurnierEinstellungen,
   TurnierEinstellungenAnfrage,
   TurnierZugangAntwort,
-  StationOeffnenAnfrage, StationOeffnenAntwort, StationStatus, StationBeendenAnfrage, StationMeldung, StationMeldungAntwort,
+  StationOeffnenAnfrage, StationOeffnenAntwort, StationStatus, StationBeendenAnfrage, StationMeldung, StationMeldungAntwort, StationPruefenAntwort,
   ZentraleStatus,
   SparteAntwort,
   Sparte,
@@ -401,13 +403,19 @@ export class Api {
     return this.rufe<AnmeldungInfo>('GET', 'anmeldung', { query: { turnier } });
   }
   anmeldungSenden(a: AnmeldungSendenAnfrage | GruppenAnmeldungAnfrage) {
-    return this.rufe<{ ok: true; mail: boolean }>('POST', 'anmeldung.senden', { rumpf: a });
+    return this.rufe<{ ok: true; mail: boolean; schluessel?: string }>('POST', 'anmeldung.senden', { rumpf: a });
   }
   anmeldungBestaetigen(turnier: string, schluessel: string) {
     return this.rufe<AnmeldungStand>('POST', 'anmeldung.bestaetigen', { rumpf: { turnier, schluessel } });
   }
   anmeldungStand(turnier: string, schluessel: string) {
     return this.rufe<AnmeldungStand>('POST', 'anmeldung.stand', { rumpf: { turnier, schluessel } });
+  }
+  anmeldungEmailLoeschen(turnier: string, schluessel: string) {
+    return this.rufe<AnmeldungStand>('POST', 'anmeldung.email_loeschen', { rumpf: { turnier, schluessel } });
+  }
+  anmeldungEmailLoeschenLeitung(token: string, turnier: string, id: string) {
+    return this.rufe<AnmeldungenAntwort>('POST', 'anmeldung.email_loeschen_leitung', { token, rumpf: { turnier, id } });
   }
   anmeldungGruppeAendern(a: GruppenAenderungAnfrage) {
     return this.rufe<AnmeldungStand>('POST', 'anmeldung.gruppe_aendern', { rumpf: a });
@@ -417,6 +425,9 @@ export class Api {
   }
   anmeldungen(token: string, turnier: string) {
     return this.rufe<AnmeldungenAntwort>('GET', 'anmeldungen', { token, query: { turnier } });
+  }
+  anmeldungFreigabe(token: string, turnier: string, konkurrenz: AnmeldungKonkurrenz, freigegeben: boolean) {
+    return this.rufe<AnmeldungenAntwort>('POST', 'anmeldung.freigabe', { token, rumpf: { turnier, konkurrenz, freigegeben } });
   }
   anmeldungEinstellungen(token: string, turnier: string, e: AnmeldungEinstellungen) {
     return this.rufe<AnmeldungenAntwort>('POST', 'anmeldung.einstellungen', { token, rumpf: { turnier, ...e } });
@@ -476,16 +487,16 @@ export class Api {
     });
   }
   /** Ab 0.17 je Sparte (ohne sparte: erste Sparte des Kontos; die Zentrale kennt keine Sparten) */
-  kontoEinstellungen(token: string, sparte: number | null = null) {
+  kontoEinstellungen(token: string, sparte: number | null = null, persoenlich = false) {
     return this.rufe<KontoEinstellungen>('GET', 'konto.einstellungen', {
       token,
-      ...(sparte ? { query: { sparte: String(sparte) } } : {}),
+      query: { ...(sparte ? { sparte: String(sparte) } : {}), ...(persoenlich ? { persoenlich: '1' } : {}) },
     });
   }
-  kontoEinstellungenSetzen(token: string, a: Partial<KontoEinstellungen>, sparte: number | null = null) {
+  kontoEinstellungenSetzen(token: string, a: Partial<KontoEinstellungen> & { vereinsvorgabe?: VereinsVorgabe }, sparte: number | null = null, persoenlich = false) {
     return this.rufe<KontoEinstellungen>('POST', 'konto.einstellungen', {
       token,
-      rumpf: { ...a, ...(sparte ? { sparte } : {}) },
+      rumpf: { ...a, ...(sparte ? { sparte } : {}), ...(persoenlich ? { persoenlich: true } : {}) },
     });
   }
   pool(token: string, sparte: number | null = null) {
@@ -570,8 +581,10 @@ export class Api {
   stationEreignisse(token: string, turnier: string, ab: number) {
     return this.rufe<AbholenAntwort>('GET','station.ereignisse',{token,query:{turnier,ab:String(ab)}});
   }
-  stationPruefen(token: string, code: string) {
-    return this.rufe<{spieler:string}>('POST','station.pruefen',{token,rumpf:{code}});
+  stationPruefen(token: string, code: string): Promise<{spieler:string}>;
+  stationPruefen(token: string, code: string, zweck: 'ergebnis'): Promise<StationPruefenAntwort>;
+  stationPruefen(token: string, code: string, zweck?: 'ergebnis') {
+    return this.rufe<StationPruefenAntwort|{spieler:string}>('POST','station.pruefen',{token,rumpf:{code,...(zweck?{zweck}:{})}});
   }
   stationMelden(token: string, rumpf: StationMeldung) {
     return this.rufe<StationMeldungAntwort>('POST','station.melden',{token,rumpf});

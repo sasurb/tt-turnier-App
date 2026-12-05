@@ -1,4 +1,6 @@
 import { gptLocalStorage } from './gptSpeicher';
+import { vereinsVorgabeLesen, vorgabeErsetzen, type VereinsVorgabe } from './engine/vereinsvorgabe';
+import { ablageLesen, ablageSchreiben } from './einstellungen';
 /**
  * Vorschläge für den Vereinsnamen: einmal eingegebene Vereine (auf diesem Gerät gemerkt), die Vereine
  * aus Spielerpool und Turnier und (ab 0.22) alle Vereine des TTVSH (Schleswig-Holstein) in der Schreibweise von
@@ -54,4 +56,14 @@ export function vereinsVorschlaege(weitere: Iterable<string | null | undefined> 
   [...weitere].map((v) => (v ?? '').trim()).filter(Boolean).sort((a, b) => a.localeCompare(b, 'de')).forEach(dazu);
   if (mitTtvsh) ttvshVereinsnamen().forEach(dazu);
   return aus.slice(0, MAX_VORSCHLAEGE);
+}
+
+/** Geräteweite Vorgaben, auch für den Spielerpool und neue lokale Turniere. */
+export function vereinsVorgaben(): VereinsVorgabe[] {
+  const roh = ablageLesen<unknown>('tt.vereinsvorgaben', []);
+  return Array.isArray(roh) ? roh.map(vereinsVorgabeLesen).filter((v): v is VereinsVorgabe => v !== null) : [];
+}
+export function vereinsVorgabeMerken(v: VereinsVorgabe) {
+  const sauber=vereinsVorgabeLesen(v);
+  if (sauber) ablageSchreiben('tt.vereinsvorgaben', vorgabeErsetzen(vereinsVorgaben(), sauber));
 }

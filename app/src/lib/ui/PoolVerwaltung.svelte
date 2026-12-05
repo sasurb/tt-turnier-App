@@ -43,9 +43,9 @@
     }
   }
 
-  async function anlegen(d: SpielerDaten) {
+  async function anlegen(d: SpielerDaten, _inPool: boolean, weitererSpieler = false) {
     await poolSpeichern([{ id: '', ...d } as PoolSpieler]);
-    neu = false;
+    if (!weitererSpieler) neu = false;
     meldung = { ok: true, text: T.pool.gespeichert };
   }
   async function aendern(p: PoolSpieler, d: SpielerDaten) {

@@ -88,7 +88,7 @@
     <p class="leise">{T.spiele.prueflisteText}</p>
     <div class="raster-pc spiele-raster">
       {#each pruef as s (s.konkurrenz + s.id)}
-        <SpielKarte {z} k={z.konkurrenzen[s.konkurrenz]!} spiel={s} {mitSchiri} oeffnen={() => oeffnen(s)} />
+        <SpielKarte {z} k={z.konkurrenzen[s.konkurrenz]!} spiel={s} {mitSchiri} checkinSichtbar={leitung} oeffnen={() => oeffnen(s)} />
       {/each}
     </div>
   </section>
@@ -120,7 +120,7 @@
   {:else}
     <div class="raster-pc spiele-raster" data-testid="spiele-raster">
       {#each sortiert as s (s.konkurrenz + s.id)}
-        <SpielKarte {z} k={z.konkurrenzen[s.konkurrenz]!} spiel={s} {ich} {mitSchiri} mitKonkurrenz={z.konkurrenzReihe.length > 1} zeit={zeitVon(s)} oeffnen={() => oeffnen(s)} />
+        <SpielKarte {z} k={z.konkurrenzen[s.konkurrenz]!} spiel={s} {ich} {mitSchiri} checkinSichtbar={leitung} mitKonkurrenz={z.konkurrenzReihe.length > 1} zeit={zeitVon(s)} oeffnen={() => oeffnen(s)} />
       {/each}
     </div>
   {/if}
