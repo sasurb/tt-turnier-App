@@ -105,7 +105,7 @@ jobs:
           TT_SERVER: http://127.0.0.1:8080/api/index.php
         run: npx vitest run server.integration
 
-  oberflaeche:
+  oberflaeche_matrix:
     name: Oberfläche (${{ matrix.projekt }})
     runs-on: ubuntu-latest
     strategy:
@@ -142,6 +142,17 @@ jobs:
             e2e/bilder/
             e2e/test-results/
           retention-days: 14
+
+  oberflaeche:
+    name: Oberfläche (Handy, Tablet, PC)
+    needs: oberflaeche_matrix
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ergebnis aller Browserprofile prüfen
+        env:
+          MATRIX_ERGEBNIS: ${{ needs.oberflaeche_matrix.result }}
+        run: test "$MATRIX_ERGEBNIS" = success
 
   zentrale:
     name: Zentrale (Java-Kern, Zusammenspiel, Oberfläche)
