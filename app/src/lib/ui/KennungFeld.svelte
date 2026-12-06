@@ -1,7 +1,7 @@
 <script lang="ts">
   import { codeEingabe } from '../code';
 
-  /** Persönliche sechsstellige PIN; führende Nullen bleiben erhalten. */
+  /** Persönliche sechsstellige Kennung; führende Nullen bleiben erhalten. */
   let {
     wert = $bindable(''),
     id,

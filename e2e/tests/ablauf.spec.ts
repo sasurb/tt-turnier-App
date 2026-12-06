@@ -60,7 +60,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   // Neues Turnier: online, ohne Auswahl „Nur dieses Gerät“ (gibt es nur in der Demo und auf der Zentrale)
   await page.getByTestId('neues-turnier').click();
   await expect(page.getByLabel(/Nur dieses Gerät/)).toHaveCount(0);
-  await expect(page.getByText(/persönliche Leitungs-PIN/)).toBeVisible();
+  await expect(page.getByText(/persönliche Leitungskennung/)).toBeVisible();
   await expect(page.getByRole('radio', { name: /Zufällig vergeben/ })).toBeChecked();
   await expect(page.getByLabel('Automatische Löschung')).toHaveValue('12');
   await page.getByLabel('Name des Turniers').fill(`Herbstpokal ${geraet}`);
@@ -192,7 +192,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await bild(p2, '09a-beitreten');
   await p2.getByRole('button', { name: 'Weiter' }).click();
   await expect(p2.getByText(`Herbstpokal ${geraet}`)).toBeVisible();
-  await p2.getByLabel('Deine PIN', { exact: true }).fill(karlKennung);
+  await p2.getByLabel('Deine Kennung', { exact: true }).fill(karlKennung);
   await bild(p2, '09b-beitreten-kennung');
   await p2.getByTestId('mit-kennung').click();
   await expect(p2.getByText(/Willkommen, Co-Leitung Karl/)).toBeVisible();

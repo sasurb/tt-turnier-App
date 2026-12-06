@@ -5,7 +5,7 @@ import { SpeicherImArbeitsspeicher } from './engine/speicher';
 import { TurnierSitzung } from './engine/turnier';
 import { dateiname, erinnerungFaellig, sicherungErstellen, sicherungLesen, SicherungFehler } from './sicherung';
 
-describe('Persönliche PINs und Turnierkennungen', () => {
+describe('Persönliche Kennungen und Turnierkennungen', () => {
   it('prüft wie der Server', () => {
     expect(codeGueltig('483921')).toBe(true);
     expect(codeGueltig('012945')).toBe(true);
