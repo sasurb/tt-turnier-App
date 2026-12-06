@@ -47,6 +47,10 @@ public final class KernTest {
     }
 
     static A rufe(Zentrale z, String methode, String route, Object rumpf, String token, Map<String, String> query, boolean selbst) {
+        return rufeVon(z, "192.168.43.20", methode, route, rumpf, token, query, selbst);
+    }
+
+    static A rufeVon(Zentrale z, String ip, String methode, String route, Object rumpf, String token, Map<String, String> query, boolean selbst) {
         Map<String, String> q = new LinkedHashMap<>();
         q.put("r", route);
         if (query != null) q.putAll(query);
@@ -54,7 +58,7 @@ public final class KernTest {
         if (token != null) kopf.put("x-tt-token", token);
         if (selbst) kopf.put("x-tt-zentrale", z.geraetGeheimnis());
         byte[] b = rumpf == null ? new byte[0] : Json.schreiben(rumpf).getBytes(StandardCharsets.UTF_8);
-        HttpServer.Antwort a = z.api(new HttpServer.Anfrage(methode, "/api/index.php", q, kopf, b, selbst ? "127.0.0.1" : "192.168.43.20", selbst));
+        HttpServer.Antwort a = z.api(new HttpServer.Anfrage(methode, "/api/index.php", q, kopf, b, selbst ? "127.0.0.1" : ip, selbst));
         return new A(a.status, Json.objekt(new String(a.inhalt, StandardCharsets.UTF_8)));
     }
 
@@ -490,13 +494,14 @@ public final class KernTest {
         rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("d-0000007", "turnier.wiedereroeffnet", Json.obj()))), leitB, q("turnier", tid), false);
 
         System.out.println("Zugriffsschutz");
-        for (int i = 0; i < 30; i++) rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null);
-        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null);
+        String angreifer = "192.168.43.99";
+        for (int i = 0; i < 30; i++) rufeVon(z, angreifer, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null, null, false);
+        a = rufeVon(z, angreifer, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null, null, false);
         pruefe(a.s == 429, "falsche sechsstellige PINs nach sechs Fehlversuchen gebremst");
+        a = rufeVon(z, angreifer, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung), null, null, false);
+        pruefe(a.s == 429 && a.d.get("token") == null, "richtige PIN von einem Anschluss mit über 20 Fehlversuchen wird abgewiesen");
         a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung), null);
-        pruefe(a.s == 200, "richtige PIN trotz Bremse angenommen (Hallen-WLAN)");
-        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null);
-        pruefe(a.s == 429, "richtige PIN setzt Fehlversuchslimit nicht zurück");
+        pruefe(a.s == 200, "richtige PIN von einem unauffälligen Anschluss kommt durch (Hallen-WLAN bleibt nutzbar)");
         for (int i = 0; i < 30; i++) rufe(z, "GET", "turnier", null, null, q("id", String.valueOf(20000000 + i)), false);
         a = rufe(z, "GET", "turnier", null, null, q("id", "20000099"), false);
         pruefe(a.s == 429, "Durchprobieren von Turnierkennungen wird gebremst");

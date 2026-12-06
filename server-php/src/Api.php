@@ -35,8 +35,10 @@ final class Api
     public const BEDINGUNGEN_FASSUNG = '2026-11-24';
     /** Unbekannte Turnierkennungen je Anschluss und Viertelstunde, bevor gebremst wird (gegen Durchprobieren) */
     private const SUCHE_MAX = 30;
-    /** Fehlversuche je Turnier (über alle Anschlüsse) in 15 Minuten, danach werden nur noch richtige Kennungen angenommen */
+    /** Fehlversuche je Turnier (über alle Anschlüsse) in 15 Minuten; darüber nehmen nur noch Anschlüsse ohne eigenen Fehlversuch PINs an */
     private const ZUGANG_TURNIER_MAX = 30;
+    /** Fehlversuche je Anschluss und Turnier in 15 Minuten, ab denen auch richtige PINs abgewiesen werden (Schutz vor Durchprobieren) */
+    private const ZUGANG_IP_SPERRE = 20;
     /** Persönliche PINs: höchstens sechs Fehlversuche je Anschluss und Viertelstunde. */
     private const ZUGANG_IP_MAX = 6;
     /** Ab so vielen Fehlversuchen je Anschluss und Turnier wird jede weitere Anmeldung verzögert (statt alle auszusperren) */
@@ -1118,8 +1120,17 @@ final class Api
         $schluessel = 'zugang|' . $t['id'] . '|' . $a->ip;
         $schluesselTurnier = 'zugang-turnier|' . $t['id'];
         $fehl = $this->anzahlVersuche($schluessel, self::VERSUCHE_FENSTER);
+        // Harte Sperre: Ein Anschluss mit sehr vielen Fehlversuchen, oder (bei turnierweit auffällig vielen Fehlversuchen)
+        // jeder Anschluss mit eigenem Fehlversuch, bekommt keine PIN mehr geprüft. Die Antwort ist für richtige und
+        // falsche PINs gleich, so verrät sie nichts. Gespeicherte Sitzungen und die Leitung per Konto sind nicht betroffen.
+        // Gesperrte Aufrufe werden nicht mitgezählt und verlängern die Sperre nicht.
+        if ($fehl >= self::ZUGANG_IP_SPERRE
+            || ($fehl >= 1 && $this->anzahlVersuche($schluesselTurnier, self::VERSUCHE_FENSTER) > self::ZUGANG_TURNIER_MAX)) {
+            throw new ApiFehler('zu_viele_versuche', 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.');
+        }
         if ($fehl >= self::ZUGANG_VERZOEGERN_AB) {
-            $this->warten(min(2_000_000, 250_000 * ($fehl - self::ZUGANG_VERZOEGERN_AB + 1)));
+            // Kurz halten: Die Wartezeit belegt einen PHP-Prozess und darf nicht selbst zum Engpass werden.
+            $this->warten(min(1_000_000, 250_000 * ($fehl - self::ZUGANG_VERZOEGERN_AB + 1)));
         }
         $code = preg_replace('/\s+/', '', (string)($a->rumpf['code'] ?? ''));
         $c = null;

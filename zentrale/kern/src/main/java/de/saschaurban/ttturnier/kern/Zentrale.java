@@ -104,8 +104,10 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     private static final int MAX_KLASSEN = 40;
     /** Unbekannte Turnierkennungen je Anschluss und Viertelstunde, bevor gebremst wird */
     private static final int SUCHE_MAX = 30;
-    /** Fehlversuche je Turnier (alle Anschlüsse) in 15 Minuten; danach nur noch richtige Kennungen */
+    /** Fehlversuche je Turnier (alle Anschlüsse) in 15 Minuten; darüber nehmen nur noch Anschlüsse ohne eigenen Fehlversuch PINs an */
     private static final int ZUGANG_TURNIER_MAX = 30;
+    /** Fehlversuche je Anschluss und Turnier in 15 Minuten, ab denen auch richtige PINs abgewiesen werden */
+    private static final int ZUGANG_IP_SPERRE = 20;
     private static final int ZUGANG_IP_MAX = 6;
     /** ab so vielen Fehlversuchen je Anschluss und Turnier wird verzögert statt ausgesperrt */
     private static final int ZUGANG_VERZOEGERN_AB = 2;
@@ -984,14 +986,19 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         if ("beenden".equals(station) && !t.id.equals(stationSitzung(a).get("turnier"))) {
             throw new ApiFehler("keine_berechtigung", "Diese Station gehört zu einem anderen Turnier.");
         }
-        // Bremsen ohne Aussperren richtiger Kennungen (siehe PHP-Server): Verzögerung ab dem 5. Fehlversuch je
-        // Anschluss, 429 für falsche PINs ab 6 je Anschluss bzw. 30 je Turnier.
+        // Bremsen (siehe PHP-Server): Verzögerung ab dem 2. Fehlversuch je Anschluss, 429 für falsche PINs ab 6 je
+        // Anschluss bzw. 30 je Turnier, harte Sperre auch für richtige PINs ab 20 je Anschluss.
         String schluessel = "zugang|" + t.id + "|" + a.http.ip;
         String schluesselTurnier = "zugang-turnier|" + t.id;
         int fehl = anzahlVersuche(schluessel, VERSUCHE_FENSTER);
+        // Harte Sperre wie im PHP-Server: antwortet für richtige und falsche PINs gleich und zählt nicht mit.
+        if (fehl >= ZUGANG_IP_SPERRE
+            || (fehl >= 1 && anzahlVersuche(schluesselTurnier, VERSUCHE_FENSTER) > ZUGANG_TURNIER_MAX)) {
+            throw new ApiFehler("zu_viele_versuche", "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.");
+        }
         if (fehl >= ZUGANG_VERZOEGERN_AB && !ohneWarten) {
             try {
-                Thread.sleep(Math.min(2000L, 250L * (fehl - ZUGANG_VERZOEGERN_AB + 1)));
+                Thread.sleep(Math.min(1000L, 250L * (fehl - ZUGANG_VERZOEGERN_AB + 1)));
             } catch (InterruptedException x) {
                 Thread.currentThread().interrupt();
             }

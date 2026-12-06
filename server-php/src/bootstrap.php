@@ -98,7 +98,11 @@ function ausfuehren(?string $installierterPfad = null): void
         $antwort = new Antwort($f->status(), ['fehler' => $f->code_, 'meldung' => $f->getMessage()]);
     } catch (\Throwable $t) {
         error_log('tt-turnier: ' . $t);
-        $antwort = new Antwort(500, ['fehler' => 'serverfehler', 'meldung' => 'Keine Verbindung zur Datenbank.'] + gptDiagnose($cfg, $phase, $t));
+        // Die Meldung nennt nur dann die Datenbank, wenn der Fehler wirklich beim Verbinden auftrat.
+        $meldung = $phase === 'datenbankverbindung'
+            ? 'Keine Verbindung zur Datenbank.'
+            : 'Interner Fehler auf dem Server.';
+        $antwort = new Antwort(500, ['fehler' => 'serverfehler', 'meldung' => $meldung] + gptDiagnose($cfg, $phase, $t));
     }
     $fpm = function_exists('fastcgi_finish_request');
     if ($api !== null && !$fpm) {

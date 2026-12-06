@@ -378,17 +378,23 @@ for ($i = 0; $i < 30; $i++) {
 }
 [$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '999999'], null, [], '10.8.8.7');
 pruefe($s === 429, 'falsche sechsstellige PINs nach sechs Fehlversuchen je Anschluss gebremst');
+// Harte Sperre ab 20 Fehlversuchen je Anschluss: auch die richtige PIN wird nicht mehr geprüft
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.8.7');
-pruefe($s === 200, 'richtige PIN trotz Bremse angenommen (kein Aussperren der Halle)');
-[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '999999'], null, [], '10.8.8.7');
-pruefe($s === 429, 'richtige PIN setzt Fehlversuchslimit nicht zurück');
+pruefe($s === 429 && !isset($d['token']), 'richtige PIN von einem Anschluss mit über 20 Fehlversuchen wird abgewiesen');
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.8.8');
+pruefe($s === 200, 'richtige PIN von einem unauffälligen Anschluss kommt durch (Halle bleibt nutzbar)');
 for ($i = 0; $i < 201; $i++) {
     rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '999999'], null, [], '10.8.' . ($i % 20) . '.' . intdiv($i, 20));
 }
 [$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '999999'], null, [], '10.8.100.100');
-pruefe($s === 429, 'nach 30 Fehlversuchen je Turnier sind nur noch richtige PINs möglich');
-[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.100.100');
-pruefe($s === 200, 'richtige PIN auch nach turnierweiter Drosselung');
+pruefe($s === 429, 'nach 30 Fehlversuchen je Turnier werden falsche PINs gebremst');
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.100.100');
+pruefe($s === 429 && !isset($d['token']), 'turnierweit gedrosselt: Anschluss mit eigenem Fehlversuch bekommt auch mit richtiger PIN keinen Zugang');
+[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.101.1');
+pruefe($s === 200, 'turnierweit gedrosselt: Anschluss ohne Fehlversuch kommt mit richtiger PIN durch');
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '999999'], null, [], '10.8.101.2');
+[$s2, $d2] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.101.2');
+pruefe($s2 === 429 && ($d2['fehler'] ?? '') === 'zu_viele_versuche', 'nach einem Fehlversuch ist derselbe Anschluss bei turnierweiter Drosselung gesperrt, die Antwort verrät nichts');
 for ($i = 0; $i < 10; $i++) {
     rufe($api, 'POST', 'login', ['email' => 'v@example.org', 'passwort' => 'falsch'], null, [], '10.9.9.9');
 }
