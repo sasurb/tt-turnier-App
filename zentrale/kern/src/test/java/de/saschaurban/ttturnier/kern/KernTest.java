@@ -135,7 +135,7 @@ public final class KernTest {
         Map<String, Object> sitzungen = daten.ladeObjekt("sitzungen.json");
         pruefe(!sitzungen.containsKey("altes-spielertoken") && !sitzungen.containsKey("altes-stationstoken")
             && sitzungen.containsKey("zentrale-konto"),
-            "PIN-Migration: alte Spieler-/Stationstokens vor dem Wechsel widerrufen, Zentrale-Konto erhalten");
+            "Kennungs-Migration: alte Spieler-/Stationstokens vor dem Wechsel widerrufen, Zentrale-Konto erhalten");
         Speicher.Turnier neu = daten.ladeTurniere().get("PINTEST1");
         String pinLeitung = (String) neu.codes.get(0).get("code");
         String pinSpielerin = (String) neu.codes.get(1).get("code");
@@ -145,12 +145,12 @@ public final class KernTest {
             && Zentrale.codeGueltig(Json.alsText(neu.codes.get(3).get("code")))
             && !pinLeitung.equals(pinSpielerin) && !pinLeitung.equals(vorhanden) && !pinSpielerin.equals(vorhanden)
             && !"58392174".equals(pinLeitung) && !"73910482".equals(pinSpielerin),
-            "PIN-Migration: sechsstellige, unterschiedliche PINs für alte Zugänge");
+            "Kennungs-Migration: sechsstellige, unterschiedliche Kennungen für alte Zugänge");
         Zentrale zweiteInstanz = new Zentrale(daten, new PlattformJvm(null), new Online(2000), () -> uhr);
         Speicher.Turnier unveraendert = daten.ladeTurniere().get("PINTEST1");
         pruefe(pinLeitung.equals(unveraendert.codes.get(0).get("code")) && pinSpielerin.equals(unveraendert.codes.get(1).get("code"))
             && "004271".equals(unveraendert.codes.get(2).get("code")),
-            "PIN-Migration: Wiederanlauf verändert die neuen PINs nicht");
+            "Kennungs-Migration: Wiederanlauf verändert die neuen Kennungen nicht");
     }
 
     static void gptOnlineAdresse() throws Exception {
@@ -497,11 +497,11 @@ public final class KernTest {
         String angreifer = "192.168.43.99";
         for (int i = 0; i < 30; i++) rufeVon(z, angreifer, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null, null, false);
         a = rufeVon(z, angreifer, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", "999999"), null, null, false);
-        pruefe(a.s == 429, "falsche sechsstellige PINs nach sechs Fehlversuchen gebremst");
+        pruefe(a.s == 429, "falsche sechsstellige Kennungen nach sechs Fehlversuchen gebremst");
         a = rufeVon(z, angreifer, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung), null, null, false);
-        pruefe(a.s == 429 && a.d.get("token") == null, "richtige PIN von einem Anschluss mit über 20 Fehlversuchen wird abgewiesen");
+        pruefe(a.s == 429 && a.d.get("token") == null, "richtige Kennung von einem Anschluss mit über 20 Fehlversuchen wird abgewiesen");
         a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung), null);
-        pruefe(a.s == 200, "richtige PIN von einem unauffälligen Anschluss kommt durch (Hallen-WLAN bleibt nutzbar)");
+        pruefe(a.s == 200, "richtige Kennung von einem unauffälligen Anschluss kommt durch (Hallen-WLAN bleibt nutzbar)");
         for (int i = 0; i < 30; i++) rufe(z, "GET", "turnier", null, null, q("id", String.valueOf(20000000 + i)), false);
         a = rufe(z, "GET", "turnier", null, null, q("id", "20000099"), false);
         pruefe(a.s == 429, "Durchprobieren von Turnierkennungen wird gebremst");
@@ -616,7 +616,7 @@ public final class KernTest {
         String b1 = spielerToken(z, tid, leit, "b1");
         String spiel = "g0-m-aaaa-m-bbbb";
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-pause-eigen", "spieler.pause", Json.obj("spieler", liste("a2"), "bis", "2027-01-15T10:10:00Z")))), a1, q("turnier", tid), false);
-        pruefe(a.s == 200 && a.l("angenommen").size() == 1, "Mannschaftsführung mit eigener PIN pausiert einen Spieler des eigenen Teams");
+        pruefe(a.s == 200 && a.l("angenommen").size() == 1, "Mannschaftsführung mit eigener Kennung pausiert einen Spieler des eigenen Teams");
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-pause-fremd", "spieler.pause", Json.obj("spieler", liste("b1"), "bis", "2027-01-15T10:10:00Z")))), a1, q("turnier", tid), false);
         pruefe(a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 1, "Mannschaftsführung kann Spieler eines fremden Teams nicht pausieren");
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("m-0000006", "mannschaft.aufgestellt", Json.obj("konkurrenz", "m", "spiel", spiel, "mannschaft", "m-aaaa", "gegner", "m-bbbb", "einzel", liste("a1", "a2"))))), a2, q("turnier", tid), false);

@@ -117,7 +117,7 @@ function ereignis(string $id, string $art = 'test.notiz', array|object $daten = 
     return ['id' => $id, 'art' => $art, 'daten' => (object)$daten, 'zeit' => '2026-11-13T10:00:00.000Z', 'geraet' => 'geraet-a'];
 }
 
-// Reale Datenmigration von persönlichen Alt-Codes auf sechsstellige PINs.
+// Reale Datenmigration von persönlichen Alt-Codes auf sechsstellige Kennungen.
 if (!getenv('TT_TEST_DSN')) {
     $altPdo = new PDO('sqlite::memory:');
     $altDb = new Datenbank($altPdo);
@@ -130,7 +130,7 @@ if (!getenv('TT_TEST_DSN')) {
         'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, angelegt) VALUES (?, ?, ?, ?, ?, ?)',
         ['PINTEST1', 'spieler', 'sp1', 'Anna', '73910482', 1]
     );
-    // Eine bereits gültige sechsstellige PIN darf bei Teilmigration nicht wechseln.
+    // Eine bereits gültige sechsstellige Kennung darf bei Teilmigration nicht wechseln.
     $altDb->ausfuehren(
         'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, angelegt) VALUES (?, ?, ?, ?, ?, ?)',
         ['PINTEST1', 'spieler', 'sp2', 'Ben', '004271', 1]
@@ -155,12 +155,12 @@ if (!getenv('TT_TEST_DSN')) {
         && preg_match('/^[0-9]{6}$/', $pins[2]) === 1 && preg_match('/^[0-9]{6}$/', $pins[3]) === 1
         && in_array('004271', $pins, true) && !in_array('0042', $pins, true)
         && !in_array('58392174', $pins, true) && !in_array('73910482', $pins, true),
-        'PIN-Migration: vier eindeutige sechsstellige PINs, bestehende 004271 bleibt erhalten');
+        'Kennungs-Migration: vier eindeutige sechsstellige Kennungen, bestehende 004271 bleibt erhalten');
     pruefe(count($altDb->alle("SELECT * FROM gpt_sitzungen WHERE turnier_id = 'PINTEST1'")) === 0,
-        'PIN-Migration: bisherige persönliche Sitzung abgemeldet');
+        'Kennungs-Migration: bisherige persönliche Sitzung abgemeldet');
     $altDb->migrieren();
     pruefe($pins === array_column($altDb->alle("SELECT rolle, code FROM gpt_codes WHERE turnier_id = 'PINTEST1'"), 'code'),
-        'PIN-Migration: erneuter Start verändert die neuen PINs nicht');
+        'Kennungs-Migration: erneuter Start verändert die neuen Kennungen nicht');
 }
 
 echo "GPT-Konfigurationspfad\n";
@@ -372,26 +372,26 @@ for ($i = 0; $i < 30; $i++) {
 pruefe($s === 429, 'IPv6-Adressen desselben /64 zählen zusammen');
 [$s] = rufe($api, 'GET', 'turnier', null, null, ['id' => '21000099'], '2001:db8:1:3::1');
 pruefe($s === 404, 'anderes /64 ist nicht betroffen');
-// Vierstellige PINs durchprobieren: falsche werden ab sechs je Anschluss abgewiesen, richtige kommen immer durch
+// Vierstellige Kennungen durchprobieren: falsche werden ab sechs je Anschluss abgewiesen, richtige kommen immer durch
 for ($i = 0; $i < 30; $i++) {
     rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '999999'], null, [], '10.8.8.7');
 }
 [$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '999999'], null, [], '10.8.8.7');
-pruefe($s === 429, 'falsche sechsstellige PINs nach sechs Fehlversuchen je Anschluss gebremst');
-// Harte Sperre ab 20 Fehlversuchen je Anschluss: auch die richtige PIN wird nicht mehr geprüft
+pruefe($s === 429, 'falsche sechsstellige Kennungen nach sechs Fehlversuchen je Anschluss gebremst');
+// Harte Sperre ab 20 Fehlversuchen je Anschluss: auch die richtige Kennung wird nicht mehr geprüft
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.8.7');
-pruefe($s === 429 && !isset($d['token']), 'richtige PIN von einem Anschluss mit über 20 Fehlversuchen wird abgewiesen');
+pruefe($s === 429 && !isset($d['token']), 'richtige Kennung von einem Anschluss mit über 20 Fehlversuchen wird abgewiesen');
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.8.8');
-pruefe($s === 200, 'richtige PIN von einem unauffälligen Anschluss kommt durch (Halle bleibt nutzbar)');
+pruefe($s === 200, 'richtige Kennung von einem unauffälligen Anschluss kommt durch (Halle bleibt nutzbar)');
 for ($i = 0; $i < 201; $i++) {
     rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '999999'], null, [], '10.8.' . ($i % 20) . '.' . intdiv($i, 20));
 }
 [$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '999999'], null, [], '10.8.100.100');
-pruefe($s === 429, 'nach 30 Fehlversuchen je Turnier werden falsche PINs gebremst');
+pruefe($s === 429, 'nach 30 Fehlversuchen je Turnier werden falsche Kennungen gebremst');
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.100.100');
-pruefe($s === 429 && !isset($d['token']), 'turnierweit gedrosselt: Anschluss mit eigenem Fehlversuch bekommt auch mit richtiger PIN keinen Zugang');
+pruefe($s === 429 && !isset($d['token']), 'turnierweit gedrosselt: Anschluss mit eigenem Fehlversuch bekommt auch mit richtiger Kennung keinen Zugang');
 [$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.101.1');
-pruefe($s === 200, 'turnierweit gedrosselt: Anschluss ohne Fehlversuch kommt mit richtiger PIN durch');
+pruefe($s === 200, 'turnierweit gedrosselt: Anschluss ohne Fehlversuch kommt mit richtiger Kennung durch');
 [$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => '999999'], null, [], '10.8.101.2');
 [$s2, $d2] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $maxKennung], null, [], '10.8.101.2');
 pruefe($s2 === 429 && ($d2['fehler'] ?? '') === 'zu_viele_versuche', 'nach einem Fehlversuch ist derselbe Anschluss bei turnierweiter Drosselung gesperrt, die Antwort verrät nichts');
@@ -683,7 +683,7 @@ foreach ($d['codes'] ?? [] as $c) {
         $codes[$c['bezug']] = $c['code'];
     }
 }
-pruefe($s === 200 && count($d['codes']) === 4 && count($codes) === 3 && count(array_unique($codes)) === 3 && !in_array($leitKennung, $codes, true) && preg_match('/^[0-9]{6}$/', $codes['sp1']) === 1, 'PINs angelegt, 6 Ziffern, eindeutig, nicht die Leitungskennung');
+pruefe($s === 200 && count($d['codes']) === 4 && count($codes) === 3 && count(array_unique($codes)) === 3 && !in_array($leitKennung, $codes, true) && preg_match('/^[0-9]{6}$/', $codes['sp1']) === 1, 'Kennungen angelegt, 6 Ziffern, eindeutig, nicht die Leitungskennung');
 [$s, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'spieler', 'bezug' => 'sp1', 'name' => 'Anna Neu']]], $leit);
 $sp1 = array_values(array_filter($d['codes'], fn($c) => $c['bezug'] === 'sp1'))[0];
 pruefe($sp1['code'] === $codes['sp1'] && $sp1['name'] === 'Anna Neu', 'erneutes Anlegen: Code bleibt, Name aktualisiert');
@@ -2246,7 +2246,7 @@ $wartendVorher = $api->nachrichten->wartend(null);
 $zm = mailAn($mailer18, 'ole.eltern@example.org');
 pruefe($s === 200 && $zm !== null && count($mailer18->mails) === $vorherMails + 1 && str_contains($zm->text, 'https://example.org/tt/#/c/' . $nt . '/' . $kennung[$oleId])
     && str_contains($zm->text, substr($kennung[$oleId], 0, 3) . ' ' . substr($kennung[$oleId], 3)) && str_contains($zm->text, 'Ole Test') && str_contains($zm->text, 'nicht gespeichert')
-    && str_contains($zm->betreff, 'Dein Zugang'), 'Zugang per Mail: Link, Turnierkennung und sechsstellige PIN');
+    && str_contains($zm->betreff, 'Dein Zugang'), 'Zugang per Mail: Link, Turnierkennung und sechsstellige Kennung');
 pruefe($api->nachrichten->wartend(null) === $wartendVorher, 'Zugangsmail geht direkt, nichts in der Warteschlange');
 $dbX = (fn() => $this->db)->call($api);
 $gespeichert = 0;
@@ -2637,7 +2637,7 @@ foreach ($d['codes'] as $c) {
 [, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $et, 'code' => $kc['bl']]);
 $blTok = $d['token'];
 [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('es-pause-eigen', 'spieler.pause', ['spieler' => ['a1'], 'bis' => Api::iso($api->jetzt() + 600)])]], $blTok, ['turnier' => $et]);
-pruefe($s === 200 && count($d['angenommen']) === 1, 'Mannschaftsführung mit eigener PIN pausiert einen Spieler des eigenen Teams');
+pruefe($s === 200 && count($d['angenommen']) === 1, 'Mannschaftsführung mit eigener Kennung pausiert einen Spieler des eigenen Teams');
 [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('es-pause-fremd', 'spieler.pause', ['spieler' => ['b1'], 'bis' => Api::iso($api->jetzt() + 600)])]], $blTok, ['turnier' => $et]);
 pruefe($s === 200 && $d['angenommen'] === [] && count($d['abgelehnt']) === 1, 'Mannschaftsführung kann Spieler eines fremden Teams nicht pausieren');
 [, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $et, 'code' => $kc['b1']]);

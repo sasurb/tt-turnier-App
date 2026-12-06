@@ -1685,7 +1685,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         warnen('Keine gültigen Spieler für die Pause.');
         break;
       }
-      // Mannschaftsführungen dürfen mit der eigenen PIN ausschließlich die Spieler
+      // Mannschaftsführungen dürfen mit der eigenen Kennung ausschließlich die Spieler
       // ihrer aktuell gemeldeten Mannschaften in Pause schicken oder daraus lösen.
       if (zukunftsZeit(e)) {
         warnen('Die Zeit des Eintrags liegt in der Zukunft.');
@@ -1947,7 +1947,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
           || !spielerVon(k, s.a).includes(d.spielerA) || !spielerVon(k, s.b).includes(d.spielerB)
           || (typeof d.alleinBestaetigtVonSpieler === 'string'
             && [...spielerVon(k, s.a), ...spielerVon(k, s.b)].includes(d.alleinBestaetigtVonSpieler))))) {
-        warnen('Das Spiel ist nicht mehr offen oder die PIN-Freigabe passt nicht zu den Spielseiten.'); break;
+        warnen('Das Spiel ist nicht mehr offen oder die Kennungs-Freigabe passt nicht zu den Spielseiten.'); break;
       }
       if (e.art === ART.stationSatz) {
         const bisher = s.stationsSaetze ?? [];

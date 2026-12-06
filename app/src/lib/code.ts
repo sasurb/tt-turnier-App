@@ -1,7 +1,7 @@
 import { KENNUNG_MUSTER, LOKALE_KENNUNG_MUSTER, TURNIER_KENNUNG_MUSTER } from '@shared/protokoll';
 
 /**
- * Persönliche PINs (Leitung, Helfer, Spieler): sechs Ziffern.
+ * Persönliche Kennungen (Leitung, Helfer, Spieler): sechs Ziffern.
  * Gleiche Regel wie auf dem Server: nicht alle gleich, keine Ziffernfolge (123456, 876543).
  */
 export function codeGueltig(code: string): boolean {
@@ -26,15 +26,15 @@ export function codeAnzeige(code: string): string {
   return code.length === 8 && /^[0-9A-Z]+$/.test(code) ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
 }
 
-/** Lesbare persönliche PIN für Aushänge, Druck und Anzeige. */
+/** Lesbare persönliche Kennung für Aushänge, Druck und Anzeige. */
 export function pinAnzeige(pin: string): string {
   return KENNUNG_MUSTER.test(pin) ? pin.slice(0, 3) + ' ' + pin.slice(3) : pin;
 }
 
-/** Persönliche PIN: nur Ziffern und Trennzeichen, höchstens sechs Ziffern. */
+/** Persönliche Kennung: nur Ziffern und Trennzeichen, höchstens sechs Ziffern. */
 export function codeEingabe(text: string): string {
   const ziffern = text.trim().replace(/[\s-]/g, '');
-  // Alte Achtsteller nicht als möglicherweise fremde sechsstellige PIN übernehmen.
+  // Alte Achtsteller nicht als möglicherweise fremde sechsstellige Kennung übernehmen.
   return /^[0-9]{0,6}$/.test(ziffern) ? ziffern : '';
 }
 

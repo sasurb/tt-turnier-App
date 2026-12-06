@@ -35,11 +35,11 @@ final class Api
     public const BEDINGUNGEN_FASSUNG = '2026-11-24';
     /** Unbekannte Turnierkennungen je Anschluss und Viertelstunde, bevor gebremst wird (gegen Durchprobieren) */
     private const SUCHE_MAX = 30;
-    /** Fehlversuche je Turnier (über alle Anschlüsse) in 15 Minuten; darüber nehmen nur noch Anschlüsse ohne eigenen Fehlversuch PINs an */
+    /** Fehlversuche je Turnier (über alle Anschlüsse) in 15 Minuten; darüber nehmen nur noch Anschlüsse ohne eigenen Fehlversuch Kennungen an */
     private const ZUGANG_TURNIER_MAX = 30;
-    /** Fehlversuche je Anschluss und Turnier in 15 Minuten, ab denen auch richtige PINs abgewiesen werden (Schutz vor Durchprobieren) */
+    /** Fehlversuche je Anschluss und Turnier in 15 Minuten, ab denen auch richtige Kennungen abgewiesen werden (Schutz vor Durchprobieren) */
     private const ZUGANG_IP_SPERRE = 20;
-    /** Persönliche PINs: höchstens sechs Fehlversuche je Anschluss und Viertelstunde. */
+    /** Persönliche Kennungen: höchstens sechs Fehlversuche je Anschluss und Viertelstunde. */
     private const ZUGANG_IP_MAX = 6;
     /** Ab so vielen Fehlversuchen je Anschluss und Turnier wird jede weitere Anmeldung verzögert (statt alle auszusperren) */
     private const ZUGANG_VERZOEGERN_AB = 2;
@@ -1017,7 +1017,7 @@ final class Api
         $this->turnierGezaehlt($s);
         $t = $this->turnierLaden($id);
         $this->empfaengerVormerken($t, array_values(array_filter($empfaenger)), $s);
-        // Leitungs-PIN für die anlegende Person (weitere legt die Leitung unter „Zugänge“ an)
+        // Leitungskennung für die anlegende Person (weitere legt die Leitung unter „Zugänge“ an)
         $leitung = $this->codeAnlegen($t, 'leitung', self::neuerBezug('l'), $s['name'], null, (int)$s['konto_id']);
         $token = $this->neuesToken($s['konto_id'], $id, 'leitung', $s['name']);
         return ['turnier' => self::turnierAusgabe($t), 'token' => $token, 'leitung' => self::codeAusgabe($leitung)];
@@ -1053,7 +1053,7 @@ final class Api
             }
             if ($aus['rechte'] === 'leitung'
                 || ($aus['rechte'] === 'helfer' && in_array('tischaufruf', $aus['aufgaben'] ?? [], true))) {
-                // Nur Namen ausgeben, niemals PINs. Spieler und Zuschauer erhalten die Helferliste nicht.
+                // Nur Namen ausgeben, niemals Kennungen. Spieler und Zuschauer erhalten die Helferliste nicht.
                 $aus['schiriHelfer'] = array_values(array_column($this->db->alle(
                     "SELECT DISTINCT name FROM gpt_codes WHERE turnier_id = ? AND rolle = 'helfer' AND gesperrt = 0 ORDER BY name",
                     [$t['id']]
@@ -1116,13 +1116,13 @@ final class Api
         }
         // Zwei Bremsen, ohne richtige Kennungen auszusperren (im Hallen-WLAN teilen sich alle eine Adresse):
         // je Anschluss und Turnier wächst ab dem 5. Fehlversuch eine Wartezeit, ab 30 gibt es für falsche
-        // Kennungen 429; je Turnier insgesamt sind nach 30 Fehlversuchen nur noch richtige PINs möglich.
+        // Kennungen 429; je Turnier insgesamt sind nach 30 Fehlversuchen nur noch richtige Kennungen möglich.
         $schluessel = 'zugang|' . $t['id'] . '|' . $a->ip;
         $schluesselTurnier = 'zugang-turnier|' . $t['id'];
         $fehl = $this->anzahlVersuche($schluessel, self::VERSUCHE_FENSTER);
         // Harte Sperre: Ein Anschluss mit sehr vielen Fehlversuchen, oder (bei turnierweit auffällig vielen Fehlversuchen)
-        // jeder Anschluss mit eigenem Fehlversuch, bekommt keine PIN mehr geprüft. Die Antwort ist für richtige und
-        // falsche PINs gleich, so verrät sie nichts. Gespeicherte Sitzungen und die Leitung per Konto sind nicht betroffen.
+        // jeder Anschluss mit eigenem Fehlversuch, bekommt keine Kennung mehr geprüft. Die Antwort ist für richtige und
+        // falsche Kennungen gleich, so verrät sie nichts. Gespeicherte Sitzungen und die Leitung per Konto sind nicht betroffen.
         // Gesperrte Aufrufe werden nicht mitgezählt und verlängern die Sperre nicht.
         if ($fehl >= self::ZUGANG_IP_SPERRE
             || ($fehl >= 1 && $this->anzahlVersuche($schluesselTurnier, self::VERSUCHE_FENSTER) > self::ZUGANG_TURNIER_MAX)) {
@@ -1145,7 +1145,7 @@ final class Api
                     $rolle = (string)$c['rolle'];
                     $helfer = $rolle === 'spieler' && (int)$c['helfer'] === 1;
                     if ($station === 'spieler') {
-                        if ($rolle !== 'spieler') throw new ApiFehler('keine_berechtigung', 'Eine Spieler-PIN ist erforderlich.');
+                        if ($rolle !== 'spieler') throw new ApiFehler('keine_berechtigung', 'Eine Spielerkennung ist erforderlich.');
                     } elseif ($station === 'ergebnis-pruefen') {
                         if ($this->stationSitzung($a)['rolle'] !== 'station_spielfeld') {
                             throw new ApiFehler('keine_berechtigung', 'Diese Station kann keine Ergebnisse bestätigen.');
@@ -1153,7 +1153,7 @@ final class Api
                         $aufgaben = $rolle === 'helfer' ? self::aufgabenLesen($c['aufgaben'] ?? null) : [];
                         $darfErgebnis = $rolle === 'leitung' || ($rolle === 'helfer' && (in_array('ergebnisse', $aufgaben, true) || in_array('oberschiri', $aufgaben, true))) || $helfer;
                         if ($rolle !== 'spieler' && !$darfErgebnis) {
-                            throw new ApiFehler('keine_berechtigung', 'Diese PIN darf keine Ergebnisse bestätigen.');
+                            throw new ApiFehler('keine_berechtigung', 'Diese Kennung darf keine Ergebnisse bestätigen.');
                         }
                         $pruefung = ['rolle' => $rolle, 'darfErgebnis' => $darfErgebnis];
                         if ($rolle === 'spieler') $pruefung['spieler'] = (string)$c['bezug'];
@@ -1164,7 +1164,7 @@ final class Api
                         $pausenraum = $modus === 'pausenraum' && $station === 'beenden' && (in_array('pause', $aufgaben, true) || in_array('aufruf', $aufgaben, true));
                         $darf = $rolle === 'leitung' || ($rolle === 'helfer' && ($spielfeld || $pausenraum));
                         if (!$darf) {
-                            throw new ApiFehler('keine_berechtigung', 'Diese PIN darf die Station nicht freigeben oder beenden.');
+                            throw new ApiFehler('keine_berechtigung', 'Diese Kennung darf die Station nicht freigeben oder beenden.');
                         }
                         if ($station === 'oeffnen') {
                             $token = $this->neuesToken(null, (string)$t['id'], 'station_' . $modus, 'Station',
@@ -1190,12 +1190,12 @@ final class Api
             if ($fehl + 1 >= self::ZUGANG_IP_MAX || $this->anzahlVersuche($schluesselTurnier, self::VERSUCHE_FENSTER) > self::ZUGANG_TURNIER_MAX) {
                 throw new ApiFehler('zu_viele_versuche', 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.');
             }
-            throw new ApiFehler('falsche_zugangsdaten', 'Diese PIN passt nicht zu diesem Turnier.');
+            throw new ApiFehler('falsche_zugangsdaten', 'Diese Kennung passt nicht zu diesem Turnier.');
         }
-        // Ein korrekter PIN-Aufruf darf die Fehlversuchs-Bremse nicht zurücksetzen:
-        // sonst könnte ein Angreifer mit einer einzigen bekannten PIN fortwährend raten.
+        // Ein korrekter Kennungs-Aufruf darf die Fehlversuchs-Bremse nicht zurücksetzen:
+        // sonst könnte ein Angreifer mit einer einzigen bekannten Kennung fortwährend raten.
         if ($station === 'spieler') return ['spieler' => (string)$c['bezug']];
-        if ($station === 'ergebnis-pruefen') return $pruefung ?? throw new ApiFehler('serverfehler', 'PIN-Prüfung fehlgeschlagen.');
+        if ($station === 'ergebnis-pruefen') return $pruefung ?? throw new ApiFehler('serverfehler', 'Kennungs-Prüfung fehlgeschlagen.');
         if ($station === 'beenden') return ['ok' => true];
         if ($station === 'oeffnen') return ['token' => $token, 'turnier' => $t['id'], 'modus' => $modus,
             'maxPause' => $maxPause];
@@ -1236,7 +1236,7 @@ final class Api
             : $this->stationSpieler($a, $code);
     }
 
-    /** Prüft eine PIN für den endgültigen Ergebnisabschluss, ohne eine normale Sitzung auszugeben. */
+    /** Prüft eine Kennung für den endgültigen Ergebnisabschluss, ohne eine normale Sitzung auszugeben. */
     private function stationErgebnisPIN(Anfrage $a, string $code): array
     {
         $s = $this->stationSitzung($a);
@@ -1288,14 +1288,14 @@ final class Api
         $bId = '';
         if (!$einzelSatz) {
             if ($pause) {
-                if ($codeA !== $codeB) throw new ApiFehler('ungueltig', 'Die beiden PINs stimmen nicht überein.');
+                if ($codeA !== $codeB) throw new ApiFehler('ungueltig', 'Die beiden Kennungen stimmen nicht überein.');
                 $aId = $this->stationSpieler($a, $codeA)['spieler'];
                 $bId = $aId;
                 $kennungen = [[$codeA, 'spieler', $aId]];
             } else {
                 $authA = $this->stationErgebnisPIN($a, $codeA);
                 $authB = $codeB === '' ? null : $this->stationErgebnisPIN($a, $codeB);
-                if ($authB !== null && $codeA === $codeB) throw new ApiFehler('ungueltig', 'Zwei verschiedene PINs sind erforderlich.');
+                if ($authB !== null && $codeA === $codeB) throw new ApiFehler('ungueltig', 'Zwei verschiedene Kennungen sind erforderlich.');
                 $aId = is_string($r['spielerA'] ?? null) ? $r['spielerA'] : '';
                 $bId = is_string($r['spielerB'] ?? null) ? $r['spielerB'] : '';
                 if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $aId) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $bId) || $aId === $bId) {
@@ -1304,19 +1304,19 @@ final class Api
                 $ids = [$aId, $bId];
                 foreach ([$authA, $authB] as $auth) {
                     if ($auth !== null && $auth['rolle'] === 'spieler' && !in_array($auth['spieler'], $ids, true) && !$auth['darfErgebnis']) {
-                        throw new ApiFehler('keine_berechtigung', 'Die Spieler-PIN gehört nicht zu diesem Ergebnis.');
+                        throw new ApiFehler('keine_berechtigung', 'Die Spielerkennung gehört nicht zu diesem Ergebnis.');
                     }
                 }
                 if ($authA['rolle'] === 'spieler') {
                     $teilnehmend = in_array($authA['spieler'], $ids, true);
                     if ($authB === null && (!$authA['helfer'] || $teilnehmend)) {
-                        throw new ApiFehler('keine_berechtigung', 'Für dieses Spiel wird eine zweite berechtigte PIN benötigt.');
+                        throw new ApiFehler('keine_berechtigung', 'Für dieses Spiel wird eine zweite berechtigte Kennung benötigt.');
                     }
                     if ($authB !== null && $authB['rolle'] === 'spieler' && $authA['spieler'] === $authB['spieler']) {
-                        throw new ApiFehler('ungueltig', 'Zwei verschiedene Spieler-PINs sind erforderlich.');
+                        throw new ApiFehler('ungueltig', 'Zwei verschiedene Spielerkennungen sind erforderlich.');
                     }
                 } elseif ($authB !== null) {
-                    throw new ApiFehler('ungueltig', 'Eine berechtigte Helfer- oder Leitungs-PIN bestätigt allein.');
+                    throw new ApiFehler('ungueltig', 'Eine berechtigte Helfer- oder Leitungskennung bestätigt allein.');
                 }
                 $kennungen[] = [$codeA, $authA['rolle'], (string)($authA['spieler'] ?? ''), $authA['darfErgebnis'] ? '1' : '0'];
                 if ($authB !== null) $kennungen[] = [$codeB, $authB['rolle'], (string)($authB['spieler'] ?? ''), $authB['darfErgebnis'] ? '1' : '0'];
@@ -1355,13 +1355,13 @@ final class Api
                 [$code, $rolle, $bezug] = $kennung;
                 $c = $this->db->eine('SELECT rolle, bezug, helfer, aufgaben FROM gpt_codes WHERE turnier_id = ? AND code = ? AND gesperrt = 0' . $sperre, [$t['id'], $code]);
                 if ($c === null || $c['rolle'] !== $rolle || ($rolle === 'spieler' && $c['bezug'] !== $bezug)) {
-                    throw new ApiFehler('keine_berechtigung', 'PIN nicht mehr gültig.');
+                    throw new ApiFehler('keine_berechtigung', 'Kennung nicht mehr gültig.');
                 }
                 if ($rolle === 'helfer' && !array_intersect(['ergebnisse', 'oberschiri'], self::aufgabenLesen($c['aufgaben'] ?? null))) {
-                    throw new ApiFehler('keine_berechtigung', 'Diese Helfer-PIN darf keine Ergebnisse bestätigen.');
+                    throw new ApiFehler('keine_berechtigung', 'Diese Helferkennung darf keine Ergebnisse bestätigen.');
                 }
                 if ($rolle === 'spieler' && ($kennung[3] ?? '0') === '1' && (int)$c['helfer'] !== 1) {
-                    throw new ApiFehler('keine_berechtigung', 'Das Ergebnisrecht dieser PIN ist nicht mehr aktiv.');
+                    throw new ApiFehler('keine_berechtigung', 'Das Ergebnisrecht dieser Kennung ist nicht mehr aktiv.');
                 }
             }
             $this->stationSitzung($a, true);
@@ -1518,7 +1518,7 @@ final class Api
         return $aus;
     }
 
-    /** Mannschaftsführung darf mit eigener Spieler-PIN nur eigene aktuelle Teammitglieder pausieren. */
+    /** Mannschaftsführung darf mit eigener Spielerkennung nur eigene aktuelle Teammitglieder pausieren. */
     private function pauseEigeneMannschaften(string $turnierId, ?string $fuehrer, mixed $daten): bool
     {
         if ($daten instanceof \stdClass) $daten = get_object_vars($daten);
@@ -2047,13 +2047,13 @@ final class Api
                 }
                 if ($erlaubt !== null && !in_array(is_array($e) ? ($e['art'] ?? null) : null, $erlaubt, true)) {
                     $abgelehnt[] = ['id' => $eid, 'fehler' => 'keine_berechtigung', 'meldung' => $rolle === 'helfer'
-                        ? 'Diese Aufgabe hat deine Helfer-PIN nicht.'
-                        : 'Mit dieser PIN dürfen nur Ergebnisse eingetragen werden.'];
+                        ? 'Diese Aufgabe hat deine Helferkennung nicht.'
+                        : 'Mit dieser Kennung dürfen nur Ergebnisse eingetragen werden.'];
                     continue;
                 }
                 if ($rolle === 'spieler' && is_array($e) && in_array($e['art'] ?? null, ['spieler.pause', 'spieler.pause_ende'], true)
                     && !$this->pauseEigeneMannschaften((string)$t['id'], is_string($bezug) ? $bezug : null, $e['daten'] ?? null)) {
-                    $abgelehnt[] = ['id' => $eid, 'fehler' => 'keine_berechtigung', 'meldung' => 'Mit dieser PIN dürfen nur Spieler der eigenen Mannschaft pausieren.'];
+                    $abgelehnt[] = ['id' => $eid, 'fehler' => 'keine_berechtigung', 'meldung' => 'Mit dieser Kennung dürfen nur Spieler der eigenen Mannschaft pausieren.'];
                     continue;
                 }
                 // Neue Arten (ab 0.19): Gerätezeit ISO in UTC und nicht weit in der Zukunft (vordatierte Pausen u. Ä.)
@@ -2158,7 +2158,7 @@ final class Api
             . "im Turnier „{$t['name']}“ wurde die Bankverbindung für Startgelder geändert.\n\n"
             . "Neue IBAN: " . trim(chunk_split($iban, 4, ' ')) . "\nGeändert von: {$wer}\nZeit: " . gmdate('d.m.Y H:i', $this->jetzt()) . " UTC\n\n"
             . "Warst das nicht du oder jemand aus deiner Turnierleitung? Dann prüfe bitte sofort die Einstellungen\n"
-            . "des Turniers und gib die Leitungs-PINs unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
+            . "des Turniers und gib die Leitungskennungen unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
     }
 
     /** @param list<string>|null $aufgaben Helfer: Aufgaben der Kennung (im Autor gespeichert) */
@@ -2887,7 +2887,7 @@ final class Api
                         . "im Turnier „{$t['name']}“ gehen Sicherungen jetzt auch an:\n\n  " . implode("\n  ", $hinzu) . "\n\n"
                         . 'Geändert von: ' . (string)($s['name'] ?? '') . "\nZeit: " . gmdate('d.m.Y H:i', $this->jetzt()) . " UTC\n\n"
                         . "Die Sicherung enthält alle Angaben des Turniers. War das nicht abgesprochen? Dann entferne die\n"
-                        . "Adressen unter „Einstellungen“ und gib die Leitungs-PINs unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
+                        . "Adressen unter „Einstellungen“ und gib die Leitungskennungen unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
                 }
             }
         }
@@ -3245,7 +3245,7 @@ final class Api
                     $code = $c['code'] ?? null;
                     $name = is_string($c['name'] ?? null) ? mb_substr(trim($c['name']), 0, 160) : '';
                     if (is_string($code) && preg_match('/^(?:[0-9]{4}|[0-9]{8})$/D', $code)) {
-                        throw new ApiFehler('konflikt', 'Bitte aktualisiere die Zentrale vor der Rückgabe der persönlichen PINs.');
+                        throw new ApiFehler('konflikt', 'Bitte aktualisiere die Zentrale vor der Rückgabe der persönlichen Kennungen.');
                     }
                     if (!in_array($rolle, self::CODE_ROLLEN, true) || !is_string($bezug) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $bezug)
                         || !is_string($code) || !Datenbank::pinGueltig($code) || $code === (string)$t['id'] || $name === '' || isset($vergeben[$code])) {
@@ -3418,7 +3418,7 @@ final class Api
         return $aus;
     }
 
-    /** Zufällige gültige PIN (sechs Ziffern), im Turnier noch nicht vergeben */
+    /** Zufällige gültige Kennung (sechs Ziffern), im Turnier noch nicht vergeben */
     private function freierCode(array $t): string
     {
         for ($i = 0; $i < 1000; $i++) {
@@ -3430,7 +3430,7 @@ final class Api
                 return $code;
             }
         }
-        throw new ApiFehler('serverfehler', 'Es konnte keine freie PIN erzeugt werden.');
+        throw new ApiFehler('serverfehler', 'Es konnte keine freie Kennung erzeugt werden.');
     }
 
     /** @return array{0:string,1:string} Rolle und Bezug aus der Anfrage */
@@ -3459,7 +3459,7 @@ final class Api
     {
         $anzahl = (int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_codes WHERE turnier_id = ?', [$t['id']])['n'] ?? 0);
         if ($anzahl >= self::MAX_CODES) {
-            throw new ApiFehler('ungueltig', 'Höchstens ' . self::MAX_CODES . ' PINs je Turnier.');
+            throw new ApiFehler('ungueltig', 'Höchstens ' . self::MAX_CODES . ' Kennungen je Turnier.');
         }
         $this->db->ausfuehren(
             'INSERT INTO gpt_codes (turnier_id, rolle, bezug, name, code, gesperrt, angelegt, helfer, aufgaben, konto_id) VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?)',
@@ -3480,7 +3480,7 @@ final class Api
             [$t['id'], $bezug]
         )['n'] ?? 0);
         if ($n === 0) {
-            throw new ApiFehler('konflikt', 'Das ist die letzte gültige Leitungs-PIN. Bitte zuerst eine weitere anlegen.');
+            throw new ApiFehler('konflikt', 'Das ist die letzte gültige Leitungskennung. Bitte zuerst eine weitere anlegen.');
         }
     }
 
@@ -3508,7 +3508,7 @@ final class Api
                 $bezug = $e['bezug'] ?? null;
                 $name = is_string($e['name'] ?? null) ? mb_substr(trim($e['name']), 0, 160) : '';
                 if (!in_array($rolle, self::CODE_ROLLEN, true) || !is_string($bezug) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $bezug) || $name === '') {
-                    throw new ApiFehler('ungueltig', 'Ungültiger Eintrag für eine PIN.');
+                    throw new ApiFehler('ungueltig', 'Ungültiger Eintrag für eine Kennung.');
                 }
                 $alt = $this->db->eine('SELECT name FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
                 if ($alt !== null) {
@@ -3560,7 +3560,7 @@ final class Api
     {
         $c = $this->db->eine('SELECT * FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$t['id'], $rolle, $bezug]);
         if ($c === null) {
-            throw new ApiFehler('nicht_gefunden', 'PIN nicht gefunden.');
+            throw new ApiFehler('nicht_gefunden', 'Kennung nicht gefunden.');
         }
         return $c;
     }
@@ -3652,7 +3652,7 @@ final class Api
         [$rolle, $bezug] = $this->codeZiel($a);
         $c = $this->codeLaden($t, $rolle, $bezug);
         if ((int)$c['gesperrt'] === 1) {
-            throw new ApiFehler('konflikt', 'Diese PIN ist gesperrt. Bitte erst entsperren oder neu ausgeben.');
+            throw new ApiFehler('konflikt', 'Diese Kennung ist gesperrt. Bitte erst entsperren oder neu ausgeben.');
         }
         $roh = $a->rumpf['email'] ?? null;
         $an = is_string($roh) ? trim($roh) : '';
@@ -3695,8 +3695,8 @@ final class Api
         $datum = $t['datum'] !== null ? ' am ' . gmdate('d.m.Y', (int)strtotime((string)$t['datum'] . 'T12:00:00Z')) : '';
         $text = "Hallo,\n\nfür „{$name}“ ist ein persönlicher Zugang zum Turnier „{$tname}“{$datum} eingerichtet ({$rollenText}).\n\n"
             . "Direkt öffnen: " . $this->appUrl() . "#/c/{$tid}/{$code}\n\n"
-            . "Oder in der App „Turnier beitreten“ wählen und eingeben:\nTurnierkennung: {$tidText}\nPersönliche PIN: {$codeText}\n\n"
-            . "Bitte gib Link und PIN nicht weiter – wer sie hat, kann unter diesem Namen eintragen. "
+            . "Oder in der App „Turnier beitreten“ wählen und eingeben:\nTurnierkennung: {$tidText}\nPersönliche Kennung: {$codeText}\n\n"
+            . "Bitte gib Link und Kennung nicht weiter – wer sie hat, kann unter diesem Namen eintragen. "
             . "Diese Mail-Adresse hat die App nur für den Versand benutzt und nicht gespeichert. "
             . "Datenschutzhinweis: " . $this->appUrl() . "#/datenschutz";
         $antwort = $this->nachrichten->antwortAdresse($a, $t);

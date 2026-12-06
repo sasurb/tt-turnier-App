@@ -176,7 +176,7 @@
       if(auth.rolle==='spieler'){
         const seiteA=spielerVon(k,s.a).includes(auth.spieler ?? '');
         const seiteB=spielerVon(k,s.b).includes(auth.spieler ?? '');
-        if(!seiteA&&!seiteB&&!auth.darfErgebnis)throw new Error('Diese Spieler-PIN gehört nicht zu dieser Partie und hat kein Ergebnisrecht.');
+        if(!seiteA&&!seiteB&&!auth.darfErgebnis)throw new Error('Diese Spielerkennung gehört nicht zu dieser Partie und hat kein Ergebnisrecht.');
         zweitePINNoetig=seiteA||seiteB;
       }
       ergebnisFreigabe=auth;
@@ -194,9 +194,9 @@
     try{
       await neuLaden();
       const a=await api.stationPruefen(aktiv.token,code);
-      if(!a.spieler)throw new Error('Für die Pause ist eine Spieler-PIN erforderlich.');
+      if(!a.spieler)throw new Error('Für die Pause ist eine Spielerkennung erforderlich.');
       const person=z.spieler[a.spieler];
-      if(!person||person.begleitung)throw new Error('Diese PIN kann hier noch keine Pause anmelden.');
+      if(!person||person.begleitung)throw new Error('Diese Kennung kann hier noch keine Pause anmelden.');
       if(inPause(z,a.spieler,Date.now()))throw new Error('Du machst bereits Pause.');
       ersteKennung=code;spieler=a.spieler;code='';minuten=undefined;
     }catch(e){fehler=text(e);pauseReset();}finally{beschaeftigt=false;}
@@ -221,20 +221,20 @@
         if (nurEinSatz && einzelSatz) {
           r = {...partie, nummer:gespeichert.length+1, satz:einzelSatz};
         } else {
-          if(!ergebnisFreigabe||!code)throw new Error('Bitte zuerst eine berechtigte PIN prüfen.');
+          if(!ergebnisFreigabe||!code)throw new Error('Bitte zuerst eine berechtigte Kennung prüfen.');
           const authA=await api.stationPruefen(akt.token,code,'ergebnis');
-          if(authA.rolle!==ergebnisFreigabe.rolle)throw new Error('Die erste PIN hat sich geändert. Bitte erneut prüfen.');
+          if(authA.rolle!==ergebnisFreigabe.rolle)throw new Error('Die erste Kennung hat sich geändert. Bitte erneut prüfen.');
           const seiteA=authA.spieler?spielSeite(authA.spieler,k,s):null;
-          if(authA.rolle==='spieler'&&!seiteA&&!authA.darfErgebnis)throw new Error('Diese Spieler-PIN darf diese Partie nicht freigeben.');
+          if(authA.rolle==='spieler'&&!seiteA&&!authA.darfErgebnis)throw new Error('Diese Spielerkennung darf diese Partie nicht freigeben.');
           let authB:StationPruefenAntwort|null=null, seiteB:'a'|'b'|null=null;
           if(zweitePINNoetig){
-            if(!code2)throw new Error('Für eine beteiligte Spieler-PIN wird eine zweite berechtigte PIN benötigt.');
+            if(!code2)throw new Error('Für eine beteiligte Spielerkennung wird eine zweite berechtigte Kennung benötigt.');
             authB=await api.stationPruefen(akt.token,code2,'ergebnis');
             seiteB=authB.spieler?spielSeite(authB.spieler,k,s):null;
-            if(authB.rolle==='spieler'&&((!seiteB&&!authB.darfErgebnis)||(seiteB===seiteA)))throw new Error('Die zweite Spieler-PIN muss von der Gegenseite oder von einem Spieler mit Ergebnisrecht stammen.');
-            if(authB.rolle==='spieler'&&authA.spieler===authB.spieler)throw new Error('Zwei verschiedene PINs sind erforderlich.');
+            if(authB.rolle==='spieler'&&((!seiteB&&!authB.darfErgebnis)||(seiteB===seiteA)))throw new Error('Die zweite Spielerkennung muss von der Gegenseite oder von einem Spieler mit Ergebnisrecht stammen.');
+            if(authB.rolle==='spieler'&&authA.spieler===authB.spieler)throw new Error('Zwei verschiedene Kennungen sind erforderlich.');
           }else if(authA.rolle==='spieler'&&!authA.darfErgebnis){
-            throw new Error('Diese PIN darf das Ergebnis nicht allein bestätigen.');
+            throw new Error('Diese Kennung darf das Ergebnis nicht allein bestätigen.');
           }
           const seiteASpieler=spielerVon(k,s.a), seiteBSpieler=spielerVon(k,s.b);
           let bestaetigtA=seiteASpieler[0], bestaetigtB=seiteBSpieler[0];
@@ -322,7 +322,7 @@
       <p>Nur auf einem dafür vorgesehenen Gerät. Die gewöhnlichen Anmeldungen dieses Browsers werden entfernt.</p>
       {#if typ==='pausenraum'}<label>Maximale Pause in Minuten <input type="number" min="1" max="120" required bind:value={max}/></label>{/if}
       <div>
-        <label for="station-start-kennung">Leitungs-/Helfer-PIN</label>
+        <label for="station-start-kennung">Leitungs-/Helferkennung</label>
         <PasswortFeld id="station-start-kennung" kennung bind:wert={freigabe} disabled={beschaeftigt} />
       </div>
       <button disabled={beschaeftigt}>Station freigeben</button>
@@ -336,7 +336,7 @@
           <h2 id="station-ende-titel">Station beenden</h2>
           <p>Nur eine berechtigte Person darf diese Eingabestation beenden.</p>
           <div>
-            <label for="station-ende-kennung">Leitungs- oder Helfer-PIN</label>
+            <label for="station-ende-kennung">Leitungs- oder Helferkennung</label>
             <PasswortFeld id="station-ende-kennung" kennung bind:wert={freigabe} disabled={beschaeftigt} />
           </div>
           {#if endeFehler}<p role="alert" class="meldung fehler">{endeFehler}</p>{/if}
@@ -421,10 +421,10 @@
           {#if wertung?.ok}<p class="meldung info">{aufgabe ? "Wertung nach Aufgabe" : "Satzstand"}: {wertung.ergebnis.satzA} : {wertung.ergebnis.satzB}</p>{:else if wertung}<p class="leise">{wertung.fehler}</p>{/if}
           {#if wertung?.ok}
           <div class="paar">
-            <label>PIN Spieler/Helfer/Turnierleitung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code} oninput={()=>{ergebnisFreigabe=null;zweitePINNoetig=false;code2='';}}/></label>
-            {#if !ergebnisFreigabe}<button type="button" class="zweit" disabled={beschaeftigt||!/^\d{3} ?\d{3}$/.test(code)} onclick={ergebnisPINPruefen}>PIN prüfen</button>
-            {:else if zweitePINNoetig}<label>PIN zweite Spielseite oder anderer berechtigter Helfer / Turnierleitung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
-            {:else}<p class="meldung info">PIN berechtigt zur alleinigen Ergebnisfreigabe.</p>{/if}
+            <label>Kennung Spieler/Helfer/Turnierleitung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code} oninput={()=>{ergebnisFreigabe=null;zweitePINNoetig=false;code2='';}}/></label>
+            {#if !ergebnisFreigabe}<button type="button" class="zweit" disabled={beschaeftigt||!/^\d{3} ?\d{3}$/.test(code)} onclick={ergebnisPINPruefen}>Kennung prüfen</button>
+            {:else if zweitePINNoetig}<label>Kennung zweite Spielseite oder anderer berechtigter Helfer / Turnierleitung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+            {:else}<p class="meldung info">Kennung berechtigt zur alleinigen Ergebnisfreigabe.</p>{/if}
           </div>
           {/if}
           {#if !aufgabe && !wertung?.ok}
@@ -437,7 +437,7 @@
       {#if !spieler}
         <form class="karte" onsubmit={pauseIdentifizieren}>
           <h2>Pause anmelden</h2><p>Maximal {begrenzung} Minuten.</p>
-          <label>Spieler-PIN <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
+          <label>Spielerkennung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
           <button disabled={beschaeftigt}>Weiter</button>
         </form>
       {:else}
@@ -447,7 +447,7 @@
           <div class="zeiten">{#each [5,10,15,30] as m}<button type="button" class="zweit" class:gewinner={minuten===m} aria-pressed={minuten===m} disabled={beschaeftigt||m>begrenzung} onclick={()=>minuten=m}>{m} Min.</button>{/each}</div>
           <label>Minuten <input type="number" min="1" max={begrenzung} required disabled={beschaeftigt} bind:value={minuten}/></label>
           {#if rueckkehr}<p class="rueckkehr">Voraussichtlich zurück um <strong>{rueckkehr} Uhr</strong></p>{/if}
-          <label>Spieler-PIN erneut eingeben <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+          <label>Spielerkennung erneut eingeben <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
           <button disabled={beschaeftigt}>Pause bestätigen</button>
           <button type="button" class="zweit" disabled={beschaeftigt} onclick={pauseReset}>Abbrechen</button>
         </form>
