@@ -151,7 +151,7 @@ final class Nachrichten
     {
         $s = $this->api->sitzung($a);
         if ($s === null) {
-            throw new ApiFehler('nicht_angemeldet', 'Bitte melde dich mit deiner persönlichen PIN an, um den Posteingang zu öffnen.');
+            throw new ApiFehler('nicht_angemeldet', 'Bitte melde dich mit deiner persönlichen Kennung an, um den Posteingang zu öffnen.');
         }
         if ($s['konto_id'] === null && $s['turnier_id'] === $t['id'] && in_array($s['rolle'], ['spieler', 'helfer', 'leitung'], true) && $s['bezug'] !== null) {
             return [(string)$s['rolle'], (string)$s['bezug']];

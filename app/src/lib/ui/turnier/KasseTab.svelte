@@ -56,7 +56,7 @@
       const eintrag = vorhanden ?? (await api.codesAnlegen(pinToken, turnierId, [
         { rolle: 'spieler', bezug: x.spieler, name: x.name },
       ])).codes.find(passt);
-      if (!eintrag || eintrag.gesperrt) throw new Error('Die PIN ist nicht verfügbar. Prüfe den Zugang unter „Zugänge“.');
+      if (!eintrag || eintrag.gesperrt) throw new Error('Die Kennung ist nicht verfügbar. Prüfe den Zugang unter „Zugänge“.');
       pin = { spieler: x.spieler, wert: eintrag.code };
     } catch (e) {
       fehler = e instanceof Error ? e.message : String(e);
@@ -69,9 +69,9 @@
     if (!pin) return;
     try {
       await navigator.clipboard.writeText(pinAnzeige(pin.wert));
-      hinweis = 'PIN kopiert.';
+      hinweis = 'Kennung kopiert.';
     } catch {
-      fehler = 'Die PIN konnte nicht kopiert werden. Du kannst sie markieren und selbst kopieren.';
+      fehler = 'Die Kennung konnte nicht kopiert werden. Du kannst sie markieren und selbst kopieren.';
     }
   }
 
@@ -327,11 +327,11 @@
         {#if leitung && pinToken && x.da}
           <div class="pin-ausgabe">
             <button type="button" class="zweit klein" aria-expanded={pin?.spieler === x.spieler} disabled={pinLaedt} onclick={() => pinAusgeben(x)}>
-              {pin?.spieler === x.spieler ? 'PIN ausblenden' : 'PIN ausgeben'}
+              {pin?.spieler === x.spieler ? 'Kennung ausblenden' : 'Kennung ausgeben'}
             </button>
             {#if pin?.spieler === x.spieler}
               <strong data-testid="checkin-pin">{pinAnzeige(pin.wert)}</strong>
-              <button type="button" class="zweit klein" onclick={pinKopieren}>PIN kopieren</button>
+              <button type="button" class="zweit klein" onclick={pinKopieren}>Kennung kopieren</button>
             {/if}
           </div>
         {/if}

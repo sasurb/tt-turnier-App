@@ -265,10 +265,10 @@ final class Datenbank
     }
 
     /**
-     * Bestehende vier- und achtstellige persönliche Codes atomar durch sechsstellige PINs ersetzen.
+     * Bestehende vier- und achtstellige persönliche Codes atomar durch sechsstellige Kennungen ersetzen.
      * Die unabhängige Turnierkennung und das Ereignisprotokoll bleiben unangetastet.
      * Die einmalige Neuvergabe invalidiert persönliche/Stationssitzungen; Kontositzungen
-     * bleiben gültig, damit die Leitung neue PINs weiterhin aushändigen kann.
+     * bleiben gültig, damit die Leitung neue Kennungen weiterhin aushändigen kann.
      */
     private function persoenlichePinsMigrieren(): void
     {
@@ -277,7 +277,7 @@ final class Datenbank
         try {
             $zeilen = $this->alle('SELECT turnier_id, rolle, bezug, code FROM gpt_codes ORDER BY turnier_id, rolle, bezug');
             $belegt = [];
-            // Auch gesperrte Personen und schon umgestellte sechsstellige PINs reservieren.
+            // Auch gesperrte Personen und schon umgestellte sechsstellige Kennungen reservieren.
             foreach ($zeilen as $z) $belegt[(string)$z['turnier_id']][(string)$z['code']] = true;
             foreach ($zeilen as $z) {
                 $alt = (string)$z['code'];
@@ -291,14 +291,14 @@ final class Datenbank
                         break;
                     }
                 }
-                if ($neu === null) throw new \RuntimeException('Keine freie persönliche PIN verfügbar.');
+                if ($neu === null) throw new \RuntimeException('Keine freie persönliche Kennung verfügbar.');
                 $belegt[$turnier][$neu] = true;
                 $this->ausfuehren(
                     'UPDATE gpt_codes SET code = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ? AND code = ?',
                     [$neu, $turnier, $z['rolle'], $z['bezug'], $alt]
                 );
             }
-            // Alte persönliche Tokens werden mit dem einmaligen PIN-Wechsel ungültig.
+            // Alte persönliche Tokens werden mit dem einmaligen Kennungs-Wechsel ungültig.
             $this->ausfuehren(
                 "DELETE FROM gpt_sitzungen WHERE turnier_id IS NOT NULL AND rolle IN ('leitung', 'helfer', 'spieler', 'station_spielfeld', 'station_pausenraum')"
             );

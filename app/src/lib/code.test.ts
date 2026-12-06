@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { codeAnzeige, pinAnzeige, codeEingabe, codeGueltig, turnierKennungLesen } from './code';
 
-describe('Persönliche sechsstellige PINs', () => {
+describe('Persönliche sechsstellige Kennungen', () => {
   it('akzeptiert genau sechs Ziffern mit führenden Nullen, keine offensichtlichen Muster', () => {
     expect(codeGueltig('004271')).toBe(true);
     expect(codeGueltig('000001')).toBe(true);
@@ -14,14 +14,14 @@ describe('Persönliche sechsstellige PINs', () => {
     expect(codeGueltig('1a34')).toBe(false);
   });
 
-  it('bereinigt die Eingabe auf maximal sechs Stellen und zeigt PINs ohne Trennung', () => {
+  it('bereinigt die Eingabe auf maximal sechs Stellen und zeigt Kennungen ohne Trennung', () => {
     expect(codeEingabe(' 004 271 ')).toBe('004271');
     expect(codeEingabe('123-407')).toBe('123407');
     expect(codeEingabe('12-34 5678')).toBe('');
     expect(pinAnzeige('004271')).toBe('004 271');
   });
 
-  it('trennt persönliche PINs von Turnierkennungen und lehnt alte Links ab', () => {
+  it('trennt persönliche Kennungen von Turnierkennungen und lehnt alte Links ab', () => {
     expect(turnierKennungLesen('https://example.org/tt/#/c/K7QM3XRP/004271')).toEqual({
       turnier: 'K7QM3XRP', code: '004271',
     });

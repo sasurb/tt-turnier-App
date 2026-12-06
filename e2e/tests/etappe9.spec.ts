@@ -307,7 +307,7 @@ test('Paket 10.5: Helfer als Schiedsrichter unter Tische und im Leitstand auswä
   await page.getByRole('button', { name: 'Turnier anlegen' }).click();
   await angabenSetzen(page, { tische: '2' });
 
-  // Ein Helfer mit ausschließlich dem Recht zum Spielaufruf muss als Name angeboten werden, ohne seine PIN preiszugeben.
+  // Ein Helfer mit ausschließlich dem Recht zum Spielaufruf muss als Name angeboten werden, ohne seine Kennung preiszugeben.
   await reiterOeffnen(page, 'Zugänge');
   const zugaenge = page.getByTestId('zugaenge-helfer');
   await zugaenge.locator('summary').click();

@@ -53,7 +53,7 @@ export async function stationIntegration(api:Api, konto:string) {
   expect(inPause(stand.z,'c',Date.now())).toBe(true);
   expect(stand.z.warnungen.some(w=>w.ereignis===p.id)).toBe(false);
   await expect(api.stationMelden(spielfeld.token,{...base,id:id(6),seq:stand.seq-1,codeA,codeB,spielerA:spiel.a!,spielerB:spiel.b!})).rejects.toMatchObject({status:409});
-  // Eine Spieler-PIN außerhalb der beiden gemeldeten Spielseiten wird bereits vom Server abgewiesen.
+  // Eine Spielerkennung außerhalb der beiden gemeldeten Spielseiten wird bereits vom Server abgewiesen.
   await expect(api.stationMelden(spielfeld.token,{...base,id:id(7),seq:stand.seq,codeA,codeB:code('c'),spielerA:spiel.a!,spielerB:spiel.b!})).rejects.toMatchObject({status:403});
   stand=await lesen(spielfeld.token);
   expect(stand.z.konkurrenzen.k!.spiele[spiel.id]!.tisch).toBe(1);

@@ -11,7 +11,7 @@
 
   /**
    * Schritt 1: Turnierkennung (ab 0.17 Buchstaben und Ziffern, z. B. „K7QM 3XRP“, oder Wunschkennung) oder Link → Turnier wird gesucht und angezeigt.
-   * Schritt 2: eigene PIN (Leitung, Helfer, Spieler) oder „Nur zuschauen“.
+   * Schritt 2: eigene Kennung (Leitung, Helfer, Spieler) oder „Nur zuschauen“.
    */
   let kennung = $state('');
   let link = $state('');
@@ -51,7 +51,7 @@
   function mitKennung(e: Event) {
     e.preventDefault();
     // Read the live field value at submit time as well as its bound state. This
-    // keeps PIN entry reliable in browsers that defer child-component bindings.
+    // keeps Kennung entry reliable in browsers that defer child-component bindings.
     const pin = codeEingabe((document.getElementById('ek') as HTMLInputElement | null)?.value ?? eigene);
     if (!turnier || !/^\d{6}$/.test(pin)) return;
     gehe(`c/${turnier.id}/${pin}`);
