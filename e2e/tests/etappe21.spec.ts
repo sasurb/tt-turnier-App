@@ -152,8 +152,9 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   await expect(herren.getByTestId('ls-spiel')).toHaveCount(6);
   await expect(herren.getByTestId('ls-plan').first()).toContainText(/ca\. \d\d:\d\d/);
   const spalten = Number(await ls.locator('.spalten').getAttribute('data-spalten'));
-  if (breite >= 1800) expect(spalten).toBeGreaterThanOrEqual(4);
-  else if (pc) expect(spalten).toBeGreaterThanOrEqual(2);
+  // ab 07.12.2026 stehen die offenen Spiele neben den Tischen (schmaler) – mehr Spalten erst auf breiten Bildschirmen
+  if (breite >= 1800) expect(spalten).toBeGreaterThanOrEqual(2);
+  else expect(spalten).toBeGreaterThanOrEqual(1);
   // Vorplanen im Dialog
   const zweites = herren.getByTestId('ls-spiel').nth(1);
   await zweites.getByTestId('ls-planen').click();
@@ -172,7 +173,9 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   await expect(t1.getByTestId('ls-seit-1')).toHaveText(/^(gerade aufgerufen|aufgerufen seit \d+ Min\.)$/);
   await expect(t1.locator('.nm').first()).toHaveText(/^[A-Z][a-z]+ [A-Z]\.$/);
   await expect(t1.locator('.konk')).toHaveText('Herren');
-  if (pc) {
+  // Knöpfe neben den Namen, sobald die Kachel breit genug ist (ab 17rem; seit 07.12.2026 teilen sich Tische und offene Spiele die Breite)
+  const koerperBreite = await t1.locator('.koerper').evaluate((el) => el.getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize));
+  if (koerperBreite >= 17) {
     const name = await t1.locator('.nm').first().boundingBox();
     const start = await t1.getByTestId('ls-start-1').boundingBox();
     expect(start!.x).toBeGreaterThan(name!.x + name!.width - 2);

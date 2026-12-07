@@ -109,8 +109,13 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   if (breit) {
     const viewport = page.viewportSize()!;
     const spielerliste = ls.getByTestId('ls-liste-umschalten');
+    // ab 07.12.2026 feste Aufteilung: Spielerliste | Tische | offene Spiele – auch mit sichtbarer Liste nebeneinander
     await page.setViewportSize({ width: 1400, height: viewport.height });
-    await expect.poll(betriebsSpalten).toBe(1);
+    await expect.poll(betriebsSpalten).toBe(2);
+    const liste = await ls.getByTestId('ls-spielerliste').boundingBox();
+    const betrieb = await ls.getByTestId('ls-betrieb').boundingBox();
+    expect(liste!.x + liste!.width).toBeLessThanOrEqual(betrieb!.x + 1);
+    expect(await ls.getByTestId('ls-spiele-scroll').evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
     await spielerliste.click();
     await expect.poll(betriebsSpalten).toBe(2);
     await bild(page, 'backlog7-leitstand-nebeneinander');
@@ -325,16 +330,16 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
     await layoutPruefen(page, ls);
   }
   if (breit) {
+    // ab 07.12.2026 feste Reihenfolge: Spielerliste links, dann Tische, dann offene Spiele – keine Option „Rechts“ mehr
     await ls.getByTestId('ls-zahnrad').click();
-    await menue.getByRole('button', { name: 'Rechts', exact: true }).click();
+    await expect(menue.getByRole('button', { name: 'Rechts', exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
     const lb = (await liste.boundingBox())!;
     const tb = (await ls.getByTestId('ls-tische').boundingBox())!;
-    expect(lb.x).toBeGreaterThan(tb.x);
-    await bild(page, '74-leitstand-rechts');
-    await ls.getByTestId('ls-zahnrad').click();
-    await menue.getByRole('button', { name: 'Links', exact: true }).click();
-    await page.keyboard.press('Escape');
+    const sb = (await ls.getByTestId('ls-spiele-scroll').boundingBox())!;
+    expect(lb.x).toBeLessThan(tb.x);
+    expect(tb.x).toBeLessThan(sb.x);
+    await bild(page, '74-leitstand-aufteilung');
   }
   if (handy) {
     for (const breite of [320, 390]) {
