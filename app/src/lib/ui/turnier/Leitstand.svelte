@@ -130,7 +130,8 @@
       const x = JSON.parse(gptLocalStorage.getItem(ANSICHT_SCHLUESSEL) ?? 'null') as Partial<Ansicht> | null;
       if (!x || typeof x !== 'object') return std;
       return {
-        seite: x.seite === 'rechts' ? 'rechts' : 'links',
+        // ab 07.12.2026 feste Aufteilung: Menü, Spieler, Tische, offene Spiele – die Liste steht immer links
+        seite: 'links',
         liste: breitAnfang ? x.liste !== false : false,
         reihen: [1, 2, 3, 4].includes(x.reihen as number) ? (x.reihen as number) : 2,
         sort: (['gruppe', 'klasse', 'verein', 'name'] as const).includes(x.sort as Sortierung) ? (x.sort as Sortierung) : 'verein',
@@ -698,13 +699,6 @@
                 <button class="seg" aria-pressed={!ansicht.nachVorname} onclick={() => { ansichtSetzen({ nachVorname: false }); filter = null; }}>{T.leitstand.nachname}</button>
               </div>
             </div>
-            <div class="menue-zeile nur-breit">
-              <span class="fett">{T.leitstand.listeSeite}</span>
-              <div class="seg-reihe" role="group" aria-label={T.leitstand.listeSeite}>
-                <button class="seg" aria-pressed={ansicht.seite === 'links'} onclick={() => ansichtSetzen({ seite: 'links', liste: true })}>{T.leitstand.links}</button>
-                <button class="seg" aria-pressed={ansicht.seite === 'rechts'} onclick={() => ansichtSetzen({ seite: 'rechts', liste: true })}>{T.leitstand.rechts}</button>
-              </div>
-            </div>
             {#if leitung}
               <div class="menue-zeile">
                 <span class="fett">{T.leitstand.hallenplan}<Hilfe text={T.leitstand.hallenplanHilfe} /></span>
@@ -750,7 +744,7 @@
     </details>
   </section>
 
-  <div class="flaeche" class:rechts={ansicht.seite === 'rechts'}>
+  <div class="flaeche">
     {#if ansicht.liste || !darfAufrufen}
       <aside class="liste" id="ls-liste" aria-label={T.leitstand.spielerliste} data-testid="ls-spielerliste">
         <div class="liste-inhalt">
@@ -1021,6 +1015,7 @@
           <span class="reihe hinweis-zeile"><span class="leise">{ansicht.tab === 'offen' ? T.leitstand.offenHinweis : T.leitstand.ergebnisHinweis}</span><Hilfe text={T.leitstand.spieleHilfe} /></span>
         </div>
 
+        <div class="spiele-scroll" data-testid="ls-spiele-scroll">
         {#if ansicht.tab === 'offen'}
           {#if !konkurrenzSpalten.length}
             <p class="leise">{T.leitstand.keineKonkurrenz}</p>
@@ -1116,6 +1111,7 @@
           </ul>
           {#if beendet.length > MAX_BEENDETE}<p class="leise">{T.leitstand.mehrBeendete(beendet.length - MAX_BEENDETE)}</p>{/if}
         {/if}
+        </div>
       </section>
       </div>
     </div>{/if}
@@ -1279,18 +1275,20 @@
   .zu { width: 44px; height: 44px; min-height: 44px; padding: 0; background: transparent; color: #fff; font-size: 1.5rem; }
 
   .flaeche { display: flex; flex-wrap: wrap; gap: 14px; padding: 14px; align-items: flex-start; }
-  .flaeche.rechts .liste { order: 2; }
   .mitte { order: 1; flex: 999 1 36rem; min-width: 0; container: leitstand-mitte / inline-size; }
   .betrieb-raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
-  @container leitstand-mitte (min-width: 68rem) {
+  /* Ab 07.12.2026 am PC immer nebeneinander: Spielerliste | Tische | offene Spiele (Menü links davor) */
+  @media (min-width: 1100px) {
+    .flaeche { flex-wrap: nowrap; }
     .betrieb-raster { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   }
+  /* Offene Spiele und Ergebnisse scrollen wie die Spielerliste in ihrem eigenen Bereich */
+  .spiele-scroll { max-height: 40rem; overflow-y: auto; overscroll-behavior: contain; min-width: 0; }
 
   /* Spielerliste */
   .liste { flex: 1 1 24rem; max-width: 27rem; min-width: 0; display: flex; background: #fff; border: 1px solid var(--ls-linie); border-radius: 12px; overflow: hidden; }
   .liste-inhalt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .schiene { order: 2; width: 76px; flex: none; background: #f1f5f9; border-left: 2px solid #e2e8f0; display: flex; flex-direction: column; gap: 8px; padding: 10px 8px; overflow-y: auto; max-height: 64rem; box-sizing: border-box; }
-  .flaeche.rechts .schiene { order: 0; border-left: 0; border-right: 2px solid #e2e8f0; }
   .schiene button { min-height: 48px; min-width: 0; padding: 4px 2px; border-radius: 10px; font-size: 0.85rem; font-weight: 800; display: flex; flex-direction: column; line-height: 1.15; gap: 0; }
   .schiene .alle { border: 2px solid #0f172a; background: #fff; color: #0f172a; }
   .schiene .alle[aria-pressed='true'] { background: #0f172a; color: #fff; }
@@ -1462,7 +1460,6 @@
     .nr { font-size: 1.25rem; }
     .liste { flex-direction: column; }
     .schiene { order: -1; width: auto; max-height: none; flex-direction: row; flex-wrap: wrap; border-left: 0; border-bottom: 2px solid #e2e8f0; }
-    .flaeche.rechts .schiene { order: -1; border-right: 0; }
     .seg-reihe.tabs { display: grid; grid-template-columns: 1fr; width: 100%; padding-left: 0; }
     .seg-reihe.tabs .seg { margin: -2px 0 0; border-radius: 0; }
     .seg-reihe.tabs .seg:first-child { border-radius: 10px 10px 0 0; margin-top: 0; }

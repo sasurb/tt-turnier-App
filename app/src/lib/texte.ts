@@ -1215,6 +1215,8 @@ export const T = {
     methodeUmstellen: (zu: string) => `Punkte-Eingabe umstellen auf: ${zu}`,
     methodeHilfe:
       'Umschalten, wie du die Ballpunkte erfasst: „Tastatur“ – Zahlen über die Zahlentastatur eintippen. „Antippen“ – den Punktwert aus Knöpfen (0–20) direkt antippen. Für höhere Werte auf „Tastatur“ umstellen. Dieses Gerät merkt sich die Auswahl.',
+    zahlenHoch: (wofuer: string) => `${wofuer}: höhere Werte 20 bis 39 zeigen`,
+    zahlenRunter: (wofuer: string) => `${wofuer}: Werte 0 bis 19 zeigen`,
     punkteWaehlen: (name: string) => `Ballpunkte ${name}`,
     /** Ab 0.27: eingegebene Sätze eingeklappt (beim Antippen) */
     berichtigen: 'Berichtigen',

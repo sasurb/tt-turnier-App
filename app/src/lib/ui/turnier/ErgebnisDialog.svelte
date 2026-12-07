@@ -69,8 +69,11 @@
   let manuell = $state(false);
   /** Ballpunkte antippen statt tippen (Geräte-Einstellung, 0.26) */
   let antippen = $state(eingabeAntippen());
-  /** Knöpfe für die Klick-Eingabe: 0 ist nötig (z. B. 11:0), höhere Werte über die Tastatur */
+  /** Knöpfe für die Klick-Eingabe: 0–19; ab 07.12.2026 schaltet „>19“ auf 20–39 um („<19“ zurück), darüber „+1“ */
   const ZAHLEN = Array.from({ length: 20 }, (_, i) => i);
+  /** Umschaltung je Zahlenreihe (Satz und Seite); ohne Wahl entscheidet der eingetragene Wert */
+  let hoch = $state<Record<string, boolean>>({});
+  const istHoch = (key: string, wert: string) => hoch[key] ?? (wert !== '' && Number(wert) >= 20);
   function antippenSetzen(an: boolean) {
     antippen = an;
     setzeEingabeAntippen(an);
@@ -371,11 +374,21 @@
           <p class="leise">{manuell ? T.erg.beideHilfe : T.erg.verliererHilfe}</p>
           {#if feste}<p class="leise" data-testid="feste-hinweis">{T.erg.festText(feste)}</p>{/if}
 
-          {#snippet zahlwahl(wert: string, waehle: (n: number) => void, label: string)}
-            <div class="zahlwahl" role="group" aria-label={label}>
-              {#each ZAHLEN as n (n)}
-                <button type="button" class="zahl" class:aktiv={wert !== '' && Number(wert) === n} aria-pressed={wert !== '' && Number(wert) === n} aria-label="{label}: {n}" onclick={() => waehle(n)}>{n}</button>
-              {/each}
+          {#snippet zahlwahl(wert: string, waehle: (n: number) => void, label: string, key: string)}
+            {@const oben = istHoch(key, wert)}
+            <div class="zahlwahl-block" role="group" aria-label={label}>
+              <div class="zahlwahl">
+                {#each ZAHLEN as z0 (z0)}
+                  {@const n = z0 + (oben ? 20 : 0)}
+                  <button type="button" class="zahl" class:aktiv={wert !== '' && Number(wert) === n} aria-pressed={wert !== '' && Number(wert) === n} aria-label="{label}: {n}" onclick={() => waehle(n)}>{n}</button>
+                {/each}
+              </div>
+              <div class="zahl-schalter">
+                {#if oben && wert !== '' && Number(wert) >= 39 && Number(wert) < 99}
+                  <button type="button" class="zweit" aria-label="{label}: {Number(wert) + 1}" onclick={() => waehle(Number(wert) + 1)} data-testid="zahl-plus">+1</button>
+                {/if}
+                <button type="button" class="zweit" aria-label={oben ? T.erg.zahlenRunter(label) : T.erg.zahlenHoch(label)} onclick={() => (hoch[key] = !oben)} data-testid="zahl-umschalten">{oben ? '<19' : '>19'}</button>
+              </div>
             </div>
           {/snippet}
 
@@ -420,17 +433,17 @@
                 {#if manuell}
                   <div class="seite-wahl">
                     <span class="seite-name">{nameA}</span>
-                    {@render zahlwahl(zeile.a ?? '', (n) => (zeile.a = String(n)), T.erg.punkteWaehlen(nameA))}
+                    {@render zahlwahl(zeile.a ?? '', (n) => (zeile.a = String(n)), T.erg.punkteWaehlen(nameA), `${i}-a`)}
                   </div>
                   <div class="seite-wahl">
                     <span class="seite-name">{nameB}</span>
-                    {@render zahlwahl(zeile.b ?? '', (n) => (zeile.b = String(n)), T.erg.punkteWaehlen(nameB))}
+                    {@render zahlwahl(zeile.b ?? '', (n) => (zeile.b = String(n)), T.erg.punkteWaehlen(nameB), `${i}-b`)}
                   </div>
                 {:else}
                   {@render satzgewinner(zeile, i)}
                   <div class="seite-wahl">
                     <span class="seite-name">{T.erg.verliererPunkte}</span>
-                    {@render zahlwahl(zeile.verlierer, (n) => (zeile.verlierer = String(n)), T.erg.verliererPunkte)}
+                    {@render zahlwahl(zeile.verlierer, (n) => (zeile.verlierer = String(n)), T.erg.verliererPunkte, `${i}-v`)}
                   </div>
                 {/if}
               </div>
@@ -565,6 +578,9 @@
   .zu-text .sieger { font-weight: 700; }
   .satz.zu button, .satz-kopf .ok { min-height: 44px; padding: 0 12px; }
   .zahlwahl { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: clamp(2px, .7vw, 6px); }
+  .zahlwahl-block { display: grid; gap: 6px; }
+  .zahl-schalter { display: flex; justify-content: flex-end; gap: 6px; }
+  .zahl-schalter button { min-height: 44px; min-width: 56px; padding: 0 12px; font-variant-numeric: tabular-nums; }
   .zahl {
     min-width: 0;
     min-height: 44px;

@@ -215,9 +215,12 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   const tabs = page.getByRole('navigation', { name: 'Karteireiter Teilnehmer' });
   await expect(tabs.getByRole('link', { name: /Alle Teilnehmer/ })).toHaveAttribute('aria-current', 'page');
   const alle = page.getByTestId('abschnitt-spieler');
-  const tabellenkopf = alle.getByTestId('teilnehmer-liste').locator('thead');
-  if (breite >= 900) await expect(tabellenkopf).toBeVisible();
-  else await expect(tabellenkopf).toBeHidden();
+  // ab 07.12.2026: Karten in mehreren Spalten, sobald der Platz reicht (je Spalte mind. 22rem)
+  await expect(alle.getByTestId('teilnehmer-liste').locator('thead')).toBeHidden();
+  const karten = alle.getByTestId('teilnehmer-eintrag');
+  const xWerte = new Set(await karten.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left))));
+  if (breite >= 1100) expect(xWerte.size).toBeGreaterThan(1);
+  if (breite < 700) expect(xWerte.size).toBe(1);
   await alle.getByRole('button', { name: 'SV Schleswig – nur diese zeigen' }).click();
   await expect(alle.getByTestId('teilnehmer-eintrag')).toHaveCount(3);
   await alle.getByRole('button', { name: 'Alle', exact: true }).click();
