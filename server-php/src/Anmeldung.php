@@ -1554,31 +1554,38 @@ final class Anmeldung
     {
         $t = $this->leitung($a, true);
         $e = self::einst($t) ?? self::leer();
-        $z = $this->zeile($t, (string)($a->rumpf['id'] ?? ''));
-        if ($z['bestaetigt'] === null) {
-            throw new ApiFehler('konflikt', 'Die Anmeldung ist noch nicht per Mail bestätigt.');
-        }
         $kid = (string)($a->rumpf['konkurrenz'] ?? '');
         $status = $a->rumpf['status'] ?? null;
         if (!in_array($status, ['platz', 'warteliste', 'abgemeldet'], true)) {
             throw new ApiFehler('ungueltig', 'Status ungültig.');
         }
-        $alt = null;
         $nur = $a->rumpf['eintrag'] ?? null;
-        foreach ($z['d']['konkurrenzen'] as $i => $k) {
-            if ($k['id'] === $kid && (!is_int($nur) || $nur === ($k['nr'] ?? $i))) {
-                $alt = $k['status'];
-                $z['d']['konkurrenzen'][$i]['status'] = $status;
-                $z['d']['konkurrenzen'][$i]['seit'] = $this->api->jetzt();
+        $alt = null;
+        $z = null;
+        // Sicherheitsprüfung Runde 2 (N3): Zeile unter Sperre frisch lesen, damit gleichzeitige Abmeldungen,
+        // Partnerbestätigungen oder Löschvermerke nicht überschrieben werden
+        $this->gesperrt((string)$t['id'], function () use ($a, $t, $kid, $status, $nur, &$alt, &$z): void {
+            $z = $this->zeile($t, (string)($a->rumpf['id'] ?? ''));
+            if ($z['bestaetigt'] === null) {
+                throw new ApiFehler('konflikt', 'Die Anmeldung ist noch nicht per Mail bestätigt.');
             }
-        }
-        if ($alt === null) {
-            throw new ApiFehler('nicht_gefunden', 'Für diese Konkurrenz liegt keine Meldung vor.');
-        }
+            foreach ($z['d']['konkurrenzen'] as $i => $k) {
+                if ($k['id'] === $kid && (!is_int($nur) || $nur === ($k['nr'] ?? $i))) {
+                    $alt = $k['status'];
+                    $z['d']['konkurrenzen'][$i]['status'] = $status;
+                    $z['d']['konkurrenzen'][$i]['seit'] = $this->api->jetzt();
+                }
+            }
+            if ($alt === null) {
+                throw new ApiFehler('nicht_gefunden', 'Für diese Konkurrenz liegt keine Meldung vor.');
+            }
+            if ($alt !== $status) {
+                $this->speichern($z);
+            }
+        });
         if ($alt === $status) {
             return $this->listeAusgabe($t);
         }
-        $this->speichern($z);
         $kk = self::konkurrenzVon($e, $kid);
         $name = $kk['name'] ?? $kid;
         $text = match ($status) {
@@ -1667,26 +1674,29 @@ final class Anmeldung
         $uebersprungen = [];
         $grenze = null;
         foreach (array_values(array_unique(array_filter($ids, 'is_string'))) as $id) {
-            $z = $zeilen[$id] ?? null;
+            // N2: frisch lesen (Adresse kann gerade gelöscht, eine Konkurrenz abgemeldet worden sein)
+            $z = isset($zeilen[$id]) ? $this->db->eine('SELECT * FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $id]) : null;
+            if ($z !== null) {
+                $dd = json_decode((string)$z['daten'], true);
+                $z['d'] = is_array($dd) ? $dd : ['konkurrenzen' => []];
+            }
             if ($z === null || $z['bestaetigt'] === null || $z['spieler'] === null || (string)$z['email'] === '') {
                 $uebersprungen[] = $id;
                 continue;
             }
-            // B4: zählen unter Sperre (Api::begrenzen); über einer Grenze überspringen
+            // B4/N5: zählen unter Sperre (Api::begrenzen) – erst die Tagesgrenzen, dann je Anmeldung;
+            // über einer Grenze oder bei einem Datenbankfehler überspringen statt abbrechen
+            $art = 'tag';
             try {
-                $this->api->begrenzen('uebernahme-mail-anm|' . $t['id'] . '|' . $id, self::UEBERNAHME_JE_ANMELDUNG, 86400, 'anmeldung');
-            } catch (ApiFehler) {
-                $uebersprungen[] = $id;
-                $grenze ??= 'anmeldung';
-                continue;
-            }
-            try {
-                $this->api->begrenzen('uebernahme-mail|' . $t['id'], self::UEBERNAHME_JE_TURNIER, 86400, 'tag');
-                $this->api->begrenzen('uebernahme-mail-sparte|' . (int)$t['sparte_id'], self::UEBERNAHME_JE_SPARTE, 86400, 'tag');
                 $this->api->begrenzen('uebernahme-mail-server', self::UEBERNAHME_JE_SERVER, 86400, 'tag');
-            } catch (ApiFehler) {
+                $this->api->begrenzen('uebernahme-mail-sparte|' . (int)$t['sparte_id'], self::UEBERNAHME_JE_SPARTE, 86400, 'tag');
+                $this->api->begrenzen('uebernahme-mail|' . $t['id'], self::UEBERNAHME_JE_TURNIER, 86400, 'tag');
+                $art = 'anmeldung';
+                $this->api->begrenzen('uebernahme-mail-anm|' . $t['id'] . '|' . $id, self::UEBERNAHME_JE_ANMELDUNG, 86400, 'anmeldung');
+            } catch (\Throwable $x) {
+                if (!$x instanceof ApiFehler) error_log('tt-turnier: Drosselung Übernahme-Mail: ' . $x->getMessage());
                 $uebersprungen[] = $id;
-                $grenze ??= 'tag';
+                $grenze ??= $art;
                 continue;
             }
             $zeilenText = [];

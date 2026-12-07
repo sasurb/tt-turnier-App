@@ -1438,10 +1438,18 @@ for ($i = 0; $i < 3; $i++) {
 pruefe($n === 2 && $d['grenze'] === 'anmeldung' && str_contains(mailAn($mailer, 'cem@example.org')->text, 'wurde von der Turnierleitung übernommen'),
     'Übernahme-Bestätigung: höchstens 3 je Anmeldung und Tag, leerer Text = Standardtext');
 // Sicherheitsprüfung 07.12. (B3/B7): verschleierte Links, Format-Zeichen; (B2): Link im Turniernamen
-foreach (['bit.ly/abc', 'Zahlen auf evil.shop', '192.168.1.1', "evil\u{3002}de", "evil\u{200B}.de", 'evil[.]de', 'hxxps//x'] as $x) {
+foreach (['mailto:x', 'bit.ly/abc', 'Zahlen auf evil.shop', '192.168.1.1', "evil\u{3002}de", "evil\u{200B}.de", 'evil[.]de', 'hxxps//x'] as $x) {
     [$s] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', ['text' => $x] + $um, $leit);
     pruefe($s === 400, 'Übernahme-Bestätigung: verschleierter Link abgewiesen: ' . $x);
 }
+[$s] = rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $tid, 'name' => 'Startgeld auf zahl-hier.shop'], $leit);
+pruefe($s === 400, 'Runde 2 (N1): Umbenennen in einen Link bei offener Online-Anmeldung abgewiesen');
+[$s] = rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $tid, 'name' => 'Pokal des 1.FC Kiel'], $leit);
+pruefe($s === 200, 'Runde 2 (N1): „1.FC Kiel“ ist kein Link');
+[$s] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', ['text' => 'Halle im 2.OG, z.B.Schläger mitbringen.Danke!'] + $um, $leit);
+pruefe($s === 200, 'Runde 2 (N1): normale Abkürzungen im Text kein Link');
+// Link im Namen bei geschlossener Anmeldung möglich – dann keine Bestätigung, kein Öffnen, keine Anmelde-Mails
+rufe($api, 'POST', 'anmeldung.einstellungen', ['offen' => false] + $einst, $leit);
 rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $tid, 'name' => 'Startgeld auf zahl-hier.shop'], $leit);
 [$s] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', ['text' => 'Bis bald!'] + $um, $leit);
 pruefe($s === 400, 'Übernahme-Bestätigung: Link im Turniernamen abgewiesen');
@@ -1451,6 +1459,7 @@ $vorher = count($mailer->mails);
 rufe($api, 'POST', 'anmeldung.senden', $person('Link', 'link@example.org'), null, [], '10.9.6.1');
 pruefe(count($mailer->mails) === $vorher, 'Keine Anmelde-Mail unter unserem Absender mit Link im Turniernamen');
 rufe($api, 'POST', 'turnier.einstellungen', ['turnier' => $tid, 'name' => 'Frühjahrsturnier'], $leit);
+rufe($api, 'POST', 'anmeldung.einstellungen', $einst, $leit);
 // Meldeschluss
 [$s] = rufe($api, 'POST', 'anmeldung.einstellungen', ['schluss' => '2027-01-10T00:00:00Z'] + $einst, $leit);
 [$s, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $tid]);
