@@ -104,6 +104,7 @@ final class Api
     private readonly Anmeldung $anmeldung;
     public readonly Sparten $sparten;
     public readonly Nachrichten $nachrichten;
+    public readonly Umfrage $umfrage;
 
     /**
      * @param array{setup_code?:string,app_url?:string,mail?:array{absender?:string,admin?:string},ohne_warten?:bool} $config
@@ -114,12 +115,15 @@ final class Api
         private readonly array $config,
         ?callable $uhr = null,
         ?Mailer $mailer = null,
+        ?Mailer $umfrageMailer = null,
     ) {
         $this->uhr = $uhr ?? static fn(): int => time();
         $this->mailer = $mailer ?? new KeinMailer();
         $this->anmeldung = new Anmeldung($this, $db);
         $this->sparten = new Sparten($this, $db);
         $this->nachrichten = new Nachrichten($this, $db, $this->mailer, $config);
+        // Fragebogen: eigener Mailversand (config „umfrage_mail“), sonst derselbe wie die App
+        $this->umfrage = new Umfrage($this, $db, $umfrageMailer ?? $this->mailer, $config);
     }
 
     /** Adresse der App mit abschließendem „/“, z. B. https://saschaurban.de/tt-turnier/ */
@@ -209,6 +213,9 @@ final class Api
             $this->db->migrieren();
             $phase = 'wartung';
             $this->wartung();
+            $phase = 'umfrage';
+            // Sammelmail zum Fragebogen: nie in der Anfrage des Ereignisses selbst, sondern zeitversetzt
+            $this->umfrage->sammelmailPruefen();
             $phase = 'anfrage';
             if (is_array($a->rumpf) && isset($a->rumpf['__ungueltig'])) {
                 throw new ApiFehler('ungueltig', 'Der Inhalt der Anfrage ist kein gültiges JSON.');
@@ -322,6 +329,16 @@ final class Api
                 'GET verteiler' => $this->nachrichten->liste($a),
                 'POST verteiler.entfernen' => $this->nachrichten->entfernen($a),
                 'POST verteiler.senden' => $this->nachrichten->senden($a),
+                // Fragebogen (nur Online-Server)
+                'GET umfrage.info' => $this->umfrage->info(),
+                'GET umfrage.aufgabe' => $this->umfrage->aufgabe($a),
+                'POST umfrage.senden' => $this->umfrage->antwortSenden($a),
+                'POST umfrage.kontakt' => $this->umfrage->kontaktSenden($a),
+                'POST umfrage.bestaetigen' => $this->umfrage->bestaetigen($a),
+                'POST umfrage.abmelden' => $this->umfrage->abmelden($a),
+                'GET umfrage.auswertung' => $this->umfrage->auswertung($a),
+                'GET umfrage.kontakte' => $this->umfrage->kontakte($a),
+                'POST umfrage.kontakt.aendern' => $this->umfrage->kontaktAendern($a),
                 default => throw new ApiFehler('nicht_gefunden', 'Unbekannte Route: ' . $schluessel),
             };
             return new Antwort(200, $daten);
@@ -383,7 +400,8 @@ final class Api
     }
 
     /** Höchstens $max Vorgänge je Fenster (z. B. neue Konten je IP und Stunde); zählt diesen Vorgang mit. */
-    public function begrenzen(string $schluessel, int $max, int $fenster, string $meldung): void
+    /** @param int $raster Zeitpunkt nur gerundet speichern (Sekunden; z. B. 900 für den Fragebogen) */
+    public function begrenzen(string $schluessel, int $max, int $fenster, string $meldung, int $raster = 1): void
     {
         $eigene = !$this->db->inTransaktion();
         // Die Registrierung zählt innerhalb ihrer bereits serialisierten Reservierungstransaktion.
@@ -397,7 +415,7 @@ final class Api
         try {
             if ($eigene) $this->db->anfangen();
             if ($this->anzahlVersuche($schluessel, $fenster) >= $max) throw new ApiFehler('zu_viele_versuche', $meldung);
-            $this->fehlversuch($schluessel);
+            $this->fehlversuch($schluessel, $raster);
             if ($eigene) $this->db->festschreiben();
         } catch (\Throwable $e) {
             if ($eigene) $this->db->zurueckrollen();
@@ -451,9 +469,10 @@ final class Api
         }
     }
 
-    public function fehlversuch(string $schluessel): void
+    public function fehlversuch(string $schluessel, int $raster = 1): void
     {
-        $this->db->ausfuehren('INSERT INTO gpt_versuche (schluessel, zeit) VALUES (?, ?)', [$schluessel, $this->jetzt()]);
+        $jetzt = $this->jetzt();
+        $this->db->ausfuehren('INSERT INTO gpt_versuche (schluessel, zeit) VALUES (?, ?)', [$schluessel, $jetzt - $jetzt % max(1, $raster)]);
     }
 
     public function versucheLoeschen(string $schluessel): void
@@ -737,6 +756,8 @@ final class Api
             'bedingungen' => self::BEDINGUNGEN_FASSUNG,
             // ab 0.18: Posteingang je Kennung, Rundmail, Ergebnis-Mail, Verteiler
             'nachrichten' => true,
+            // Fragebogen für Interessierte; kontakt = Kontaktwünsche möglich (Mailversand für den Fragebogen eingerichtet)
+            'umfrage' => ['kontakt' => $this->umfrage->mailBereit()],
         ];
     }
 
@@ -4217,6 +4238,7 @@ final class Api
             $this->anmeldung->aufraeumen();
             $this->sparten->aufraeumen();
             $this->nachrichten->aufraeumen();
+            $this->umfrage->aufraeumen();
             $this->db->ausfuehren('DELETE FROM gpt_kennungen_gesperrt WHERE bis < ?', [$jetzt]);
             $this->db->ausfuehren('DELETE FROM gpt_sicherung_empfaenger WHERE bestaetigt IS NULL AND angelegt < ?', [$jetzt - 30 * self::TAG]);
             $this->db->ausfuehren('DELETE FROM gpt_sicherung_empfaenger WHERE angelegt < ? AND turnier_id NOT IN (SELECT id FROM gpt_turniere)', [$jetzt - 365 * self::TAG]);

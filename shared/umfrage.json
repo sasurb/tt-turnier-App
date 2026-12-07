@@ -1,0 +1,775 @@
+{
+  "fassung": "2026-12-07",
+  "abschnitte": [
+    {
+      "id": "kern",
+      "titel": "Das Wichtigste in Kürze",
+      "hinweis": "Diese vier Fragen dauern etwa 3 Minuten. Danach kannst du absenden oder mit dem ausführlichen Teil weitermachen.",
+      "fragen": [
+        {
+          "id": "rolle",
+          "text": "Wie bist du hauptsächlich an Turnieren beteiligt?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Ich leite Turniere" },
+            { "id": "b", "text": "Ich helfe bei Turnieren mit" },
+            { "id": "c", "text": "Ich spiele nur mit" },
+            { "id": "d", "text": "Ich plane mein erstes Turnier" }
+          ]
+        },
+        {
+          "id": "zeitfresser",
+          "text": "Was sind deine größten Zeitfresser?",
+          "typ": "mehrere",
+          "max": 3,
+          "wenn": { "frage": "rolle", "in": ["a", "b", "d"] },
+          "optionen": [
+            { "id": "a", "text": "Anmeldungen sammeln" },
+            { "id": "b", "text": "Gruppen und Spielpläne erstellen" },
+            { "id": "c", "text": "Einlass" },
+            { "id": "d", "text": "Spielaufrufe und Tischvergabe" },
+            { "id": "e", "text": "Ergebnisse übertragen" },
+            { "id": "f", "text": "Tabellen und Aushänge aktualisieren" },
+            { "id": "g", "text": "Siegerehrung und Urkunden" },
+            { "id": "h", "text": "Meldung an den Verband" },
+            { "id": "i", "text": "Startgeld" },
+            { "id": "j", "text": "Sonstiges", "frei": true }
+          ]
+        },
+        {
+          "id": "muss",
+          "text": "Was muss eine App unbedingt können, damit du sie einsetzt?",
+          "typ": "mehrere",
+          "max": 3,
+          "optionen": [
+            { "id": "a", "text": "Online-Anmeldung mit Warteliste" },
+            { "id": "b", "text": "Gruppen und Spielpläne automatisch" },
+            { "id": "c", "text": "Ergebniseingabe am Handy" },
+            { "id": "d", "text": "Live-Ergebnisse für alle" },
+            { "id": "e", "text": "Bildschirm in der Halle" },
+            { "id": "f", "text": "Turnierbaum und Tabellen automatisch" },
+            { "id": "g", "text": "Urkunden automatisch" },
+            { "id": "h", "text": "Export für click-TT" },
+            { "id": "i", "text": "Mehrere Helfer arbeiten gleichzeitig" },
+            { "id": "j", "text": "Bedienung ohne Einarbeitung" },
+            { "id": "k", "text": "Ausdrucke als Reserve" },
+            { "id": "l", "text": "Sonstiges", "frei": true }
+          ]
+        },
+        {
+          "id": "hindernis",
+          "text": "Was würde dich davon abhalten, eine solche App zu nutzen?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Aufwand für die Einarbeitung" },
+            { "id": "b", "text": "Angst vor Technikausfall" },
+            { "id": "c", "text": "Datenschutz" },
+            { "id": "d", "text": "Spieler machen nicht mit" },
+            { "id": "e", "text": "Kein Internet in der Halle" },
+            { "id": "f", "text": "Unsicher, ob die App langfristig gepflegt wird" },
+            { "id": "g", "text": "Nichts davon", "exklusiv": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "turniere",
+      "titel": "Zu dir und deinen Turnieren",
+      "wenn": { "frage": "rolle", "in": ["a", "b", "d"] },
+      "fragen": [
+        {
+          "id": "anzahl",
+          "text": "Wie viele Turniere leitest oder betreust du ungefähr pro Jahr?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "e", "text": "Noch keins, ich plane eins" },
+            { "id": "a", "text": "1" },
+            { "id": "b", "text": "2 bis 3" },
+            { "id": "c", "text": "4 bis 6" },
+            { "id": "d", "text": "Mehr als 6" }
+          ]
+        },
+        {
+          "id": "arten",
+          "text": "Welche Turniere sind das?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Vereinsmeisterschaft" },
+            { "id": "b", "text": "Offenes Turnier / Ranglistenturnier" },
+            { "id": "c", "text": "Jugendturnier" },
+            { "id": "d", "text": "Senioren- oder Hobbyturnier" },
+            { "id": "e", "text": "Sonstiges", "frei": true }
+          ]
+        },
+        {
+          "id": "teilnehmer",
+          "text": "Wie viele Teilnehmer hast du typischerweise?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Bis 20" },
+            { "id": "b", "text": "21 bis 50" },
+            { "id": "c", "text": "51 bis 100" },
+            { "id": "d", "text": "Mehr als 100" }
+          ]
+        },
+        {
+          "id": "tische",
+          "text": "Wie viele Tische stehen meist zur Verfügung?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Bis 6" },
+            { "id": "b", "text": "7 bis 12" },
+            { "id": "c", "text": "13 bis 20" },
+            { "id": "d", "text": "Mehr als 20" }
+          ]
+        },
+        {
+          "id": "systeme",
+          "text": "Welche Spielsysteme nutzt du?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Gruppen mit anschließendem K.-o." },
+            { "id": "b", "text": "Jeder gegen jeden" },
+            { "id": "c", "text": "Einfaches K.-o." },
+            { "id": "d", "text": "Doppel-K.-o." },
+            { "id": "e", "text": "Schweizer System" },
+            { "id": "f", "text": "Doppel / Mixed" },
+            { "id": "h", "text": "Mannschaften / 2er-Teams" },
+            { "id": "i", "text": "Vorgabe- oder Handicap-Turnier" },
+            { "id": "j", "text": "Kaiser- oder Brasilianisches Turnier" },
+            { "id": "g", "text": "Sonstiges", "frei": true }
+          ]
+        },
+        {
+          "id": "gewinnsaetze",
+          "text": "Wie viele Gewinnsätze werden gespielt?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Durchgehend 3 Gewinnsätze" },
+            { "id": "b", "text": "Vorrunde 2, ab K.-o. 3 Gewinnsätze" },
+            { "id": "c", "text": "Durchgehend 2 Gewinnsätze" },
+            { "id": "d", "text": "Unterschiedlich je Klasse" },
+            { "id": "e", "text": "Sonstiges", "frei": true }
+          ]
+        },
+        {
+          "id": "dauer",
+          "text": "Wie lange dauert ein Turniertag typischerweise?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Bis 4 Stunden" },
+            { "id": "b", "text": "4 bis 8 Stunden" },
+            { "id": "c", "text": "Mehr als 8 Stunden" },
+            { "id": "d", "text": "Mehrere Tage" }
+          ]
+        },
+        {
+          "id": "werkzeuge",
+          "text": "Womit arbeitest du heute?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Eigene Excel-Liste" },
+            { "id": "b", "text": "Fertige Excel-Vorlage (Verband, anderer Verein)" },
+            { "id": "c", "text": "click-TT" },
+            { "id": "d", "text": "Andere Turniersoftware", "frei": true },
+            { "id": "e", "text": "Papier, Tafel, Aushang" }
+          ]
+        },
+        {
+          "id": "helfer",
+          "text": "Wie viele Helfer hast du am Turniertag?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Keine, ich mache alles allein" },
+            { "id": "b", "text": "1 bis 2" },
+            { "id": "c", "text": "3 bis 5" },
+            { "id": "d", "text": "Mehr als 5" }
+          ]
+        },
+        {
+          "id": "helferaufgaben",
+          "text": "Welche Aufgaben übernehmen die Helfer?",
+          "typ": "mehrere",
+          "wenn": { "frage": "helfer", "in": ["b", "c", "d"] },
+          "optionen": [
+            { "id": "a", "text": "Einlass und Kasse" },
+            { "id": "b", "text": "Ergebnisse eintragen" },
+            { "id": "c", "text": "Spielaufruf und Tischvergabe" },
+            { "id": "d", "text": "Aushänge und Tabellen" },
+            { "id": "e", "text": "Schiedsrichter / Zählrichter" },
+            { "id": "f", "text": "Sonstiges", "frei": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ausschreibung",
+      "titel": "Ausschreibung und Veröffentlichung",
+      "wenn": { "frage": "rolle", "in": ["a", "b", "d"] },
+      "fragen": [
+        {
+          "id": "kanaele",
+          "text": "Wo veröffentlichst du die Ausschreibung?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Vereinswebseite" },
+            { "id": "b", "text": "click-TT" },
+            { "id": "c", "text": "E-Mail-Verteiler" },
+            { "id": "d", "text": "Aushang / Flyer" },
+            { "id": "e", "text": "WhatsApp / Social Media" },
+            { "id": "f", "text": "Sonstiges", "frei": true }
+          ]
+        },
+        {
+          "id": "muehe",
+          "text": "Was ist dabei mühsam?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Dieselben Infos an vielen Stellen pflegen" },
+            { "id": "b", "text": "Änderungen überall nachtragen" },
+            { "id": "c", "text": "Ausschreibung gestalten und formatieren" },
+            { "id": "d", "text": "Die Ausschreibung erreicht zu wenige Spieler" },
+            { "id": "e", "text": "Nichts davon", "exklusiv": true }
+          ]
+        },
+        {
+          "id": "qr",
+          "text": "Wie hilfreich wäre ein Link oder QR-Code, der direkt zur Ausschreibung mit Anmeldung führt?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Sehr hilfreich" },
+            { "id": "b", "text": "Etwas hilfreich" },
+            { "id": "c", "text": "Nicht nötig" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "anmeldung",
+      "titel": "Anmeldung",
+      "wenn": { "frage": "rolle", "in": ["a", "b", "d"] },
+      "fragen": [
+        {
+          "id": "wege",
+          "text": "Wie melden sich die Spieler heute an?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Per E-Mail" },
+            { "id": "b", "text": "Telefon / persönlich" },
+            { "id": "c", "text": "Über click-TT" },
+            { "id": "d", "text": "Online-Formular" },
+            { "id": "e", "text": "WhatsApp" },
+            { "id": "f", "text": "Erst am Turniertag vor Ort" }
+          ]
+        },
+        {
+          "id": "daten",
+          "text": "Welche Daten brauchst du von den Spielern wirklich?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Vor- und Nachname" },
+            { "id": "b", "text": "Verein" },
+            { "id": "c", "text": "TTR-Wert" },
+            { "id": "d", "text": "Geburtsjahr" },
+            { "id": "e", "text": "Vollständiges Geburtsdatum" },
+            { "id": "f", "text": "Geschlecht" },
+            { "id": "g", "text": "E-Mail" },
+            { "id": "h", "text": "Telefon" },
+            { "id": "i", "text": "Kontakt der Eltern oder Betreuer (bei Jugend)" },
+            { "id": "j", "text": "Sonstiges", "frei": true }
+          ]
+        },
+        {
+          "id": "pruefung",
+          "text": "Wie prüfst du TTR-Werte und Startberechtigung?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Von Hand in click-TT / myTischtennis" },
+            { "id": "b", "text": "Ich verlasse mich auf die Angaben der Spieler" },
+            { "id": "c", "text": "Gar nicht", "exklusiv": true },
+            { "id": "d", "text": "Sonstiges", "frei": true }
+          ]
+        },
+        {
+          "id": "aufwand",
+          "text": "Was macht bei der Anmeldung am meisten Arbeit?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Anmeldungen aus verschiedenen Kanälen zusammentragen" },
+            { "id": "b", "text": "TTR und Alter prüfen" },
+            { "id": "c", "text": "Nachmeldungen" },
+            { "id": "d", "text": "Absagen und Warteliste" },
+            { "id": "e", "text": "Startgeld nachhalten" },
+            { "id": "f", "text": "Rückfragen beantworten" },
+            { "id": "g", "text": "Nichts davon", "exklusiv": true }
+          ]
+        },
+        {
+          "id": "startgeld",
+          "text": "Wie wird das Startgeld bezahlt?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Bar vor Ort" },
+            { "id": "b", "text": "Überweisung vorab" },
+            { "id": "c", "text": "PayPal oder Ähnliches" },
+            { "id": "e", "text": "Bezahlen direkt bei der Online-Anmeldung wäre gut" },
+            { "id": "d", "text": "Es gibt kein Startgeld", "exklusiv": true }
+          ]
+        },
+        {
+          "id": "doppelpartner",
+          "text": "Wie gehst du mit Doppel-Meldungen ohne Partner um?",
+          "typ": "eine",
+          "wenn": { "frage": "systeme", "in": ["f"] },
+          "optionen": [
+            { "id": "a", "text": "Partner werden vor Ort zugelost" },
+            { "id": "b", "text": "Spieler suchen sich selbst einen Partner" },
+            { "id": "c", "text": "Nur feste Paare dürfen melden" }
+          ]
+        },
+        {
+          "id": "jugend",
+          "text": "Was brauchst du bei Jugendturnieren zusätzlich?",
+          "typ": "mehrere",
+          "wenn": { "frage": "arten", "in": ["c"] },
+          "optionen": [
+            { "id": "a", "text": "Einverständnis der Eltern" },
+            { "id": "b", "text": "Kontakt eines Betreuers" },
+            { "id": "c", "text": "Erlaubnis für Fotos" },
+            { "id": "d", "text": "Nichts Besonderes", "exklusiv": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vorbereitung",
+      "titel": "Vorbereitung, Setzung und Auslosung",
+      "wenn": { "frage": "rolle", "in": ["a", "b", "d"] },
+      "fragen": [
+        {
+          "id": "klassen",
+          "text": "Wie teilst du die Spieler in Klassen ein?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Nach TTR-Grenzen" },
+            { "id": "b", "text": "Nach Altersklassen" },
+            { "id": "c", "text": "Eigene Klassen (z. B. A/B/C, Hobby)" },
+            { "id": "d", "text": "Nach Geschlecht" },
+            { "id": "e", "text": "Keine Einteilung", "exklusiv": true }
+          ]
+        },
+        {
+          "id": "setzen",
+          "text": "Wie setzt und lost du?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Setzliste nach TTR" },
+            { "id": "b", "text": "Von Hand (z. B. Lose ziehen)" },
+            { "id": "c", "text": "Zufällig per Computer" },
+            { "id": "d", "text": "Spieler desselben Vereins trennen" },
+            { "id": "e", "text": "Sonstiges", "frei": true }
+          ]
+        },
+        {
+          "id": "oeffentlich",
+          "text": "Muss die Auslosung öffentlich oder nachvollziehbar sein?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Ja, öffentlich vor Ort" },
+            { "id": "b", "text": "Ja, es genügt, das Ergebnis auszuhängen" },
+            { "id": "c", "text": "Nein" }
+          ]
+        },
+        {
+          "id": "vorbereitungszeit",
+          "text": "Wie lange brauchst du für Gruppen, Spielpläne und Zeitplan?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Unter 1 Stunde" },
+            { "id": "b", "text": "1 bis 3 Stunden" },
+            { "id": "c", "text": "Mehr als 3 Stunden" }
+          ]
+        },
+        {
+          "id": "fehler",
+          "text": "Wo passieren dabei am ehesten Fehler?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Gruppeneinteilung" },
+            { "id": "b", "text": "Spielreihenfolge" },
+            { "id": "c", "text": "Zeitplan" },
+            { "id": "d", "text": "Übertrag von den Gruppen ins K.-o." },
+            { "id": "e", "text": "Formeln in Excel" },
+            { "id": "f", "text": "Nirgends", "exklusiv": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "turniertag",
+      "titel": "Turniertag: Einlass und Ablauf",
+      "fragen": [
+        {
+          "id": "einlass",
+          "text": "Was wird beim Einlass erledigt?",
+          "typ": "mehrere",
+          "wenn": { "frage": "rolle", "in": ["a", "b", "d"] },
+          "optionen": [
+            { "id": "a", "text": "Anwesenheit abhaken" },
+            { "id": "b", "text": "Startgeld kassieren" },
+            { "id": "c", "text": "Nachmeldungen aufnehmen" },
+            { "id": "d", "text": "TTR oder Ausweis prüfen" },
+            { "id": "e", "text": "Infos oder Startnummern ausgeben" },
+            { "id": "f", "text": "Nichts davon", "exklusiv": true }
+          ]
+        },
+        {
+          "id": "aufruf",
+          "text": "Wie werden die Spiele aufgerufen?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Mikrofon" },
+            { "id": "b", "text": "Zuruf" },
+            { "id": "c", "text": "Aushang" },
+            { "id": "d", "text": "Spielzettel austeilen" },
+            { "id": "e", "text": "Spieler holen sich den nächsten Zettel selbst" },
+            { "id": "f", "text": "Bildschirm in der Halle" }
+          ]
+        },
+        {
+          "id": "leerlauf",
+          "text": "Wie oft gibt es Leerlauf (Tisch frei, Spieler nicht da)?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Selten" },
+            { "id": "b", "text": "Manchmal" },
+            { "id": "c", "text": "Oft" }
+          ]
+        },
+        {
+          "id": "pausen",
+          "text": "Wie wird dafür gesorgt, dass Spieler zwischen zwei Spielen Pause haben?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Feste Mindestpause, auf die geachtet wird" },
+            { "id": "b", "text": "Spieler melden sich, wenn sie eine Pause brauchen" },
+            { "id": "c", "text": "Die Spielreihenfolge wird entsprechend geplant" },
+            { "id": "d", "text": "Darauf wird nicht besonders geachtet" },
+            { "id": "e", "text": "Das sorgt oft für Ärger oder Verzögerungen" }
+          ]
+        },
+        {
+          "id": "wuensche",
+          "text": "Was würde am Turniertag helfen?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Spieler sehen am Handy, wann und an welchem Tisch sie spielen" },
+            { "id": "b", "text": "Bildschirm in der Halle mit den nächsten Spielen" },
+            { "id": "c", "text": "Automatische Tischvergabe" },
+            { "id": "d", "text": "Warnung, wenn ein Spieler in zwei Klassen gleichzeitig dran ist" },
+            { "id": "e", "text": "Automatische Einhaltung von Spielerpausen" },
+            { "id": "f", "text": "Prognose, wann das Turnier endet" }
+          ]
+        },
+        {
+          "id": "parallel",
+          "text": "Laufen mehrere Klassen gleichzeitig?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Ja, fast immer" },
+            { "id": "b", "text": "Manchmal" },
+            { "id": "c", "text": "Nein" }
+          ]
+        },
+        {
+          "id": "ausfaelle",
+          "text": "Wie oft gibt es Aufgaben, Verletzungen oder Nichtantritte?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Fast bei jedem Turnier" },
+            { "id": "b", "text": "Gelegentlich" },
+            { "id": "c", "text": "Selten" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ergebnisse",
+      "titel": "Ergebnisse",
+      "fragen": [
+        {
+          "id": "wer",
+          "text": "Wer trägt heute die Ergebnisse ein?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Turnierleitung" },
+            { "id": "b", "text": "Helfer am Turniertisch" },
+            { "id": "c", "text": "Die Spieler selbst (Spielzettel abgeben)" },
+            { "id": "d", "text": "Schiedsrichter / Zählrichter" }
+          ]
+        },
+        {
+          "id": "erfassung",
+          "text": "Was wird erfasst?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Nur der Sieger" },
+            { "id": "b", "text": "Das Satzverhältnis (z. B. 3:1)" },
+            { "id": "c", "text": "Alle Satzergebnisse (z. B. 11:8, 9:11 …)" }
+          ]
+        },
+        {
+          "id": "streit",
+          "text": "Wie oft gibt es Übertragungsfehler oder Streit um ein Ergebnis?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Selten" },
+            { "id": "b", "text": "Manchmal" },
+            { "id": "c", "text": "Oft" }
+          ]
+        },
+        {
+          "id": "selbst",
+          "text": "Spieler tragen ihr Ergebnis selbst am Handy ein und der Gegner bestätigt es. Was hältst du davon?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Gute Idee" },
+            { "id": "b", "text": "Gute Idee, aber die Turnierleitung soll freigeben" },
+            { "id": "c", "text": "Lieber nur Helfer und Turnierleitung" },
+            { "id": "d", "text": "Skeptisch, weil …", "frei": true }
+          ]
+        },
+        {
+          "id": "anzeige",
+          "text": "Wie werden Zwischenstände und Tabellen heute angezeigt?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Aushang" },
+            { "id": "b", "text": "Beamer / Fernseher" },
+            { "id": "c", "text": "Online" },
+            { "id": "d", "text": "Gar nicht", "exklusiv": true }
+          ]
+        },
+        {
+          "id": "namensform",
+          "text": "Wie sollen Zuschauer und Eltern die Namen sehen?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Voller Name" },
+            { "id": "b", "text": "Nur Vorname und Anfangsbuchstabe des Nachnamens" },
+            { "id": "c", "text": "Bei Erwachsenen voll, bei Jugendlichen gekürzt" }
+          ]
+        },
+        {
+          "id": "sichtbar",
+          "text": "Was sollen Zuschauer und Eltern außerdem sehen dürfen?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Verein" },
+            { "id": "b", "text": "TTR-Wert" },
+            { "id": "c", "text": "Altersklasse" },
+            { "id": "d", "text": "Nichts davon", "exklusiv": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "siegerehrung",
+      "titel": "Siegerehrung",
+      "wenn": { "frage": "rolle", "in": ["a", "b", "d"] },
+      "fragen": [
+        {
+          "id": "zeitkosten",
+          "text": "Was kostet bei der Vorbereitung Zeit?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Platzierungen ermitteln" },
+            { "id": "b", "text": "Urkunden ausfüllen oder drucken" },
+            { "id": "c", "text": "Preise zuordnen" },
+            { "id": "d", "text": "Reihenfolge der Ehrung festlegen" },
+            { "id": "e", "text": "Spieler zusammensuchen" },
+            { "id": "f", "text": "Nichts davon", "exklusiv": true }
+          ]
+        },
+        {
+          "id": "wartezeit",
+          "text": "Wie viel Zeit vergeht zwischen letztem Spiel und Siegerehrung?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Unter 15 Minuten" },
+            { "id": "b", "text": "15 bis 30 Minuten" },
+            { "id": "c", "text": "Mehr als 30 Minuten" }
+          ]
+        },
+        {
+          "id": "urkunden",
+          "text": "Wie sollen Urkunden künftig aussehen?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Papier muss bleiben" },
+            { "id": "b", "text": "Papier und zusätzlich PDF aufs Handy" },
+            { "id": "c", "text": "Nur digital reicht" },
+            { "id": "d", "text": "Wir haben keine Urkunden" }
+          ]
+        },
+        {
+          "id": "besonderheiten",
+          "text": "Gibt es Besonderheiten?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Sonderpreise" },
+            { "id": "b", "text": "Vereinswertung" },
+            { "id": "c", "text": "Wanderpokal" },
+            { "id": "d", "text": "Ehrung in jeder Klasse" },
+            { "id": "e", "text": "Fotos für Presse oder Webseite" },
+            { "id": "f", "text": "Nichts davon", "exklusiv": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nachher",
+      "titel": "Nach dem Turnier",
+      "wenn": { "frage": "rolle", "in": ["a", "b", "d"] },
+      "fragen": [
+        {
+          "id": "danach",
+          "text": "Was wird danach erledigt?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Ergebnisse an Verband / click-TT melden" },
+            { "id": "b", "text": "Bericht für Webseite oder Presse" },
+            { "id": "c", "text": "Startgeld abrechnen" },
+            { "id": "d", "text": "Ergebnisse archivieren" },
+            { "id": "e", "text": "Statistiken erstellen" },
+            { "id": "f", "text": "Nichts davon", "exklusiv": true }
+          ]
+        },
+        {
+          "id": "verband",
+          "text": "Wie aufwendig ist die Ergebnismeldung an den Verband?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Gering" },
+            { "id": "b", "text": "Mittel" },
+            { "id": "c", "text": "Hoch" },
+            { "id": "d", "text": "Wir melden keine Ergebnisse" }
+          ]
+        },
+        {
+          "id": "aufbewahrung",
+          "text": "Wie lange werden Teilnehmerdaten aufgehoben?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Sie werden direkt nach dem Turnier gelöscht" },
+            { "id": "b", "text": "Bis zum Jahresende" },
+            { "id": "c", "text": "Länger" },
+            { "id": "d", "text": "Weiß ich nicht" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "technik",
+      "titel": "Papierlos und Technik",
+      "fragen": [
+        {
+          "id": "papier",
+          "text": "Was muss aus deiner Sicht auf Papier bleiben?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Nichts", "exklusiv": true },
+            { "id": "b", "text": "Urkunden" },
+            { "id": "c", "text": "Spielzettel als Reserve" },
+            { "id": "d", "text": "Aushang des Spielplans" },
+            { "id": "e", "text": "Unterschriebene Ergebnisse" },
+            { "id": "f", "text": "Ersatzplan, falls die Technik ausfällt" }
+          ]
+        },
+        {
+          "id": "internet",
+          "text": "Wie ist das Internet in den Hallen?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Zuverlässiges WLAN" },
+            { "id": "b", "text": "Kein WLAN, aber guter Handyempfang" },
+            { "id": "c", "text": "Schlecht oder gar nicht" }
+          ]
+        },
+        {
+          "id": "offline",
+          "text": "Wie wichtig ist es, dass die App auch ohne Internet weiterläuft?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Unverzichtbar" },
+            { "id": "b", "text": "Wünschenswert" },
+            { "id": "c", "text": "Unwichtig" }
+          ]
+        },
+        {
+          "id": "geraete",
+          "text": "Welche Geräte gibt es am Turniertag?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Laptop" },
+            { "id": "b", "text": "Tablet" },
+            { "id": "c", "text": "Fernseher oder Beamer" },
+            { "id": "d", "text": "Drucker" },
+            { "id": "e", "text": "Nur das eigene Handy" }
+          ]
+        },
+        {
+          "id": "handys",
+          "text": "Wie viele Spieler würden ihr eigenes Handy nutzen?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Die meisten" },
+            { "id": "b", "text": "Etwa die Hälfte" },
+            { "id": "c", "text": "Eher wenige" }
+          ]
+        },
+        {
+          "id": "datenschutz",
+          "text": "Hast du Bedenken beim Datenschutz, wenn Spielerdaten online gespeichert werden?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Keine" },
+            { "id": "b", "text": "Einige, nämlich:", "frei": true },
+            { "id": "c", "text": "Große" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "abschluss",
+      "titel": "Zum Schluss",
+      "fragen": [
+        {
+          "id": "software",
+          "text": "Hast du schon andere Turniersoftware genutzt?",
+          "typ": "mehrere",
+          "optionen": [
+            { "id": "a", "text": "Nein", "exklusiv": true },
+            { "id": "b", "text": "Ja, gute Erfahrungen mit:", "frei": true },
+            { "id": "c", "text": "Ja, schlechte Erfahrungen mit:", "frei": true }
+          ]
+        },
+        {
+          "id": "testturnier",
+          "text": "Hast du Lust, die App bei einem Testturnier auszuprobieren?",
+          "typ": "eine",
+          "optionen": [
+            { "id": "a", "text": "Ja" },
+            { "id": "b", "text": "Vielleicht später" },
+            { "id": "c", "text": "Nein" }
+          ]
+        },
+        {
+          "id": "sonstiges",
+          "text": "Möchtest du mir sonst noch etwas mitgeben?",
+          "typ": "text"
+        }
+      ]
+    }
+  ]
+}

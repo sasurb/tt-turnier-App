@@ -34,7 +34,7 @@ function neueApi(?TestMailer $mailer = null, array $optionen = []): Api
     $pdo = new PDO($dsn, getenv('TT_TEST_USER') ?: null, getenv('TT_TEST_PASS') ?: null);
     if (str_starts_with($dsn, 'mysql:')) {
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-        foreach (['registrierlinks', 'meta', 'konten', 'turniere', 'sitzungen', 'ereignisse', 'versuche', 'rueckstellungen', 'codes', 'pool', 'anmeldungen', 'vereine', 'sparten', 'mitglieder', 'turnier_zugaenge', 'einladungen', 'ausschuesse', 'ausschuss_mitglieder', 'ausschuss_nachrichten', 'veranstaltungen', 'spieler_pool', 'kennungen_gesperrt', 'sicherung_empfaenger', 'mail_warteschlange', 'nachrichten', 'verteiler'] as $t) {
+        foreach (['registrierlinks', 'meta', 'konten', 'turniere', 'sitzungen', 'ereignisse', 'versuche', 'rueckstellungen', 'codes', 'pool', 'anmeldungen', 'vereine', 'sparten', 'mitglieder', 'turnier_zugaenge', 'einladungen', 'ausschuesse', 'ausschuss_mitglieder', 'ausschuss_nachrichten', 'veranstaltungen', 'spieler_pool', 'kennungen_gesperrt', 'sicherung_empfaenger', 'mail_warteschlange', 'nachrichten', 'verteiler', 'umfrage_antworten', 'umfrage_kontakte', 'umfrage_aufgaben'] as $t) {
             $pdo->exec("DROP TABLE IF EXISTS gpt_$t");
         }
     }
@@ -1590,7 +1590,7 @@ $pdo->exec("INSERT INTO gpt_konten (name, email, passwort_hash, rolle, gesperrt,
 $pdo->exec("INSERT INTO gpt_turniere (id, konto_id, name, datum, leitung_hash, angelegt) VALUES ('altturnier', 1, 'Alt', NULL, '" . password_hash('altesPasswort', PASSWORD_DEFAULT) . "', 1000)");
 $apiAlt = new Api($alt, ['setup_code' => 'einrichtung-123456']);
 [$s, $d] = rufe($apiAlt, 'POST', 'login', ['email' => 'alt@example.org', 'passwort' => 'altpass12']);
-pruefe($s === 200 && $pdo->query("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")->fetchColumn() === '13', 'Schema 1 → 13 angehoben, Anmeldung geht');
+pruefe($s === 200 && $pdo->query("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")->fetchColumn() === (string)Datenbank::SCHEMA_VERSION, 'Schema 1 → aktuell angehoben, Anmeldung geht');
 $altTok = $d['token'];
 [$s, $d] = rufe($apiAlt, 'GET', 'turnier', null, $altTok, ['id' => 'altturnier']);
 pruefe($s === 200 && $d['turnier']['rechte'] === 'leitung' && $d['turnier']['id'] === 'ALTTURNIER', 'alte Turnierkennung (10 Zeichen) bleibt erreichbar (ab 0.17 ohne Groß/klein)');
@@ -2782,6 +2782,204 @@ if (function_exists('pcntl_fork')) {
         }
     }
 }
+
+/* ---------------- Fragebogen (Umfrage) ---------------- */
+echo "Fragebogen\n";
+$zeit = 1_800_000_000;
+$um = new TestMailer();
+$uapi = neueApi($um, ['umfrage_mindestzeit' => 15, 'umfrage_je_stunde' => 2]);
+rufe($uapi, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Admin', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = rufe($uapi, 'POST', 'login', ['email' => 'admin@example.org', 'passwort' => 'geheim123']);
+$uadmin = $d['token'];
+[$s, $info] = rufe($uapi, 'GET', 'info');
+pruefe($s === 200 && ($info['umfrage']['kontakt'] ?? null) === true, 'Umfrage: info meldet Kontaktwünsche möglich');
+[$s, $ui] = rufe($uapi, 'GET', 'umfrage.info');
+$fassung = TtTurnier\Umfrage::definition()['fassung'];
+pruefe($s === 200 && $ui['fassung'] === $fassung && preg_match('/^\d{10}\.[a-f0-9]{32}$/', $ui['beginn']) === 1, 'Umfrage: Fassung und signierter Beginn');
+
+function umfrageAufgabe(Api $api, string $ip = '10.0.0.1'): array
+{
+    [, $a] = rufe($api, 'GET', 'umfrage.aufgabe', null, null, [], $ip);
+    for ($n = 0; (hexdec(substr(hash('sha256', $a['aufgabe'] . ':' . $n), 0, 6)) >> (24 - $a['bits'])) !== 0; $n++) {}
+    return ['aufgabe' => $a['aufgabe'], 'nonce' => $n];
+}
+$antwort = fn(array $extra = []) => $extra + ['beginn' => $ui['beginn'], 'fassung' => $fassung, 'teil' => 'kern', 'website' => '',
+    'wahl' => ['rolle' => ['a'], 'zeitfresser' => ['a', 'b', 'j'], 'muss' => ['c'], 'hindernis' => ['g']],
+    'texte' => ['zeitfresser.j' => 'Urkunden schreiben']];
+
+[$s, $d] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi)));
+pruefe($s === 400 && str_contains($d['meldung'] ?? '', 'schnell'), 'Umfrage: zu schnell abgesendet wird abgelehnt');
+$zeit += 20;
+$mailsVorher = count($um->mails);
+[$s, $d] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi)));
+pruefe($s === 200, 'Umfrage: Kernteil gespeichert');
+pruefe(count($um->mails) === $mailsVorher, 'Umfrage: keine Mail in der Anfrage der Antwort selbst');
+$zeit += 1801;
+rufe($uapi, 'GET', 'info');
+$m = $um->mails[count($um->mails) - 1] ?? null;
+pruefe(count($um->mails) === $mailsVorher + 1 && $m->an === 'betreiber@example.org' && str_contains($m->text, 'Antworten insgesamt: 1')
+    && str_contains($m->betreff, '1 neue Antwort') && !str_contains($m->text, 'Urkunden'), 'Umfrage: Sammelmail frühestens 30 Minuten später, ohne Inhalte');
+[, $aufg] = rufe($uapi, 'GET', 'umfrage.aufgabe');
+pruefe(preg_match('/^\d{10}\.[a-f0-9]{32}\.17\.[a-f0-9]{64}$/', $aufg['aufgabe']) === 1 && $aufg['bits'] === 17, 'Umfrage: Schwierigkeit signiert in der Aufgabe');
+$ohneAufgabe = $antwort(['aufgabe' => 'x', 'nonce' => 1]);
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $ohneAufgabe);
+pruefe($s !== 200, 'Umfrage: ohne gelöste Rechenaufgabe abgelehnt');
+$auf = umfrageAufgabe($uapi);
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $antwort($auf));
+[$s2] = rufe($uapi, 'POST', 'umfrage.senden', $antwort($auf));
+pruefe($s === 200 && $s2 !== 200, 'Umfrage: Rechenaufgabe nur einmal verwendbar');
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi, '10.0.0.9')), null, [], '10.0.0.8');
+pruefe($s !== 200, 'Umfrage: Rechenaufgabe an den Anschluss gebunden');
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi) + ['website' => 'http://spam']));
+pruefe($s !== 200, 'Umfrage: Fangfeld ausgefüllt wird abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi) + ['beginn' => ($zeit - 100) . '.' . str_repeat('0', 32)]));
+pruefe($s !== 200, 'Umfrage: gefälschter Beginn abgelehnt');
+[$s, $d] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi)));
+pruefe($s === 429 || ($d['fehler'] ?? '') === 'zu_viele_versuche', 'Umfrage: Begrenzung je Anschluss');
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi, '10.0.1.1') + ['wahl' => ['rolle' => ['z']]]), null, [], '10.0.1.1');
+pruefe($s !== 200, 'Umfrage: unbekannte Option abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi, '10.0.1.1') + ['wahl' => ['rolle' => ['a', 'b']]]), null, [], '10.0.1.1');
+pruefe($s !== 200, 'Umfrage: zwei Antworten bei „eine“ abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi, '10.0.1.1') + ['wahl' => ['muss' => ['a', 'b', 'c', 'd']]]), null, [], '10.0.1.1');
+pruefe($s !== 200, 'Umfrage: mehr als 3 bei „bis zu 3“ abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi, '10.0.1.2') + ['wahl' => ['hindernis' => ['a', 'g']]]), null, [], '10.0.1.2');
+pruefe($s !== 200, 'Umfrage: „Nichts davon“ mit anderer Antwort abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi, '10.0.1.2') + ['texte' => ['sonstiges' => str_repeat('x', 2001)]]), null, [], '10.0.1.2');
+pruefe($s !== 200, 'Umfrage: zu langer Text abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.senden', $antwort(umfrageAufgabe($uapi, '10.0.1.2') + ['fassung' => '1999-01-01']), null, [], '10.0.1.2');
+pruefe($s !== 200, 'Umfrage: alte Fassung abgelehnt');
+
+// Ausführlich, als Spieler: Abschnitte für Turnierleitungen werden verworfen, Freitext ohne gewählte Option ebenso
+[$wahlP, $texteP] = TtTurnier\Umfrage::antwortenPruefen(
+    ['rolle' => ['c'], 'zeitfresser' => ['a'], 'anzahl' => ['a'], 'leerlauf' => ['b'], 'jugend' => ['a'], 'arten' => ['c']],
+    ['zeitfresser.j' => 'x', 'sonstiges' => "Zeile 1\nZeile 2", 'selbst.d' => 'nicht gewählt'], 'voll');
+pruefe(array_keys($wahlP) === ['rolle', 'leerlauf'] && $texteP === ['sonstiges' => "Zeile 1\nZeile 2"], 'Umfrage: ausgeblendete Fragen und Freitexte ohne Option verworfen');
+[$wahlK] = TtTurnier\Umfrage::antwortenPruefen(['rolle' => ['a'], 'leerlauf' => ['b']], [], 'kern');
+pruefe(array_keys($wahlK) === ['rolle'], 'Umfrage: Kernteil speichert nur Kernfragen');
+[$wahlJ] = TtTurnier\Umfrage::antwortenPruefen(['rolle' => ['a'], 'arten' => ['a'], 'jugend' => ['a']], [], 'voll');
+pruefe(!isset($wahlJ['jugend']), 'Umfrage: Jugendfrage nur bei Jugendturnieren');
+
+// Speicherung anonym
+$zeile = $uapi->umfrage === null ? null : (new ReflectionProperty(Api::class, 'db'))->getValue($uapi)->eine('SELECT * FROM gpt_umfrage_antworten LIMIT 1');
+pruefe($zeile !== null && strlen($zeile['id']) === 16 && $zeile['tag'] === gmdate('Y-m-d', $zeit) && count($zeile) === 5, 'Umfrage: nur Zufalls-ID, Tag, Teil, Fassung, Antworten gespeichert');
+
+// Auswertung nur für Admin
+[$s] = rufe($uapi, 'GET', 'umfrage.auswertung');
+pruefe($s === 401 || $s === 403, 'Umfrage: Auswertung ohne Anmeldung gesperrt');
+rufe($uapi, 'POST', 'konto.anlegen', ['name' => 'Verein', 'email' => 'v@example.org', 'passwort' => 'verein1234'], $uadmin);
+[, $d] = rufe($uapi, 'POST', 'login', ['email' => 'v@example.org', 'passwort' => 'verein1234']);
+rufe($uapi, 'POST', 'konto.bedingungen', ['zustimmung' => true, 'volljaehrig' => true], $d['token']);
+[$s] = rufe($uapi, 'GET', 'umfrage.auswertung', null, $d['token']);
+[$s2] = rufe($uapi, 'GET', 'umfrage.kontakte', null, $d['token']);
+pruefe($s === 403 && $s2 === 403, 'Umfrage: Auswertung und Kontakte nur für den Administrator');
+[$s, $d] = rufe($uapi, 'GET', 'umfrage.auswertung', null, $uadmin);
+pruefe($s === 200 && count($d['antworten']) === 2 && $d['antworten'][0]['wahl']['rolle'] === ['a'] && !isset($d['antworten'][0]['id']), 'Umfrage: Auswertung liefert anonyme Antworten');
+
+// Kontaktwunsch mit Double-Opt-In
+$kontakt = fn(array $x = [], string $ip = '10.0.2.1') => $x + umfrageAufgabe($uapi, $ip) + ['website' => '', 'email' => 'Interessent@example.org', 'name' => 'Max', 'verein' => 'TSV e.V.', 'test' => true, 'info' => true, 'rueckfragen' => false, 'datenschutz' => true, 'alter' => true];
+[$s] = rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(['alter' => false]), null, [], '10.0.2.1');
+pruefe($s !== 200, 'Umfrage: Kontakt ohne Altersbestätigung (16) abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(['email' => 'x?bcc=chef%40firma.de&body=hi@example.org']), null, [], '10.0.2.1');
+pruefe($s !== 200, 'Umfrage: Adresse mit mailto-Parametern abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(['verein' => '<b>Gewinn</b>']), null, [], '10.0.2.1');
+pruefe($s !== 200, 'Umfrage: Sonderzeichen im Verein abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(['datenschutz' => false]), null, [], '10.0.2.1');
+pruefe($s !== 200, 'Umfrage: Kontakt ohne Datenschutz-Bestätigung abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(['test' => false, 'info' => false]), null, [], '10.0.2.1');
+pruefe($s !== 200, 'Umfrage: Kontakt ohne Zweck abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(['name' => 'Klick https://spam.example']), null, [], '10.0.2.1');
+pruefe($s !== 200, 'Umfrage: Link im Namen abgelehnt');
+$vorher = count($um->mails);
+[$s] = rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(), null, [], '10.0.2.1');
+$bm = mailAn($um, 'interessent@example.org');
+pruefe($s === 200 && $bm !== null && count($um->mails) === $vorher + 1, 'Umfrage: Bestätigungsmail an Interessent, keine Mail an den Betreiber vor Bestätigung');
+pruefe(!str_contains($bm->text, 'Max') && str_contains($bm->text, 'widerrufen') && $bm->antwortAn === 'betreiber@example.org', 'Umfrage: Bestätigungsmail ohne eingetippten Namen, mit Widerrufshinweis und Antwort an den Betreiber');
+[, $d] = rufe($uapi, 'GET', 'umfrage.kontakte', null, $uadmin);
+pruefe($d['kontakte'] === [] && $d['unbestaetigt'] === 1, 'Umfrage: unbestätigter Kontakt nicht in der Liste');
+preg_match('~#/umfrage/b/([a-f0-9]{64})~', $bm->text, $mm);
+$vorher = count($um->mails);
+[$s, $d] = rufe($uapi, 'POST', 'umfrage.bestaetigen', ['schluessel' => $mm[1] ?? '']);
+pruefe($s === 200 && preg_match('/^[a-f0-9]{16}\.[a-f0-9]{32}$/', $d['abmelden']) === 1 && count($um->mails) === $vorher, 'Umfrage: Bestätigung; Hinweis an den Betreiber erst gesammelt (höchstens stündlich)');
+$zeit += 3601;
+$uapi->umfrage->aufraeumen();
+$hinweis = $um->mails[count($um->mails) - 1];
+pruefe($hinweis->an === 'betreiber@example.org' && str_contains($hinweis->text, '1 neuer bestätigter Kontaktwunsch') && !str_contains($hinweis->text, 'interessent'), 'Umfrage: Sammelmail an den Betreiber ohne Adresse');
+$udb0 = (new ReflectionProperty(Api::class, 'db'))->getValue($uapi);
+pruefe($udb0->eine("SELECT COUNT(*) AS n FROM gpt_versuche WHERE schluessel LIKE 'umfrage%' AND schluessel LIKE '%10.0.%'")['n'] == 0, 'Umfrage: keine IP-Adressen in den Zählern gegen Missbrauch');
+pruefe($udb0->eine("SELECT COUNT(*) AS n FROM gpt_versuche WHERE schluessel LIKE 'umfrage%' AND zeit % 900 <> 0")['n'] == 0, 'Umfrage: Zeiten in den Zählern nur auf die Viertelstunde');
+$kz = $udb0->eine("SELECT tag, bestaetigt, einwilligung FROM gpt_umfrage_kontakte LIMIT 1");
+pruefe(preg_match('/^\d{4}-\d{2}$/', $kz['tag']) === 1 && (int)$kz['bestaetigt'] % 86400 === 0 && $kz['einwilligung'] === TtTurnier\Umfrage::EINWILLIGUNG, 'Umfrage: Kontakt nur mit Monat, Bestätigungstag und Fassung der Einwilligung');
+$abmelden = $d['abmelden'];
+[$s, $d] = rufe($uapi, 'GET', 'umfrage.kontakte', null, $uadmin);
+pruefe($s === 200 && count($d['kontakte']) === 1 && $d['kontakte'][0]['email'] === 'interessent@example.org' && $d['kontakte'][0]['test'] === true
+    && str_ends_with($d['kontakte'][0]['abmelden'], '#/umfrage/ab/' . $abmelden), 'Umfrage: bestätigter Kontakt sichtbar, mit Widerrufslink');
+$kid = $d['kontakte'][0]['id'];
+[$s] = rufe($uapi, 'POST', 'umfrage.kontakt.aendern', ['id' => $kid, 'rueckfragen' => true], $uadmin);
+pruefe($s !== 200, 'Umfrage: Admin kann keine Zwecke hinzufügen');
+[$s, $d] = rufe($uapi, 'POST', 'umfrage.kontakt.aendern', ['id' => $kid, 'eingeladen' => true, 'test' => false], $uadmin);
+pruefe($s === 200 && $d['geloescht'] === false, 'Umfrage: Testzugang erledigt, Info bleibt');
+[$s] = rufe($uapi, 'POST', 'umfrage.abmelden', ['kennung' => substr($abmelden, 0, 17) . str_repeat('0', 32)]);
+pruefe($s !== 200, 'Umfrage: gefälschte Abmeldekennung abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.abmelden', ['kennung' => $abmelden]);
+[, $d] = rufe($uapi, 'GET', 'umfrage.kontakte', null, $uadmin);
+pruefe($s === 200 && $d['kontakte'] === [], 'Umfrage: Abmelden löscht den Kontakt');
+
+// Gmail-Schreibweisen zählen als dieselbe Adresse (höchstens 3 Bestätigungslinks am Tag)
+$gmail = [];
+foreach (['max.muster@gmail.com', 'maxmuster@gmail.com', 'm.a.x.muster+x@googlemail.com', 'ma.xmuster@gmail.com'] as $i => $adr) {
+    [$gmail[]] = rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(['email' => $adr], "10.0.3.$i"), null, [], "10.0.3.$i");
+}
+pruefe($gmail === [200, 200, 200, 429], 'Umfrage: Gmail-Varianten derselben Adresse werden gemeinsam begrenzt');
+// Erneute Anfrage mit bestätigter Adresse: Wünsche zusammengeführt, neuester Link bleibt gültig
+rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(['email' => 'zweimal@example.org', 'test' => false, 'info' => true], '10.0.4.1'), null, [], '10.0.4.1');
+preg_match('~#/umfrage/b/([a-f0-9]{64})~', mailAn($um, 'zweimal@example.org')->text, $m1);
+rufe($uapi, 'POST', 'umfrage.bestaetigen', ['schluessel' => $m1[1]]);
+rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(['email' => 'zweimal@example.org', 'test' => true, 'info' => false], '10.0.4.2'), null, [], '10.0.4.2');
+preg_match('~#/umfrage/b/([a-f0-9]{64})~', mailAn($um, 'zweimal@example.org')->text, $m2);
+rufe($uapi, 'POST', 'umfrage.bestaetigen', ['schluessel' => $m2[1]]);
+[$s2, $d2] = rufe($uapi, 'POST', 'umfrage.bestaetigen', ['schluessel' => $m2[1]]);
+[, $d] = rufe($uapi, 'GET', 'umfrage.kontakte', null, $uadmin);
+$zw = array_values(array_filter($d['kontakte'], fn($k) => $k['email'] === 'zweimal@example.org'));
+pruefe(count($zw) === 1 && $zw[0]['test'] && $zw[0]['info'] && $s2 === 200, 'Umfrage: Wünsche zusammengeführt, neuester Link gültig');
+
+// Unbestätigte Kontakte verfallen; Löschtermin
+rufe($uapi, 'POST', 'umfrage.kontakt', $kontakt(['email' => 'spaet@example.org'], '10.0.2.2'), null, [], '10.0.2.2');
+$bm = mailAn($um, 'spaet@example.org');
+preg_match('~#/umfrage/b/([a-f0-9]{64})~', $bm->text, $mm);
+$zeit += 3 * 86400;
+[$s] = rufe($uapi, 'POST', 'umfrage.bestaetigen', ['schluessel' => $mm[1]]);
+pruefe($s === 404, 'Umfrage: Bestätigungslink nach 48 Stunden abgelaufen');
+$udb = (new ReflectionProperty(Api::class, 'db'))->getValue($uapi);
+$uapi->umfrage->aufraeumen();
+pruefe((int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_kontakte WHERE bestaetigt IS NULL')['n'] === 0, 'Umfrage: unbestätigte Kontakte gelöscht');
+$udb->ausfuehren('DELETE FROM gpt_umfrage_kontakte');
+$udb->ausfuehren("INSERT INTO gpt_umfrage_kontakte (id, email, test, info, rueckfragen, schluessel_hash, bestaetigt, tag) VALUES ('aaaaaaaaaaaaaaaa', 'a@example.org', 1, 1, 0, ?, 1, '2026-12'), ('bbbbbbbbbbbbbbbb', 'b@example.org', 1, 0, 1, ?, 1, '2026-12')", [str_repeat('a', 64), str_repeat('b', 64)]);
+$zeitVorher = $zeit;
+$zeit = gmmktime(12, 0, 0, 1, 2, 2028);
+$uapi->umfrage->aufraeumen();
+$rest = $udb->alle('SELECT id, test, info FROM gpt_umfrage_kontakte');
+pruefe((int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_antworten')['n'] === 0 && count($rest) === 1 && $rest[0]['id'] === 'aaaaaaaaaaaaaaaa' && (int)$rest[0]['test'] === 0,
+    'Umfrage: nach dem Löschtermin Antworten und Testzugänge gelöscht, Info-Wunsch bleibt');
+$zeit = $zeitVorher;
+
+// Viele Antworten am Tag: Rechenaufgabe wird schwerer statt alle auszusperren
+$schwer = neueApi(new TestMailer(), ['umfrage_je_tag' => 8, 'registrieraufgabe_bits' => 12]);
+$sdb = (new ReflectionProperty(Api::class, 'db'))->getValue($schwer);
+[, $a0] = rufe($schwer, 'GET', 'umfrage.aufgabe');
+for ($i = 0; $i < 4; $i++) $sdb->ausfuehren("INSERT INTO gpt_versuche (schluessel, zeit) VALUES ('umfrage|alle', ?)", [$zeit]);
+[, $a1] = rufe($schwer, 'GET', 'umfrage.aufgabe');
+pruefe($a0['bits'] === 12 && $a1['bits'] === 18, 'Umfrage: Schwierigkeit steigt bei vielen Antworten');
+
+// Ohne Mailversand für den Fragebogen: keine Kontaktwünsche
+$ohneMail = new Api((new ReflectionProperty(Api::class, 'db'))->getValue(neueApi()), ['setup_code' => 'einrichtung-123456', 'app_url' => 'https://example.org/tt', 'ohne_warten' => true], fn() => $GLOBALS['zeit'], new TtTurnier\KeinMailer());
+[$s, $d] = rufe($ohneMail, 'GET', 'umfrage.info');
+[$s2] = rufe($ohneMail, 'POST', 'umfrage.kontakt', ['email' => 'x@example.org', 'test' => true, 'datenschutz' => true, 'alter' => true, 'website' => '']);
+pruefe($s === 200 && $d['kontakt'] === false && $s2 !== 200, 'Umfrage: ohne Mailversand keine Kontaktwünsche');
+// Eigener Mailer für den Fragebogen, App-Mail bleibt aus
+$eigen = new TestMailer();
+$getrennt = new Api((new ReflectionProperty(Api::class, 'db'))->getValue(neueApi()), ['setup_code' => 'einrichtung-123456', 'app_url' => 'https://example.org/tt', 'ohne_warten' => true, 'umfrage_mail' => ['admin' => 'umfrage@example.org']], fn() => $GLOBALS['zeit'], new TtTurnier\KeinMailer(), $eigen);
+[, $d] = rufe($getrennt, 'GET', 'info');
+pruefe($d['mail'] === false && $d['umfrage']['kontakt'] === true, 'Umfrage: eigener Mailversand, übrige App ohne Mail');
 
 
 /**

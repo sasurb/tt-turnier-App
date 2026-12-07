@@ -29,6 +29,12 @@ jobs:
       DB_USER: ${{ secrets.DB_USER }}
       DB_PASSWORT: ${{ secrets.DB_PASSWORT }}
       SETUP_CODE: ${{ secrets.SETUP_CODE }}
+      # Nur für den Fragebogen (Benachrichtigung, Bestätigungsmail); die übrige App bleibt ohne Mailversand
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORT: ${{ secrets.SMTP_PASSWORT }}
+      UMFRAGE_ADMIN_MAIL: ${{ vars.UMFRAGE_ADMIN_MAIL }}
       APP_URL: https://www.saschaurban.de/tt-turnier-app
       VITE_KONTAKT_URL: https://www.saschaurban.de/tt-turnier-app/
       VITE_BETREIBER_NAME: ${{ vars.BETREIBER_NAME }}
@@ -64,7 +70,7 @@ jobs:
       - name: GPT-App bauen
         working-directory: app
         run: npm ci && npm run build
-      - name: GPT-Paket erzeugen (Mailversand deaktiviert)
+      - name: GPT-Paket erzeugen (Mailversand nur für den Fragebogen)
         run: |
           set -euo pipefail
           ./scripts/paket-bauen.sh paket
@@ -79,6 +85,18 @@ jobs:
               "app_url" => getenv("APP_URL"),
               "mail" => [],
             ];
+            // Fragebogen: eigener SMTP-Zugang (ohne Secrets: keine Kontaktwünsche, keine Benachrichtigung)
+            if (getenv("SMTP_HOST") && getenv("SMTP_USER") && getenv("SMTP_PASSWORT")) {
+              $port = (int)(getenv("SMTP_PORT") ?: 465);
+              $c["umfrage_mail"] = [
+                "absender" => getenv("SMTP_USER"),
+                "admin" => getenv("UMFRAGE_ADMIN_MAIL") ?: "",
+                "smtp" => ["host" => getenv("SMTP_HOST"), "port" => $port, "user" => getenv("SMTP_USER"), "pass" => getenv("SMTP_PASSWORT"), "sicherheit" => $port === 587 ? "starttls" : "ssl"],
+              ];
+              echo "Fragebogen: Mailversand eingerichtet\n";
+            } else {
+              echo "Fragebogen: ohne SMTP-Secrets keine Kontaktwünsche und keine Benachrichtigungen\n";
+            }
             file_put_contents("paket/config.php", "<?php\nreturn " . var_export($c, true) . ";\n");
           '
           printf "<?php\nreturn dirname(__DIR__, 3) . '/tt-turnier-gpt-server';\n" > paket/public/api/server.php

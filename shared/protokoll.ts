@@ -350,6 +350,8 @@ export interface InfoAntwort {
   bedingungen?: string;
   /** Posteingang je Kennung, Rundmail, Ergebnis-Mail, Verteiler (ab 0.18; die Zentrale nur Posteingang) */
   nachrichten?: boolean;
+  /** Fragebogen für Interessierte (nur Online-Server); kontakt = Kontaktwünsche per Mail möglich */
+  umfrage?: { kontakt: boolean };
   /** Nur bei der Android-Zentrale (ab 0.5) */
   zentrale?: {
     version: string;

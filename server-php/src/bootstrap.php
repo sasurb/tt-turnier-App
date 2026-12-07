@@ -10,6 +10,7 @@ require_once __DIR__ . '/Api.php';
 require_once __DIR__ . '/Anmeldung.php';
 require_once __DIR__ . '/Sparten.php';
 require_once __DIR__ . '/Nachrichten.php';
+require_once __DIR__ . '/Umfrage.php';
 
 /**
  * Lädt die Konfiguration. Reihenfolge:
@@ -91,7 +92,8 @@ function ausfuehren(?string $installierterPfad = null): void
         $phase = 'datenbankverbindung';
         $db = Datenbank::verbinden($cfg['db']);
         $phase = 'initialisierung';
-        $api = new Api($db, $cfg, null, mailer($cfg));
+        // Der Fragebogen hat eigene Mail-Zugangsdaten, damit die übrige App ohne Mailversand laufen kann
+        $api = new Api($db, $cfg, null, mailer($cfg), isset($cfg['umfrage_mail']) ? mailer(['mail' => $cfg['umfrage_mail']]) : null);
         $phase = 'anfrage';
         $antwort = $api->bearbeiten(Anfrage::ausGlobals());
     } catch (ApiFehler $f) {
