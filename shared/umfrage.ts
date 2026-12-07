@@ -51,6 +51,8 @@ export type UmfrageTexte = Record<string, string>;
 export type UmfrageTeil = 'kern' | 'voll';
 
 export interface UmfrageAntwort {
+  /** Zufalls-ID ohne Personenbezug (nur in der Auswertung, zum Löschen einzelner Antworten) */
+  id?: string;
   fassung: string;
   tag: string;
   teil: UmfrageTeil;

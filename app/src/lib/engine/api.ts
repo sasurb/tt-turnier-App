@@ -206,6 +206,9 @@ export class Api {
   umfrageKontaktAendern(token: string, a: { id: string; eingeladen?: boolean; test?: false; info?: false; rueckfragen?: false; loeschen?: true }) {
     return this.rufe<{ ok: true; geloescht: boolean }>('POST', 'umfrage.kontakt.aendern', { token, rumpf: a });
   }
+  umfrageAntwortLoeschen(token: string, a: { id: string } | { alle: true }) {
+    return this.rufe<{ ok: true; geloescht: number }>('POST', 'umfrage.antwort.loeschen', { token, rumpf: a });
+  }
   registrieren(a: RegistrierenAnfrage) {
     return this.rufe<LoginAntwort>('POST', 'registrieren', { rumpf: a });
   }

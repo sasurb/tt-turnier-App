@@ -1,5 +1,9 @@
 # Änderungen der GPT-Version
 
+## 0.29.1-gpt.5 · Antworten löschen (07.12.2026)
+
+- Auswertung: Unter „Einzelne Antworten ansehen und löschen“ lassen sich einzelne Antworten (z. B. aus Spaß abgeschickt) oder alle Antworten löschen. Kontaktwünsche bleiben davon unberührt. Neue Route `umfrage.antwort.loeschen` (nur Administrator); die Auswertung liefert dafür eine Zufalls-ID je Antwort ohne Personenbezug.
+
 ## 0.29.1-gpt.4 · Keine Sackgasse ohne Mailversand (07.12.2026)
 
 - Ohne eingerichteten Mailversand bietet die App keine Formulare mehr an, die beim Absenden scheitern: Die Kontaktseite zeigt stattdessen die Mailadresse des Betreibers (oder den Verweis auf das Impressum). Der Server meldet dafür neu `kontaktformular` in `info` (Mailversand und Empfängeradresse vorhanden).
