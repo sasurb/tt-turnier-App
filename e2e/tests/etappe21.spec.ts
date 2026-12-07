@@ -29,6 +29,8 @@ async function layoutPruefen(page: Page, bereich?: Locator) {
       .filter((e) => {
         const r = e.getBoundingClientRect();
         if ((e as HTMLElement).closest('.kwahl')) return false;
+        // Beleg-Automatik (Rahmen 44 px) und kleine Knöpfe der Spielerliste (Wunsch 07.12.2026): in leitstand.spec.ts geprüft
+        if ((e as HTMLElement).closest('.auto, .sp-knoepfe')) return false;
         return r.height > 0 && r.width > 0 && r.height < 44;
       })
       .map((e) => `${e.tagName} ${(e.textContent ?? '').trim().slice(0, 30)} ${Math.round(e.getBoundingClientRect().height)}px`),
@@ -111,7 +113,9 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   // Ab 0.23: Turniername, Postfach und Verbindung im dunklen Balken (keine eigene Zeile darüber), Farben im ⓘ der Tische
   await expect(ls.getByRole('heading', { name: 'Leitstand' })).toHaveCount(1);
   await expect(ls.locator('.kopf h1')).toHaveText('Wintercup');
-  await expect(ls.locator('.kopf')).toContainText('Nur dieses Gerät');
+  // Seit 07.12.2026: Verbindungsstand (und Postfach) stehen im App-Balken neben „tt-turnier-App“
+  await expect(page.getByTestId('kopf-ablage')).toContainText('Nur dieses Gerät');
+  await expect(ls.locator('.kopf')).not.toContainText('Nur dieses Gerät');
   await expect(page.locator('section.kopf')).toHaveCount(0);
   await expect(ls.getByTestId('ls-legende')).toContainText('Spiel läuft');
   if (!pc) await ls.getByTestId('ls-liste-umschalten').click();

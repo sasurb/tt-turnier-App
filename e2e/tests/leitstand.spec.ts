@@ -27,11 +27,35 @@ async function layoutPruefen(page: Page, bereich?: Locator) {
         const r = e.getBoundingClientRect();
         // unsichtbare Auswahl über dem Kürzel: Ziel ist das umgebende Feld (44 px)
         if ((e as HTMLElement).closest('.kwahl')) return false;
+        // Beleg-Automatik: der Rahmen (.auto) mit Schalter und ⓘ ist 44 px hoch (unten geprüft)
+        if ((e as HTMLElement).closest('.auto')) return false;
+        // Auf Wunsch (07.12.2026) kleinere Knöpfe in der Spielerliste: sichtbar mind. 36 px, Antippfläche 44 px (unten geprüft)
+        if ((e as HTMLElement).closest('.sp-knoepfe')) return false;
         return r.height > 0 && r.height < 44;
       })
       .map((e) => `${e.tagName} ${(e.textContent ?? '').trim().slice(0, 30)} ${Math.round(e.getBoundingClientRect().height)}px`),
   );
   expect(zuKlein, 'Touch-Ziele unter 44 px').toEqual([]);
+  const sonder = await bereich.locator('.auto:visible, .sp-knoepfe button:visible').evaluateAll((els) =>
+    els
+      .filter((e) => {
+        const r = e.getBoundingClientRect();
+        const mind = e.classList.contains('auto') ? 44 : 36;
+        return r.height > 0 && r.height < mind - 0.5;
+      })
+      .map((e) => `${e.className} ${Math.round(e.getBoundingClientRect().height)}px`),
+  );
+  expect(sonder, 'Beleg-Automatik 44 px, kleine Knöpfe der Spielerliste mind. 36 px').toEqual([]);
+  // Die Fläche zum Antippen der kleinen Knöpfe reicht 4 px über den sichtbaren Knopf hinaus
+  const kleine = bereich.locator('.sp-knoepfe button:visible');
+  if ((await kleine.count()) > 0) {
+    const ueberstand = await kleine.first().evaluate((e) => {
+      e.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const r = e.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.top - 3) === e;
+    });
+    expect(ueberstand, 'Antippfläche der kleinen Knöpfe reicht über den Rand hinaus').toBe(true);
+  }
 }
 
 async function turnierAnlegen(page: Page, mitStartgeld = false) {
@@ -196,16 +220,24 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await expect(ende).toHaveAttribute('title', /^Voraussichtlich frei ab/);
   await expect(beginn).toHaveCSS('font-weight', '700');
   await expect(ende).toHaveCSS('font-weight', '400');
-  await expect(beginn).toHaveCSS('text-align', 'left');
-  await expect(ende).toHaveCSS('text-align', 'right');
+  // Seit 07.12.2026: „aufgerufen seit …“ in einer Zeile, darunter in einer eigenen Zeile das voraussichtliche Ende
+  await expect(beginn).toHaveCSS('text-align', 'center');
+  await expect(ende).toHaveCSS('text-align', 'center');
   expect(await t1.getByTestId('tischflaeche').locator('.zeit').count()).toBe(1);
   const position = await t1.getByTestId('tischflaeche').locator('.zeit').evaluate(el => {
-    const b = el.querySelector('.beginn')!.getBoundingClientRect();
+    const bel = el.querySelector('.beginn') as HTMLElement;
+    const b = bel.getBoundingClientRect();
     const e = el.querySelector('.ende')!.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    return { links: b.left < e.left, ohneUeberlappung: b.right <= e.left + 1, rechts: e.right <= r.right + 1 };
+    const zeile = parseFloat(getComputedStyle(bel).lineHeight);
+    return {
+      untereinander: b.bottom <= e.top + 1,
+      ineinerZeile: b.height <= zeile * 1.2,
+      nichtAbgeschnitten: bel.scrollWidth <= bel.clientWidth + 1,
+      innen: e.right <= r.right + 1 && b.left >= r.left - 1,
+    };
   });
-  expect(position).toEqual({links:true, ohneUeberlappung:true, rechts:true});
+  expect(position).toEqual({ untereinander: true, ineinerZeile: true, nichtAbgeschnitten: true, innen: true });
   // Kacheln zeigen „Vorname N.“ (ab 0.21)
   for (const n of namen) await expect(t1).toContainText(n.replace(/^(\S+) (\S).*$/, '$1 $2.'));
   await expect(page.getByTestId('ls-meldung')).toContainText('Tisch 1:');
@@ -265,20 +297,48 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await layoutPruefen(page, ls);
   await bild(page, '73-leitstand-pause');
 
-  // Tisch 1 bleibt für manuelle Aufrufe frei, während Tisch 4 das spielbare Damenspiel automatisch erhält.
-  const tisch1Automatik = ls.getByRole('checkbox', { name: 'Automatik für Tisch 1' });
-  await tisch1Automatik.uncheck();
+  // Beleg-Automatik aus: an den Tischen gibt es keine Haken (und sie brauchen keinen Platz)
+  await expect(ls.locator('.tisch-auto')).toHaveCount(0);
+  await expect(page.getByTestId('ls-automatik')).toContainText('Beleg-Automatik');
+  await expect(page.getByTestId('ls-automatik')).toContainText('Aus');
+  const auto = ls.locator('.auto');
+  await expect(auto.locator('button.knopf-hilfe, .knopf-hilfe').first()).toBeVisible();
+  // ⓘ liegt im selben Rahmen wie der Schalter, und die Beschriftung hat zwei Zeilen
+  const rahmen = await auto.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const sch = el.querySelector('.schalter')!.getBoundingClientRect();
+    const hilfe = el.querySelector('.knopf-hilfe')!.getBoundingClientRect();
+    const zeilen = [...el.querySelectorAll('.schalter-text > span')].map((x) => x.getBoundingClientRect());
+    return {
+      imRahmen: hilfe.left >= r.left - 1 && hilfe.right <= r.right + 1 && sch.left >= r.left - 1,
+      zweiZeilen: zeilen.length === 2 && zeilen[0]!.bottom <= zeilen[1]!.top + 1,
+    };
+  });
+  expect(rahmen).toEqual({ imRahmen: true, zweiZeilen: true });
+
+  // Einschalten: Tisch 4 erhält das spielbare Damenspiel automatisch; die Haken je Tisch erscheinen erst jetzt
   await page.getByTestId('ls-automatik').click();
   await expect(page.getByTestId('ls-automatik')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('ls-automatik')).toContainText('An');
+  const tisch1Automatik = ls.getByRole('checkbox', { name: 'Beleg-Automatik für Tisch 1' });
+  await expect(tisch1Automatik).toBeVisible();
+  await expect(ls.locator('.tisch-auto')).toHaveCount(4);
+  await expect(ls.locator('.tisch-auto').first()).toContainText('Beleg-Automatik');
   await expect(t4).toHaveClass(/\bauf\b/);
-  await expect(t1).toHaveClass(/\bfrei\b/);
   await expect(t4).toContainText('Frida F.');
   await expect(t4).toContainText('Gesa G.');
+  // Tisch 1 aus der Automatik nehmen: Hat sie ihn schon belegt, wird der Aufruf zurückgenommen, danach bleibt er frei
+  await tisch1Automatik.uncheck();
+  if (await t1.evaluate((el) => el.classList.contains('auf'))) await t1.getByTestId('ls-zurueck-1').click();
+  await expect(t1).toHaveClass(/\bfrei\b/);
+  await expect(t1).not.toHaveClass(/\bauf\b/);
   await expect(kennzahlen.locator('dl > div').filter({ hasText: 'Aufgerufene Spiele' }).locator('dd')).not.toHaveText('0');
+  await layoutPruefen(page, ls);
+  await bild(page, '73a-leitstand-beleg-automatik-an');
+  await tisch1Automatik.check();
   await page.getByTestId('ls-automatik').click();
   await expect(page.getByTestId('ls-automatik')).toHaveAttribute('aria-pressed', 'false');
-
-  await tisch1Automatik.check();
+  await expect(ls.locator('.tisch-auto')).toHaveCount(0);
 
   // Pause per × beenden
   await liste.locator('.sp').filter({ hasText: 'Eva E.' }).getByRole('button', { name: 'Pause von Eva Ehlers beenden' }).click();

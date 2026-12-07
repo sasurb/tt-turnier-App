@@ -36,6 +36,14 @@
 - Einzelnes Teilspiel einer Mannschaftsbegegnung fortsetzen.
 - Details und offene Punkte: [BACKLOG_2026-12-07_STAND.md](BACKLOG_2026-12-07_STAND.md).
 
+### Leitstand-Ansicht (Wunsch 07.12.2026, nachmittags)
+
+- Spielerliste: Hinweis („Spielt an Tisch …“, Pause, Wartet …) als Einzeiler in unveränderter Schrift über den Knöpfen; Uhr und „Spieler ersetzen“ sind kleiner (36 px sichtbar, Antippfläche 44 px).
+- Tischkacheln: Konkurrenz des Tisches steht direkt über dem Status und teilt sich mit ihm die Höhe des Bandes; „läuft seit …“ in einer Zeile, darunter „Ende ca. …“, Schrift passt sich der Kachelbreite an.
+- „Beleg-Automatik“ (vorher „Automatik“): Haken je Tisch klein und nur sichtbar, wenn die Beleg-Automatik an ist. Zentraler Schalter zweizeilig, ⓘ im selben Rahmen.
+- Kopf: Knopf „Spielerliste“ rechts neben dem Turniernamen. Postfach und Verbindungsstand stehen im App-Balken neben „tt-turnier-App“ (`kopfAblage.svelte.ts`).
+- Offene Spiele: zweispaltig ab ca. 29 rem Breite des Bereichs; schmale Karten stapeln Auswahl und „Planen“. „Planen“ hat einen Tooltip.
+
 ## Lokale Korrekturen in PR #27 · Abnahme vom 05.12.2026
 
 - Der PIN-Beitritt navigiert jetzt beim ausdrücklichen Antippen direkt zur Anmeldung. Der Browserlauf hatte den Formular-Submit in einem PIN-Test nicht ausgelöst.

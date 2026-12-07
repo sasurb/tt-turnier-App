@@ -23,6 +23,8 @@ async function layoutPruefen(page: Page, bereich: Locator) {
     els
       .filter((e) => {
         if ((e as HTMLElement).closest('.kwahl')) return false;
+        // Beleg-Automatik (Rahmen 44 px) und kleine Knöpfe der Spielerliste (Wunsch 07.12.2026): in leitstand.spec.ts geprüft
+        if ((e as HTMLElement).closest('.auto, .sp-knoepfe')) return false;
         const r = e.getBoundingClientRect();
         return r.height > 0 && r.height < 44;
       })

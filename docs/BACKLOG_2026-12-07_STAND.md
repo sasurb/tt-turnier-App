@@ -20,6 +20,7 @@
 | N-10 | Mannschaften: Übernahme an Mannschaftsleitung, Block in der Liste | Mail an die meldende Person mit Mannschaft und Spielernamen, keine Kennungen (Entscheidung 07.12.); Block `anmeldung-mannschaften` nach Konkurrenz und Name | `etappe18.spec.ts`, `anmeldungBestaetigung.test.ts` |
 | P4-PUNKTE | Punkttastatur 0–19, „>19“ → 20–39, „<19“ zurück | `ErgebnisDialog.svelte` (je Satz/Seite eigene Umschaltung, „+1“ ab 39) | `paket26.spec.ts` (neuer Test) |
 | P5-TEAM | Spiel fortsetzen bei Mannschaftsbegegnungen | Entscheidung 07.12.: einzelnes Teilspiel. `teilFortsetzen` in `zustand.ts`; Begegnung wird wieder offen; beendete Begegnung an freien Tisch; K.-o. nur ohne laufendes/gewertetes Folgespiel | `spielFortsetzen.test.ts` (2 neue Tests) |
+| N-11 | Leitstand-Ansicht (Spielerliste, Tischkacheln, Beleg-Automatik, Kopf, zwei Spalten, Tooltip „Planen“) | `Leitstand.svelte`, `TischFlaeche.svelte` (`kompakt`), `Kopf.svelte` + `kopfAblage.svelte.ts` + `KopfAblegen.svelte` | `leitstand-ansicht.spec.ts` (Handy, Tablet, PC), `leitstand.spec.ts` |
 | DOK | Backlog „Pin“ → „Kennung“ | Diese Datei; Code seit PR #30 einheitlich „Kennung“ | – |
 
 ## 2. Weiterhin offen (nicht am Code entscheidbar)
@@ -39,3 +40,5 @@
 - Links und Mail-Adressen sind im Bestätigungstext nicht erlaubt (wie bei „Zugang per Mail“).
 - Ohne Mailversand auf dem Server wird auch bei vorhandener Adresse der WhatsApp-Text angeboten.
 - Fortsetzen eines Teilspiels im K.-o. ist gesperrt, solange das Folgespiel läuft oder ein Ergebnis hat (kein automatisches Zurücksetzen wie beim Einzel).
+- Haken „Beleg-Automatik“ je Tisch erscheinen nur bei eingeschalteter Beleg-Automatik. Wer einen Tisch ausnehmen will, schaltet erst ein und nimmt dann den Haken weg (hat die Automatik den Tisch schon belegt, hilft „Zurück“).
+- Auf Wunsch kleiner als 44 px: Uhr/„Spieler ersetzen“ (36 px sichtbar, Antippfläche 44 px), Haken je Tisch (ca. 30 px Zeile) und das Konkurrenzfeld am Tisch (22 px, Antippfläche rund 40 px).

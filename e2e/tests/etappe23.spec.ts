@@ -27,6 +27,8 @@ async function layoutPruefen(page: Page, bereich: Locator) {
     els
       .filter((e) => {
         const r = e.getBoundingClientRect();
+        // Leitstand: Beleg-Automatik, kleine Knöpfe der Spielerliste, Konkurrenzfeld am Tisch (Wunsch 07.12.2026)
+        if ((e as HTMLElement).closest('.auto, .sp-knoepfe, .kwahl')) return false;
         return r.height > 0 && r.width > 0 && r.height < 44;
       })
       .map((e) => `${e.tagName} ${(e.textContent ?? '').trim().slice(0, 30)} ${Math.round(e.getBoundingClientRect().height)}px`),
@@ -94,8 +96,10 @@ test('0.23: Leitstand-Kopf, Hallenplan, Turnierbaum, Kasse, Zugang per Mail, Wer
   const ls = page.getByTestId('leitstand');
   await expect(page.locator('section.kopf')).toHaveCount(0);
   await expect(ls.locator('.kopf h1')).toHaveText(`Hallencup ${geraet}`);
-  await expect(ls.locator('.kopf')).toContainText('Verbunden');
-  await expect(ls.locator('.kopf .glocke')).toHaveCount(1);
+  // Seit 07.12.2026: Verbindung und Postfach stehen im App-Balken neben „tt-turnier-App“
+  await expect(page.getByTestId('kopf-ablage')).toContainText('Verbunden');
+  await expect(page.getByTestId('kopf-ablage').locator('.glocke')).toHaveCount(1);
+  await expect(ls.locator('.kopf .glocke')).toHaveCount(0);
   await expect(ls.locator('.kopf .legende')).toHaveCount(0);
   await expect(ls.getByTestId('ls-legende')).toContainText('Tisch gesperrt');
   if (pc) {

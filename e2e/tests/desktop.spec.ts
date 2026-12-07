@@ -26,6 +26,8 @@ async function layoutPruefen(page: Page, bereich: Locator) {
     els
       .filter((e) => {
         const r = e.getBoundingClientRect();
+        // Leitstand: Beleg-Automatik (Rahmen 44 px), kleine Knöpfe der Spielerliste und Konkurrenzfeld am Tisch (Wunsch 07.12.2026)
+        if ((e as HTMLElement).closest('.auto, .sp-knoepfe, .kwahl')) return false;
         return r.height > 0 && r.width > 0 && r.height < 44;
       })
       .map((e) => `${e.tagName} ${(e.textContent ?? '').trim().slice(0, 30)} ${Math.round(e.getBoundingClientRect().height)}px`),
