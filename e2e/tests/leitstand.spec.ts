@@ -60,7 +60,7 @@ async function turnierAnlegen(page: Page, mitStartgeld = false) {
     await page.getByLabel('Vorname').fill(v);
     await page.getByLabel('Nachname').fill(n);
     await page.getByLabel('Verein', { exact: true }).fill(ve);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');

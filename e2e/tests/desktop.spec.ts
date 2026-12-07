@@ -77,11 +77,11 @@ test('PC-Ansicht: Seitenleiste, Raster je Bereich, farbige Knöpfe', async ({ pa
     await page.getByLabel('Vorname').fill(v);
     await page.getByLabel('Nachname').fill(n);
     await page.getByLabel('Verein', { exact: true }).fill(ve);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   // Speichern-Knopf des Formulars ist grün
-  await expect(page.getByRole('button', { name: 'Hinzufügen' })).toHaveClass(/\bok\b/);
+  await expect(page.getByRole('button', { name: 'Hinzufügen', exact: true })).toHaveClass(/\bok\b/);
 
   await reiterOeffnen(page, 'Konkurrenzen');
   await page.getByLabel('Name', { exact: true }).fill('Offene Klasse');

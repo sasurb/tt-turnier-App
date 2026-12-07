@@ -35,7 +35,7 @@ async function spielerAnlegen(page: Page, namen: [string, string][]) {
   for (const [v, n] of namen) {
     await page.getByLabel('Vorname').fill(v);
     await page.getByLabel('Nachname').fill(n);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
 }

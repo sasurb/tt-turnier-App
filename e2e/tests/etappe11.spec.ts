@@ -80,7 +80,7 @@ test('Kasse & Check-in offline, Spieler-Rubrik, Angaben unter Konkurrenzen, Spie
     await vorname.fill(v!);
     await page.getByLabel('Nachname').fill(n!);
     if (v === 'Anna') await verein.fill('TTC Nord');
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
     await expect(vorname).toHaveValue('');
     await expect(page.getByLabel('Nachname')).toHaveValue('');
@@ -91,7 +91,7 @@ test('Kasse & Check-in offline, Spieler-Rubrik, Angaben unter Konkurrenzen, Spie
   await vorname.fill('Cem');
   await page.getByLabel('Nachname').fill('Gamma');
   await verein.fill('TSV Süd');
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page.getByText('Cem Gamma ✓')).toBeVisible();
   await expect(verein).toHaveValue('');
   const liste = await verein.getAttribute('list');
@@ -176,7 +176,7 @@ test('Mannschaftsturnier: Spielsystem, Mannschaften melden, Aufstellung, Teilspi
     await page.getByLabel('Vorname').fill(v!);
     await page.getByLabel('Nachname').fill(n!);
     await page.getByLabel('Verein', { exact: true }).fill(ve!);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
 

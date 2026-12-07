@@ -131,7 +131,7 @@ test('Leitstand: Platzierungsrunde direkt unter dem Konkurrenznamen starten', as
   for (const [v, n] of [['Anna', 'Alpha'], ['Ben', 'Beta'], ['Cem', 'Gamma'], ['Dora', 'Delta']]) {
     await page.getByLabel('Vorname').fill(v!);
     await page.getByLabel('Nachname').fill(n!);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');

@@ -297,6 +297,7 @@ bekommen die neue Sicht `helfer` (sonst wie `voll`). Ändert jemand anderes als 
 | POST | `anmeldung.einstellungen` | Leitung | öffnen/schließen, Meldeschluss, Konkurrenzen (`max`, `startgeld`, `vorab`), Pflichtangaben, Bank, Hinweis; öffnen nur mit Turnierdatum |
 | POST | `anmeldung.aendern` | Leitung | `{id, konkurrenz, status}` (Mail an die Person, Nachrücken) |
 | POST | `anmeldung.uebernommen` | Leitung | `{ids}` – als Spieler im Turnier vermerkt |
+| POST | `anmeldung.uebernahme_mail` | Leitung | `{ids (1–100), text (≤ 1500, ohne Links/Adressen)}` – Bestätigung an Übernommene mit Adresse (Gruppen: an die Mannschaftsleitung); je Anmeldung 3/Tag, je Turnier 300, je Sparte 400, je Server 3000/Tag; nur bei Mailversand und freigegebener Sparte. Antwort wie `GET anmeldungen` plus `gesendet`, `uebersprungen`, `grenze`. Ab 07.12.2026 |
 | POST | `anmeldung.loeschen` | Leitung | `{id}` – ohne Mail |
 
 Die Schlüssel stehen nur als SHA-256 in der Datenbank; spätere Mails enthalten deshalb keinen neuen Link.

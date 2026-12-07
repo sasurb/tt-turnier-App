@@ -307,8 +307,9 @@ export const HANDBUCH: HandbuchKapitel[] = [
         titel: 'So geht es',
         text: [
           'Spiel antippen, je Satz den Gewinner wählen und die Punkte des Verlierers eintragen. Bei Verlängerung (z. B. 13:11) die höheren Punkte eingeben. Je Konkurrenz kann die Leitung „nur Satzstand“ einstellen.',
-          'Die Ballpunkte lassen sich auf zwei Arten erfassen: „Tastatur“ (Zahl eintippen) oder „Antippen“ (Punktwert aus Knöpfen 0–20 wählen). Der Knopf neben „Beide Ballpunktzahlen eingeben“ schaltet um; dieses Gerät merkt sich die Wahl. Mit „Beide Ballpunktzahlen eingeben“ werden statt der Verliererpunkte beide Seiten erfasst. Beim Antippen wird ein fertiger Satz zu einer Zeile mit Namen und Satzstand eingeklappt; „Berichtigen“ öffnet ihn wieder, „Fertig“ klappt ihn zu.',
+          'Die Ballpunkte lassen sich auf zwei Arten erfassen: „Tastatur“ (Zahl eintippen) oder „Antippen“ (Punktwert aus Knöpfen 0–19 wählen; „>19“ zeigt 20–39, „<19“ wieder 0–19, ab 39 zählt „+1“ weiter). Der Knopf neben „Beide Ballpunktzahlen eingeben“ schaltet um; dieses Gerät merkt sich die Wahl. Mit „Beide Ballpunktzahlen eingeben“ werden statt der Verliererpunkte beide Seiten erfasst. Beim Antippen wird ein fertiger Satz zu einer Zeile mit Namen und Satzstand eingeklappt; „Berichtigen“ öffnet ihn wieder, „Fertig“ klappt ihn zu.',
           'Auf dem Spielzettel steht ein QR-Code: scannen, und das Spiel öffnet sich zum Eintragen.',
+          'Versehentlich beendet? Die Turnierleitung öffnet das Ergebnis und wählt „Spiel fortsetzen“. Die bisherigen Sätze stehen vorbefüllt, zählen aber erst wieder nach dem Speichern. Bei Mannschaften wird nur das gewählte Teilspiel wieder geöffnet; ist die Begegnung dadurch nicht mehr entschieden, ist sie wieder offen. Im K.-o. geht das nur, solange das Folgespiel weder läuft noch ein Ergebnis hat.',
         ],
       },
       {
@@ -489,8 +490,11 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Für die Turnierleitung',
         text: [
-          'Reiter „Anmeldungen“ (nur online): Konkurrenzen auswählen, Meldeschluss und Hinweis eintragen, öffnen. Höchstzahl und Startgeld stellst du je Konkurrenz ein. Den Link bzw. QR-Code gibst du weiter, etwa in der Turnierausschreibung.',
+          'Unter „Teilnehmer“ → „Online-Anmeldungen“ (nur online) gibt es zwei Tabs: In „Einrichten“ wählst du Konkurrenzen aus, trägst Meldeschluss und Hinweis ein und öffnest die Anmeldung. Höchstzahl und Startgeld stellst du je Konkurrenz ein. Den Link bzw. QR-Code gibst du weiter, etwa in der Turnierausschreibung. „Anmeldungen“ zeigt die Liste.',
           'Mit „Übernehmen“ kommen bestätigte Anmeldungen ins Turnier. Doppel bildest du selbst, der Partnerwunsch steht in der Liste – mit dem Hinweis, ob die Partnerin bzw. der Partner per Mail bestätigt hat.',
+          'Mannschaften stehen als eigener Block oben, sortiert nach Konkurrenz und Mannschaftsname – so bearbeitest du sie zügig hintereinander.',
+          'Nach der Übernahme schickst du mit „Bestätigung senden“ eine Mail an die angemeldete Person bzw. bei Mannschaften an die Mannschaftsleitung. Den Text passt du unter „Bestätigung nach der Übernahme“ an (gemerkt je Gerät und Turnier, ohne Links); die übernommenen Meldungen hängt die App selbst an. Ohne E-Mail-Adresse bietet sie „Text für WhatsApp“ und „Text kopieren“ an.',
+          'Wer sich anmeldet, bekommt sofort eine Eingangsbestätigung: mit E-Mail-Adresse in der Bestätigungsmail, sonst direkt auf dem Bildschirm.',
           'Neue Sparten können die Anmeldung erst nach 7 Tagen öffnen (Schutz vor Missbrauch), außer der Administrator schaltet sie früher frei.',
           'Online anmelden können sich nur Volljährige. Bei Jugendturnieren (Schalter unter „Einstellungen“) gibt es keine Einzelanmeldung online – Minderjährige meldet der Verein bzw. eine Mannschaftsleitung.',
           'Für eure Ausschreibung gibt es unter „Online-Anmeldungen“ und „Einstellungen“ einen Textbaustein zum Datenschutz.',

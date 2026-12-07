@@ -113,7 +113,7 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
     await page.getByLabel('Vorname').fill(v!);
     await page.getByLabel('Nachname').fill(n!);
     await page.getByLabel('Verein', { exact: true }).fill(verein);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   await meldenFuer.getByRole('checkbox', { name: 'Herren' }).uncheck();
@@ -122,7 +122,7 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
     await page.getByLabel('Vorname').fill(v!);
     await page.getByLabel('Nachname').fill(n!);
     await page.getByLabel('Verein', { exact: true }).fill(verein);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   await page.getByRole('button', { name: 'Abbrechen' }).click();
@@ -201,7 +201,7 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
   await page.getByLabel('Vorname').fill('Paul');
   await page.getByLabel('Nachname').fill('Pool');
   await page.getByLabel('Verein', { exact: true }).fill(verein);
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page.getByText('Gespeichert.')).toBeVisible();
   const paul = liste.locator('li', { hasText: 'Paul Pool' });
   await expect(paul).toBeVisible();

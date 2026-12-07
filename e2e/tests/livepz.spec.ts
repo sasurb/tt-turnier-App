@@ -90,7 +90,7 @@ test('LivePZ-Abgleich: Vereinsliste öffnen, einfügen, zuordnen, übernehmen', 
     await form.getByLabel('Nachname').fill(nn);
     if (!(await vereinFeld.inputValue())) await vereinFeld.fill('TuS Collegia Jübek');
     await form.getByRole('textbox', { name: 'TTR-Punkte' }).fill(ttr);
-    await form.getByRole('button', { name: 'Hinzufügen' }).click();
+    await form.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${vn} ${nn}`).first()).toBeVisible();
   }
 
