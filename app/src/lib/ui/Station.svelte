@@ -7,6 +7,7 @@
   import { ersetze, linkZu, route } from '../router.svelte';
   import { ApiFehler } from '../engine/api';
   import { serverLaden } from '../app.svelte';
+  import { zentraleGeheimnisVergessen } from '../geheimnis';
   import { berechnen, alleOffenenAufgerufenen, spielerVon, inPause } from '../engine/zustand';
   import { ausServer, type LokalesEreignis } from '../engine/typen';
   import { nameLang, spielNummer } from '../engine/abfragen';
@@ -153,6 +154,8 @@
    */
   function zugangUngueltig(e: unknown): boolean {
     if (!(e instanceof ApiFehler) || e.code !== 'nicht_angemeldet' || !station.aktiv) return false;
+    // Ohne berechtigte Person beendet: keine automatische Anmeldung des Zentrale-Kontos (auch nicht nach Neuladen)
+    zentraleGeheimnisVergessen();
     stationFreigeben();
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     if (route.seite === 'station') ersetze('station-beendet');

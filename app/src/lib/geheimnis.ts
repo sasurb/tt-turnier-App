@@ -21,3 +21,12 @@ export function zentraleGeheimnis(): string | null {
     return null;
   }
 }
+
+/**
+ * Nach dem unbeaufsichtigten Ende einer Eingabestation (Zugang abgelaufen) darf das Gerät nicht ohne Passwort
+ * das Konto der Zentrale anmelden – sonst hätte jeder am Gerät Leitungsrechte. Die Hülle setzt das Geheimnis
+ * beim nächsten regulären Start wieder.
+ */
+export function zentraleGeheimnisVergessen(): void {
+  try { gptSessionStorage.removeItem(GEHEIMNIS_SCHLUESSEL); } catch { /* Speicher gesperrt */ }
+}

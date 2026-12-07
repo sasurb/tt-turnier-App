@@ -29,8 +29,10 @@ test('Abgelaufene Station auf der Stationsseite zeigt „Station beendet“', as
       sessionStorage.setItem('gesetzt', '1');
     }
   }, alteStation);
-  await page.goto('./#/station/ABCDEFGH/spielfeld');
+  await page.goto('./?zentrale=0123456789abcdef0123456789abcdef#/station/ABCDEFGH/spielfeld');
   await expect(page.getByTestId('station-beendet')).toBeVisible({ timeout: 15_000 });
+  // Unbeaufsichtigtes Ende: keine automatische Anmeldung des Zentrale-Kontos mehr möglich
+  expect(await page.evaluate(() => sessionStorage.getItem('ttgpt:tt-zentrale-geheimnis'))).toBeNull();
 });
 
 test('Ohne Serververbindung bleibt eine Station gesperrt', async ({ page }) => {
