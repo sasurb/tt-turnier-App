@@ -26,7 +26,8 @@
   import { T } from '../texte';
   import { linkZu } from '../router.svelte';
   import { api } from '../dienste';
-  import { fehlerText } from '../app.svelte';
+  import { app, fehlerText } from '../app.svelte';
+  import { BETREIBER } from '../rechtliches';
   import { gptLocalStorage } from '../gptSpeicher';
   import Hilfe from './Hilfe.svelte';
 
@@ -203,11 +204,21 @@
   }
 </script>
 
-{#snippet kontakt()}
+{#snippet kontakt(mitTitel: boolean)}
   <section class="karte" data-testid="umfrage-kontakt">
-    <h2>{T.umfrage.kontaktTitel}</h2>
+    {#if mitTitel}<h2>{T.umfrage.kontaktTitel}</h2>{/if}
     {#if !info?.kontakt}
-      <p class="leise">{T.umfrage.kontaktAus} <a href={linkZu('kontakt')}>{T.fuss.kontakt}</a></p>
+      <!-- Nur erreichbar über einen alten Link: Ersatzweg nennen, der wirklich funktioniert -->
+      <p class="leise" data-testid="umfrage-kontakt-aus">
+        {T.umfrage.kontaktAus}
+        {#if app.server.art === 'bereit' && app.server.info.kontaktformular}
+          {T.umfrage.kontaktAusFormular} <a href={linkZu('kontakt')}>{T.fuss.kontakt}</a>
+        {:else if BETREIBER.mail}
+          {T.umfrage.kontaktAusMail} <a href={'mailto:' + BETREIBER.mail}>{BETREIBER.mail}</a>
+        {:else}
+          {T.umfrage.kontaktAusImpressum} <a href={linkZu('impressum')}>{T.fuss.impressum}</a>
+        {/if}
+      </p>
     {:else if kFertig}
       <div class="meldung ok" role="status" data-testid="umfrage-kontakt-fertig">{T.umfrage.kontaktGesendet}</div>
     {:else}
@@ -245,19 +256,19 @@
     <p class="leise">{T.app.laden}</p>
   {:else if nurKontakt}
     <h1 tabindex="-1" bind:this={titel}>{T.umfrage.kontaktTitel}</h1>
-    {@render kontakt()}
+    {@render kontakt(false)}
     <p><a href={linkZu('umfrage')}>{T.umfrage.titel}</a></p>
   {:else if schritt === -1}
     <h1 tabindex="-1" bind:this={titel} data-testid="umfrage-danke">{T.umfrage.danke}</h1>
     <div class="meldung ok" role="status">{T.umfrage.dankeText}</div>
-    {@render kontakt()}
+    {#if info.kontakt}{@render kontakt(true)}{/if}
   {:else if schritt === 0}
     <h1 tabindex="-1" bind:this={titel}>{T.umfrage.titel}</h1>
     <section class="karte einleitung">
       <p>{T.umfrage.einleitung}</p>
       <p>{T.umfrage.dauer}</p>
       <p>{T.umfrage.anonym} <a href={linkZu('datenschutz')}>{T.umfrage.datenschutzLink}</a></p>
-      <p class="leise">{T.umfrage.kontaktHinweis}</p>
+      {#if info.kontakt}<p class="leise">{T.umfrage.kontaktHinweis}</p>{/if}
       {#if schonGesendet}<div class="meldung ok" role="status" data-testid="umfrage-schon">{T.umfrage.schonGesendet}</div>{/if}
       {#if entwurfDa}
         <button class="breit ok" onclick={() => gehe(1)} data-testid="umfrage-fortsetzen">{T.umfrage.fortsetzen}</button>
@@ -267,7 +278,9 @@
       {/if}
       <p class="leise klein">{T.umfrage.gespeichert}</p>
     </section>
-    <p class="leise">{T.umfrage.nurKontakt} <a href={linkZu('umfrage/kontakt')} data-testid="umfrage-nur-kontakt">{T.umfrage.nurKontaktLink}</a></p>
+    {#if info.kontakt}
+      <p class="leise">{T.umfrage.nurKontakt} <a href={linkZu('umfrage/kontakt')} data-testid="umfrage-nur-kontakt">{T.umfrage.nurKontaktLink}</a></p>
+    {/if}
   {:else if aktuell}
     <div class="fortschritt" aria-hidden="true"><span style:width={`${(schritt / abschnitte.length) * 100}%`}></span></div>
     <p class="leise klein" data-testid="umfrage-schritt">{T.umfrage.abschnitt(schritt, abschnitte.length)}</p>

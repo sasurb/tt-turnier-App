@@ -747,6 +747,8 @@ final class Api
             'zeit' => self::iso($this->jetzt()),
             'registrierung' => true,
             'mail' => $this->mailBereit(),
+            // Kontaktformular nur anbieten, wenn die Nachricht auch ankommen kann (siehe rueckmeldung)
+            'kontaktformular' => $this->mailBereit() && $this->adminMail() !== '',
             'codes' => true,
             'kennungen' => true,
             'pinLaenge' => 6,

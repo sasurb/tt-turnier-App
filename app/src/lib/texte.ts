@@ -455,7 +455,10 @@ export const T = {
     kontaktTitel: 'Testzugang oder Infos zur App',
     kontaktText:
       'Deine Kontaktdaten werden getrennt von deinen Antworten gespeichert. Sie lassen sich deinen Antworten nicht zuordnen.',
-    kontaktAus: 'Kontaktwünsche sind gerade nicht möglich. Schreib mir gern über die Kontaktseite.',
+    kontaktAus: 'Testzugang und Infos kannst du hier gerade nicht anfordern.',
+    kontaktAusFormular: 'Schreib mir gern über das Kontaktformular:',
+    kontaktAusMail: 'Schreib mir gern per Mail:',
+    kontaktAusImpressum: 'Meine Kontaktdaten findest du im Impressum:',
     wunschTest: 'Ich möchte einen Zugang zum Testsystem',
     wunschInfo: 'Ich möchte Infos bekommen, wenn die App vorankommt',
     wunschRueckfragen: 'Du darfst mich bei allgemeinen Rückfragen zur App anschreiben',
@@ -708,6 +711,8 @@ export const T = {
     knopf: 'Nachricht senden',
     gesendet: 'Danke! Die Nachricht ist angekommen.',
     ohneServer: 'Das Kontaktformular braucht eine Verbindung zum Server. Du erreichst den Betreiber auch per Mail:',
+    ohneMail: 'Das Kontaktformular ist auf diesem Server nicht eingerichtet. Du erreichst den Betreiber auch per Mail:',
+    ohneMailImpressum: 'Das Kontaktformular ist auf diesem Server nicht eingerichtet. Die Kontaktdaten des Betreibers stehen im Impressum:',
   },
   leiste: {
     einklappen: 'Leiste einklappen',

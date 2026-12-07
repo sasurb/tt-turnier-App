@@ -1,5 +1,10 @@
 # Änderungen der GPT-Version
 
+## 0.29.1-gpt.4 · Keine Sackgasse ohne Mailversand (07.12.2026)
+
+- Ohne eingerichteten Mailversand bietet die App keine Formulare mehr an, die beim Absenden scheitern: Die Kontaktseite zeigt stattdessen die Mailadresse des Betreibers (oder den Verweis auf das Impressum). Der Server meldet dafür neu `kontaktformular` in `info` (Mailversand und Empfängeradresse vorhanden).
+- Fragebogen: Der Hinweis auf den Kontaktwunsch, der Link „Direkt zum Kontaktformular“ und der Kontaktbereich nach dem Absenden erscheinen nur, wenn Kontaktwünsche möglich sind. Ein alter Link zeigt den Ersatzweg per Mail statt eines Verweises auf eine nicht funktionierende Seite.
+
 ## 0.29.1-gpt.3 · Fragebogen für Turnierleitungen (07.12.2026)
 
 - Öffentlicher Fragebogen unter `#/umfrage` (Link in der Fußzeile): überarbeitete Fassung mit Kernteil (4 Fragen, sofort absendbar) und ausführlichem Teil in 10 Abschnitten, Sprunglogik (Rolle, Helfer, Doppel, Jugend), „Nichts davon“ schließt andere Antworten aus, „bis zu 3“ begrenzt, Zwischenstand im Browser.

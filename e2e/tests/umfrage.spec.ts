@@ -193,3 +193,39 @@ test('Spieler: nur Kernteil absenden, Kontaktformular direkt, Widerruf', async (
   await layoutPruefen(page, page.locator('main'));
   await bild(page, 'umfrage-09-widerrufen');
 });
+
+test('Ohne Mailversand: keine Sackgasse bei Kontaktwunsch und Kontaktseite', async ({ page }) => {
+  // Testsystem ohne eingerichteten Mailversand (Server meldet kein Kontaktformular und keine Kontaktwünsche)
+  await page.route('**/api/index.php?r=info', async (route) => {
+    const antwort = await route.fetch();
+    const info = await antwort.json();
+    await route.fulfill({ response: antwort, json: { ...info, mail: false, kontaktformular: false, umfrage: { kontakt: false } } });
+  });
+  await page.route('**/api/index.php?r=umfrage.info', async (route) => {
+    const antwort = await route.fetch();
+    const info = await antwort.json();
+    await route.fulfill({ response: antwort, json: { ...info, kontakt: false } });
+  });
+
+  // Einleitung verspricht keinen Kontaktwunsch und verlinkt keine tote Seite
+  await page.goto('./#/umfrage');
+  await expect(page.getByTestId('umfrage-start')).toBeVisible();
+  await expect(page.getByTestId('umfrage-nur-kontakt')).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText('Am Ende kannst du');
+  await layoutPruefen(page, page.locator('main'));
+  await bild(page, 'umfrage-10-ohne-mail');
+
+  // Alter Link zum Kontaktwunsch: Ersatzweg per Mail statt Verweis auf ein totes Formular
+  await page.goto('./#/umfrage/kontakt');
+  await expect(page.getByTestId('umfrage-kontakt-aus')).toContainText('turnier@example.org');
+  await expect(page.getByTestId('umfrage-kontakt-aus').getByRole('link', { name: 'Kontakt', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Testzugang oder Infos zur App' })).toHaveCount(1);
+  await bild(page, 'umfrage-11-kontakt-aus');
+
+  // Kontaktseite bietet kein Formular an, das beim Absenden scheitern würde
+  await page.goto('./#/kontakt');
+  await expect(page.getByTestId('kontakt-ohne-formular')).toContainText('turnier@example.org');
+  await expect(page.locator('form')).toHaveCount(0);
+  await layoutPruefen(page, page.locator('main'));
+  await bild(page, 'umfrage-12-kontaktseite-ohne-formular');
+});
