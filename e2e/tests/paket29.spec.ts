@@ -24,7 +24,9 @@ for (const modus of ['Tastatur', 'Antippen'] as const) {
       await expect(dlg.getByText('22:20', { exact: true })).toBeVisible();
     } else {
       const tasten = dlg.getByTestId('satz-1').getByRole('group', { name: 'Punkte des Verlierers', exact: true });
-      await expect(tasten.getByRole('button')).toHaveCount(20);
+      // ab 07.12.2026: 20 Zahlenknöpfe 0–19 und der Umschalter „>19“
+      await expect(tasten.getByRole('button', { name: /: \d+$/ })).toHaveCount(20);
+      await expect(tasten.getByTestId('zahl-umschalten')).toHaveText('>19');
       await expect(tasten.getByRole('button', { name: /: 20$/ })).toHaveCount(0);
       await tasten.getByRole('button', { name: /: 6$/ }).click();
     }

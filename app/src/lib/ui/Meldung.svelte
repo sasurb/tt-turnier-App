@@ -196,7 +196,7 @@
 {:else if stand}
   {#if stand.turnier.datum}<p class="leise">{datum(stand.turnier.datum)}</p>{/if}
   {#if !stand.bestaetigt}
-    <div class="meldung info" role="status">{stand.hatMail === false ? 'Bitte bestätige die Anmeldung direkt hier.' : T.meldung.bitteBestaetigen}</div>
+    <div class="meldung info" role="status">{stand.hatMail === false ? T.meldung.eingegangenOhneMail : T.meldung.bitteBestaetigen}</div>
     {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
     <button class="breit ok" disabled={sendet} onclick={bestaetigen} data-testid="meldung-jetzt-bestaetigen">{T.meldung.jetztBestaetigen}</button>
   {:else}

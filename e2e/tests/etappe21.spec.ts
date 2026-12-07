@@ -29,6 +29,8 @@ async function layoutPruefen(page: Page, bereich?: Locator) {
       .filter((e) => {
         const r = e.getBoundingClientRect();
         if ((e as HTMLElement).closest('.kwahl')) return false;
+        // Beleg-Automatik (Rahmen 44 px) und kleine Knöpfe der Spielerliste (Wunsch 07.12.2026): in leitstand.spec.ts geprüft
+        if ((e as HTMLElement).closest('.auto, .sp-knoepfe')) return false;
         return r.height > 0 && r.width > 0 && r.height < 44;
       })
       .map((e) => `${e.tagName} ${(e.textContent ?? '').trim().slice(0, 30)} ${Math.round(e.getBoundingClientRect().height)}px`),
@@ -61,7 +63,7 @@ async function turnierAnlegen(page: Page) {
     await page.getByLabel('Vorname').fill(v);
     await page.getByLabel('Nachname').fill(n);
     await page.getByLabel('Verein', { exact: true }).fill(ve);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   // Vor dem Start gibt es weder „Tabellen“ noch „Leitstand“ im Menü der Leitung
@@ -111,7 +113,9 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   // Ab 0.23: Turniername, Postfach und Verbindung im dunklen Balken (keine eigene Zeile darüber), Farben im ⓘ der Tische
   await expect(ls.getByRole('heading', { name: 'Leitstand' })).toHaveCount(1);
   await expect(ls.locator('.kopf h1')).toHaveText('Wintercup');
-  await expect(ls.locator('.kopf')).toContainText('Nur dieses Gerät');
+  // Seit 07.12.2026: Verbindungsstand (und Postfach) stehen im App-Balken neben „tt-turnier-App“
+  await expect(page.getByTestId('kopf-ablage')).toContainText('Nur dieses Gerät');
+  await expect(ls.locator('.kopf')).not.toContainText('Nur dieses Gerät');
   await expect(page.locator('section.kopf')).toHaveCount(0);
   await expect(ls.getByTestId('ls-legende')).toContainText('Spiel läuft');
   if (!pc) await ls.getByTestId('ls-liste-umschalten').click();
@@ -152,8 +156,9 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   await expect(herren.getByTestId('ls-spiel')).toHaveCount(6);
   await expect(herren.getByTestId('ls-plan').first()).toContainText(/ca\. \d\d:\d\d/);
   const spalten = Number(await ls.locator('.spalten').getAttribute('data-spalten'));
-  if (breite >= 1800) expect(spalten).toBeGreaterThanOrEqual(4);
-  else if (pc) expect(spalten).toBeGreaterThanOrEqual(2);
+  // ab 07.12.2026 stehen die offenen Spiele neben den Tischen (schmaler) – mehr Spalten erst auf breiten Bildschirmen
+  if (breite >= 1800) expect(spalten).toBeGreaterThanOrEqual(2);
+  else expect(spalten).toBeGreaterThanOrEqual(1);
   // Vorplanen im Dialog
   const zweites = herren.getByTestId('ls-spiel').nth(1);
   await zweites.getByTestId('ls-planen').click();
@@ -172,7 +177,9 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   await expect(t1.getByTestId('ls-seit-1')).toHaveText(/^(gerade aufgerufen|aufgerufen seit \d+ Min\.)$/);
   await expect(t1.locator('.nm').first()).toHaveText(/^[A-Z][a-z]+ [A-Z]\.$/);
   await expect(t1.locator('.konk')).toHaveText('Herren');
-  if (pc) {
+  // Knöpfe neben den Namen, sobald die Kachel breit genug ist (ab 17rem; seit 07.12.2026 teilen sich Tische und offene Spiele die Breite)
+  const koerperBreite = await t1.locator('.koerper').evaluate((el) => el.getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize));
+  if (koerperBreite >= 17) {
     const name = await t1.locator('.nm').first().boundingBox();
     const start = await t1.getByTestId('ls-start-1').boundingBox();
     expect(start!.x).toBeGreaterThan(name!.x + name!.width - 2);
@@ -215,9 +222,12 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   const tabs = page.getByRole('navigation', { name: 'Karteireiter Teilnehmer' });
   await expect(tabs.getByRole('link', { name: /Alle Teilnehmer/ })).toHaveAttribute('aria-current', 'page');
   const alle = page.getByTestId('abschnitt-spieler');
-  const tabellenkopf = alle.getByTestId('teilnehmer-liste').locator('thead');
-  if (breite >= 900) await expect(tabellenkopf).toBeVisible();
-  else await expect(tabellenkopf).toBeHidden();
+  // ab 07.12.2026: Karten in mehreren Spalten, sobald der Platz reicht (je Spalte mind. 22rem)
+  await expect(alle.getByTestId('teilnehmer-liste').locator('thead')).toBeHidden();
+  const karten = alle.getByTestId('teilnehmer-eintrag');
+  const xWerte = new Set(await karten.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left))));
+  if (breite >= 1100) expect(xWerte.size).toBeGreaterThan(1);
+  if (breite < 700) expect(xWerte.size).toBe(1);
   await alle.getByRole('button', { name: 'SV Schleswig – nur diese zeigen' }).click();
   await expect(alle.getByTestId('teilnehmer-eintrag')).toHaveCount(3);
   await alle.getByRole('button', { name: 'Alle', exact: true }).click();
@@ -225,7 +235,7 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   await layoutPruefen(page);
   await bild(page, '83-teilnehmer');
   // Fehler behoben: „Spielerpool verwalten“ bleibt im Turnier
-  await alle.getByRole('button', { name: 'Aus dem Spielerpool' }).click();
+  await alle.getByRole('button', { name: 'Aus Spielerpool hinzufügen' }).click();
   await alle.getByRole('link', { name: /Spielerpool/ }).first().click();
   await expect(nav.getByRole('link', { name: 'Spielerpool', exact: true })).toHaveAttribute('aria-current', 'page');
 

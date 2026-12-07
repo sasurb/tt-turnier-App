@@ -322,7 +322,7 @@ test('Paket 10.5: Helfer als Schiedsrichter unter Tische und im Leitstand auswä
   for (const name of ['Ada', 'Ben', 'Cem', 'Dora']) {
     await page.getByLabel('Vorname').fill(`${name}${suffix}`);
     await page.getByLabel('Nachname').fill('Test');
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${name}${suffix} Test ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');

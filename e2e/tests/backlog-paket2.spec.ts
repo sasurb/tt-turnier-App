@@ -72,7 +72,7 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
     await gast.getByTestId('meldung-datenschutz').check();
     await gast.getByTestId('meldung-senden').click();
     await expect(gast.getByTestId('meldung-jetzt-bestaetigen')).toBeVisible();
-    await expect(gast.getByText('Bitte bestätige die Anmeldung direkt hier.')).toBeVisible();
+    await expect(gast.getByText(/Deine Anmeldung ist bei uns eingegangen. Bitte bestätige sie direkt hier./)).toBeVisible();
     await gast.getByTestId('meldung-jetzt-bestaetigen').click();
     await expect(gast.getByTestId('meldung-bestaetigt')).toBeVisible();
 

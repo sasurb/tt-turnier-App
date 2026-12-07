@@ -51,7 +51,7 @@ test('Zentrale: Beitritt, Turnier anlegen, Spielerin trägt über das WLAN ein',
     await page.getByLabel('Vorname').fill(v);
     await page.getByLabel('Nachname').fill(n);
     await page.getByLabel('Verein', { exact: true }).fill('TTC');
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');

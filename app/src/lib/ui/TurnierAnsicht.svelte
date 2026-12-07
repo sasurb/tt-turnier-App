@@ -25,6 +25,7 @@
   import { MAX_JE_RUECKNAHME, rueckgaengigBar, rueckgaengigPruefen } from '../engine/verlauf';
   import { aktuelleAktion } from '../aktion';
   import StatusAnzeige from './StatusAnzeige.svelte';
+  import KopfAblegen from './KopfAblegen.svelte';
   import Hilfe from './Hilfe.svelte';
   import Symbol from './Symbol.svelte';
   import { leisteLesen, leisteSchreiben, type LeisteWahl } from '../leiste';
@@ -936,12 +937,16 @@
     <Mitmachen anmelden={mitCodeAnmelden} fehler={zugangFehler} />
   </details>
 {:else}
-{#snippet titelInhalt(imLeitstand: boolean)}
-  <h1>{name}</h1>
+{#snippet postfachUndStatus()}
   {#if nachrichtenMoeglich && schreibToken}
     {#key schreibToken}<Postfach bind:this={postfach} turnierId={id} token={schreibToken} onNeu={(n) => (postfachHinweis = T.postfach.neuHinweis(n))} />{/key}
   {/if}
   <StatusAnzeige {status} {lokal} />
+{/snippet}
+{#snippet titelInhalt(imLeitstand: boolean)}
+  <h1>{name}</h1>
+  <!-- Im Leitstand stehen Postfach und Verbindungsstand ganz oben im App-Balken neben „tt-turnier-App“ -->
+  {#if !imLeitstand}{@render postfachUndStatus()}{/if}
   {#if imLeitstand}
     {#if zustand?.abgeschlossen}<span class="marke">{T.turnier.abgeschlossen}</span>{/if}
     {#if !lokal && eintrag?.token}
@@ -950,6 +955,7 @@
   {/if}
 {/snippet}
 {#snippet leitstandTitel()}{@render titelInhalt(true)}{/snippet}
+{#if aktiv === 'leitstand' && zustand}<KopfAblegen inhalt={postfachUndStatus} />{/if}
 <div class="turnier" class:schmal={leisteSchmal} class:im-leitstand={aktiv === 'leitstand' && !!zustand} data-bereich={aktiv} data-testid="turnier-raster">
   <!-- ab 0.23: im Leitstand stehen Name, Postfach und Verbindung im dunklen Balken des Leitstands (eine Zeile weniger) -->
   {#if !(aktiv === 'leitstand' && zustand)}
@@ -1115,10 +1121,11 @@
       <!-- ab 0.21: Karteireiter statt Abschnitten nebeneinander -->
       <nav class="karteireiter" aria-label={T.tspieler.bereiche}>
         <a href={linkZu(`t/${id}/teilnehmer`)} aria-current={tTab === 'alle' ? 'page' : undefined} data-testid="tab-alle">{T.tspieler.titel} <span class="zahl">({zustand.spielerReihe.length})</span></a>
+      <!-- 07.12.2026: „Teilnehmer je Konkurrenz“ vor „Online-Anmeldungen“ -->
+        <a href={linkZu(`t/${id}/teilnehmer/konkurrenzen`)} aria-current={tTab === 'konkurrenzen' ? 'page' : undefined} data-testid="tab-konkurrenzen">{T.tspieler.jeKonkurrenz}</a>
         {#if mitAnmeldungen}
           <a href={linkZu(`t/${id}/teilnehmer/anmeldungen`)} aria-current={tTab === 'anmeldungen' ? 'page' : undefined} data-testid="tab-anmeldungen">{T.anm.abschnitt}{#if anmeldungNeu > 0} <span class="zahl neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>({anmeldungNeu})</span>{/if}</a>
         {/if}
-        <a href={linkZu(`t/${id}/teilnehmer/konkurrenzen`)} aria-current={tTab === 'konkurrenzen' ? 'page' : undefined} data-testid="tab-konkurrenzen">{T.tspieler.jeKonkurrenz}</a>
         {#if leitung && zustand.angaben.includes('ttr')}
           <a href={linkZu(`t/${id}/teilnehmer/abgleich`)} aria-current={tTab === 'abgleich' ? 'page' : undefined} data-testid="tab-abgleich">{T.livepz.titel}{#if abgleichOffen > 0}{" "}<span class="zahl neu" aria-label={T.livepz.offen(abgleichOffen)}>({abgleichOffen})</span>{/if}</a>
         {/if}

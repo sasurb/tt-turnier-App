@@ -306,6 +306,7 @@ final class Api
                 'POST anmeldung.freigabe' => $this->anmeldung->freigabeSetzen($a),
                 'POST anmeldung.aendern' => $this->anmeldung->aendern($a),
                 'POST anmeldung.uebernommen' => $this->anmeldung->uebernommen($a),
+                'POST anmeldung.uebernahme_mail' => $this->anmeldung->uebernahmeMail($a),
                 'POST anmeldung.loeschen' => $this->anmeldung->loeschen($a),
                 'GET konto.einstellungen' => $this->kontoEinstellungen($a),
                 'POST konto.einstellungen' => $this->kontoEinstellungenSetzen($a),
@@ -2877,6 +2878,13 @@ final class Api
         $this->leitungPruefen($a, $t);
         self::nichtAufZentrale($t);
         $r = $a->rumpf ?? [];
+        // Runde 2 (N1): Bei offener Online-Anmeldung steht der Name in Mails – kein Link darin (vor allen Änderungen prüfen)
+        if (array_key_exists('name', $r)) {
+            $anm = json_decode((string)($t['anmeldung'] ?? ''), true);
+            if (is_array($anm) && ($anm['offen'] ?? false) === true && self::wieLink($this->text($a, 'name', 2, 160))) {
+                throw new ApiFehler('ungueltig', 'Der Turniername sieht wie ein Link oder eine Adresse aus. Solange die Online-Anmeldung offen ist, geht das nicht.');
+            }
+        }
         if (array_key_exists('loeschenNach', $r)) {
             $frist = $r['loeschenNach'];
             if (!is_int($frist) || !in_array($frist, self::LOESCHFRISTEN, true)) {
@@ -2918,7 +2926,8 @@ final class Api
         // Name und Datum (ab 0.11; die App trägt zusätzlich turnier.umbenannt ein). Das Datum zählt für die
         // Löschfrist der Online-Anmeldung.
         if (array_key_exists('name', $r)) {
-            $this->db->ausfuehren('UPDATE gpt_turniere SET name = ? WHERE id = ?', [$this->text($a, 'name', 2, 160), $t['id']]);
+            $neuerName = $this->text($a, 'name', 2, 160);
+            $this->db->ausfuehren('UPDATE gpt_turniere SET name = ? WHERE id = ?', [$neuerName, $t['id']]);
         }
         if (array_key_exists('datum', $r)) {
             $datum = $r['datum'];
@@ -3663,6 +3672,31 @@ final class Api
     private const EINFACHE_ADRESSE = '/^[A-Za-z0-9.!#$%&\'*+\/=?^_`{|}~-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/D';
 
     /**
+     * Ab 07.12.2026 (Sicherheitsprüfung B3): sieht ein frei gewählter Text wie ein Link, eine Domain, eine IP- oder
+     * Mail-Adresse aus? Für alle Mails, die Text von Nutzerinnen und Nutzern mit unserem Absender verschicken.
+     * Vorher NFKC-Normalisierung (Vollbreite-Zeichen) und ohne unsichtbare Format-Zeichen (Null-Breite, Bidi).
+     */
+    /** Domain-Endungen für wieLink: alle Länderkürzel (ISO 3166) und gängige generische Endungen, Punycode */
+    private const TLD = '(?:xn--[a-z0-9-]+|com|net|org|info|biz|name|pro|shop|store|online|site|website|web|app|dev|xyz|top|link|club|live|blog|page|space|click|win|bid|tech|cloud|email|mobi|art|fun|icu|vip|work|news|today|world|life|one|gov|edu|int|mil|berlin|hamburg|koeln|bayern|nrw|ruhr|ltd|gmbh|digital|services|support|center|group|company|solutions|agency|media|social|network|software|systems|zone|chat|money|bank|pay|cash|finance|credit|loan|bet|casino|game|games|stream|video|tube|photo|pics|xxx|onion|ac|ad|ae|af|ag|ai|al|am|ao|aq|ar|as|at|au|aw|ax|az|ba|bb|bd|be|bf|bg|bh|bi|bj|bl|bm|bn|bo|bq|br|bs|bt|bv|bw|by|bz|ca|cc|cd|cf|cg|ch|ci|ck|cl|cm|cn|co|cr|cu|cv|cw|cx|cy|cz|de|dj|dk|dm|do|dz|ec|ee|eg|eh|er|es|et|eu|fi|fj|fk|fm|fo|fr|ga|gb|gd|ge|gf|gg|gh|gi|gl|gm|gn|gp|gq|gr|gs|gt|gu|gw|gy|hk|hm|hn|hr|ht|hu|id|ie|il|im|in|io|iq|ir|is|it|je|jm|jo|jp|ke|kg|kh|ki|km|kn|kp|kr|kw|ky|kz|la|lb|lc|li|lk|lr|ls|lt|lu|lv|ly|ma|mc|md|me|mf|mg|mh|mk|ml|mm|mn|mo|mp|mq|mr|ms|mt|mu|mv|mw|mx|my|mz|na|nc|ne|nf|ng|ni|nl|no|np|nr|nu|nz|om|pa|pe|pf|pg|ph|pk|pl|pm|pn|pr|ps|pt|pw|py|qa|re|ro|rs|ru|rw|sa|sb|sc|sd|se|sg|sh|si|sj|sk|sl|sm|sn|so|sr|ss|st|su|sv|sx|sy|sz|tc|td|tf|tg|th|tj|tk|tl|tm|tn|to|tr|tt|tv|tw|tz|ua|ug|uk|um|us|uy|uz|va|vc|ve|vg|vi|vn|vu|wf|ws|ye|yt|za|zm|zw)';
+
+    public static function wieLink(string $text): bool
+    {
+        $t = class_exists(\Normalizer::class) ? (string)\Normalizer::normalize($text, \Normalizer::FORM_KC) : $text;
+        $t = mb_strtolower((string)preg_replace('/\p{Cf}+/u', '', $t));
+        // Punkt direkt zwischen Zeichen (kein normales Satzende mit Leerzeichen) oder verschleiert als [.] bzw. (dot)
+        $punkt = '(?:[.。．․｡]|\s*\[\s*\.\s*\]\s*|\s*[(\[]\s*dot\s*[)\]]\s*)';
+        // N1 (Runde 2): nach dem Punkt muss eine echte Domain-Endung folgen – „1.FC“, „St.Pauli“, „3.OG“ sind keine Links. N4: mailto:/javascript:
+        return (bool)preg_match('~(://|hxxps?|https?\s*:|(?:mailto|javascript)\s*:|www' . $punkt . '|[@＠]|\b\d{1,3}(?:' . $punkt . '\d{1,3}){3}\b|[\p{L}\p{N}_-]' . $punkt . self::TLD . '(?![\p{L}\p{N}_-]))~u', $t);
+    }
+
+    /** Text für Mails: Steuer- und Format-Zeichen entfernen (Zeilenumbrüche nur, wenn erlaubt) */
+    public static function mailText(string $text, bool $zeilen): string
+    {
+        $t = (string)preg_replace(["/\r\n?/", '/\p{Cf}+/u'], ["\n", ''], $text);
+        return (string)preg_replace($zeilen ? '/[\x00-\x09\x0B-\x1F\x7F]/u' : '/[\x00-\x1F\x7F]+/u', $zeilen ? '' : ' ', $t);
+    }
+
+    /**
      * POST code.mail { turnier, rolle, bezug, email } (ab 0.23, nur Turnierleitung): schickt Link und Kennung einer
      * Person per Mail. Die Adresse wird nur für diesen Versand benutzt und nirgends gespeichert – auch nicht in der
      * Mail-Warteschlange (scheitert der Versand, kommt ein Fehler zurück) und nicht im Server-Protokoll. Nur für
@@ -3693,8 +3727,7 @@ final class Api
         $name = $einzeilig((string)$c['name']);
         $tname = $einzeilig((string)$t['name']);
         // Keine Links im frei gewählten Namen bzw. Turniernamen (sonst taugte die Mail für Phishing mit unserem Absender)
-        $link = '~(://|www\.|https?:|@|\b[a-z0-9-]+\.(?:de|com|net|org|info|io|ru|cn|xyz|top|link|app)\b)~iu';
-        if (preg_match($link, $name) || preg_match($link, $tname)) {
+        if (self::wieLink($name) || self::wieLink($tname)) {
             throw new ApiFehler('ungueltig', 'Name oder Turniername sieht wie ein Link oder eine Adresse aus – so verschickt die App keine Mail.');
         }
         // Gleiche Adresse auch mit „+Zusatz“ und anderer Schreibweise zählt gemeinsam

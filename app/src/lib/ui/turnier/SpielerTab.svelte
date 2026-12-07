@@ -348,28 +348,28 @@
   .filter-ort { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--linie); }
   .bearbeiten { margin-top: 14px; padding: 12px; border: 2px solid var(--blau); border-radius: 12px; }
   .bearbeiten h3 { margin: 0 0 6px; font-size: 1.05rem; }
-  .spieler { width: 100%; margin: 10px 0 12px; border-collapse: separate; border-spacing: 0; text-align: left; }
-  .spieler :is(th, td) { padding: 8px 10px; }
-  .spieler thead th { background: var(--grund); color: var(--leise); font-size: .86rem; }
+  /*
+   * Ab 07.12.2026: Teilnehmer als Karten in mehreren Spalten, sobald der Platz reicht (je Spalte mind. 22rem) –
+   * wie die Spielerliste im Leitstand und die Kassenliste. Gruppenköpfe bleiben bei ihrer ersten Karte.
+   */
+  .spieler { display: block; width: 100%; margin: 10px 0 12px; text-align: left; column-width: 22rem; column-gap: 14px; }
+  .spieler tbody, .spieler .kopfzeile, .spieler .kopfzeile th { display: block; }
+  .spieler thead { display: none; }
+  .spieler .kopfzeile { break-after: avoid; break-inside: avoid; }
+  .spieler .kopfzeile th { padding: 6px 0 4px; }
   .gruppenkopf { display: flex; align-items: center; gap: 8px; font-size: .85rem; }
   .gruppenkopf i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
-  .eintrag > * { border-bottom: 1px solid var(--linie); }
-  .eintrag .name { border-left: 4px solid var(--gruppe); overflow-wrap: anywhere; }
-  .eintrag.aktiv > * { background: color-mix(in srgb, var(--blau) 7%, var(--flaeche)); }
+  .eintrag { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 8px; margin-bottom: 7px; border: 1px solid var(--linie); border-left: 4px solid var(--gruppe); border-radius: 9px; break-inside: avoid; }
+  .spieler .eintrag > * { padding: 0; border: 0; }
+  .eintrag.aktiv { outline: 2px solid var(--blau); background: color-mix(in srgb, var(--blau) 7%, var(--flaeche)); }
+  .eintrag .name { overflow-wrap: anywhere; font-weight: 700; }
+  .eintrag .name, .meta, .teilnahmen { grid-column: 1; }
+  .aktionen-zelle { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
   .meta, .teilnahmen { font-size: .9rem; overflow-wrap: anywhere; }
   .teilnahmen.keine { color: var(--orange-text); font-weight: 600; }
   .aktionen-kopf { text-align: right; }
   .aktionen { display: flex; justify-content: flex-end; gap: 4px; }
-  @media (max-width: 899.98px) {
-    .spieler, .spieler tbody, .spieler .kopfzeile, .spieler .kopfzeile th { display: block; }
-    .spieler thead { display: none; }
-    .spieler .kopfzeile th { padding-inline: 0; }
-    .eintrag { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 8px; margin-bottom: 7px; border: 1px solid var(--linie); border-left: 4px solid var(--gruppe); border-radius: 9px; }
-    .spieler .eintrag > * { padding: 0; border: 0; }
-    .eintrag.aktiv { outline: 2px solid var(--blau); }
-    .eintrag .name, .meta, .teilnahmen { grid-column: 1; }
-    .aktionen-zelle { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
-  }
+  .leer { display: block; padding: 8px 0; }
   @media (max-width: 380px) {
     .aktionen-zelle { grid-column: 1 / -1; grid-row: auto; }
     .aktionen { justify-content: flex-start; }

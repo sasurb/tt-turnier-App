@@ -5,7 +5,7 @@
 
   /** Kompakte Tischfläche: ausschließlich aktuelles Spiel, keine Ergebnis-Historie und keine leeren Punktestandfelder. */
   let {
-    anzeige: a, label, aktion = null, leerText = null, details = [], ende = null, zeitTestId = undefined, endeTestId = undefined, ohneNummer = false,
+    anzeige: a, label, aktion = null, leerText = null, details = [], ende = null, zeitTestId = undefined, endeTestId = undefined, ohneNummer = false, kompakt = false,
   }: {
     anzeige: TischAnzeige;
     label: string;
@@ -16,6 +16,8 @@
     zeitTestId?: string;
     endeTestId?: string;
     ohneNummer?: boolean;
+    /** Leitstand: „läuft seit …“ in einer Zeile, darunter das voraussichtliche Ende; Schrift passt sich der Kachel an */
+    kompakt?: boolean;
   } = $props();
 
   const seiten = $derived(a.spiel && a.a && a.b ? [a.a, a.b] : null);
@@ -37,7 +39,7 @@
     <span class="mitte">{a.zustand === 'gesperrt' ? `🔒 ${T.tische.gesperrt}` : (leerText || T.tische.frei)}</span>
   {/if}
   {#if zeitText || (a.spiel && ende !== null)}
-    <span class="zeit">
+    <span class="zeit" class:kompakt>
       {#if zeitText}<span class="beginn" data-testid={zeitTestId}>{zeitText}</span>{/if}
       {#if a.spiel && ende !== null}<span class="ende" data-testid={endeTestId} title={T.leitstand.tischFreiAb(uhrzeitText(ende))}>{T.tische.endeKurz(uhrzeitText(ende))}</span>{/if}
     </span>
@@ -93,6 +95,9 @@
   .zeit { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .1em .45em; z-index: 2; background: var(--tt-flaeche); font-size: .73em; line-height: 1.3; padding: .25em; font-variant-numeric: tabular-nums; }
   .beginn { min-width: 0; color: var(--tt-schrift); font-weight: 700; text-align: left; overflow-wrap: anywhere; }
   .ende { grid-column: 2; min-width: 0; color: var(--tt-schrift-leise); font-weight: 400; text-align: right; white-space: nowrap; }
+  /* Leitstand (kompakt): Beginn und Ende je in einer eigenen Zeile; die Schrift wird mit der Kachelbreite kleiner */
+  .zeit.kompakt { display: flex; flex-direction: column; gap: 0; padding: .2em .15em; font-size: clamp(.58rem, 7.4cqi, .73rem); line-height: 1.25; }
+  .zeit.kompakt .beginn, .zeit.kompakt .ende { grid-column: auto; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .mitte { grid-column: 1 / -1; justify-self: center; z-index: 2; background: var(--tt-flaeche); padding: 0 .35em; font-size: .83em; font-weight: 600; text-align: center; overflow-wrap: anywhere; max-width: 80%; }
   .tt.frei { --tt-flaeche: var(--flaeche); --tt-linie: var(--blau); --tt-schrift: var(--text); --tt-schrift-leise: var(--leise); border-style: dashed; }
   .tt.frei .mitte { color: var(--blau); }

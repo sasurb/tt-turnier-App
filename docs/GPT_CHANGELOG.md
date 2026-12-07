@@ -27,6 +27,23 @@
 - Eine unterbrochene Erstmigration kann Tabellen und Indizes wiederverwenden. Gleichzeitige Migrationen werden serialisiert. Der SQL-Fehler beim Lesen der Schema-Version bleibt bei Verbindungs- oder Berechtigungsproblemen sichtbar.
 - Beide MySQL-Sperren für die Anfragenbegrenzung verwenden einen GPT-eigenen Namen. Ein Regressionstest prüft die Wiederaufnahme einschließlich Erhalt vorhandener GPT-Daten unter SQLite und MySQL.
 
+## Backlog 07.12.2026 · Branch `app/backlog-07-12`
+
+- Leitstand am PC mit fester Aufteilung (Menü, Spielerliste, Tische, offene Spiele); offene Spiele und Ergebnisse scrollen in einem eigenen Bereich.
+- Teilnehmer als Karten in mehreren Spalten. Knopf „Aus Spielerpool hinzufügen“. „Teilnehmer je Konkurrenz“ steht vor „Online-Anmeldungen“.
+- Online-Anmeldungen mit Tabs „Anmeldungen“ und „Einrichten“, Mannschaften als eigener Block. Bestätigung nach der Übernahme per Mail (`POST anmeldung.uebernahme_mail`) oder als Text für WhatsApp. Double-Opt-In-Mails und Statusseite nennen den Eingang der Anmeldung.
+- Punkttastatur im Ergebnisdialog: „>19“ zeigt 20–39, „<19“ zurück, „+1“ ab 39.
+- Einzelnes Teilspiel einer Mannschaftsbegegnung fortsetzen.
+- Details und offene Punkte: [BACKLOG_2026-12-07_STAND.md](BACKLOG_2026-12-07_STAND.md).
+
+### Leitstand-Ansicht (Wunsch 07.12.2026, nachmittags)
+
+- Spielerliste: Hinweis („Spielt an Tisch …“, Pause, Wartet …) als Einzeiler in unveränderter Schrift über den Knöpfen; Uhr und „Spieler ersetzen“ sind kleiner (36 px sichtbar, Antippfläche 44 px).
+- Tischkacheln: Konkurrenz des Tisches steht direkt über dem Status und teilt sich mit ihm die Höhe des Bandes; „läuft seit …“ in einer Zeile, darunter „Ende ca. …“, Schrift passt sich der Kachelbreite an.
+- „Beleg-Automatik“ (vorher „Automatik“): Haken je Tisch klein und nur sichtbar, wenn die Beleg-Automatik an ist. Zentraler Schalter zweizeilig, ⓘ im selben Rahmen.
+- Kopf: Knopf „Spielerliste“ rechts neben dem Turniernamen. Postfach und Verbindungsstand stehen im App-Balken neben „tt-turnier-App“ (`kopfAblage.svelte.ts`).
+- Offene Spiele: zweispaltig ab ca. 29 rem Breite des Bereichs; schmale Karten stapeln Auswahl und „Planen“. „Planen“ hat einen Tooltip.
+
 ## Lokale Korrekturen in PR #27 · Abnahme vom 05.12.2026
 
 - Der PIN-Beitritt navigiert jetzt beim ausdrücklichen Antippen direkt zur Anmeldung. Der Browserlauf hatte den Formular-Submit in einem PIN-Test nicht ausgelöst.

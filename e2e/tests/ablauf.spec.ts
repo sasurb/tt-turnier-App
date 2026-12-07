@@ -83,7 +83,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
     await page.getByLabel('Nachname').fill(n!);
     await page.getByLabel('Verein', { exact: true }).fill(ve!);
     await page.getByRole('textbox', { name: 'TTR-Punkte' }).fill(ttr!);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   await expect(page.getByTestId('tab-alle')).toContainText('(4)');
@@ -354,7 +354,7 @@ test('Demo ohne Server: Turnier nur auf diesem Gerät, Sicherung herunterladen u
   await page.getByRole('button', { name: '+ Neuer Teilnehmer' }).click();
   await page.getByLabel('Vorname').fill('Lotte');
   await page.getByLabel('Nachname').fill('Lokal');
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page.getByText('Lotte Lokal ✓')).toBeVisible();
 
   await reiterOeffnen(page, 'Einstellungen');
@@ -398,7 +398,7 @@ test('Einzelgerät: Gruppen + K.-o. mit Ergebnissen der Leitung, Stände verdeck
     await page.getByLabel('Vorname').fill(v!);
     await page.getByLabel('Nachname').fill('Test');
     await page.getByRole('textbox', { name: 'TTR-Punkte' }).fill(ttr!);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} Test ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');
@@ -474,7 +474,7 @@ test('Einzelgerät: Konkurrenzen nach Leistungsklassen, klassenreine Gruppen', a
     await page.getByLabel('Vorname').fill(v!);
     await page.getByLabel('Nachname').fill('Test');
     await page.getByRole('combobox', { name: 'Leistungsklasse' }).fill(kl!);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} Test ✓`)).toBeVisible();
   }
   // Assistent: je Klasse eine Konkurrenz
@@ -548,7 +548,7 @@ test('Etappe 5: Doppel mit Trostrunde, Spielaufruf an Tische mit Schiedsrichter'
   for (const v of ['Ali', 'Bea', 'Cid', 'Dan', 'Eva', 'Fin', 'Gil', 'Hal', 'Ida']) {
     await page.getByLabel('Vorname').fill(v);
     await page.getByLabel('Nachname').fill(v + 'son');
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${v}son ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');
@@ -621,7 +621,7 @@ test('Etappe 6: Schweizer System mit Vorgabe, Kaiserturnier', async ({ page }) =
     await page.getByLabel('Vorname').fill(v!);
     await page.getByLabel('Nachname').fill('Test');
     await page.getByRole('textbox', { name: 'TTR-Punkte' }).fill(ttr!);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} Test ✓`)).toBeVisible();
   }
   // Schweizer System, 3 Runden, mit Vorgabe

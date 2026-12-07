@@ -1711,6 +1711,14 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
     case ART.spielFortgesetzt: {
       if (!nurLeitung()) break;
       const k = konkurrenz();
+      // Ab 07.12.2026: einzelnes Teilspiel einer Mannschaftsbegegnung fortsetzen
+      const teil = k && typeof d.spiel === 'string' && istMannschaft(k) ? teilAus(d.spiel) : null;
+      if (k && teil) {
+        const f = teilFortsetzen(z, k, teil.spiel, teil.nr, e, d);
+        if (f) warnen(f);
+        statusAktualisieren(k);
+        break;
+      }
       const s = k && typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
       if (!k || !s || z.abgeschlossen || z.tagEnde || istMannschaft(k) || !s.a || !s.b || s.gestrichen || s.gesperrt
           || !(s.ende || (s.status === 'gespielt' && s.eintrag)) || (s.eintrag && s.stand !== 'bestaetigt')) {
@@ -2400,6 +2408,47 @@ function teilEreignis(z: TurnierZustand, k: KonkurrenzZustand, s: Spiel, nr: num
       else delete b.teile[String(nr)];
       return 'Das Folgespiel läuft schon oder hat ein Ergebnis. Bitte zuerst dort das Ergebnis bzw. den Aufruf zurücksetzen.';
     }
+  }
+  return null;
+}
+
+/**
+ * Ab 07.12.2026: ein versehentlich beendetes Teilspiel einer Mannschaftsbegegnung wieder öffnen. Die übrigen
+ * Teilspiele bleiben stehen; ist die Begegnung dadurch nicht mehr entschieden, ist sie automatisch wieder offen.
+ * War die Begegnung schon vom Tisch, kommt sie an einen freien Tisch (oder später). K.-o.: nur, solange das
+ * Folgespiel weder läuft noch ein Ergebnis hat.
+ */
+function teilFortsetzen(z: TurnierZustand, k: KonkurrenzZustand, spielId: string, nr: number, e: LokalesEreignis, d: Record<string, unknown>): Pruefung {
+  const s = k.spiele[spielId];
+  if (!s || z.abgeschlossen || z.tagEnde || !s.a || !s.b || s.gestrichen || s.gesperrt) return 'Dieses Spiel kann nicht fortgesetzt werden.';
+  const t = teileVon(k, s)[nr - 1];
+  const b = k.begegnungen[s.id];
+  const tz = b?.teile[String(nr)];
+  if (!t || !b || !tz?.eintrag || !t.eintrag || t.status !== 'gespielt' || t.stand !== 'bestaetigt') return 'Dieses Spiel kann nicht fortgesetzt werden.';
+  if (!ISO_UTC.test(e.zeit) || zukunftsZeit(e) || t.eintrag.ereignis !== d.ergebnisEintrag) return 'Der Spielstand hat sich geändert. Bitte neu prüfen.';
+  // Sicherheitsprüfung B5: auch ein nur aufgerufenes Folgespiel (Tisch belegt) sperrt
+  if (s.phase === 'ko' && (abhaengigeMitErgebnis(k, s).length > 0 || fortsetzungFolgen(k, s).length > 0)) return 'Das Folgespiel ist schon aufgerufen, läuft oder hat ein Ergebnis. Bitte zuerst dort das Ergebnis bzw. den Aufruf zurücksetzen.';
+  let tisch: number | null = null;
+  if (s.ende) {
+    const roh = d.tisch === null || d.tisch === undefined ? null : zahl(d.tisch, 1, 200);
+    if (roh === undefined || (roh !== null && !freieTischeFuerFortsetzung(z).includes(roh))) return 'Der Tisch steht nicht mehr zur Verfügung.';
+    const beteiligt = [...spielerVon(k, s.a), ...spielerVon(k, s.b)];
+    if (roh !== null && (beteiligt.some((id) => inPause(z, id, Date.parse(e.zeit)))
+        || alleOffenenAufgerufenen(z).some((x) => {
+          const andere = z.konkurrenzen[x.konkurrenz]!;
+          return [...spielerVon(andere, x.a), ...spielerVon(andere, x.b)].some((id) => beteiligt.includes(id));
+        }))) return 'Teilnehmer sind noch an einem anderen Tisch oder in Pause.';
+    tisch = roh;
+  } else if (d.tisch !== null && d.tisch !== undefined) {
+    return 'Die Begegnung steht noch an ihrem Tisch.';
+  }
+  b.teile[String(nr)] = { eintrag: null, stand: null, alternativen: [], angefochtenVon: null, aTeam: tz.aTeam, fortsetzung: tz.eintrag.eingabe };
+  if (s.ende) {
+    s.ende = null;
+    s.aufgerufen = tisch === null ? null : e.zeit;
+    s.gestartet = tisch === null ? null : e.zeit;
+    s.tisch = tisch;
+    s.tisch2 = null;
   }
   return null;
 }

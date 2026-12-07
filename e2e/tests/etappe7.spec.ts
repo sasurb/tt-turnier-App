@@ -64,7 +64,7 @@ test('Online: automatischer Aufruf, Live-Anzeige für Zuschauer, Kurzform, Druck
     await page.getByLabel('Vorname').fill(v!);
     await page.getByLabel('Nachname').fill(n!);
     await page.getByLabel('Verein', { exact: true }).fill('TTV Mitte');
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');
@@ -219,7 +219,7 @@ test('Einzelgerät: K.-o.-Baum, Urkunden und Endstand drucken, Live-Anzeige im z
   for (const v of ['Ali', 'Bea', 'Cid', 'Dan']) {
     await page.getByLabel('Vorname').fill(v);
     await page.getByLabel('Nachname').fill(v + 'son');
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${v}son ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');
@@ -316,7 +316,7 @@ test('Urkunden: langnamige Doppel passen in alle fünf Vorlagen', async ({ page 
   ]) {
     await page.getByLabel('Vorname').fill(vorname!);
     await page.getByLabel('Nachname').fill(nachname!);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${vorname} ${nachname} ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');
@@ -375,7 +375,7 @@ test('F-030: Ein Offline-Ergebnis bleibt bei erneuter Anmeldung mit derselben Ke
   for (const vorname of ['Ada', 'Ben']) {
     await page.getByLabel('Vorname').fill(vorname);
     await page.getByLabel('Nachname').fill('Test');
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${vorname} Test ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');

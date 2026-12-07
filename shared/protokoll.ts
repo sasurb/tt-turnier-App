@@ -1184,9 +1184,19 @@ export interface AnmeldungEintrag {
   }[];
   /** Ins Turnier übernommen (Spieler-ID) */
   spieler: string | null;
+  /** Ab 07.12.2026: Zeitpunkt der letzten Bestätigungsmail nach der Übernahme (ISO), null = noch keine */
+  uebernahmeMail?: string | null;
   /** ab 0.18: Einzel- oder Gruppenanmeldung (bei Gruppen sind Name/Verein die der Mannschaftsleitung) */
   typ?: 'einzel' | 'gruppe';
   personen?: GruppenPerson[] | null;
+}
+/** Ab 07.12.2026: Antwort auf POST anmeldung.uebernahme_mail */
+export interface UebernahmeMailAntwort extends AnmeldungenAntwort {
+  gesendet: number;
+  /** Anmeldungen ohne Mail-Adresse, nicht übernommen oder über einer Tagesgrenze */
+  uebersprungen: string[];
+  /** Welche Grenze griff: je Anmeldung (3 je Tag) oder je Tag insgesamt */
+  grenze: 'anmeldung' | 'tag' | null;
 }
 export interface AnmeldungenAntwort {
   einstellungen: AnmeldungEinstellungen;

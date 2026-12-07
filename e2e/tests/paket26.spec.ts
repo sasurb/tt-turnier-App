@@ -87,3 +87,34 @@ test('Ballpunkte antippen: Umschalter, Klick-Knöpfe, beide Ballpunktzahlen und 
   await d2.getByRole('button', { name: 'Ergebnis speichern' }).click();
   await expect(d2).toBeHidden();
 });
+
+test('Ballpunkte antippen: „>19“ zeigt 20–39, „<19“ zurück, „+1“ darüber (07.12.2026)', async ({ page }) => {
+  await schnellTurnier(page);
+  await page.getByTestId('spiel').first().click();
+  const dialog = page.getByRole('dialog');
+  const methode = dialog.getByTestId('eingabe-methode');
+  if ((await methode.textContent())?.trim() === 'Antippen') await methode.click();
+  const satz1 = dialog.getByTestId('satz-1');
+  const reihe = satz1.getByRole('group', { name: 'Punkte des Verlierers' });
+  await expect(reihe.getByRole('button', { name: /: 19$/ })).toBeVisible();
+  await expect(reihe.getByRole('button', { name: /: 20$/ })).toHaveCount(0);
+  const schalter = reihe.getByTestId('zahl-umschalten');
+  await expect(schalter).toHaveText('>19');
+  await schalter.click();
+  await expect(schalter).toHaveText('<19');
+  await expect(reihe.getByRole('button', { name: /: 0$/ })).toHaveCount(0);
+  await expect(reihe.getByRole('button', { name: /: 39$/ })).toBeVisible();
+  // Verlängerung: erste Seite gewinnt 22:20
+  await satz1.getByRole('radio').first().click();
+  await reihe.getByRole('button', { name: /: 20$/ }).click();
+  await expect(dialog.getByTestId('satz-kurz-1')).toContainText('22:20');
+  await bild(page, 'antippen-03-ab-20');
+  // Zurück auf 0–19 im nächsten Satz
+  const reihe2 = dialog.getByTestId('satz-2').getByRole('group', { name: 'Punkte des Verlierers' });
+  await expect(reihe2.getByTestId('zahl-umschalten')).toHaveText('>19');
+  await reihe2.getByTestId('zahl-umschalten').click();
+  await reihe2.getByRole('button', { name: /: 39$/ }).click();
+  await expect(reihe2.getByTestId('zahl-plus')).toBeVisible();
+  await reihe2.getByTestId('zahl-umschalten').click();
+  await expect(reihe2.getByRole('button', { name: /: 0$/ })).toBeVisible();
+});

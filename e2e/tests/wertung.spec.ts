@@ -78,14 +78,14 @@ test('Einstufung, Hobby-Turnier, App-Wertung und Klassen-Vorlagen', async ({ pag
   await expect(page.getByRole('textbox', { name: 'TTR-Punkte' })).toHaveValue('1025');
   await expect(page.getByLabel('Geschätzter Wert (Hobby, kein Q-TTR)')).toBeChecked();
   await expect(form.getByText('≈1025 · H2 Geübt')).toBeVisible();
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page.getByText('Hanna Hobby ✓')).toBeVisible();
   await expect(page.getByLabel('Geschätzter Wert (Hobby, kein Q-TTR)')).not.toBeChecked();
   await page.getByLabel('Vorname').fill('Kai');
   await page.getByLabel('Nachname').fill('Klub');
   await page.getByLabel('Verein', { exact: true }).fill(verein);
   await page.getByRole('textbox', { name: 'TTR-Punkte' }).fill('1200');
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page.getByText('Kai Klub ✓')).toBeVisible();
   await page.getByRole('button', { name: 'Abbrechen' }).click();
   const zeile = (n: string) => page.getByTestId('abschnitt-spieler').getByTestId('teilnehmer-eintrag').filter({ hasText: n });

@@ -4,6 +4,7 @@
   import { T } from '../texte';
   import { amGeraetDerZentrale, istZentrale } from '../zentrale.svelte';
   import { meineSparten, spartenMoeglich } from '../sparte.svelte';
+  import { kopfAblage } from '../kopfAblage.svelte';
   import Symbol from './Symbol.svelte';
 
   /** Ab 0.23 vorerst ausgeblendet (Wunsch 30.11.); die Seite bleibt über #/sparte und Einladungen erreichbar */
@@ -32,6 +33,10 @@
     <span class="lang">{T.app.titel}</span>
     <span class="kurz">{T.app.kurz}</span>
   </a>
+  {#if kopfAblage.inhalt}
+    <!-- Postfach und Verbindungsstand des geöffneten Turniers (Leitstand), gleich neben dem Namen der App -->
+    <div class="ablage" data-testid="kopf-ablage">{@render kopfAblage.inhalt()}</div>
+  {/if}
 
   {#if app.sitzung}
     <!-- Schnellzugriff am PC (ab 0.20); am Handy stehen dieselben Punkte im Konto-Menü -->
@@ -115,6 +120,11 @@
     min-height: 44px;
   }
   .marke-app img { border-radius: 7px; background: #fff2; }
+  .ablage { display: flex; align-items: center; gap: 4px 14px; min-width: 0; margin-right: auto; color: #fff; }
+  .ablage :global(.status) { color: #e2e8f0; flex-wrap: nowrap; white-space: nowrap; }
+  .ablage :global(.status .marke) { background: #fff; color: #0f172a; }
+  .ablage :global(.glocke) { background: #ffffff1a; color: #fff; border-color: #fff6; }
+  .ablage :global(.glocke:hover) { background: #ffffff33; }
   .kurz { display: none; }
   @media (max-width: 420px) {
     .lang { display: none; }

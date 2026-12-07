@@ -45,7 +45,7 @@ async function spieler(page: Page, liste: [string, string, string, string][]) {
     await page.getByLabel('Nachname').fill(n);
     await page.getByLabel('Verein', { exact: true }).fill(ve);
     await page.getByLabel('TTR-Punkte', { exact: true }).fill(ttr);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n}`.trim() + ' ✓')).toBeVisible();
   }
 }
@@ -83,11 +83,11 @@ test('0.24: 2er-Teams in Klassen, Auslosung anpassen, Zur Auslosung, Namen einde
   // Gleicher Vorname im selben Verein: ohne Nachnamen abgewiesen, mit Anfangsbuchstabe erlaubt
   await page.getByLabel('Vorname').fill('Hans');
   await page.getByLabel('Verein', { exact: true }).fill('TTC A');
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page.getByText(/gibt es schon „Hans“\. Bitte mindestens den Anfangsbuchstaben/)).toBeVisible();
   await bild(page, 'namen-eindeutig', page.locator('form.spielerform'));
   await page.getByLabel('Nachname').fill('K.');
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page.getByText('Hans K. ✓')).toBeVisible();
 
   // Mannschafts-Konkurrenz mit dem neuen Spielsystem
@@ -184,7 +184,7 @@ test('0.24: Zuschauer ohne Kennung sehen nur die Live-Anzeige, solange das Turni
   for (const [v, n] of [['Ida', 'Iversen'], ['Jan', 'Jensen']]) {
     await page.getByLabel('Vorname').fill(v!);
     await page.getByLabel('Nachname').fill(n!);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   await reiterOeffnen(page, 'Konkurrenzen');

@@ -26,6 +26,8 @@ async function layoutPruefen(page: Page, bereich: Locator) {
     els
       .filter((e) => {
         const r = e.getBoundingClientRect();
+        // Leitstand: Beleg-Automatik (Rahmen 44 px), kleine Knöpfe der Spielerliste und Konkurrenzfeld am Tisch (Wunsch 07.12.2026)
+        if ((e as HTMLElement).closest('.auto, .sp-knoepfe, .kwahl')) return false;
         return r.height > 0 && r.width > 0 && r.height < 44;
       })
       .map((e) => `${e.tagName} ${(e.textContent ?? '').trim().slice(0, 30)} ${Math.round(e.getBoundingClientRect().height)}px`),
@@ -77,11 +79,11 @@ test('PC-Ansicht: Seitenleiste, Raster je Bereich, farbige Knöpfe', async ({ pa
     await page.getByLabel('Vorname').fill(v);
     await page.getByLabel('Nachname').fill(n);
     await page.getByLabel('Verein', { exact: true }).fill(ve);
-    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByText(`${v} ${n} ✓`)).toBeVisible();
   }
   // Speichern-Knopf des Formulars ist grün
-  await expect(page.getByRole('button', { name: 'Hinzufügen' })).toHaveClass(/\bok\b/);
+  await expect(page.getByRole('button', { name: 'Hinzufügen', exact: true })).toHaveClass(/\bok\b/);
 
   await reiterOeffnen(page, 'Konkurrenzen');
   await page.getByLabel('Name', { exact: true }).fill('Offene Klasse');
