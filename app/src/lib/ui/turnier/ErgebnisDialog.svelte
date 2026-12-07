@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ergebnisHerkunft, spielNummer } from '../../engine/abfragen';
   import { seiteVon, fortsetzungFolgen, freieTischeFuerFortsetzung } from '../../engine/zustand';
+  import { abhaengigeMitErgebnis } from '../../engine/ko';
   import { ART, type Aufgabe, type Rolle } from '@shared/protokoll';
   import { T } from '../../texte';
   import Hilfe from '../Hilfe.svelte';
@@ -226,14 +227,23 @@
     dialog?.showModal();
   });
 
-  const kannFortsetzen = $derived(leitung && !z.abgeschlossen && !namen && k.einst.art !== 'mannschaft'
-    && !spiel.gestrichen && !spiel.gesperrt && (!!spiel.ende || (spiel.status === 'gespielt' && !!spiel.eintrag))
-    && (!spiel.eintrag || spiel.stand === 'bestaetigt'));
-  const folgespiele = $derived(fortsetzungFolgen(k, spiel));
+  /** Ab 07.12.2026: Teilspiel einer Mannschaftsbegegnung (eigene ID „<Begegnung>~<n>“, Namen kommen vom Begegnungsdialog) */
+  const istTeil = $derived(!!namen && k.einst.art === 'mannschaft' && spiel.id.includes('~'));
+  const kannFortsetzen = $derived(leitung && !z.abgeschlossen && !z.tagEnde && !spiel.gestrichen && !spiel.gesperrt && (istTeil
+    ? spiel.status === 'gespielt' && !!spiel.eintrag && spiel.stand === 'bestaetigt' && !(spiel.phase === 'ko' && abhaengigeMitErgebnis(k, spiel).length > 0)
+    : !namen && k.einst.art !== 'mannschaft' && (!!spiel.ende || (spiel.status === 'gespielt' && !!spiel.eintrag))
+      && (!spiel.eintrag || spiel.stand === 'bestaetigt')));
+  const folgespiele = $derived(istTeil ? [] : fortsetzungFolgen(k, spiel));
   const freieTische = $derived(freieTischeFuerFortsetzung(z));
   let fortsetzenOffen = $state(false);
   let tischFortsetzen = $state<number | null>(null);
   function fortsetzenStarten() {
+    // Teilspiel einer Begegnung, die noch am Tisch steht: bleibt dort, kein Tisch zu wählen
+    if (istTeil && !spiel.ende) {
+      tischFortsetzen = null;
+      void fortsetzen();
+      return;
+    }
     const bisher = spiel.ende?.tisch ?? spiel.tisch;
     tischFortsetzen = bisher !== null && freieTische.includes(bisher) ? bisher : null;
     if (tischFortsetzen !== null && !folgespiele.length) {
@@ -282,7 +292,7 @@
         </div>
       </section>
     {:else}
-      <button type="button" class="zweit" onclick={fortsetzenStarten} disabled={sendet}>Spiel fortsetzen</button>
+      <button type="button" class="zweit" onclick={fortsetzenStarten} disabled={sendet} data-testid="spiel-fortsetzen">Spiel fortsetzen</button>
     {/if}
   {/if}
 

@@ -143,6 +143,7 @@
       alternativen: t.alternativen,
       angefochtenVon: t.angefochtenVon,
       gewinner: t.gewinner,
+      fortsetzung: t.fortsetzung,
       gestrichen: false,
       gesperrt: false,
       kampflosDurchRueckzug: null,

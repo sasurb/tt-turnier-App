@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ART } from '@shared/protokoll';
 import { Baukasten, saetze } from './test/baukasten';
 import { fortsetzungFolgen } from './zustand';
+import { standardMannschaft, teileVon, teilId } from './mannschaft';
 
 describe('Spiel fortsetzen', () => {
   it('übernimmt Satzstände am bisherigen Tisch ohne die alte Wertung weiterzuführen', () => {
@@ -45,5 +46,73 @@ describe('Spiel fortsetzen', () => {
     t.e(ART.spielFortgesetzt, { ...d, folgen: [finale.id] });
     expect(k().spiele[finale.id]!.eintrag).toBeNull();
     expect(a().fortsetzung).toEqual(saetze(4, 6));
+  });
+});
+
+/* ---------- Ab 07.12.2026: Teilspiel einer Mannschaftsbegegnung fortsetzen ---------- */
+describe('Teilspiel einer Mannschaftsbegegnung fortsetzen', () => {
+  function teamTurnier() {
+    const t = new Baukasten();
+    t.e(ART.turnierDaten, { tische: 2 });
+    for (const x of ['a', 'b']) for (let i = 1; i <= 2; i++) t.spieler(`${x}${i}`);
+    t.e(ART.konkurrenzAngelegt, { id: 'm', einst: { name: 'Teams', art: 'mannschaft', modus: 'jgj', bestOf: 5, mannschaft: { ...standardMannschaft(), system: 'corbillon2', durchspielen: false, eigen: null } } });
+    for (const x of ['a', 'b']) t.e(ART.mannschaftGemeldet, { konkurrenz: 'm', id: `m-${x}${x}${x}${x}`, name: `Team ${x}`, verein: '', spieler: [`${x}1`, `${x}2`], fuehrer: `${x}1` });
+    t.auslosen('m');
+    t.starten('m', 'gruppen');
+    const s = Object.values(t.z.konkurrenzen.m!.spiele)[0]!;
+    const [A, B] = s.a === 'm-aaaa' ? ['a', 'b'] : ['b', 'a'];
+    for (const [team, x] of [[s.a!, A], [s.b!, B]] as const)
+      t.e(ART.mannschaftAufgestellt, { konkurrenz: 'm', spiel: s.id, mannschaft: team, gegner: team === s.a ? s.b : s.a, einzel: [`${x}1`, `${x}2`], doppel: [[`${x}1`, `${x}2`]] });
+    const teil = (nr: number, e: ReturnType<typeof saetze>) => t.e(ART.spielErgebnis, { konkurrenz: 'm', spiel: teilId(s.id, nr), a: s.a, b: s.b, ergebnis: e });
+    const begegnung = () => t.z.konkurrenzen.m!.spiele[s.id]!;
+    const teile = () => teileVon(t.z.konkurrenzen.m!, begegnung());
+    const eintragVon = (nr: number) => teile()[nr - 1]!.eintrag!.ereignis;
+    return { t, s, teil, begegnung, teile, eintragVon };
+  }
+
+  it('öffnet nur das Teilspiel, Begegnung wieder offen, übrige Ergebnisse bleiben, Vorbefüllung ohne Wertung', () => {
+    const { t, s, teil, begegnung, teile, eintragVon } = teamTurnier();
+    teil(1, saetze(5, 5, 5));
+    teil(2, saetze(6, 6, 6));
+    teil(3, saetze(7, 7, 7));
+    expect(begegnung().status).toBe('gespielt');
+    expect(teile().map((x) => x.status)).toEqual(['gespielt', 'gespielt', 'gespielt', 'entfallen', 'entfallen']);
+    t.e(ART.spielFortgesetzt, { konkurrenz: 'm', spiel: teilId(s.id, 3), ergebnisEintrag: eintragVon(3), tisch: null });
+    expect(t.z.warnungen.at(-1)?.text ?? '').not.toMatch(/fortgesetzt|geändert/);
+    expect(teile().map((x) => x.status)).toEqual(['gespielt', 'gespielt', 'offen', 'offen', 'offen']);
+    expect(teile()[2]!.ergebnis).toBeNull();
+    expect(teile()[2]!.fortsetzung).toEqual(saetze(7, 7, 7));
+    expect(begegnung().status).toBe('offen');
+    expect(begegnung().ergebnis).toBeNull();
+    // Neues Ergebnis löscht die Vorbefüllung und entscheidet die Begegnung erneut
+    teil(3, saetze(-3, -3, -3));
+    expect(teile()[2]!.fortsetzung).toBeUndefined();
+    expect(begegnung().status).toBe('offen');
+    teil(4, saetze(8, 8, 8));
+    expect(begegnung().status).toBe('gespielt');
+    expect(begegnung().ergebnis!.spiele).toEqual([3, 1]);
+  });
+
+  it('beendete Begegnung kommt an einen freien Tisch; falscher Stand, Helfer und laufende Begegnung mit Tisch werden abgelehnt', () => {
+    const { t, s, teil, begegnung, teile, eintragVon } = teamTurnier();
+    t.e(ART.spielAufgerufen, { konkurrenz: 'm', spiel: s.id, tisch: 1 });
+    t.e(ART.spielGestartet, { konkurrenz: 'm', spiel: s.id });
+    teil(1, saetze(5, 5, 5));
+    // Läuft noch am Tisch: Fortsetzen ohne neuen Tisch
+    t.e(ART.spielFortgesetzt, { konkurrenz: 'm', spiel: teilId(s.id, 1), ergebnisEintrag: eintragVon(1), tisch: 2 });
+    expect(t.z.warnungen.at(-1)!.text).toMatch(/noch an ihrem Tisch/);
+    teil(2, saetze(6, 6, 6));
+    t.e(ART.spielZettelZurueck, { konkurrenz: 'm', spiel: s.id });
+    teil(3, saetze(7, 7, 7));
+    expect(begegnung().status).toBe('gespielt');
+    expect(begegnung().ende).toBeTruthy();
+    t.e(ART.spielFortgesetzt, { konkurrenz: 'm', spiel: teilId(s.id, 2), ergebnisEintrag: 'falsch', tisch: 1 });
+    expect(t.z.warnungen.at(-1)!.text).toMatch(/Spielstand hat sich geändert/);
+    t.e(ART.spielFortgesetzt, { konkurrenz: 'm', spiel: teilId(s.id, 2), ergebnisEintrag: eintragVon(2), tisch: 1 }, { rolle: 'helfer', name: 'H' });
+    expect(teile()[1]!.status).toBe('gespielt');
+    t.e(ART.spielFortgesetzt, { konkurrenz: 'm', spiel: teilId(s.id, 2), ergebnisEintrag: eintragVon(2), tisch: 1 });
+    expect(teile()[1]!.status).toBe('offen');
+    expect(begegnung()).toMatchObject({ ende: null, tisch: 1 });
+    expect(begegnung().gestartet).not.toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import type { Autor } from '@shared/protokoll';
 import { kampflosErgebnis } from './wertung';
-import { einstFuer, type Ergebnis, type ErgebnisEintrag, type ErgebnisStand, type KonkurrenzEinstellungen, type KonkurrenzZustand, type Seite, type Spiel } from './modell';
+import { eingabeTauschen } from './ergebnis';
+import { einstFuer, type Ergebnis, type ErgebnisEingabe, type ErgebnisEintrag, type ErgebnisStand, type KonkurrenzEinstellungen, type KonkurrenzZustand, type Seite, type Spiel } from './modell';
 
 /**
  * Mannschaftsturniere (ab 0.13, docs/erweiterungen.md). Eine Begegnung ist ein normales Spiel zwischen zwei
@@ -340,6 +341,8 @@ export interface TeilZustand {
   angefochtenVon: Autor | null;
   /** Mannschaft, die beim Eintragen Seite A war (Ergebnisse gelten aus ihrer Sicht) */
   aTeam: string;
+  /** Ab 07.12.2026: bisherige Eingabe eines fortgesetzten Teilspiels (Vorbefüllung, kein gewertetes Ergebnis; Sicht von aTeam) */
+  fortsetzung?: ErgebnisEingabe;
 }
 
 export interface BegegnungDaten {
@@ -375,6 +378,8 @@ export interface TeilSpiel {
   gewinner: Seite | null;
   /** Stufensystem (ab 0.24): kommt erst dran, wenn die laufende Stufe unentschieden endet */
   stufeWartet?: boolean;
+  /** Ab 07.12.2026: Vorbefüllung nach „Spiel fortsetzen“ (aus Sicht der aktuellen Seite A) */
+  fortsetzung?: ErgebnisEingabe;
 }
 
 export const TEIL_TRENNER = '~';
@@ -475,6 +480,9 @@ export function teileVon(k: KonkurrenzZustand, s: Spiel): TeilSpiel[] {
       alternativen: gueltig ? gueltig.alternativen : [],
       angefochtenVon: gueltig ? gueltig.angefochtenVon : null,
       gewinner: ergebnis?.gewinner ?? null,
+      ...(!gueltig && t?.fortsetzung && (t.aTeam === s.a || t.aTeam === s.b)
+        ? { fortsetzung: t.aTeam === s.a ? t.fortsetzung : eingabeTauschen(t.fortsetzung) }
+        : {}),
     };
   });
   if (durchspielenVon(einst)) return teile;
