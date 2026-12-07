@@ -1,5 +1,9 @@
 # Änderungen der GPT-Version
 
+## 0.29.1-gpt.6 · Abgelaufene Eingabestation sperrt nicht mehr (07.12.2026)
+
+- Ein im Browser gespeicherter, auf dem Server aber abgelaufener oder beendeter Stationszugang sperrte jede Seite (auch Fragebogen und Auswertung); „Station beenden“ scheiterte ebenfalls. Meldet der Server den Zugang als ungültig, gibt die App das Gerät jetzt frei. Bei Netzwerkfehlern bleibt die Sperre bestehen.
+
 ## 0.29.1-gpt.5 · Antworten löschen (07.12.2026)
 
 - Auswertung: Unter „Einzelne Antworten ansehen und löschen“ lassen sich einzelne Antworten (z. B. aus Spaß abgeschickt) oder alle Antworten löschen. Kontaktwünsche bleiben davon unberührt. Neue Route `umfrage.antwort.loeschen` (nur Administrator); die Auswertung liefert dafür eine Zufalls-ID je Antwort ohne Personenbezug.
