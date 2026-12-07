@@ -1405,6 +1405,38 @@ pruefe($n >= 2, 'Durchprobieren von Links gebremst (429)');
 [, $d] = rufe($api, 'GET', 'anmeldungen', null, $leit, ['turnier' => $tid]);
 $cemNeu = array_values(array_filter($d['anmeldungen'], fn($x) => $x['vorname'] === 'Cem'))[0];
 pruefe($s === 200 && $cemNeu['spieler'] === $cemNeu['id'], 'Übernahme ins Turnier vermerkt');
+// Ab 07.12.2026: Bestätigung nach der Übernahme (nur Leitung, nur Übernommene mit Adresse, ohne Links, gedrosselt)
+$um = ['turnier' => $tid, 'ids' => [$cemNeu['id']], 'text' => 'Bitte 30 Minuten vorher da sein.'];
+[$s] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', $um, $spTok);
+pruefe($s === 403, 'Übernahme-Bestätigung: nur die Turnierleitung');
+[$s] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', $um);
+pruefe($s === 401 || $s === 403, 'Übernahme-Bestätigung: ohne Anmeldung abgewiesen');
+[$s] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', ['text' => 'Infos unter www.verein.de'] + $um, $leit);
+pruefe($s === 400, 'Übernahme-Bestätigung: Link im Text abgewiesen');
+[$s] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', ['text' => 'Antwort an info@verein.de'] + $um, $leit);
+pruefe($s === 400, 'Übernahme-Bestätigung: Mail-Adresse im Text abgewiesen');
+[$s] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', ['text' => str_repeat('x', 1501)] + $um, $leit);
+pruefe($s === 400, 'Übernahme-Bestätigung: Text höchstens 1500 Zeichen');
+[$s] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', ['ids' => []] + $um, $leit);
+pruefe($s === 400, 'Übernahme-Bestätigung: leere Liste abgewiesen');
+$vorher = count($mailer->mails);
+$adaId = array_values(array_filter($d['anmeldungen'], fn($x) => $x['vorname'] === 'Ada'))[0]['id'];
+[$s, $d] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', ['ids' => [$cemNeu['id'], $adaId, 'gibtsnicht'], 'text' => "Bitte 30 Minuten\x07 vorher da sein.\n\n\n\n\nBis dann!"] + $um, $leit);
+$cm = mailAn($mailer, 'cem@example.org');
+$cemD = array_values(array_filter($d['anmeldungen'], fn($x) => $x['vorname'] === 'Cem'))[0];
+pruefe($s === 200 && $d['gesendet'] === 1 && $d['uebersprungen'] === [$adaId, 'gibtsnicht'] && count($mailer->mails) - $vorher === 1,
+    'Übernahme-Bestätigung: nur an Übernommene, Nicht-Übernommene und Unbekannte übersprungen');
+pruefe($cm !== null && str_contains($cm->betreff, 'Im Turnier eingetragen') && str_contains($cm->text, "Hallo Cem,\n\nBitte 30 Minuten vorher da sein.\n\n\nBis dann!")
+    && str_contains($cm->text, 'Deine Meldungen:') && !str_contains($cm->text, "\x07") && !preg_match('~#/meldung/[^ ]*/[a-f0-9]{64}~', $cm->text),
+    'Übernahme-Bestätigung: Anrede, Text ohne Steuerzeichen, Meldungen, kein geheimer Link');
+pruefe(is_string($cemD['uebernahmeMail']) && $cemD['uebernahmeMail'] !== '', 'Übernahme-Bestätigung: Zeitpunkt für die Leitung vermerkt');
+$n = 0;
+for ($i = 0; $i < 3; $i++) {
+    [, $d] = rufe($api, 'POST', 'anmeldung.uebernahme_mail', ['text' => ''] + $um, $leit);
+    $n += $d['gesendet'];
+}
+pruefe($n === 2 && $d['grenze'] === 'anmeldung' && str_contains(mailAn($mailer, 'cem@example.org')->text, 'wurde von der Turnierleitung übernommen'),
+    'Übernahme-Bestätigung: höchstens 3 je Anmeldung und Tag, leerer Text = Standardtext');
 // Meldeschluss
 [$s] = rufe($api, 'POST', 'anmeldung.einstellungen', ['schluss' => '2027-01-10T00:00:00Z'] + $einst, $leit);
 [$s, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $tid]);

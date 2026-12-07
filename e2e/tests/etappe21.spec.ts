@@ -225,7 +225,7 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   await layoutPruefen(page);
   await bild(page, '83-teilnehmer');
   // Fehler behoben: „Spielerpool verwalten“ bleibt im Turnier
-  await alle.getByRole('button', { name: 'Aus dem Spielerpool' }).click();
+  await alle.getByRole('button', { name: 'Aus Spielerpool hinzufügen' }).click();
   await alle.getByRole('link', { name: /Spielerpool/ }).first().click();
   await expect(nav.getByRole('link', { name: 'Spielerpool', exact: true })).toHaveAttribute('aria-current', 'page');
 

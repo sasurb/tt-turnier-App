@@ -1115,10 +1115,11 @@
       <!-- ab 0.21: Karteireiter statt Abschnitten nebeneinander -->
       <nav class="karteireiter" aria-label={T.tspieler.bereiche}>
         <a href={linkZu(`t/${id}/teilnehmer`)} aria-current={tTab === 'alle' ? 'page' : undefined} data-testid="tab-alle">{T.tspieler.titel} <span class="zahl">({zustand.spielerReihe.length})</span></a>
+      <!-- 07.12.2026: „Teilnehmer je Konkurrenz“ vor „Online-Anmeldungen“ -->
+        <a href={linkZu(`t/${id}/teilnehmer/konkurrenzen`)} aria-current={tTab === 'konkurrenzen' ? 'page' : undefined} data-testid="tab-konkurrenzen">{T.tspieler.jeKonkurrenz}</a>
         {#if mitAnmeldungen}
           <a href={linkZu(`t/${id}/teilnehmer/anmeldungen`)} aria-current={tTab === 'anmeldungen' ? 'page' : undefined} data-testid="tab-anmeldungen">{T.anm.abschnitt}{#if anmeldungNeu > 0} <span class="zahl neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>({anmeldungNeu})</span>{/if}</a>
         {/if}
-        <a href={linkZu(`t/${id}/teilnehmer/konkurrenzen`)} aria-current={tTab === 'konkurrenzen' ? 'page' : undefined} data-testid="tab-konkurrenzen">{T.tspieler.jeKonkurrenz}</a>
         {#if leitung && zustand.angaben.includes('ttr')}
           <a href={linkZu(`t/${id}/teilnehmer/abgleich`)} aria-current={tTab === 'abgleich' ? 'page' : undefined} data-testid="tab-abgleich">{T.livepz.titel}{#if abgleichOffen > 0}{" "}<span class="zahl neu" aria-label={T.livepz.offen(abgleichOffen)}>({abgleichOffen})</span>{/if}</a>
         {/if}

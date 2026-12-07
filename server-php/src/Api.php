@@ -306,6 +306,7 @@ final class Api
                 'POST anmeldung.freigabe' => $this->anmeldung->freigabeSetzen($a),
                 'POST anmeldung.aendern' => $this->anmeldung->aendern($a),
                 'POST anmeldung.uebernommen' => $this->anmeldung->uebernommen($a),
+                'POST anmeldung.uebernahme_mail' => $this->anmeldung->uebernahmeMail($a),
                 'POST anmeldung.loeschen' => $this->anmeldung->loeschen($a),
                 'GET konto.einstellungen' => $this->kontoEinstellungen($a),
                 'POST konto.einstellungen' => $this->kontoEinstellungenSetzen($a),

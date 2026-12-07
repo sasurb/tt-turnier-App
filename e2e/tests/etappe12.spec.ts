@@ -214,7 +214,7 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
   await reiterOeffnen(page, 'Konkurrenzen');
   await konkurrenzAnlegen(page, 'Herren 2');
   await reiterOeffnen(page, /^Teilnehmer/);
-  await page.getByRole('button', { name: 'Aus dem Spielerpool' }).click();
+  await page.getByRole('button', { name: 'Aus Spielerpool hinzufügen' }).click();
   await page.getByRole('searchbox', { name: 'Suchen' }).first().fill(verein);
   const poolWahl = page.getByTestId('pool-konkurrenz-auswahl');
   await expect(poolWahl.getByRole('checkbox')).toHaveCount(0); // zugeklappt

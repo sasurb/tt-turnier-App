@@ -8,6 +8,7 @@ import type {
   AnmeldungEinstellungen,
   AnmeldungKonkurrenz,
   AnmeldungenAntwort,
+  UebernahmeMailAntwort,
   AnmeldungInfo,
   AnmeldungSendenAnfrage,
   AnmeldungStand,
@@ -473,6 +474,10 @@ export class Api {
   }
   anmeldungUebernommen(token: string, turnier: string, ids: string[]) {
     return this.rufe<{ ok: true }>('POST', 'anmeldung.uebernommen', { token, rumpf: { turnier, ids } });
+  }
+  /** Ab 07.12.2026: Bestätigung nach der Übernahme an die angemeldete Person bzw. Mannschaftsleitung */
+  anmeldungUebernahmeMail(token: string, turnier: string, ids: string[], text: string) {
+    return this.rufe<UebernahmeMailAntwort>('POST', 'anmeldung.uebernahme_mail', { token, rumpf: { turnier, ids, text } });
   }
   anmeldungLoeschen(token: string, turnier: string, id: string) {
     return this.rufe<AnmeldungenAntwort>('POST', 'anmeldung.loeschen', { token, rumpf: { turnier, id } });

@@ -275,11 +275,29 @@ test('Gruppenanmeldung mit Mannschaft, Übernahme, Mannschafts-Check-in, Auslosu
 
   // Leitung übernimmt: Spieler, Mannschaft mit Begleitperson als Führung
   await page.reload();
-  const liste = page.getByTestId('anmeldung-liste');
+  // ab 07.12.2026: Mannschaften stehen als eigener Block über den übrigen Anmeldungen
+  const liste = page.getByTestId('anmeldung-mannschaften');
   await expect(liste.getByTestId('gruppe-marke')).toHaveText('Gruppe · 2 Personen');
-  await expect(liste).toContainText('TSV Jugend I');
+  await expect(liste.getByTestId('anmeldung-team')).toContainText('TSV Jugend I');
+  await expect(liste).toContainText('Mannschaftsleitung: Mona Leiterin');
   await page.getByTestId('anmeldung-uebernehmen').click();
   await expect(page.getByText(/Änderung\(en\) übernommen/)).toBeVisible();
+  // Bestätigung nach der Übernahme an die Mannschaftsleitung, mit angepasstem Text
+  const best = page.getByTestId('uebernahme-bestaetigung');
+  await best.locator('summary').click();
+  await best.getByTestId('uebernahme-text').fill('Infos unter www.example.org');
+  await expect(best.getByText('Bitte entferne Links')).toBeVisible();
+  await expect(liste.getByTestId('uebernahme-mail')).toBeDisabled();
+  await best.getByTestId('uebernahme-text').fill('Bitte 30 Minuten vor Beginn da sein.');
+  await liste.getByTestId('uebernahme-mail').click();
+  await expect(page.getByText('1 Bestätigung gesendet.')).toBeVisible();
+  await expect(liste.getByTestId('uebernahme-gesendet')).toBeVisible();
+  await expect(liste.getByTestId('uebernahme-mail')).toHaveText('Erneut senden');
+  await expect.poll(() => letzteMail(leiterin, /Im Turnier eingetragen/)?.text ?? '').toContain('Bitte 30 Minuten vor Beginn da sein.');
+  const bestMail = letzteMail(leiterin, /Im Turnier eingetragen/)!.text;
+  expect(bestMail).toContain('Hallo Mona,');
+  expect(bestMail).toContain('TSV Jugend I (Tim Aufschlag, Tom Block)');
+  expect(bestMail).not.toMatch(/[0-9]{3} [0-9]{3}/); // keine Kennungen in der Mail
   await layoutPruefen(page, page.locator('main'));
   await bild(page, '18-13-gruppe-leitung');
   await teilnehmerTab(page, /Alle Teilnehmer/);

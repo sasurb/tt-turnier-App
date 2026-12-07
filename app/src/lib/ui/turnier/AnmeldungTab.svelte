@@ -5,7 +5,8 @@
   import type { AnmeldeForm, AnmeldeStatus, AnmeldungEinstellungen, AnmeldungEintrag, AnmeldungKonkurrenz } from '@shared/protokoll';
   import { T } from '../../texte';
   import { api } from '../../dienste';
-  import { fehlerText } from '../../app.svelte';
+  import { app, fehlerText } from '../../app.svelte';
+  import { anmeldungenAufteilen, bestaetigungsWeg, nachrichtText, standardText, TEXT_MAX, textHatLink, textLaden, textSpeichern, whatsappLink } from '../../anmeldungBestaetigung';
   import { appBasis } from '../../zentrale.svelte';
   import { alsEineAktion } from '../../aktion';
   import { anmeldeKonkurrenzen, standardForm, uebernahmePlanen } from '../../engine/anmeldung';
@@ -17,7 +18,8 @@
 
   /**
    * Online-Anmeldung (nur Leitung, nur online): Anmeldung öffnen, Liste mit Warteliste,
-   * Anmeldungen ins Turnier übernehmen.
+   * Anmeldungen ins Turnier übernehmen. Ab 07.12.2026 zwei Tabs („Anmeldungen“, „Einrichten“), Mannschaften als
+   * eigener Block und eine Bestätigung nach der Übernahme (Mail bzw. Text für WhatsApp).
    */
   let {
     z,
@@ -38,8 +40,9 @@
   let fehler = $state('');
   let hinweis = $state('');
   let einst = $state<AnmeldungEinstellungen | null>(null);
-  /** „Einrichten“: zu, sobald die Anmeldung offen ist – Wahl der Leitung bleibt beim Nachladen (alle 2 min) erhalten */
-  let einrichtenAuf = $state<boolean | null>(null);
+  /** Tab: ohne Wahl der Leitung „Einrichten“, solange die Anmeldung geschlossen ist, sonst „Anmeldungen“ (bleibt beim Nachladen) */
+  let tab = $state<'liste' | 'einrichten' | null>(null);
+  const aktivTab = $derived(tab ?? (einst?.offen ? 'liste' : 'einrichten'));
   let liste = $state<AnmeldungEintrag[]>([]);
   let qr = $state(false);
   let sendet = $state(false);
@@ -59,16 +62,14 @@
   let gruppen = $state(true);
   // svelte-ignore state_referenced_locally
   let appHinweis = $state(appHinweisAn(turnierId));
-  /** Aufgeklappt (ab 0.21 eigener Karteireiter, daher gleich offen): wer ihn sieht, hat die neuen Anmeldungen gesehen */
-  let aufgeklappt = $state(true);
   let neuAnzahl = $state(0);
   function appHinweisSetzen(an: boolean) {
     appHinweis = an;
     setzeAppHinweis(turnierId, an);
   }
-  // Wer den Abschnitt aufklappt, hat die neuen Anmeldungen gesehen
+  // Wer den Tab „Anmeldungen“ sieht, hat die neuen Anmeldungen gesehen
   $effect(() => {
-    if (!aufgeklappt || laedt) return;
+    if (aktivTab !== 'liste' || laedt) return;
     const l = liste;
     untrack(() => {
       alleGesehen(turnierId, l);
@@ -107,6 +108,55 @@
   const sortiert = $derived(
     [...liste].sort((a, b) => Number(!a.bestaetigt) - Number(!b.bestaetigt) || `${a.nachname} ${a.vorname}`.localeCompare(`${b.nachname} ${b.vorname}`, 'de')),
   );
+  const aufgeteilt = $derived(anmeldungenAufteilen(sortiert, z.konkurrenzReihe));
+
+  /* ---------- Bestätigung nach der Übernahme (ab 07.12.2026) ---------- */
+  const mailAktiv = $derived(app.server.art === 'bereit' && app.server.info.mail === true);
+  // svelte-ignore state_referenced_locally
+  let bestText = $state(textLaden(turnierId, z.name));
+  const bestLink = $derived(textHatLink(bestText));
+  let kopiertId = $state('');
+  /** Ohne Mailversand auf dem Server bleibt das Teilen per WhatsApp */
+  function weg(a: AnmeldungEintrag): 'mail' | 'teilen' | null {
+    const w = bestaetigungsWeg(a);
+    return w === 'mail' && !mailAktiv ? 'teilen' : w;
+  }
+  const offeneMails = $derived(liste.filter((a) => weg(a) === 'mail' && !a.uebernahmeMail).map((a) => a.id));
+  const mitBestaetigung = $derived(liste.some((a) => weg(a) !== null));
+  const kName = (id: string) => z.konkurrenzen[id]?.einst.name ?? id;
+  const zeitText = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+  function bestTextMerken() {
+    textSpeichern(turnierId, z.name, bestText);
+  }
+  async function bestaetigungSenden(ids: string[]) {
+    if (!ids.length) return;
+    if (bestLink) {
+      fehler = T.anm.bestLink;
+      return;
+    }
+    sendet = true;
+    hinweis = '';
+    try {
+      const r = await api.anmeldungUebernahmeMail(token, turnierId, ids, bestText);
+      einst = r.einstellungen;
+      liste = r.anmeldungen;
+      hinweis = T.anm.bestErgebnis(r.gesendet, r.uebersprungen.length);
+      fehler = r.grenze ? T.anm.bestGrenze : '';
+    } catch (x) {
+      fehler = fehlerText(x, T.app.fehlerAllgemein);
+    } finally {
+      sendet = false;
+    }
+  }
+  async function textKopieren(a: AnmeldungEintrag) {
+    const text = nachrichtText(a, bestText, z.name, kName);
+    try {
+      await navigator.clipboard.writeText(text);
+      kopiertId = a.id;
+    } catch {
+      prompt(T.anm.textKopieren, text);
+    }
+  }
 
   function formularAus(e: AnmeldungEinstellungen) {
     offen = e.offen;
@@ -147,8 +197,8 @@
       formularAus(a.einstellungen);
       const frisch = neueAnmeldungen(turnierId, a.anmeldungen, (x) => !!z.spieler[x]);
       neuAnzahl = frisch.length;
-      // Aufklappen, wenn es etwas zu tun gibt (neue Anmeldungen oder Übernahme ins Turnier)
-      if (frisch.length || uebernahmePlanen(z, a.anmeldungen).schritte.length) aufgeklappt = true;
+      // Zu den Anmeldungen wechseln, wenn es etwas zu tun gibt (neue Anmeldungen oder Übernahme ins Turnier)
+      if (tab === null && (frisch.length || uebernahmePlanen(z, a.anmeldungen).schritte.length)) tab = 'liste';
       fehler = '';
       // Konkurrenzen (Namen, Höchstzahl, Startgeld, von Hand Gemeldete) still nachziehen
       const neu = konkurrenzenFuer(a.einstellungen.konkurrenzen.map(k => k.id)).map(k => a.einstellungen.konkurrenzen.find(alt => alt.id === k.id)?.freigegeben === false ? { ...k, freigegeben: false } : k);
@@ -244,11 +294,11 @@
   const angabenNamen: Record<string, string> = { ttr: T.meldung.ttr, klasse: T.meldung.klasse, geschlecht: T.meldung.geschlecht, jahrgang: T.meldung.jahrgang };
 </script>
 
-<details class="karte abschnitt" bind:open={aufgeklappt} data-testid="abschnitt-anmeldungen">
-  <summary>
+<section class="karte abschnitt" data-testid="abschnitt-anmeldungen" aria-label={T.anm.abschnitt}>
+  <div class="kopf">
     <h2 class="titel">{T.anm.abschnitt} <span class="leise">({liste.length})</span></h2>
     {#if neuAnzahl}<span class="marke neu" data-testid="anmeldung-neu">{T.anm.neu(neuAnzahl)}</span>{/if}
-  </summary>
+  </div>
   {#if laedt}
     <p class="leise">{T.app.laden}</p>
   {:else}
@@ -267,148 +317,207 @@
     {/if}
     {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
     {#if hinweis}<div class="meldung ok" role="status">{hinweis}</div>{/if}
-    <h3>{T.anm.liste} <span class="leise">({liste.length})</span></h3>
-    {#if plan.schritte.length}
-      <div class="meldung info uebernahme">
-        <button class="ok" disabled={sendet} onclick={uebernehmen} data-testid="anmeldung-uebernehmen">{T.anm.uebernehmen(plan.schritte.length)}</button>
-        <Hilfe text={T.anm.uebernehmenHilfe} />
-      </div>
-    {:else if liste.some((a) => a.bestaetigt)}
-      <p class="leise">{T.anm.nichtsZuUebernehmen}</p>
-    {/if}
-    {#if plan.hinweise.length}
-      <details class="hinweise">
-        <summary>{T.anm.hinweise} ({plan.hinweise.length})</summary>
-        <ul>{#each plan.hinweise as h (h)}<li>{h}</li>{/each}</ul>
-      </details>
-    {/if}
-    {#if !liste.length}
-      <p class="leise">{T.anm.leer}</p>
-    {:else}
-      <ul class="liste" data-testid="anmeldung-liste">
-        {#each sortiert as a (a.id)}
-          <li class:unbestaetigt={!a.bestaetigt}>
-            <div class="kopfzeile">
-              <strong class="wachsen">{a.vorname} {a.nachname}</strong>
-              {#if a.typ === 'gruppe'}<span class="marke" data-testid="gruppe-marke">{T.anm.gruppeMarke(a.personen?.length ?? 0)}</span>{/if}
-              {#if !a.bestaetigt}<span class="marke">{T.anm.unbestaetigt}</span>{/if}
-              {#if z.spieler[a.id] || (a.typ === 'gruppe' && a.spieler)}<span class="marke online">{T.anm.imTurnier}</span>{/if}
-            </div>
-            <div class="leise">
-              {[a.verein, a.ttr !== null ? `TTR ${a.ttr}` : '', a.klasse ?? '', a.jahrgang ? String(a.jahrgang) : ''].filter(Boolean).join(' · ')}
-              {#if a.email}{#if a.verein || a.ttr !== null} · {/if}<a href="mailto:{a.email}">{a.email}</a>{/if}
-            </div>
-            {#if a.typ === 'gruppe' && a.personen}
-              <p class="leise personen">{a.personen.map((p) => [`${p.vorname} ${p.nachname}`, p.ttr !== null ? `TTR ${p.ttr}` : '', p.klasse ?? '', p.jahrgang ? String(p.jahrgang) : ''].filter(Boolean).join(' · ')).join('; ')}</p>
+
+    <div class="tabs" role="tablist" aria-label={T.anm.tabs}>
+      <button type="button" role="tab" id="anm-tab-liste" aria-controls="anm-panel" aria-selected={aktivTab === 'liste'} class:aktiv={aktivTab === 'liste'} onclick={() => (tab = 'liste')} data-testid="anm-tab-liste">{T.anm.tabListe} <span class="zahl">({liste.length})</span></button>
+      <button type="button" role="tab" id="anm-tab-einrichten" aria-controls="anm-panel" aria-selected={aktivTab === 'einrichten'} class:aktiv={aktivTab === 'einrichten'} onclick={() => (tab = 'einrichten')} data-testid="anm-tab-einrichten">{T.anm.tabEinrichten}</button>
+    </div>
+
+    <div id="anm-panel" role="tabpanel" aria-labelledby={aktivTab === 'liste' ? 'anm-tab-liste' : 'anm-tab-einrichten'}>
+    {#if aktivTab === 'liste'}
+      {#if plan.schritte.length}
+        <div class="meldung info uebernahme">
+          <button class="ok" disabled={sendet} onclick={uebernehmen} data-testid="anmeldung-uebernehmen">{T.anm.uebernehmen(plan.schritte.length)}</button>
+          <Hilfe text={T.anm.uebernehmenHilfe} />
+        </div>
+      {:else if liste.some((a) => a.bestaetigt)}
+        <p class="leise">{T.anm.nichtsZuUebernehmen}</p>
+      {/if}
+      {#if plan.hinweise.length}
+        <details class="hinweise">
+          <summary>{T.anm.hinweise} ({plan.hinweise.length})</summary>
+          <ul>{#each plan.hinweise as h (h)}<li>{h}</li>{/each}</ul>
+        </details>
+      {/if}
+
+      {#if mitBestaetigung}
+        <details class="bestaetigung" data-testid="uebernahme-bestaetigung">
+          <summary>{T.anm.bestTitel}{#if offeneMails.length}<span class="marke neu">{T.anm.bestOffen(offeneMails.length)}</span>{/if}</summary>
+          <p class="leise">{T.anm.bestHilfe}</p>
+          {#if !mailAktiv}<p class="leise" data-testid="uebernahme-ohne-mail">{T.anm.bestOhneServer}</p>{/if}
+          <div class="label-zeile"><label for="anm-best-text">{T.anm.bestText}</label><Hilfe text={T.anm.bestTextHilfe} /></div>
+          <textarea id="anm-best-text" rows="4" maxlength={TEXT_MAX} bind:value={bestText} onchange={bestTextMerken} data-testid="uebernahme-text"></textarea>
+          {#if bestLink}<p class="meldung fehler" role="alert">{T.anm.bestLink}</p>{/if}
+          <div class="reihe">
+            {#if mailAktiv}
+              <button class="ok" disabled={sendet || bestLink || !offeneMails.length} onclick={() => bestaetigungSenden(offeneMails)} data-testid="uebernahme-alle">{T.anm.bestAlle(offeneMails.length)}</button>
+              <Hilfe text={T.anm.bestAlleHilfe} />
             {/if}
-            {#if a.bestaetigt}
-              <ul class="meldungen">
-                {#each a.konkurrenzen as k, i (k.eintrag ?? `${k.id}-${i}`)}
-                  {@const pers = new Map((a.personen ?? []).map((p) => [p.pid, `${p.vorname} ${p.nachname}`]))}
-                  <li>
-                    <span class="wachsen">
-                      {z.konkurrenzen[k.id]?.einst.name ?? k.id}{#if k.mannschaft} – {k.mannschaft.name}{/if}{#if k.wer}<span class="leise"> ({k.wer.map((x) => (k.mannschaft?.wechsler.includes(x) ? `${pers.get(x)} (${T.mannschaft.wechslerKurz})` : pers.get(x))).join(', ')}{#if k.mannschaft} · MF: {k.mannschaft.fuehrer === 'leitung' ? `${a.vorname} ${a.nachname} (${T.mannschaft.begleitung})` : pers.get(k.mannschaft.fuehrer)}{/if})</span>{/if}:
-                      <strong class="st-{k.status}">{k.status === 'warteliste' ? T.anm.position(k.position) : T.anm.status[k.status]}</strong>
-                      {#if k.partner}<span class="leise"> · {T.anm.partner(k.partner)}</span>{/if}
-                      {#if k.partnerStatus}<span class="marke" class:offen={k.partnerStatus !== 'bestaetigt'} data-testid="partner-status">{T.meldung.partnerStatus[k.partnerStatus]}</span>{/if}
-                    </span>
-                    {#if k.status !== 'platz'}<button class="zweit klein ok" onclick={() => status(a, k.id, 'platz', k.eintrag)}>{T.anm.platzGeben}</button>{/if}
-                    {#if k.status === 'platz'}<button class="zweit klein warn" onclick={() => status(a, k.id, 'warteliste', k.eintrag)}>{T.anm.aufWarteliste}</button>{/if}
-                    {#if k.status !== 'abgemeldet'}<button class="gefahr klein" onclick={() => status(a, k.id, 'abgemeldet', k.eintrag)}>{T.anm.streichen}</button>{/if}
-                  </li>
-                {/each}
-              </ul>
+            <button class="zweit" disabled={bestText === standardText(z.name)} onclick={() => { bestText = standardText(z.name); bestTextMerken(); }}>{T.anm.bestStandard}</button>
+          </div>
+        </details>
+      {/if}
+
+      {#snippet eintrag(a: AnmeldungEintrag)}
+        {@const w = weg(a)}
+        {@const teams = a.konkurrenzen.filter((k) => k.mannschaft && k.status !== 'abgemeldet')}
+        <li class:unbestaetigt={!a.bestaetigt}>
+          {#if teams.length}
+            <div class="team-titel" data-testid="anmeldung-team">{teams.map((k) => `${k.mannschaft!.name} · ${kName(k.id)}`).join(' / ')}</div>
+          {/if}
+          <div class="kopfzeile">
+            <strong class="wachsen">{teams.length ? T.anm.mannschaftsleitung(`${a.vorname} ${a.nachname}`) : `${a.vorname} ${a.nachname}`}</strong>
+            {#if a.typ === 'gruppe'}<span class="marke" data-testid="gruppe-marke">{T.anm.gruppeMarke(a.personen?.length ?? 0)}</span>{/if}
+            {#if !a.bestaetigt}<span class="marke">{T.anm.unbestaetigt}</span>{/if}
+            {#if z.spieler[a.id] || (a.typ === 'gruppe' && a.spieler)}<span class="marke online">{T.anm.imTurnier}</span>{/if}
+          </div>
+          <div class="leise">
+            {[a.verein, a.ttr !== null ? `TTR ${a.ttr}` : '', a.klasse ?? '', a.jahrgang ? String(a.jahrgang) : ''].filter(Boolean).join(' · ')}
+            {#if a.email}{#if a.verein || a.ttr !== null} · {/if}<a href="mailto:{a.email}">{a.email}</a>{/if}
+          </div>
+          {#if a.typ === 'gruppe' && a.personen}
+            <p class="leise personen">{a.personen.map((p) => [`${p.vorname} ${p.nachname}`, p.ttr !== null ? `TTR ${p.ttr}` : '', p.klasse ?? '', p.jahrgang ? String(p.jahrgang) : ''].filter(Boolean).join(' · ')).join('; ')}</p>
+          {/if}
+          {#if a.bestaetigt}
+            <ul class="meldungen">
+              {#each a.konkurrenzen as k, i (k.eintrag ?? `${k.id}-${i}`)}
+                {@const pers = new Map((a.personen ?? []).map((p) => [p.pid, `${p.vorname} ${p.nachname}`]))}
+                <li>
+                  <span class="wachsen">
+                    {kName(k.id)}{#if k.mannschaft} – {k.mannschaft.name}{/if}{#if k.wer}<span class="leise"> ({k.wer.map((x) => (k.mannschaft?.wechsler.includes(x) ? `${pers.get(x)} (${T.mannschaft.wechslerKurz})` : pers.get(x))).join(', ')}{#if k.mannschaft} · MF: {k.mannschaft.fuehrer === 'leitung' ? `${a.vorname} ${a.nachname} (${T.mannschaft.begleitung})` : pers.get(k.mannschaft.fuehrer)}{/if})</span>{/if}:
+                    <strong class="st-{k.status}">{k.status === 'warteliste' ? T.anm.position(k.position) : T.anm.status[k.status]}</strong>
+                    {#if k.partner}<span class="leise"> · {T.anm.partner(k.partner)}</span>{/if}
+                    {#if k.partnerStatus}<span class="marke" class:offen={k.partnerStatus !== 'bestaetigt'} data-testid="partner-status">{T.meldung.partnerStatus[k.partnerStatus]}</span>{/if}
+                  </span>
+                  {#if k.status !== 'platz'}<button class="zweit klein ok" onclick={() => status(a, k.id, 'platz', k.eintrag)}>{T.anm.platzGeben}</button>{/if}
+                  {#if k.status === 'platz'}<button class="zweit klein warn" onclick={() => status(a, k.id, 'warteliste', k.eintrag)}>{T.anm.aufWarteliste}</button>{/if}
+                  {#if k.status !== 'abgemeldet'}<button class="gefahr klein" onclick={() => status(a, k.id, 'abgemeldet', k.eintrag)}>{T.anm.streichen}</button>{/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <div class="aktionen">
+            {#if w === 'mail'}
+              <button class="klein" class:ok={!a.uebernahmeMail} class:zweit={!!a.uebernahmeMail} disabled={sendet || bestLink} onclick={() => bestaetigungSenden([a.id])} data-testid="uebernahme-mail">{a.uebernahmeMail ? T.anm.bestErneut : T.anm.bestSenden}</button>
+              {#if a.uebernahmeMail}<span class="leise" data-testid="uebernahme-gesendet">{T.anm.bestGesendet(zeitText(a.uebernahmeMail))}</span>{/if}
+            {:else if w === 'teilen'}
+              <a class="knopf klein zweit" href={whatsappLink(nachrichtText(a, bestText, z.name, kName))} target="_blank" rel="noopener noreferrer" title={T.anm.whatsappHilfe} data-testid="uebernahme-whatsapp">{T.anm.whatsapp}</a>
+              <button class="klein zweit" onclick={() => textKopieren(a)} data-testid="uebernahme-kopieren">{kopiertId === a.id ? T.anm.kopiert : T.anm.textKopieren}</button>
             {/if}
             {#if a.bestaetigt && a.email && a.typ !== 'gruppe'}
               <button type="button" class="klein zweit" onclick={() => emailLoeschen(a)}>E-Mail auf Antrag löschen</button>
             {/if}
             <button class="klein gefahr" onclick={() => loeschen(a)}>{T.anm.loeschen}</button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-
-    <Textbaustein />
-    <details class="einrichten" open={einrichtenAuf ?? !einst?.offen} ontoggle={(e) => (einrichtenAuf = e.currentTarget.open === !einst?.offen ? null : e.currentTarget.open)}>
-      <summary>{T.anm.einrichten}</summary>
-    <fieldset>
-      <legend>{T.anm.konkurrenzen}<Hilfe text={T.anm.konkurrenzenHilfe} /></legend>
-      {#if !z.konkurrenzReihe.length}<p class="leise">{T.anm.keineKonkurrenzen}</p>{/if}
-      {#each z.konkurrenzReihe as kid (kid)}
-        {@const k = z.konkurrenzen[kid]!}
-        <label class="haken">
-          <input type="checkbox" value={kid} bind:group={auswahl} />
-          <span>
-            {k.einst.name}
-            <span class="leise">
-              {[
-                T.anm.platz((belegung[kid]?.plaetze ?? 0) + (konkurrenzenFuer([kid])[0]?.vorab ?? 0), k.einst.maxTeilnehmer),
-                belegung[kid]?.warteliste ? T.anm.warteliste(belegung[kid]!.warteliste) : '',
-                k.einst.startgeld ? euro(k.einst.startgeld) : '',
-              ]
-                .filter(Boolean)
-                .map((x) => ` · ${x}`)
-                .join('')}
-            </span>
-          </span>
-        </label>
-        {#if k.einst.art !== 'einzel' && auswahl.includes(kid)}
-          <div class="form-wahl">
-            <select bind:value={() => formen[kid] ?? standardForm(k.einst.art), (v) => (formen = { ...formen, [kid]: v })} aria-label="{T.anm.form}: {k.einst.name}" data-testid="anmeldeform">
-              {#each ['gruppe', 'einzel', 'beides'] as f (f)}<option value={f}>{T.anm.formen(k.einst.art === 'mannschaft')[f]}</option>{/each}
-            </select>
-            <Hilfe text={T.anm.formHilfe} />
           </div>
-        {/if}
-      {/each}
-    </fieldset>
-    <div class="label-zeile"><label class="haken"><input type="checkbox" bind:checked={gruppen} data-testid="gruppen-an" /> {T.anm.gruppen}</label><Hilfe text={T.anm.gruppenHilfe} /></div>
-    {#if z.angaben.length}
-      <fieldset>
-        <legend>{T.anm.angaben}</legend>
-        {#each z.angaben as a (a)}<label class="haken"><input type="checkbox" value={a} bind:group={angaben} /> {angabenNamen[a]}</label>{/each}
-      </fieldset>
-    {/if}
-    <div class="label-zeile"><label for="an-schluss">{T.anm.schluss}</label><Hilfe text={T.anm.schlussHilfe} /></div>
-    <input id="an-schluss" type="datetime-local" bind:value={schluss} />
-    <label>{T.anm.hinweis}<textarea bind:value={hinweisText} maxlength="1000" rows="3"></textarea></label>
-    {#if bank}
-      <div class="haken"><input id="an-bank" type="checkbox" bind:checked={mitBank} /><label for="an-bank">{T.anm.bank}</label><Hilfe text={T.anm.bankHilfe} /></div>
-    {:else if startgeldKassiert(z)}
-      <p class="leise">{T.anm.ohneBank}</p>
-    {:else}
-      <p class="leise" data-testid="anm-ohne-kassieren">{T.anm.ohneKassieren}</p>
-    {/if}
-    <fieldset>
-      <legend>{T.anm.hinweisTitel}<Hilfe text={T.anm.hinweisHilfe} /></legend>
-      <label class="haken"><input type="checkbox" bind:checked={hinweisMail} data-testid="hinweis-mail" /> {T.anm.hinweisMail}</label>
-      <label class="haken"><input type="checkbox" checked={appHinweis} onchange={(ev) => appHinweisSetzen((ev.currentTarget as HTMLInputElement).checked)} data-testid="hinweis-app" /> {T.anm.hinweisApp}</label>
-    </fieldset>
-    {#if freigabe && !freigabe.erlaubt}
-      <div class="meldung info" role="status" data-testid="anmeldung-freigabe">{T.anm.nochNichtFrei(freigabe.ab)}</div>
-    {/if}
-    <div class="reihe">
-      {#if einst?.offen}
-        <button class="ok" disabled={sendet} onclick={() => speichern(true)}>{T.anm.speichern}</button>
-        <button class="zweit warn" disabled={sendet} onclick={() => speichern(false)} data-testid="anmeldung-schliessen">{T.anm.schliessen}</button>
+        </li>
+      {/snippet}
+
+      {#if !liste.length}
+        <p class="leise">{T.anm.leer}</p>
       {:else}
-        <button class="ok" disabled={sendet || !z.datum || !z.konkurrenzReihe.length || (freigabe !== null && !freigabe.erlaubt)} onclick={() => speichern(true)} data-testid="anmeldung-oeffnen">{T.anm.oeffnen}</button>
+        {#if aufgeteilt.mannschaften.length}
+          <h3>{T.anm.mannschaften} <span class="leise">({aufgeteilt.mannschaften.length})</span><Hilfe text={T.anm.mannschaftenHilfe} /></h3>
+          <ul class="liste block-mannschaften" data-testid="anmeldung-mannschaften">
+            {#each aufgeteilt.mannschaften as a (a.id)}{@render eintrag(a)}{/each}
+          </ul>
+        {/if}
+        {#if aufgeteilt.uebrige.length}
+          <h3>{aufgeteilt.mannschaften.length ? T.anm.weitere : T.anm.liste} <span class="leise">({aufgeteilt.uebrige.length})</span></h3>
+          <ul class="liste" data-testid="anmeldung-liste">
+            {#each aufgeteilt.uebrige as a (a.id)}{@render eintrag(a)}{/each}
+          </ul>
+        {/if}
       {/if}
+    {:else}
+      <Textbaustein />
+      <fieldset>
+        <legend>{T.anm.konkurrenzen}<Hilfe text={T.anm.konkurrenzenHilfe} /></legend>
+        {#if !z.konkurrenzReihe.length}<p class="leise">{T.anm.keineKonkurrenzen}</p>{/if}
+        {#each z.konkurrenzReihe as kid (kid)}
+          {@const k = z.konkurrenzen[kid]!}
+          <label class="haken">
+            <input type="checkbox" value={kid} bind:group={auswahl} />
+            <span>
+              {k.einst.name}
+              <span class="leise">
+                {[
+                  T.anm.platz((belegung[kid]?.plaetze ?? 0) + (konkurrenzenFuer([kid])[0]?.vorab ?? 0), k.einst.maxTeilnehmer),
+                  belegung[kid]?.warteliste ? T.anm.warteliste(belegung[kid]!.warteliste) : '',
+                  k.einst.startgeld ? euro(k.einst.startgeld) : '',
+                ]
+                  .filter(Boolean)
+                  .map((x) => ` · ${x}`)
+                  .join('')}
+              </span>
+            </span>
+          </label>
+          {#if k.einst.art !== 'einzel' && auswahl.includes(kid)}
+            <div class="form-wahl">
+              <select bind:value={() => formen[kid] ?? standardForm(k.einst.art), (v) => (formen = { ...formen, [kid]: v })} aria-label="{T.anm.form}: {k.einst.name}" data-testid="anmeldeform">
+                {#each ['gruppe', 'einzel', 'beides'] as f (f)}<option value={f}>{T.anm.formen(k.einst.art === 'mannschaft')[f]}</option>{/each}
+              </select>
+              <Hilfe text={T.anm.formHilfe} />
+            </div>
+          {/if}
+        {/each}
+      </fieldset>
+      <div class="label-zeile"><label class="haken"><input type="checkbox" bind:checked={gruppen} data-testid="gruppen-an" /> {T.anm.gruppen}</label><Hilfe text={T.anm.gruppenHilfe} /></div>
+      {#if z.angaben.length}
+        <fieldset>
+          <legend>{T.anm.angaben}</legend>
+          {#each z.angaben as a (a)}<label class="haken"><input type="checkbox" value={a} bind:group={angaben} /> {angabenNamen[a]}</label>{/each}
+        </fieldset>
+      {/if}
+      <div class="label-zeile"><label for="an-schluss">{T.anm.schluss}</label><Hilfe text={T.anm.schlussHilfe} /></div>
+      <input id="an-schluss" type="datetime-local" bind:value={schluss} />
+      <label>{T.anm.hinweis}<textarea bind:value={hinweisText} maxlength="1000" rows="3"></textarea></label>
+      {#if bank}
+        <div class="haken"><input id="an-bank" type="checkbox" bind:checked={mitBank} /><label for="an-bank">{T.anm.bank}</label><Hilfe text={T.anm.bankHilfe} /></div>
+      {:else if startgeldKassiert(z)}
+        <p class="leise">{T.anm.ohneBank}</p>
+      {:else}
+        <p class="leise" data-testid="anm-ohne-kassieren">{T.anm.ohneKassieren}</p>
+      {/if}
+      <fieldset>
+        <legend>{T.anm.hinweisTitel}<Hilfe text={T.anm.hinweisHilfe} /></legend>
+        <label class="haken"><input type="checkbox" bind:checked={hinweisMail} data-testid="hinweis-mail" /> {T.anm.hinweisMail}</label>
+        <label class="haken"><input type="checkbox" checked={appHinweis} onchange={(ev) => appHinweisSetzen((ev.currentTarget as HTMLInputElement).checked)} data-testid="hinweis-app" /> {T.anm.hinweisApp}</label>
+      </fieldset>
+      {#if freigabe && !freigabe.erlaubt}
+        <div class="meldung info" role="status" data-testid="anmeldung-freigabe">{T.anm.nochNichtFrei(freigabe.ab)}</div>
+      {/if}
+      <div class="reihe">
+        {#if einst?.offen}
+          <button class="ok" disabled={sendet} onclick={() => speichern(true)}>{T.anm.speichern}</button>
+          <button class="zweit warn" disabled={sendet} onclick={() => speichern(false)} data-testid="anmeldung-schliessen">{T.anm.schliessen}</button>
+        {:else}
+          <button class="ok" disabled={sendet || !z.datum || !z.konkurrenzReihe.length || (freigabe !== null && !freigabe.erlaubt)} onclick={() => speichern(true)} data-testid="anmeldung-oeffnen">{T.anm.oeffnen}</button>
+        {/if}
+      </div>
+    {/if}
     </div>
-    </details>
   {/if}
-</details>
+</section>
 
 <style>
   .form-wahl { display: flex; align-items: center; gap: 6px; margin: 0 0 8px 32px; }
   .form-wahl select { flex: 1; }
   .personen { margin: 4px 0; }
   h3 { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 16px; }
-  .abschnitt > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 44px; cursor: pointer; }
-  .abschnitt > summary .titel { font-size: 1.2rem; margin: 0; }
+  .abschnitt > .kopf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 44px; }
+  .abschnitt > .kopf .titel { font-size: 1.2rem; margin: 0; }
+  /* Tabs „Anmeldungen“ / „Einrichten“ (ab 07.12.2026), gleiche Sprache wie die Karteireiter */
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 12px; padding: 6px; border: 1px solid var(--linie); border-radius: var(--radius); background: var(--flaeche); }
+  .tabs button { flex: 0 1 auto; min-height: 44px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; background: var(--grund); color: var(--text); font-weight: 700; }
+  .tabs button.aktiv { background: var(--blau); border-color: var(--blau); color: #fff; }
+  .tabs .zahl { font-weight: 600; }
+  @media (max-width: 560px) { .tabs button { flex: 1 1 auto; } }
+  .bestaetigung { margin: 10px 0 14px; padding: 8px 12px; border: 1px solid var(--linie); border-radius: var(--radius); }
+  .bestaetigung > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 700; cursor: pointer; }
+  .team-titel { font-weight: 800; font-size: 1.05rem; overflow-wrap: anywhere; }
+  .block-mannschaften > li { border-left: 4px solid var(--blau); padding-left: 10px; }
+  .aktionen { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
   .marke.offen { color: var(--orange-text); }
-  .einrichten { margin-top: 16px; border-top: 1px solid var(--linie); padding-top: 8px; }
-  .einrichten > summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
   .marke.neu { background: var(--k-warn); color: var(--k-warn-text); }
   fieldset { border: 0; padding: 0; margin: 12px 0; }
   legend { font-weight: 700; display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
