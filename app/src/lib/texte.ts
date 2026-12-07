@@ -521,6 +521,18 @@ export const T = {
     infoAdressen: 'Adressen für Infomail kopieren',
     infoAdressenHilfe: 'Kopiert alle Adressen mit Wunsch „Infos“, durch Komma getrennt – zum Einfügen ins BCC-Feld deines Mailprogramms. Weise in der Mail darauf hin, dass man per Antwort widerrufen kann.',
     keinMail: 'Für den Fragebogen ist kein Mailversand eingerichtet: Kontaktwünsche sind ausgeblendet und du bekommst keine Benachrichtigungen.',
+    einzeln: (n: number) => `Einzelne Antworten ansehen und löschen (${n})`,
+    einzelnHilfe:
+      'Hier kannst du Antworten löschen, die erkennbar aus Spaß oder zum Testen abgeschickt wurden. Die Liste ist nach Tag sortiert, innerhalb eines Tages zufällig. Es gibt keinen Bezug zu Kontaktwünschen.',
+    keineAngabe: 'ohne Angabe zur Rolle',
+    fragenBeantwortet: (n: number) => (n === 1 ? '1 Frage beantwortet' : `${n} Fragen beantwortet`),
+    kernteil: 'Kernteil',
+    ausfuehrlich: 'ausführlich',
+    antwortLoeschenFrage: 'Diese Antwort wirklich löschen? Das lässt sich nicht rückgängig machen.',
+    alleLoeschen: (n: number) => `Alle Antworten löschen (${n})`,
+    alleLoeschenFrage: (n: number) =>
+      `${n === 1 ? 'Die einzige Antwort' : `Alle ${n} Antworten`} wirklich unwiderruflich löschen? Die Kontaktwünsche bleiben erhalten.`,
+    geloescht: (n: number) => (n === 1 ? '1 Antwort gelöscht.' : `${n} Antworten gelöscht.`),
     zurVerwaltung: 'Zur Verwaltung',
     zurAuswertung: 'Auswertung Fragebogen',
   },

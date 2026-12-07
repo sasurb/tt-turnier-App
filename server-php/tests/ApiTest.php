@@ -2869,11 +2869,47 @@ pruefe($s === 401 || $s === 403, 'Umfrage: Auswertung ohne Anmeldung gesperrt');
 rufe($uapi, 'POST', 'konto.anlegen', ['name' => 'Verein', 'email' => 'v@example.org', 'passwort' => 'verein1234'], $uadmin);
 [, $d] = rufe($uapi, 'POST', 'login', ['email' => 'v@example.org', 'passwort' => 'verein1234']);
 rufe($uapi, 'POST', 'konto.bedingungen', ['zustimmung' => true, 'volljaehrig' => true], $d['token']);
+$vereinToken = $d['token'];
 [$s] = rufe($uapi, 'GET', 'umfrage.auswertung', null, $d['token']);
 [$s2] = rufe($uapi, 'GET', 'umfrage.kontakte', null, $d['token']);
 pruefe($s === 403 && $s2 === 403, 'Umfrage: Auswertung und Kontakte nur für den Administrator');
 [$s, $d] = rufe($uapi, 'GET', 'umfrage.auswertung', null, $uadmin);
-pruefe($s === 200 && count($d['antworten']) === 2 && $d['antworten'][0]['wahl']['rolle'] === ['a'] && !isset($d['antworten'][0]['id']), 'Umfrage: Auswertung liefert anonyme Antworten');
+pruefe($s === 200 && count($d['antworten']) === 2 && $d['antworten'][0]['wahl']['rolle'] === ['a'] && preg_match('/^[a-f0-9]{16}$/D', $d['antworten'][0]['id']) === 1 && !isset($d['antworten'][0]['ip']), 'Umfrage: Auswertung liefert anonyme Antworten mit Zufalls-ID');
+
+// Einzelne Antworten löschen (z. B. aus Spaß abgeschickt)
+$udb = (new ReflectionProperty(Api::class, 'db'))->getValue($uapi);
+foreach (['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'] as $x) {
+    $udb->ausfuehren('INSERT INTO gpt_umfrage_antworten (id, fassung, tag, teil, daten) VALUES (?, ?, ?, ?, ?)', [$x, '2026-12-07', '2026-12-07', 'kern', '{"wahl":{"rolle":["c"]},"texte":{}}']);
+}
+[$s] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['id' => 'aaaaaaaaaaaaaaaa']);
+pruefe($s === 401 || $s === 403, 'Umfrage: Antwort löschen ohne Anmeldung gesperrt');
+[$s] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['id' => 'aaaaaaaaaaaaaaaa'], $vereinToken);
+[$s2] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['alle' => true], $vereinToken);
+pruefe($s === 403 && $s2 === 403, 'Umfrage: Antworten löschen nur für den Administrator');
+pruefe((int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_antworten')['n'] === 4, 'Umfrage: abgelehnte Löschversuche ändern nichts');
+[$s] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['id' => "x' OR '1'='1"], $uadmin);
+[$s2] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', [], $uadmin);
+[$s3] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['alle' => 'ja'], $uadmin);
+pruefe($s === 400 && $s2 === 400 && $s3 === 400 && (int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_antworten')['n'] === 4, 'Umfrage: ungültige Löschanfragen werden abgelehnt');
+[$s] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['id' => 'cccccccccccccccc'], $uadmin);
+pruefe($s === 404, 'Umfrage: unbekannte Antwort löschen liefert 404');
+[$s, $x] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['id' => 'aaaaaaaaaaaaaaaa'], $uadmin);
+[, $d] = rufe($uapi, 'GET', 'umfrage.auswertung', null, $uadmin);
+pruefe($s === 200 && $x['geloescht'] === 1 && count($d['antworten']) === 3 && !in_array('aaaaaaaaaaaaaaaa', array_column($d['antworten'], 'id'), true) && in_array('bbbbbbbbbbbbbbbb', array_column($d['antworten'], 'id'), true), 'Umfrage: eine Antwort gezielt gelöscht, die übrigen bleiben');
+[$s] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['id' => 'bbbbbbbbbbbbbbbb'], $uadmin);
+pruefe($s === 200 && (int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_antworten')['n'] === 2, 'Umfrage: zweite Antwort gelöscht');
+// Alle Antworten löschen; Kontaktwünsche bleiben. Danach werden die Ausgangsdaten wiederhergestellt, damit die folgenden Prüfungen sie nutzen können.
+$gesichert = $udb->alle('SELECT id, fassung, tag, teil, daten FROM gpt_umfrage_antworten');
+$udb->ausfuehren("INSERT INTO gpt_umfrage_kontakte (id, email, test, info, rueckfragen, eingeladen, schluessel_hash, angefragt, bestaetigt, tag, einwilligung) VALUES ('dddddddddddddddd', 'k@example.org', 1, 0, 0, 0, 'x', 1, 1, '2026-12', '2026-12-07')");
+$kontakteVorher = (int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_kontakte')['n'];
+[$s, $x] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['alle' => true], $uadmin);
+pruefe($s === 200 && (int)($x['geloescht'] ?? -1) === count($gesichert) && count($gesichert) > 0, 'Umfrage: alle Antworten löschen meldet die Anzahl');
+pruefe((int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_antworten')['n'] === 0, 'Umfrage: nach „alle löschen“ sind keine Antworten mehr gespeichert');
+pruefe((int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_kontakte')['n'] === $kontakteVorher, 'Umfrage: alle Antworten löschen lässt Kontaktwünsche unberührt');
+$udb->ausfuehren("DELETE FROM gpt_umfrage_kontakte WHERE id = 'dddddddddddddddd'");
+foreach ($gesichert as $z) {
+    $udb->ausfuehren('INSERT INTO gpt_umfrage_antworten (id, fassung, tag, teil, daten) VALUES (?, ?, ?, ?, ?)', [$z['id'], $z['fassung'], $z['tag'], $z['teil'], $z['daten']]);
+}
 
 // Kontaktwunsch mit Double-Opt-In
 $kontakt = fn(array $x = [], string $ip = '10.0.2.1') => $x + umfrageAufgabe($uapi, $ip) + ['website' => '', 'email' => 'Interessent@example.org', 'name' => 'Max', 'verein' => 'TSV e.V.', 'test' => true, 'info' => true, 'rueckfragen' => false, 'datenschutz' => true, 'alter' => true];

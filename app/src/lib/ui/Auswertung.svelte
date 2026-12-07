@@ -97,6 +97,35 @@
     }
   }
 
+  const rolle = alleFragen().find((x) => x.frage.id === 'rolle')?.frage;
+  /** Gefilterte Antworten, neueste Tage zuerst (innerhalb eines Tages bleibt die zufällige Reihenfolge) */
+  const einzeln = $derived([...gefiltert].sort((x, y) => y.tag.localeCompare(x.tag)));
+
+  function rolleText(a: UmfrageAntwort): string {
+    const id = a.wahl['rolle']?.[0];
+    return rolle?.optionen?.find((o) => o.id === id)?.text ?? T.auswertung.keineAngabe;
+  }
+  function anzahlFragen(a: UmfrageAntwort): number {
+    return Object.keys(a.wahl).length + Object.keys(a.texte).filter((k) => !k.includes('.')).length;
+  }
+  function freitext(a: UmfrageAntwort): string {
+    const t = Object.values(a.texte).join(' · ');
+    return t.length > 200 ? `${t.slice(0, 200)} …` : t;
+  }
+
+  async function antwortLoeschen(a: { id: string } | { alle: true }) {
+    const s = app.sitzung;
+    if (!s) return;
+    if (!confirm('alle' in a ? T.auswertung.alleLoeschenFrage(antworten.length) : T.auswertung.antwortLoeschenFrage)) return;
+    try {
+      const r = await api.umfrageAntwortLoeschen(s.token, a);
+      meldung = { ok: true, text: T.auswertung.geloescht(r.geloescht) };
+      await laden();
+    } catch (x) {
+      if (!anmeldungAbgelaufen(x)) meldung = { ok: false, text: fehlerText(x, T.app.fehlerAllgemein) };
+    }
+  }
+
   function monat(tag: string): string {
     const [j, m] = tag.split('-');
     return `${m}/${j}`;
@@ -183,6 +212,30 @@
     {/each}
   {/if}
 
+  {#if antworten.length > 0}
+    <section class="karte" data-testid="auswertung-einzeln">
+      <details>
+        <summary data-testid="auswertung-einzeln-auf">{T.auswertung.einzeln(antworten.length)}</summary>
+        <p class="leise klein">{T.auswertung.einzelnHilfe}</p>
+        <ul class="einzeln">
+          {#each einzeln as a (a.id)}
+            <li data-testid="auswertung-antwort">
+              <div class="wer">
+                <strong>{datum(a.tag)}</strong>
+                <span class="marke">{a.teil === 'kern' ? T.auswertung.kernteil : T.auswertung.ausfuehrlich}</span>
+                <span>{rolleText(a)}</span>
+                <span class="leise klein">{T.auswertung.fragenBeantwortet(anzahlFragen(a))}</span>
+              </div>
+              {#if freitext(a)}<p class="leise klein frei">{freitext(a)}</p>{/if}
+              {#if a.id}<div class="knoepfe"><button class="klein gefahr" onclick={() => antwortLoeschen({ id: a.id! })}>{T.auswertung.loeschenKnopf}</button></div>{/if}
+            </li>
+          {/each}
+        </ul>
+        <button class="gefahr" onclick={() => antwortLoeschen({ alle: true })} data-testid="auswertung-alle-loeschen">{T.auswertung.alleLoeschen(antworten.length)}</button>
+      </details>
+    </section>
+  {/if}
+
   <section class="karte" data-testid="auswertung-kontakte">
     <div class="label-zeile"><h2>{T.auswertung.kontakte} <span class="leise">({kontakte.length})</span></h2><Hilfe text={T.auswertung.kontakteHilfe} /></div>
     {#if unbestaetigt}<p class="leise">{T.auswertung.unbestaetigt(unbestaetigt)}</p>{/if}
@@ -247,6 +300,9 @@
   .spur span { display: block; height: 100%; background: var(--k-primaer); border-radius: 0 4px 4px 0; min-width: 0; }
   details summary { cursor: pointer; color: var(--blau); min-height: 44px; display: flex; align-items: center; font-size: 0.92rem; }
   .texte li { padding: 8px 10px; border-left: 3px solid var(--linie); margin: 0 0 6px; background: var(--grund); border-radius: 0 6px 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .einzeln { list-style: none; padding: 0; margin: 8px 0 16px; }
+  .einzeln li { padding: 12px 0; border-top: 1px solid var(--linie); display: grid; gap: 6px; }
+  .frei { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .kontakte li { padding: 12px 0; border-top: 1px solid var(--linie); display: grid; gap: 6px; }
   .wer { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; overflow-wrap: anywhere; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -611,9 +611,11 @@ final class Umfrage
     {
         $this->api->kontoSitzung($a, true);
         $antworten = [];
-        foreach ($this->db->alle('SELECT fassung, tag, teil, daten FROM gpt_umfrage_antworten') as $z) {
+        foreach ($this->db->alle('SELECT id, fassung, tag, teil, daten FROM gpt_umfrage_antworten') as $z) {
             $d = json_decode((string)$z['daten'], true);
             $antworten[] = [
+                // Zufalls-ID ohne Bezug zur Person; nur nötig, damit der Administrator einzelne Antworten löschen kann
+                'id' => (string)$z['id'],
                 'fassung' => (string)$z['fassung'],
                 'tag' => (string)$z['tag'],
                 'teil' => (string)$z['teil'],
@@ -623,6 +625,26 @@ final class Umfrage
         }
         shuffle($antworten);
         return ['fassung' => self::definition()['fassung'], 'antworten' => $antworten, 'loeschenAm' => $this->loeschenAm(), 'kontakt' => $this->mailBereit()];
+    }
+
+    /**
+     * POST umfrage.antwort.loeschen { id } oder { alle: true } – nur Administrator.
+     * Für Antworten, die aus Spaß oder zum Testen abgeschickt wurden. Kontaktwünsche bleiben unberührt.
+     */
+    public function antwortLoeschen(Anfrage $a): array
+    {
+        $sitzung = $this->api->kontoSitzung($a, true);
+        if (($a->rumpf['alle'] ?? false) === true) {
+            $n = $this->db->ausfuehren('DELETE FROM gpt_umfrage_antworten');
+        } else {
+            $id = $a->rumpf['id'] ?? null;
+            if (!is_string($id) || !preg_match('/^[a-f0-9]{16}$/D', $id)) throw new ApiFehler('ungueltig', 'Ungültige Antwort.');
+            $n = $this->db->ausfuehren('DELETE FROM gpt_umfrage_antworten WHERE id = ?', [$id]);
+            if ($n === 0) throw new ApiFehler('nicht_gefunden', 'Antwort nicht gefunden.');
+        }
+        // Spur im Serverprotokoll (nur Anzahl und Konto, nie Inhalte)
+        error_log('tt-turnier Umfrage: ' . $n . ' Antwort(en) gelöscht (Konto #' . ($sitzung['konto_id'] ?? '?') . ')');
+        return ['ok' => true, 'geloescht' => $n];
     }
 
     /** GET umfrage.kontakte – bestätigte Kontaktwünsche (sortiert nach Tag, dann Adresse) */

@@ -160,6 +160,28 @@ test('Fragebogen ausführlich, Zwischenstand, Kontaktwunsch mit Bestätigung, Au
   // Testzugang erledigt → ohne weiteren Zweck wird der Eintrag gelöscht
   await page.getByTestId('auswertung-kontakt').filter({ hasText: email }).getByRole('button', { name: 'Testzugang erledigt' }).click();
   await expect(page.getByTestId('auswertung-kontakt').filter({ hasText: email })).toHaveCount(0);
+
+  // Einzelne Antwort löschen (z. B. aus Spaß ausgefüllt); „Alle löschen“ lässt sich abbrechen
+  const anzahlVorher = Number(((await page.getByTestId('auswertung-anzahl').textContent()) ?? '').match(/\d+/)![0]);
+  await page.getByTestId('auswertung-einzeln-auf').click();
+  const meine = page.getByTestId('auswertung-antwort').filter({ hasText: freitext });
+  await expect(meine).toHaveCount(1);
+  await layoutPruefen(page, page.getByTestId('auswertung-einzeln'));
+  await bild(page, 'umfrage-13-einzelne-antworten');
+  page.once('dialog', (d) => void d.dismiss());
+  await page.getByTestId('auswertung-alle-loeschen').click();
+  await expect(meine).toHaveCount(1);
+  page.once('dialog', (d) => void d.accept());
+  await meine.getByRole('button', { name: 'Löschen' }).click();
+  await expect(meine).toHaveCount(0);
+  await expect(page.getByText('1 Antwort gelöscht.')).toBeVisible();
+  // War es die einzige Antwort (die Geräte laufen nacheinander gegen denselben Server), steht dort „Noch keine Antworten“
+  if (anzahlVorher === 1) {
+    await expect(page.getByTestId('auswertung-keine')).toBeVisible();
+  } else {
+    await expect(page.getByTestId('auswertung-anzahl')).toHaveText(anzahlVorher - 1 === 1 ? '1 Antwort' : `${anzahlVorher - 1} Antworten`);
+  }
+  await expect(page.getByTestId('auswertung-sonstiges').filter({ hasText: freitext })).toHaveCount(0);
 });
 
 test('Spieler: nur Kernteil absenden, Kontaktformular direkt, Widerruf', async ({ page }, info) => {

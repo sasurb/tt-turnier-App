@@ -339,6 +339,7 @@ final class Api
                 'GET umfrage.auswertung' => $this->umfrage->auswertung($a),
                 'GET umfrage.kontakte' => $this->umfrage->kontakte($a),
                 'POST umfrage.kontakt.aendern' => $this->umfrage->kontaktAendern($a),
+                'POST umfrage.antwort.loeschen' => $this->umfrage->antwortLoeschen($a),
                 default => throw new ApiFehler('nicht_gefunden', 'Unbekannte Route: ' . $schluessel),
             };
             return new Antwort(200, $daten);
