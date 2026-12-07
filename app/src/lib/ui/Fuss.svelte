@@ -10,6 +10,7 @@
   <a href={linkZu('datenschutz')}>{T.fuss.datenschutz}</a>
   <a href={linkZu('kontakt')}>{T.fuss.kontakt}</a>
   <a href={linkZu('bedingungen')}>{T.fuss.bedingungen}</a>
+  <a href={linkZu('umfrage')} data-testid="fuss-umfrage">{T.umfrage.fussLink}</a>
   {#if SPENDENWEGE.length}<a href={linkZu('spenden')} data-testid="fuss-spenden">{T.spenden.fuss}</a>{/if}
   <!-- Urheberhinweis: nach AGPL-3.0 § 7 b in veränderten Fassungen beizubehalten -->
   <a href={linkZu('ueber')} class="urheber" data-testid="fuss-ueber">{T.fuss.urheber}</a>

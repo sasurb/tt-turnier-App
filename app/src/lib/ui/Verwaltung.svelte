@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import type { Konto, Sparte, TurnierInfo } from '@shared/protokoll';
   import { T } from '../texte';
-  import { gehe } from '../router.svelte';
+  import { gehe, linkZu } from '../router.svelte';
   import { api } from '../dienste';
   import { anmeldungAbgelaufen, app, fehlerText, kontoTurnierOeffnen } from '../app.svelte';
   import PasswortFeld from './PasswortFeld.svelte';
@@ -84,7 +84,10 @@
 
 <header class="verwaltungs-kopf" data-testid="verwaltung-kopf">
   <h1>{T.admin.titel}</h1>
-  {#if sitzung?.konto.rolle === 'admin'}<p class="leise">{T.admin.hinweis}</p>{/if}
+  {#if sitzung?.konto.rolle === 'admin'}
+    <p class="leise">{T.admin.hinweis}</p>
+    <a class="knopf zweit neutral" href={linkZu('auswertung')} data-testid="admin-auswertung">{T.auswertung.zurAuswertung}</a>
+  {/if}
 </header>
 {#if !sitzung || sitzung.konto.rolle !== 'admin'}
   <div class="meldung info">{T.admin.nurAdmin}</div>

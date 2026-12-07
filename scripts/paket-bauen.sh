@@ -20,6 +20,8 @@ mkdir -p "$ZIEL/public/api" "$ZIEL/src"
 cp -R app/dist/. "$ZIEL/public/"
 cp server-php/public/api/index.php server-php/public/api/.htaccess "$ZIEL/public/api/"
 cp server-php/src/*.php "$ZIEL/src/"
+# Fragebogen: dieselbe Definition wie in der App (Prüfung der Antworten auf dem Server)
+cp shared/umfrage.json "$ZIEL/src/"
 # Zusätzlicher Schutz, falls die Subdomain doch auf den Oberordner zeigt
 printf 'Require all denied\n' > "$ZIEL/src/.htaccess"
 # Sicherheits-Header für die App (Apache/Strato). Gleiche Regeln setzt die Android-Zentrale in Zentrale.java (CSP).

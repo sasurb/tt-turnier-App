@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
+import type { UmfrageAuswertungAntwort, UmfrageInfo, UmfrageKontakt, UmfrageKontaktAnfrage, UmfrageTeil, UmfrageTexte, UmfrageWahl } from '@shared/umfrage';
 import type {
   CodeMailAnfrage,
   Aufgabe,
@@ -159,10 +160,11 @@ export class Api {
   ich(token: string) {
     return this.rufe<IchAntwort>('GET', 'ich', { token });
   }
-  async registrierlink(email: string, einladung: string | null, website: string) {
-    const { aufgabe, bits = 12 } = await this.rufe<{ aufgabe: string; bits?: number }>('GET', 'registrieraufgabe');
-    if (!Number.isInteger(bits) || bits < 12 || bits > 20) {
-      throw new ApiFehler('ungueltig', 'Die Rechenaufgabe für die Registrierung ist ungültig.');
+  /** Rechenaufgabe gegen Bots holen und lösen (Proof of Work; gibt die Oberfläche zwischendurch frei) */
+  private async aufgabeLoesen(route: string, maxBits = 20): Promise<{ aufgabe: string; nonce: number }> {
+    const { aufgabe, bits = 12 } = await this.rufe<{ aufgabe: string; bits?: number }>('GET', route);
+    if (!Number.isInteger(bits) || bits < 12 || bits > maxBits) {
+      throw new ApiFehler('ungueltig', 'Die Rechenaufgabe für die Sicherheitsprüfung ist ungültig.');
     }
     let nonce = 0;
     for (;;) {
@@ -171,7 +173,38 @@ export class Api {
       if ((praefix >>> (24 - bits)) === 0) break;
       if (++nonce % 256 === 0) await new Promise((fertig) => setTimeout(fertig, 0));
     }
+    return { aufgabe, nonce };
+  }
+  async registrierlink(email: string, einladung: string | null, website: string) {
+    const { aufgabe, nonce } = await this.aufgabeLoesen('registrieraufgabe');
     return this.rufe<{ ok: true }>('POST', 'registrierlink', { rumpf: { email, einladung: einladung ?? '', website, aufgabe, nonce } });
+  }
+  /* ---------- Fragebogen für Interessierte (nur Online-Server) ---------- */
+  umfrageInfo() {
+    return this.rufe<UmfrageInfo>('GET', 'umfrage.info');
+  }
+  async umfrageSenden(a: { beginn: string; fassung: string; teil: UmfrageTeil; wahl: UmfrageWahl; texte: UmfrageTexte; website: string }) {
+    const pruefung = await this.aufgabeLoesen('umfrage.aufgabe', 24);
+    return this.rufe<{ ok: true }>('POST', 'umfrage.senden', { rumpf: { ...a, ...pruefung } });
+  }
+  async umfrageKontakt(a: UmfrageKontaktAnfrage) {
+    const pruefung = await this.aufgabeLoesen('umfrage.aufgabe', 24);
+    return this.rufe<{ ok: true }>('POST', 'umfrage.kontakt', { rumpf: { ...a, ...pruefung } });
+  }
+  umfrageBestaetigen(schluessel: string) {
+    return this.rufe<{ ok: true; abmelden: string }>('POST', 'umfrage.bestaetigen', { rumpf: { schluessel } });
+  }
+  umfrageAbmelden(kennung: string) {
+    return this.rufe<{ ok: true }>('POST', 'umfrage.abmelden', { rumpf: { kennung } });
+  }
+  umfrageAuswertung(token: string) {
+    return this.rufe<UmfrageAuswertungAntwort>('GET', 'umfrage.auswertung', { token });
+  }
+  umfrageKontakte(token: string) {
+    return this.rufe<{ kontakte: UmfrageKontakt[]; unbestaetigt: number }>('GET', 'umfrage.kontakte', { token });
+  }
+  umfrageKontaktAendern(token: string, a: { id: string; eingeladen?: boolean; test?: false; info?: false; rueckfragen?: false; loeschen?: true }) {
+    return this.rufe<{ ok: true; geloescht: boolean }>('POST', 'umfrage.kontakt.aendern', { token, rumpf: a });
   }
   registrieren(a: RegistrierenAnfrage) {
     return this.rufe<LoginAntwort>('POST', 'registrieren', { rumpf: a });

@@ -12,7 +12,7 @@ use PDO;
  */
 final class Datenbank
 {
-    public const SCHEMA_VERSION = 13;
+    public const SCHEMA_VERSION = 14;
 
     public readonly PDO $pdo;
     public readonly string $treiber;
@@ -262,6 +262,60 @@ final class Datenbank
             // ist bereits im BEGIN IMMEDIATE. Codes und Metaversion bleiben konsistent.
             $this->persoenlichePinsMigrieren();
         }
+        if ($version < 14) {
+            foreach ($this->schemaV14() as $sql) {
+                try {
+                    $this->pdo->exec($sql);
+                } catch (\PDOException $e) {
+                    if (!preg_match('/duplicate|already exists|exists/i', $e->getMessage())) {
+                        throw $e;
+                    }
+                }
+            }
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['14', 'schema']);
+        }
+    }
+
+    /**
+     * Version 14: Fragebogen für Interessierte. Antworten und Kontaktwünsche getrennt, ohne Verknüpfung
+     * (zufällige IDs, nur Tagesdatum, keine IP-Adresse).
+     * @return list<string>
+     */
+    private function schemaV14(): array
+    {
+        $mysql = $this->treiber === 'mysql';
+        $lang = $mysql ? 'MEDIUMTEXT' : 'TEXT';
+        $nach = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
+        return [
+            "CREATE TABLE gpt_umfrage_antworten (
+                id VARCHAR(16) NOT NULL PRIMARY KEY,
+                fassung VARCHAR(20) NOT NULL,
+                tag CHAR(10) NOT NULL,
+                teil VARCHAR(8) NOT NULL,
+                daten $lang NOT NULL
+            )$nach",
+            "CREATE TABLE gpt_umfrage_kontakte (
+                id VARCHAR(16) NOT NULL PRIMARY KEY,
+                email VARCHAR(190) NOT NULL,
+                name VARCHAR(120) NULL,
+                verein VARCHAR(160) NULL,
+                test INTEGER NOT NULL DEFAULT 0,
+                info INTEGER NOT NULL DEFAULT 0,
+                rueckfragen INTEGER NOT NULL DEFAULT 0,
+                eingeladen INTEGER NOT NULL DEFAULT 0,
+                schluessel_hash CHAR(64) NOT NULL,
+                angefragt BIGINT NULL,
+                bestaetigt BIGINT NULL,
+                tag CHAR(10) NOT NULL,
+                einwilligung VARCHAR(20) NOT NULL DEFAULT ''
+            )$nach",
+            'CREATE INDEX gpt_idx_umfrage_kontakte_schluessel ON gpt_umfrage_kontakte (schluessel_hash)',
+            'CREATE INDEX gpt_idx_umfrage_kontakte_email ON gpt_umfrage_kontakte (email)',
+            "CREATE TABLE gpt_umfrage_aufgaben (
+                aufgabe_hash CHAR(64) NOT NULL PRIMARY KEY,
+                zeit BIGINT NOT NULL
+            )$nach",
+        ];
     }
 
     /**

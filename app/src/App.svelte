@@ -38,13 +38,16 @@
   import BedingungenDialog from './lib/ui/BedingungenDialog.svelte';
   import Verteiler from './lib/ui/Verteiler.svelte';
   import SchnellesSpiel from './lib/ui/SchnellesSpiel.svelte';
+  import Umfrage from './lib/ui/Umfrage.svelte';
+  import UmfrageLink from './lib/ui/UmfrageLink.svelte';
+  import Auswertung from './lib/ui/Auswertung.svelte';
   import { turnierIdNorm } from './lib/code';
   import Station from './lib/ui/Station.svelte';
   import { station } from './lib/station.svelte';
   import { klassenLaden } from './lib/klassen.svelte';
 
   /** Seiten mit Listen und Übersichten: am PC breiter (ab 0.20); Formulare bleiben schmal und gut lesbar */
-  const WEITE_SEITEN = new Set(['', 'turniere', 'pool', 'sparte', 'ausschuss', 'verwaltung', 'konto', 'hilfe', 'zentrale']);
+  const WEITE_SEITEN = new Set(['', 'turniere', 'pool', 'sparte', 'ausschuss', 'verwaltung', 'konto', 'hilfe', 'zentrale', 'auswertung']);
 
   /** Turnierkennungen aus Links ohne Groß/klein (ab 0.17) */
   const tid = $derived(route.param ? turnierIdNorm(route.param) : null);
@@ -119,6 +122,14 @@
     {#key route.param}<Einladung schluessel={route.param} />{/key}
   {:else if route.seite === 'partner' && tid && route.rest[0]}
     {#key route.rest[0]}<Partner turnier={tid} schluessel={route.rest[0]} />{/key}
+  {:else if route.seite === 'umfrage' && route.param === 'b' && route.rest[0]}
+    {#key route.rest[0]}<UmfrageLink art="bestaetigen" wert={route.rest[0]} />{/key}
+  {:else if route.seite === 'umfrage' && route.param === 'ab' && route.rest[0]}
+    {#key route.rest[0]}<UmfrageLink art="abmelden" wert={route.rest[0]} />{/key}
+  {:else if route.seite === 'umfrage'}
+    {#key route.param}<Umfrage nurKontakt={route.param === 'kontakt'} />{/key}
+  {:else if route.seite === 'auswertung'}
+    <Auswertung />
   {:else if route.seite === 'schnell'}
     <SchnellesSpiel />
   {:else if route.seite === 'verteiler' && route.param === 'b' && route.rest[0]}

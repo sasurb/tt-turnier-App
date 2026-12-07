@@ -6,7 +6,7 @@ Die MySQL-Tabellen tragen fest das Präfix `gpt_`. Alle Konten und Turniere star
 Browser-Speicher und Service-Worker-Cache besitzen einen eigenen Namensraum.
 Dies ist eine softwareseitige Isolation, keine separate MySQL-Berechtigung oder Browser-Origin.
 Der Upload wird nur für die exakt vorgesehenen GPT-Verzeichnisse freigegeben.
-Mailversand ist während der ersten Testphase deaktiviert. Die Lizenz und Urheberhinweise bleiben erhalten.
+Mailversand ist während der ersten Testphase deaktiviert – ausgenommen der Fragebogen für Interessierte (`#/umfrage`, eigener Mailzugang, siehe docs/strato-einrichtung.md). Die Lizenz und Urheberhinweise bleiben erhalten.
 
 
 Kostenlose Open-Source-Web-App für Tischtennisturniere auf **Handy und Tablet**: Turniere anlegen,

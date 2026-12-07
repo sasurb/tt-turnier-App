@@ -18,6 +18,20 @@ Die GitHub-Einstellungen gehören ausschließlich zum Repository `sasurb/tt-turn
 
 Die Variablen `BETREIBER_NAME`, `BETREIBER_ANSCHRIFT`, `BETREIBER_MAIL` und optional `BETREIBER_TELEFON` speisen die Betreiberangaben der App. Der Workflow erzeugt `config.php` für den GPT-Server und setzt `mail` auf ein leeres Array.
 
+### Mailversand für den Fragebogen
+
+Der Fragebogen (`#/umfrage`) braucht einen eigenen Mailzugang, damit du bei jeder Antwort benachrichtigt wirst und Interessierte ihre Adresse bestätigen können. Die übrige App bleibt ohne Mailversand (`mail` bleibt leer). Der Workflow schreibt dafür einen eigenen Block `umfrage_mail` in `config.php`.
+
+| Repository-Secret / Variable | Erwarteter Wert |
+| --- | --- |
+| `SMTP_HOST` (Secret) | `smtp.strato.de` |
+| `SMTP_PORT` (Secret, optional) | `465` (SSL, Standard) oder `587` (STARTTLS) |
+| `SMTP_USER` (Secret) | vollständige Adresse eines Strato-Postfachs; gleichzeitig Absender |
+| `SMTP_PASSWORT` (Secret) | Passwort dieses Postfachs |
+| `UMFRAGE_ADMIN_MAIL` (Variable, optional) | Empfänger der Benachrichtigungen; ohne Angabe die Adresse des Administratorkontos |
+
+Ohne diese Secrets läuft der Fragebogen trotzdem: Antworten werden gespeichert, aber es gibt keine Benachrichtigungen und das Kontaktformular ist ausgeblendet. `GET info` meldet dann `umfrage.kontakt: false`.
+
 ## Veröffentlichung und Prüfung
 
 1. Geprüfte Änderungen in GPT-`main` übernehmen oder dort **GPT – Veröffentlichen** manuell auslösen. Der Workflow testet vor dem Upload und prüft Zielpfade sowie Eigentumsmarkierungen.

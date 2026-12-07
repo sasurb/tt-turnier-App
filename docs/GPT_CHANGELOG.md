@@ -1,5 +1,13 @@
 # Änderungen der GPT-Version
 
+## 0.29.1-gpt.3 · Fragebogen für Turnierleitungen (07.12.2026)
+
+- Öffentlicher Fragebogen unter `#/umfrage` (Link in der Fußzeile): überarbeitete Fassung mit Kernteil (4 Fragen, sofort absendbar) und ausführlichem Teil in 10 Abschnitten, Sprunglogik (Rolle, Helfer, Doppel, Jugend), „Nichts davon“ schließt andere Antworten aus, „bis zu 3“ begrenzt, Zwischenstand im Browser.
+- Antworten anonym (zufällige ID, nur Tag, keine IP), getrennt davon Kontaktwunsch (Testzugang, Infos, Rückfragen) mit Double-Opt-In und Widerruf.
+- Bot-Schutz ohne Fremddienst: Fangfeld, Mindestzeit (signierter Beginn), Rechenaufgabe (einmalig, an den Anschluss gebunden), Begrenzung je Anschluss, je Adresse und insgesamt.
+- Auswertung für den Administrator unter `#/auswertung` (aus der Verwaltung): Balken je Frage, Freitexte, Filter nach einer Antwort, CSV-Export, Kontaktwünsche verwalten.
+- Eigener Mailzugang `umfrage_mail` (Secrets `SMTP_*`, Variable `UMFRAGE_ADMIN_MAIL`); die übrige App bleibt ohne Mailversand. Schema 14 (`gpt_umfrage_antworten`, `gpt_umfrage_kontakte`, `gpt_umfrage_aufgaben`). Löschung der Antworten am 31.12.2027.
+
 ## 0.29.1-gpt.1 · Strato und responsive Startseite
 
 - `195baea` enthält den getrennten GPT-Webspace-Deploy und die GPT-Namensräume. Die bereitgestellte Startseite und `version.txt` waren erreichbar. Der API-Check endete mit HTTP 500.
