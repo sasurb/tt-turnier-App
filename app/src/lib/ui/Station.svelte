@@ -4,7 +4,9 @@
   import StationPunkte from './turnier/StationPunkte.svelte';
   import { api } from '../dienste';
   import { station, stationAktivieren, stationFreigeben } from '../station.svelte';
-  import { ersetze, linkZu } from '../router.svelte';
+  import { ersetze, linkZu, route } from '../router.svelte';
+  import { ApiFehler } from '../engine/api';
+  import { serverLaden } from '../app.svelte';
   import { berechnen, alleOffenenAufgerufenen, spielerVon, inPause } from '../engine/zustand';
   import { ausServer, type LokalesEreignis } from '../engine/typen';
   import { nameLang, spielNummer } from '../engine/abfragen';
@@ -144,8 +146,21 @@
     })().catch(e=>{bereit=false;throw e;}).finally(()=>{ladevorgang=null;});
     return ladevorgang;
   }
+  /**
+   * Der Server kennt den Stationszugang nicht mehr (abgelaufen oder beendet): Die Sperre schützt dann nichts mehr,
+   * würde das Gerät aber dauerhaft festhalten – auch für Fragebogen, Auswertung und jede andere Seite.
+   * Nur bei dieser ausdrücklichen Antwort des Servers freigeben, nie bei Netzwerkfehlern.
+   */
+  function zugangUngueltig(e: unknown): boolean {
+    if (!(e instanceof ApiFehler) || e.code !== 'nicht_angemeldet' || !station.aktiv) return false;
+    stationFreigeben();
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    if (route.seite === 'station') ersetze('station-beendet');
+    void serverLaden(true);
+    return true;
+  }
   async function aktualisieren() {
-    try { await neuLaden(); } catch(e) { fehler=text(e); }
+    try { await neuLaden(); } catch(e) { if (!zugangUngueltig(e)) fehler=text(e); }
   }
   async function oeffnen(e:SubmitEvent) {
     e.preventDefault(); if(beschaeftigt)return; beschaeftigt=true;fehler='';
@@ -294,6 +309,7 @@
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
       window.close();
     } catch (x) {
+      if (zugangUngueltig(x)) { ende?.close(); endeOffen = false; return; }
       endeFehler = text(x);
     } finally {
       freigabe = '';
