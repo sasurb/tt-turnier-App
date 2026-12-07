@@ -2980,6 +2980,18 @@ $eigen = new TestMailer();
 $getrennt = new Api((new ReflectionProperty(Api::class, 'db'))->getValue(neueApi()), ['setup_code' => 'einrichtung-123456', 'app_url' => 'https://example.org/tt', 'ohne_warten' => true, 'umfrage_mail' => ['admin' => 'umfrage@example.org']], fn() => $GLOBALS['zeit'], new TtTurnier\KeinMailer(), $eigen);
 [, $d] = rufe($getrennt, 'GET', 'info');
 pruefe($d['mail'] === false && $d['umfrage']['kontakt'] === true, 'Umfrage: eigener Mailversand, übrige App ohne Mail');
+pruefe($d['kontaktformular'] === false, 'Info: ohne App-Mail kein Kontaktformular (Nachricht käme nicht an)');
+// Kontaktformular nur mit Mailversand UND Empfängeradresse
+[, $d] = rufe($ohneMail, 'GET', 'info');
+pruefe($d['kontaktformular'] === false && $d['mail'] === false, 'Info: ohne Mailversand kein Kontaktformular');
+$ohneAdresse = new Api((new ReflectionProperty(Api::class, 'db'))->getValue(neueApi()), ['setup_code' => 'einrichtung-123456', 'app_url' => 'https://example.org/tt', 'ohne_warten' => true, 'mail' => ['absender' => 'tt@example.org']], fn() => $GLOBALS['zeit'], new TestMailer());
+[, $d] = rufe($ohneAdresse, 'GET', 'info');
+pruefe($d['mail'] === true && $d['kontaktformular'] === false, 'Info: Mailversand ohne Empfängeradresse bietet kein Kontaktformular an');
+[$s] = rufe($ohneAdresse, 'POST', 'rueckmeldung', ['art' => 'frage', 'text' => 'Eine Testfrage', 'name' => 'Test', 'email' => 'x@example.org', 'website' => '']);
+pruefe($s !== 200, 'Info: Nachricht ohne Empfängeradresse wird abgelehnt');
+$mitAdresse = new Api((new ReflectionProperty(Api::class, 'db'))->getValue(neueApi()), ['setup_code' => 'einrichtung-123456', 'app_url' => 'https://example.org/tt', 'ohne_warten' => true, 'mail' => ['absender' => 'tt@example.org', 'admin' => 'betreiber@example.org']], fn() => $GLOBALS['zeit'], new TestMailer());
+[, $d] = rufe($mitAdresse, 'GET', 'info');
+pruefe($d['kontaktformular'] === true, 'Info: Mailversand mit Empfängeradresse bietet das Kontaktformular an');
 
 
 /**

@@ -5,7 +5,11 @@
   import { app, fehlerText } from '../app.svelte';
   import { BETREIBER } from '../rechtliches';
 
+  import { linkZu } from '../router.svelte';
+
   const arten = Object.entries(T.kontakt.arten) as [RueckmeldungArt, string][];
+  /** Ohne Mailversand oder Empfängeradresse käme die Nachricht nicht an: dann kein Formular anbieten */
+  const formularAus = $derived(app.server.art === 'bereit' && (app.server.info.kontaktformular ?? app.server.info.mail) === false);
   let art = $state<RueckmeldungArt>(app.sitzung ? 'fehler' : 'kontakt');
   let text = $state('');
   let name = $state('');
@@ -39,6 +43,14 @@
     {T.kontakt.ohneServer}
     {#if BETREIBER.mail}<a href={'mailto:' + BETREIBER.mail}>{BETREIBER.mail}</a>{/if}
     {#if BETREIBER.kontaktUrl}· <a href={BETREIBER.kontaktUrl.replace(/\/?$/, '/') + '#/kontakt'}>{T.kontakt.titel}</a>{/if}
+  </div>
+{:else if formularAus}
+  <div class="meldung info" data-testid="kontakt-ohne-formular">
+    {#if BETREIBER.mail}
+      {T.kontakt.ohneMail} <a href={'mailto:' + BETREIBER.mail}>{BETREIBER.mail}</a>
+    {:else}
+      {T.kontakt.ohneMailImpressum} <a href={linkZu('impressum')}>{T.fuss.impressum}</a>
+    {/if}
   </div>
 {:else if gesendet}
   <div class="meldung ok" role="status">{T.kontakt.gesendet}</div>
