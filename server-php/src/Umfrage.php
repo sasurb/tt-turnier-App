@@ -633,14 +633,17 @@ final class Umfrage
      */
     public function antwortLoeschen(Anfrage $a): array
     {
-        $this->api->kontoSitzung($a, true);
+        $sitzung = $this->api->kontoSitzung($a, true);
         if (($a->rumpf['alle'] ?? false) === true) {
-            return ['ok' => true, 'geloescht' => $this->db->ausfuehren('DELETE FROM gpt_umfrage_antworten')];
+            $n = $this->db->ausfuehren('DELETE FROM gpt_umfrage_antworten');
+        } else {
+            $id = $a->rumpf['id'] ?? null;
+            if (!is_string($id) || !preg_match('/^[a-f0-9]{16}$/D', $id)) throw new ApiFehler('ungueltig', 'Ungültige Antwort.');
+            $n = $this->db->ausfuehren('DELETE FROM gpt_umfrage_antworten WHERE id = ?', [$id]);
+            if ($n === 0) throw new ApiFehler('nicht_gefunden', 'Antwort nicht gefunden.');
         }
-        $id = $a->rumpf['id'] ?? null;
-        if (!is_string($id) || !preg_match('/^[a-f0-9]{16}$/D', $id)) throw new ApiFehler('ungueltig', 'Ungültige Antwort.');
-        $n = $this->db->ausfuehren('DELETE FROM gpt_umfrage_antworten WHERE id = ?', [$id]);
-        if ($n === 0) throw new ApiFehler('nicht_gefunden', 'Antwort nicht gefunden.');
+        // Spur im Serverprotokoll (nur Anzahl und Konto, nie Inhalte)
+        error_log('tt-turnier Umfrage: ' . $n . ' Antwort(en) gelöscht (Konto #' . ($sitzung['konto_id'] ?? '?') . ')');
         return ['ok' => true, 'geloescht' => $n];
     }
 

@@ -2898,17 +2898,6 @@ pruefe($s === 404, 'Umfrage: unbekannte Antwort löschen liefert 404');
 pruefe($s === 200 && $x['geloescht'] === 1 && count($d['antworten']) === 3 && !in_array('aaaaaaaaaaaaaaaa', array_column($d['antworten'], 'id'), true) && in_array('bbbbbbbbbbbbbbbb', array_column($d['antworten'], 'id'), true), 'Umfrage: eine Antwort gezielt gelöscht, die übrigen bleiben');
 [$s] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['id' => 'bbbbbbbbbbbbbbbb'], $uadmin);
 pruefe($s === 200 && (int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_antworten')['n'] === 2, 'Umfrage: zweite Antwort gelöscht');
-// Alle löschen (eigene Instanz, damit die folgenden Prüfungen ihre Antworten behalten); Kontaktwünsche bleiben
-$dapi = neueApi(new TestMailer(), ['app_url' => 'https://example.org/tt']);
-rufe($dapi, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Admin', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
-[, $dl] = rufe($dapi, 'POST', 'login', ['email' => 'admin@example.org', 'passwort' => 'geheim123']);
-$ddb = (new ReflectionProperty(Api::class, 'db'))->getValue($dapi);
-foreach (['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb', 'cccccccccccccccc'] as $x) {
-    $ddb->ausfuehren('INSERT INTO gpt_umfrage_antworten (id, fassung, tag, teil, daten) VALUES (?, ?, ?, ?, ?)', [$x, '2026-12-07', '2026-12-07', 'kern', '{"wahl":{"rolle":["c"]},"texte":{}}']);
-}
-$ddb->ausfuehren("INSERT INTO gpt_umfrage_kontakte (id, email, test, info, rueckfragen, eingeladen, schluessel_hash, angefragt, bestaetigt, tag, einwilligung) VALUES ('dddddddddddddddd', 'k@example.org', 1, 0, 0, 0, 'x', 1, 1, '2026-12', '2026-12-07')");
-[$s, $x] = rufe($dapi, 'POST', 'umfrage.antwort.loeschen', ['alle' => true], $dl['token']);
-pruefe($s === 200 && $x['geloescht'] === 3 && (int)$ddb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_antworten')['n'] === 0 && (int)$ddb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_kontakte')['n'] === 1, 'Umfrage: alle Antworten löschen lässt Kontaktwünsche unberührt');
 
 // Kontaktwunsch mit Double-Opt-In
 $kontakt = fn(array $x = [], string $ip = '10.0.2.1') => $x + umfrageAufgabe($uapi, $ip) + ['website' => '', 'email' => 'Interessent@example.org', 'name' => 'Max', 'verein' => 'TSV e.V.', 'test' => true, 'info' => true, 'rueckfragen' => false, 'datenschutz' => true, 'alter' => true];
@@ -3004,6 +2993,17 @@ $sdb = (new ReflectionProperty(Api::class, 'db'))->getValue($schwer);
 for ($i = 0; $i < 4; $i++) $sdb->ausfuehren("INSERT INTO gpt_versuche (schluessel, zeit) VALUES ('umfrage|alle', ?)", [$zeit]);
 [, $a1] = rufe($schwer, 'GET', 'umfrage.aufgabe');
 pruefe($a0['bits'] === 12 && $a1['bits'] === 18, 'Umfrage: Schwierigkeit steigt bei vielen Antworten');
+
+// Alle Antworten löschen: ganz am Ende des Fragebogen-Blocks, danach brauchen die Prüfungen oben keine Antworten mehr; Kontaktwünsche bleiben
+$udb->ausfuehren("INSERT INTO gpt_umfrage_kontakte (id, email, test, info, rueckfragen, eingeladen, schluessel_hash, angefragt, bestaetigt, tag, einwilligung) VALUES ('dddddddddddddddd', 'k@example.org', 1, 0, 0, 0, 'x', 1, 1, '2026-12', '2026-12-07')");
+foreach (['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb', 'cccccccccccccccc'] as $x) {
+    $udb->ausfuehren('INSERT INTO gpt_umfrage_antworten (id, fassung, tag, teil, daten) VALUES (?, ?, ?, ?, ?)', [$x, '2026-12-07', '2026-12-07', 'kern', '{"wahl":{"rolle":["c"]},"texte":{}}']);
+}
+$vorher = (int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_antworten')['n'];
+$kontakteVorher = (int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_kontakte')['n'];
+[$s, $x] = rufe($uapi, 'POST', 'umfrage.antwort.loeschen', ['alle' => true], $uadmin);
+pruefe($s === 200 && $x['geloescht'] === $vorher && $vorher > 0 && (int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_antworten')['n'] === 0 && (int)$udb->eine('SELECT COUNT(*) AS n FROM gpt_umfrage_kontakte')['n'] === $kontakteVorher, 'Umfrage: alle Antworten löschen lässt Kontaktwünsche unberührt');
+$udb->ausfuehren("DELETE FROM gpt_umfrage_kontakte WHERE id = 'dddddddddddddddd'");
 
 // Ohne Mailversand für den Fragebogen: keine Kontaktwünsche
 $ohneMail = new Api((new ReflectionProperty(Api::class, 'db'))->getValue(neueApi()), ['setup_code' => 'einrichtung-123456', 'app_url' => 'https://example.org/tt', 'ohne_warten' => true], fn() => $GLOBALS['zeit'], new TtTurnier\KeinMailer());
