@@ -37,6 +37,10 @@ describe('Bestätigung nach der Übernahme', () => {
     expect(textHatLink('schreib an info@verein.de')).toBe(true);
     expect(textHatLink('siehe https://x')).toBe(true);
     expect(textHatLink('Bitte 30 Minuten vorher da sein.')).toBe(false);
+    for (const x of ['bit.ly/abc', 'evil.shop', '192.168.1.1', 'evil\u3002de', 'evil\u200b.de', 'evil.\uff44\uff45', 'evil[.]de', 'evil(dot)de', 'hxxps//x'])
+      expect(textHatLink(x), x).toBe(true);
+    for (const x of [standardText('Cup'), 'z.B. ab 9.30 Uhr', 'TTC Musterstadt e.V.', 'ca. 30 Min.'])
+      expect(textHatLink(x), x).toBe(false);
   });
 
   it('Meldungszeilen mit Mannschaft, Personen und Status, ohne Gestrichene', () => {

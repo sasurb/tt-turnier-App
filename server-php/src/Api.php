@@ -3664,6 +3664,27 @@ final class Api
     private const EINFACHE_ADRESSE = '/^[A-Za-z0-9.!#$%&\'*+\/=?^_`{|}~-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/D';
 
     /**
+     * Ab 07.12.2026 (Sicherheitsprüfung B3): sieht ein frei gewählter Text wie ein Link, eine Domain, eine IP- oder
+     * Mail-Adresse aus? Für alle Mails, die Text von Nutzerinnen und Nutzern mit unserem Absender verschicken.
+     * Vorher NFKC-Normalisierung (Vollbreite-Zeichen) und ohne unsichtbare Format-Zeichen (Null-Breite, Bidi).
+     */
+    public static function wieLink(string $text): bool
+    {
+        $t = class_exists(\Normalizer::class) ? (string)\Normalizer::normalize($text, \Normalizer::FORM_KC) : $text;
+        $t = mb_strtolower((string)preg_replace('/\p{Cf}+/u', '', $t));
+        // Punkt direkt zwischen Zeichen (kein normales Satzende mit Leerzeichen) oder verschleiert als [.] bzw. (dot)
+        $punkt = '(?:[.。．․｡]|\s*\[\s*\.\s*\]\s*|\s*[(\[]\s*dot\s*[)\]]\s*)';
+        return (bool)preg_match('~(://|hxxps?|https?\s*:|www' . $punkt . '|[@＠]|\b\d{1,3}(?:' . $punkt . '\d{1,3}){3}\b|[\p{L}\p{N}_-]' . $punkt . '\p{L}{2,})~u', $t);
+    }
+
+    /** Text für Mails: Steuer- und Format-Zeichen entfernen (Zeilenumbrüche nur, wenn erlaubt) */
+    public static function mailText(string $text, bool $zeilen): string
+    {
+        $t = (string)preg_replace(["/\r\n?/", '/\p{Cf}+/u'], ["\n", ''], $text);
+        return (string)preg_replace($zeilen ? '/[\x00-\x09\x0B-\x1F\x7F]/u' : '/[\x00-\x1F\x7F]+/u', $zeilen ? '' : ' ', $t);
+    }
+
+    /**
      * POST code.mail { turnier, rolle, bezug, email } (ab 0.23, nur Turnierleitung): schickt Link und Kennung einer
      * Person per Mail. Die Adresse wird nur für diesen Versand benutzt und nirgends gespeichert – auch nicht in der
      * Mail-Warteschlange (scheitert der Versand, kommt ein Fehler zurück) und nicht im Server-Protokoll. Nur für
@@ -3694,8 +3715,7 @@ final class Api
         $name = $einzeilig((string)$c['name']);
         $tname = $einzeilig((string)$t['name']);
         // Keine Links im frei gewählten Namen bzw. Turniernamen (sonst taugte die Mail für Phishing mit unserem Absender)
-        $link = '~(://|www\.|https?:|@|\b[a-z0-9-]+\.(?:de|com|net|org|info|io|ru|cn|xyz|top|link|app)\b)~iu';
-        if (preg_match($link, $name) || preg_match($link, $tname)) {
+        if (self::wieLink($name) || self::wieLink($tname)) {
             throw new ApiFehler('ungueltig', 'Name oder Turniername sieht wie ein Link oder eine Adresse aus – so verschickt die App keine Mail.');
         }
         // Gleiche Adresse auch mit „+Zusatz“ und anderer Schreibweise zählt gemeinsam

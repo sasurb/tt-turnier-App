@@ -302,6 +302,11 @@ final class Anmeldung
 
     private function mailen(array $t, string $an, string $betreff, string $text): void
     {
+        // Ab 07.12.2026 (B2): keine Mails mit Link im Turniernamen unter unserem Absender
+        if (Api::wieLink((string)$t['name'])) {
+            error_log('tt-turnier: Anmelde-Mail unterdrückt – Turniername sieht wie ein Link aus (Turnier ' . $t['id'] . ')');
+            return;
+        }
         if ($an !== '' && $this->api->mailBereit()) {
             $this->api->mail($an, $betreff, $text, null, null, $this->leitungMail($t), (string)$t['id']);
         }
@@ -1484,6 +1489,10 @@ final class Anmeldung
         }
         $konk = [];
         foreach ($liste as $k) $konk[] = self::konkurrenzLesen($k);
+        // Ab 07.12.2026 (B2): Turnier- und Konkurrenznamen stehen in den Mails – keine Links darin
+        if ($offen && (Api::wieLink((string)$t['name']) || array_filter($konk, static fn(array $k): bool => Api::wieLink((string)($k['name'] ?? ''))))) {
+            throw new ApiFehler('ungueltig', 'Turnier- oder Konkurrenzname sieht wie ein Link oder eine Adresse aus. Bitte umbenennen, bevor die Online-Anmeldung geöffnet wird.');
+        }
         $angaben = is_array($r['angaben'] ?? null) ? array_values(array_intersect(self::ANGABEN, $r['angaben'])) : [];
         $bank = $r['bank'] ?? null;
         $bank = $bank instanceof \stdClass ? get_object_vars($bank) : $bank;
@@ -1609,8 +1618,6 @@ final class Anmeldung
     private const UEBERNAHME_JE_TURNIER = 300;
     private const UEBERNAHME_JE_SPARTE = 400;
     private const UEBERNAHME_JE_SERVER = 3000;
-    /** Wie bei code.mail: keine Links im frei geschriebenen Text (sonst taugte die Mail mit unserem Absender für Phishing) */
-    private const LINK_MUSTER = '~(://|www\.|https?:|@|\b[a-z0-9-]+\.(?:de|com|net|org|info|io|ru|cn|xyz|top|link|app|dk|eu)\b)~iu';
 
     /**
      * POST anmeldung.uebernahme_mail { turnier, ids, text } (ab 07.12.2026, nur Turnierleitung): schickt Personen, deren
@@ -1635,19 +1642,23 @@ final class Anmeldung
         if (!is_string($roh)) {
             throw new ApiFehler('ungueltig', 'Feld „text“ muss Text sein.');
         }
-        // Steuerzeichen außer Zeilenumbruch entfernen, höchstens drei Leerzeilen am Stück
-        $text = trim((string)preg_replace(["/\r\n?/", '/[\x00-\x09\x0B-\x1F\x7F]/u', "/\n{4,}/"], ["\n", '', "\n\n\n"], $roh));
+        // Steuer- und Format-Zeichen (B7) außer Zeilenumbruch entfernen, höchstens drei Leerzeilen am Stück
+        $text = trim((string)preg_replace("/\n{4,}/", "\n\n\n", Api::mailText($roh, true)));
         if (mb_strlen($text) > self::UEBERNAHME_TEXT_MAX) {
             throw new ApiFehler('ungueltig', 'Der Text darf höchstens ' . self::UEBERNAHME_TEXT_MAX . ' Zeichen lang sein.');
         }
-        if (preg_match(self::LINK_MUSTER, $text)) {
+        if (Api::wieLink($text)) {
             throw new ApiFehler('ungueltig', 'Der Text enthält einen Link oder eine Adresse – so verschickt die App keine Mail.');
         }
-        $tname = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)$t['name']));
+        $tname = trim(Api::mailText((string)$t['name'], false));
         if ($text === '') {
             $text = "deine Anmeldung zu „{$tname}“ wurde von der Turnierleitung übernommen – du bist im Turnier eingetragen.";
         }
         $e = self::einst($t) ?? self::leer();
+        // B2: Turnier- und Konkurrenznamen stehen ebenfalls in der Mail
+        if (Api::wieLink($tname) || array_filter($e['konkurrenzen'], static fn(array $k): bool => Api::wieLink((string)($k['name'] ?? '')))) {
+            throw new ApiFehler('ungueltig', 'Turnier- oder Konkurrenzname sieht wie ein Link oder eine Adresse aus – so verschickt die App keine Mail.');
+        }
         $zeilen = [];
         foreach ($this->zeilen((string)$t['id']) as $z) {
             $zeilen[(string)$z['id']] = $z;
@@ -1661,25 +1672,22 @@ final class Anmeldung
                 $uebersprungen[] = $id;
                 continue;
             }
-            $schluessel = [
-                ['uebernahme-mail-anm|' . $t['id'] . '|' . $id, self::UEBERNAHME_JE_ANMELDUNG],
-                ['uebernahme-mail|' . $t['id'], self::UEBERNAHME_JE_TURNIER],
-                ['uebernahme-mail-sparte|' . (int)$t['sparte_id'], self::UEBERNAHME_JE_SPARTE],
-                ['uebernahme-mail-server', self::UEBERNAHME_JE_SERVER],
-            ];
-            $ueber = false;
-            foreach ($schluessel as [$k, $max]) {
-                if ($this->api->anzahlVersuche($k, 86400) >= $max) {
-                    $ueber = true;
-                    $grenze ??= $k === $schluessel[0][0] ? 'anmeldung' : 'tag';
-                }
-            }
-            if ($ueber) {
+            // B4: zählen unter Sperre (Api::begrenzen); über einer Grenze überspringen
+            try {
+                $this->api->begrenzen('uebernahme-mail-anm|' . $t['id'] . '|' . $id, self::UEBERNAHME_JE_ANMELDUNG, 86400, 'anmeldung');
+            } catch (ApiFehler) {
                 $uebersprungen[] = $id;
+                $grenze ??= 'anmeldung';
                 continue;
             }
-            foreach ($schluessel as [$k]) {
-                $this->api->fehlversuch($k);
+            try {
+                $this->api->begrenzen('uebernahme-mail|' . $t['id'], self::UEBERNAHME_JE_TURNIER, 86400, 'tag');
+                $this->api->begrenzen('uebernahme-mail-sparte|' . (int)$t['sparte_id'], self::UEBERNAHME_JE_SPARTE, 86400, 'tag');
+                $this->api->begrenzen('uebernahme-mail-server', self::UEBERNAHME_JE_SERVER, 86400, 'tag');
+            } catch (ApiFehler) {
+                $uebersprungen[] = $id;
+                $grenze ??= 'tag';
+                continue;
             }
             $zeilenText = [];
             foreach ($z['d']['konkurrenzen'] as $k) {
@@ -1695,15 +1703,22 @@ final class Anmeldung
                 };
                 $zeilenText[] = '• ' . ($kk['name'] ?? $k['id']) . ($wer !== '' ? ': ' . $wer : '') . ($status !== '' ? " – {$status}" : '');
             }
-            $vorname = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)($z['d']['vorname'] ?? '')));
+            $vorname = trim(Api::mailText((string)($z['d']['vorname'] ?? ''), false));
             $this->mailen($t, (string)$z['email'], mb_substr("Im Turnier eingetragen: {$tname}", 0, 200), "Hallo {$vorname},\n\n"
                 . $text . "\n\n"
                 . ($zeilenText ? (self::istGruppe($z) ? "Übernommene Meldungen:\n" : "Deine Meldungen:\n") . implode("\n", $zeilenText) . "\n\n" : '')
                 . "Turnier: „{$tname}“ (" . self::datumText($t) . ")\n"
                 . self::LINK_HINWEIS . "\n\n"
                 . 'Datenschutzhinweis: ' . $this->api->appUrl() . '#/datenschutz');
-            $z['d']['uebernahmeMail'] = $this->api->jetzt();
-            $this->speichern($z);
+            // B1: Zeile frisch und unter Sperre lesen, nur den Zeitstempel setzen (keine veralteten Daten zurückschreiben)
+            $this->gesperrt((string)$t['id'], function () use ($t, $id): void {
+                $frisch = $this->db->eine('SELECT * FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $id]);
+                if ($frisch === null) return;
+                $d = json_decode((string)$frisch['daten'], true);
+                if (!is_array($d)) return;
+                $d['uebernahmeMail'] = $this->api->jetzt();
+                $this->db->ausfuehren('UPDATE gpt_anmeldungen SET daten = ? WHERE turnier_id = ? AND id = ?', [json_encode($d, JSON_UNESCAPED_UNICODE), $t['id'], $id]);
+            });
             $gesendet++;
         }
         return $this->listeAusgabe($t) + ['gesendet' => $gesendet, 'uebersprungen' => $uebersprungen, 'grenze' => $grenze];

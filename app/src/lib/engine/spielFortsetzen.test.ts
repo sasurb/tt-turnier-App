@@ -116,3 +116,34 @@ describe('Teilspiel einer Mannschaftsbegegnung fortsetzen', () => {
     expect(begegnung().gestartet).not.toBeNull();
   });
 });
+
+describe('Teilspiel im K.-o. fortsetzen (Sicherheitsprüfung B5)', () => {
+  it('ist gesperrt, sobald das Folgespiel aufgerufen ist', () => {
+    const t = new Baukasten();
+    t.e(ART.turnierDaten, { tische: 3 });
+    const teams = ['a', 'b', 'c', 'd'];
+    for (const x of teams) for (let i = 1; i <= 2; i++) t.spieler(`${x}${i}`);
+    t.e(ART.konkurrenzAngelegt, { id: 'm', einst: { name: 'Teams', art: 'mannschaft', modus: 'ko', bestOf: 5, mannschaft: { ...standardMannschaft(), system: 'corbillon2', durchspielen: false, eigen: null } } });
+    for (const x of teams) t.e(ART.mannschaftGemeldet, { konkurrenz: 'm', id: `m-${x}${x}${x}${x}`, name: `Team ${x}`, verein: '', spieler: [`${x}1`, `${x}2`], fuehrer: `${x}1` });
+    t.auslosen('m');
+    t.starten('m', 'ko');
+    const k = () => t.z.konkurrenzen.m!;
+    const halbe = Object.values(k().spiele).filter((s) => s.runde === 1 && s.a && s.b);
+    expect(halbe).toHaveLength(2);
+    for (const s of halbe) {
+      for (const team of [s.a!, s.b!]) {
+        const x = team.slice(2, 3);
+        t.e(ART.mannschaftAufgestellt, { konkurrenz: 'm', spiel: s.id, mannschaft: team, gegner: team === s.a ? s.b : s.a, einzel: [`${x}1`, `${x}2`], doppel: [[`${x}1`, `${x}2`]] });
+      }
+      for (const nr of [1, 2, 3]) t.e(ART.spielErgebnis, { konkurrenz: 'm', spiel: teilId(s.id, nr), a: s.a, b: s.b, ergebnis: saetze(5, 5, 5) });
+    }
+    const finale = Object.values(k().spiele).find((s) => s.runde === 2 && s.a && s.b)!;
+    t.e(ART.spielAufgerufen, { konkurrenz: 'm', spiel: finale.id, tisch: 2 });
+    expect(k().spiele[finale.id]!.tisch).toBe(2);
+    const s = halbe[0]!;
+    const eintrag = teileVon(k(), k().spiele[s.id]!)[2]!.eintrag!.ereignis;
+    t.e(ART.spielFortgesetzt, { konkurrenz: 'm', spiel: teilId(s.id, 3), ergebnisEintrag: eintrag, tisch: null });
+    expect(t.z.warnungen.at(-1)!.text).toMatch(/schon aufgerufen/);
+    expect(teileVon(k(), k().spiele[s.id]!)[2]!.status).toBe('gespielt');
+  });
+});

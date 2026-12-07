@@ -2426,7 +2426,8 @@ function teilFortsetzen(z: TurnierZustand, k: KonkurrenzZustand, spielId: string
   const tz = b?.teile[String(nr)];
   if (!t || !b || !tz?.eintrag || !t.eintrag || t.status !== 'gespielt' || t.stand !== 'bestaetigt') return 'Dieses Spiel kann nicht fortgesetzt werden.';
   if (!ISO_UTC.test(e.zeit) || zukunftsZeit(e) || t.eintrag.ereignis !== d.ergebnisEintrag) return 'Der Spielstand hat sich geändert. Bitte neu prüfen.';
-  if (s.phase === 'ko' && abhaengigeMitErgebnis(k, s).length > 0) return 'Das Folgespiel läuft schon oder hat ein Ergebnis. Bitte zuerst dort das Ergebnis bzw. den Aufruf zurücksetzen.';
+  // Sicherheitsprüfung B5: auch ein nur aufgerufenes Folgespiel (Tisch belegt) sperrt
+  if (s.phase === 'ko' && (abhaengigeMitErgebnis(k, s).length > 0 || fortsetzungFolgen(k, s).length > 0)) return 'Das Folgespiel ist schon aufgerufen, läuft oder hat ein Ergebnis. Bitte zuerst dort das Ergebnis bzw. den Aufruf zurücksetzen.';
   let tisch: number | null = null;
   if (s.ende) {
     const roh = d.tisch === null || d.tisch === undefined ? null : zahl(d.tisch, 1, 200);

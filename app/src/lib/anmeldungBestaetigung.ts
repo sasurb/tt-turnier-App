@@ -35,10 +35,11 @@ export function textSpeichern(turnier: string, turnierName: string, text: string
   }
 }
 
-/** Wie auf dem Server: keine Links oder Adressen im frei geschriebenen Text */
-const LINK = /(:\/\/|www\.|https?:|@|\b[a-z0-9-]+\.(?:de|com|net|org|info|io|ru|cn|xyz|top|link|app|dk|eu)\b)/iu;
+/** Wie auf dem Server (Api::wieLink): keine Links, Domains, IP- oder Mail-Adressen im frei geschriebenen Text */
+const PUNKT = String.raw`(?:[.。．․｡]|\s*\[\s*\.\s*\]\s*|\s*[(\[]\s*dot\s*[)\]]\s*)`;
+const LINK = new RegExp(String.raw`(://|hxxps?|https?\s*:|www${PUNKT}|[@＠]|\b\d{1,3}(?:${PUNKT}\d{1,3}){3}\b|[\p{L}\p{N}_-]${PUNKT}\p{L}{2,})`, 'u');
 export function textHatLink(text: string): boolean {
-  return LINK.test(text);
+  return LINK.test(text.normalize('NFKC').replace(/\p{Cf}+/gu, '').toLowerCase());
 }
 
 /** Übernommene, nicht gestrichene Meldungen einer Anmeldung als Zeilen („• Herren: Platz sicher“) */

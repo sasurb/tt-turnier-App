@@ -349,8 +349,8 @@
           <textarea id="anm-best-text" rows="4" maxlength={TEXT_MAX} bind:value={bestText} onchange={bestTextMerken} data-testid="uebernahme-text"></textarea>
           {#if bestLink}<p class="meldung fehler" role="alert">{T.anm.bestLink}</p>{/if}
           <div class="reihe">
-            {#if mailAktiv}
-              <button class="ok" disabled={sendet || bestLink || !offeneMails.length} onclick={() => bestaetigungSenden(offeneMails)} data-testid="uebernahme-alle">{T.anm.bestAlle(offeneMails.length)}</button>
+            {#if mailAktiv && offeneMails.length}
+              <button class="ok" disabled={sendet || bestLink} onclick={() => bestaetigungSenden(offeneMails)} data-testid="uebernahme-alle">{T.anm.bestAlle(offeneMails.length)}</button>
               <Hilfe text={T.anm.bestAlleHilfe} />
             {/if}
             <button class="zweit" disabled={bestText === standardText(z.name)} onclick={() => { bestText = standardText(z.name); bestTextMerken(); }}>{T.anm.bestStandard}</button>
@@ -384,7 +384,7 @@
                 {@const pers = new Map((a.personen ?? []).map((p) => [p.pid, `${p.vorname} ${p.nachname}`]))}
                 <li>
                   <span class="wachsen">
-                    {kName(k.id)}{#if k.mannschaft} – {k.mannschaft.name}{/if}{#if k.wer}<span class="leise"> ({k.wer.map((x) => (k.mannschaft?.wechsler.includes(x) ? `${pers.get(x)} (${T.mannschaft.wechslerKurz})` : pers.get(x))).join(', ')}{#if k.mannschaft} · MF: {k.mannschaft.fuehrer === 'leitung' ? `${a.vorname} ${a.nachname} (${T.mannschaft.begleitung})` : pers.get(k.mannschaft.fuehrer)}{/if})</span>{/if}:
+                    {kName(k.id)}{#if k.mannschaft}{' '}– {k.mannschaft.name}{/if}{#if k.wer}{' '}<span class="leise">({k.wer.map((x) => (k.mannschaft?.wechsler.includes(x) ? `${pers.get(x)} (${T.mannschaft.wechslerKurz})` : pers.get(x))).join(', ')}{#if k.mannschaft} · MF: {k.mannschaft.fuehrer === 'leitung' ? `${a.vorname} ${a.nachname} (${T.mannschaft.begleitung})` : pers.get(k.mannschaft.fuehrer)}{/if})</span>{/if}:
                     <strong class="st-{k.status}">{k.status === 'warteliste' ? T.anm.position(k.position) : T.anm.status[k.status]}</strong>
                     {#if k.partner}<span class="leise"> · {T.anm.partner(k.partner)}</span>{/if}
                     {#if k.partnerStatus}<span class="marke" class:offen={k.partnerStatus !== 'bestaetigt'} data-testid="partner-status">{T.meldung.partnerStatus[k.partnerStatus]}</span>{/if}

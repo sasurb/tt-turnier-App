@@ -230,7 +230,7 @@
   /** Ab 07.12.2026: Teilspiel einer Mannschaftsbegegnung (eigene ID „<Begegnung>~<n>“, Namen kommen vom Begegnungsdialog) */
   const istTeil = $derived(!!namen && k.einst.art === 'mannschaft' && spiel.id.includes('~'));
   const kannFortsetzen = $derived(leitung && !z.abgeschlossen && !z.tagEnde && !spiel.gestrichen && !spiel.gesperrt && (istTeil
-    ? spiel.status === 'gespielt' && !!spiel.eintrag && spiel.stand === 'bestaetigt' && !(spiel.phase === 'ko' && abhaengigeMitErgebnis(k, spiel).length > 0)
+    ? spiel.status === 'gespielt' && !!spiel.eintrag && spiel.stand === 'bestaetigt' && !(spiel.phase === 'ko' && (abhaengigeMitErgebnis(k, spiel).length > 0 || fortsetzungFolgen(k, spiel).length > 0))
     : !namen && k.einst.art !== 'mannschaft' && (!!spiel.ende || (spiel.status === 'gespielt' && !!spiel.eintrag))
       && (!spiel.eintrag || spiel.stand === 'bestaetigt')));
   const folgespiele = $derived(istTeil ? [] : fortsetzungFolgen(k, spiel));
