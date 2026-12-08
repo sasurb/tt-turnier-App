@@ -1,5 +1,5 @@
 import type { PraemieEinstellungen } from './praemie';
-import type { Autor } from '@shared/protokoll';
+import type { Autor, StartgeldErmaessigung } from '@shared/protokoll';
 import type { BegegnungDaten, Mannschaft, MannschaftEinstellungen } from './mannschaft';
 import { vorlageErkennen } from './stufen';
 
@@ -191,6 +191,8 @@ export interface KonkurrenzEinstellungen {
   beginn: string | null;
   /** Startgeld je Spieler in Cent (ab 0.11, für Kasse und Online-Anmeldung); null = keins */
   startgeld: number | null;
+  /** Ermäßigtes Startgeld nach Jahrgang (ab 08.12.2026, z. B. Jugend frei); null = keins */
+  ermaessigung: StartgeldErmaessigung | null;
   /** Höchstzahl Teilnehmer für die Online-Anmeldung (danach Warteliste); null = unbegrenzt */
   maxTeilnehmer: number | null;
   /** Siegprämie aus dem bezahlten Startgeld (ab 0.18); null = keine */
@@ -271,6 +273,7 @@ export function standardEinstellungen(name = ''): KonkurrenzEinstellungen {
     beschleunigt: false,
     beginn: null,
     startgeld: null,
+    ermaessigung: null,
     praemie: null,
     maxTeilnehmer: null,
     mannschaft: null,

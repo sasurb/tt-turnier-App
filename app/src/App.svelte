@@ -47,7 +47,7 @@
   import { klassenLaden } from './lib/klassen.svelte';
 
   /** Seiten mit Listen und Übersichten: am PC breiter (ab 0.20); Formulare bleiben schmal und gut lesbar */
-  const WEITE_SEITEN = new Set(['', 'turniere', 'pool', 'sparte', 'ausschuss', 'verwaltung', 'konto', 'hilfe', 'zentrale', 'auswertung']);
+  const WEITE_SEITEN = new Set(['', 'turniere', 'pool', 'sparte', 'ausschuss', 'verwaltung', 'konto', 'hilfe', 'zentrale', 'auswertung', 'meldung']);
 
   /** Turnierkennungen aus Links ohne Groß/klein (ab 0.17) */
   const tid = $derived(route.param ? turnierIdNorm(route.param) : null);

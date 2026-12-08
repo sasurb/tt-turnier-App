@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { jahrgangUebernehmen } from '../../engine/anmeldung';
   import { gptLocalStorage } from '../../gptSpeicher';
   import { alsEineAktion } from '../../aktion';
   import { onMount } from 'svelte';
@@ -184,6 +185,8 @@
     if (confirm(T.tspieler.entfernenFrage)) await eintragen(ART.spielerEntfernt, { id });
   }
 
+  // ab 08.12.2026: Jahrgang auch abfragen, wenn ein Startgeld nach Jahrgang ermäßigt ist (z. B. Jugend frei)
+  const spielerAngaben = $derived(jahrgangUebernehmen(z) && !z.angaben.includes('jahrgang') ? [...z.angaben, 'jahrgang' as const] : z.angaben);
 </script>
 
 <section class="karte abschnitt" data-testid="abschnitt-spieler" aria-label={T.tspieler.titel}>
@@ -258,14 +261,14 @@
       {/if}
     </div>
   {:else if modus === 'neu'}
-    <SpielerForm turnierVorgaben={z.vereinsvorgaben ?? []} angaben={z.angaben} mitPool {vereine} andere={z.spielerReihe.map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} knopf={T.tspieler.hinzufuegen} speichern={neuAnlegen} abbrechen={() => (modus = '')} />
+    <SpielerForm turnierVorgaben={z.vereinsvorgaben ?? []} angaben={spielerAngaben} mitPool {vereine} andere={z.spielerReihe.map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} knopf={T.tspieler.hinzufuegen} speichern={neuAnlegen} abbrechen={() => (modus = '')} />
   {/if}
 
   {#if bearbeite && z.spieler[bearbeite]}
     {@const id = bearbeite}
     <div class="bearbeiten" data-testid="spieler-bearbeiten">
       <h3>{T.tspieler.bearbeitenTitel(spielerName(z.spieler[id]))}</h3>
-      <SpielerForm turnierVorgaben={z.vereinsvorgaben ?? []} angaben={z.angaben} {vereine} andere={z.spielerReihe.filter((x) => x !== id).map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} start={z.spieler[id]!} knopf={T.tspieler.speichern} speichern={(d, _pool, _weiterer, v) => aendern(id, d, v)} abbrechen={() => (bearbeite = null)} />
+      <SpielerForm turnierVorgaben={z.vereinsvorgaben ?? []} angaben={spielerAngaben} {vereine} andere={z.spielerReihe.filter((x) => x !== id).map((x) => z.spieler[x]!).filter((x) => !x.begleitung)} start={z.spieler[id]!} knopf={T.tspieler.speichern} speichern={(d, _pool, _weiterer, v) => aendern(id, d, v)} abbrechen={() => (bearbeite = null)} />
     </div>
   {/if}
 

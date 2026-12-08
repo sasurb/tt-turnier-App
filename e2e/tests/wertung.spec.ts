@@ -164,6 +164,7 @@ test('Einstufung, Hobby-Turnier, App-Wertung und Klassen-Vorlagen', async ({ pag
   const ctx = await browser.newContext({ ...info.project.use, baseURL: info.project.use.baseURL });
   const p = await ctx.newPage();
   await p.goto(`./#/meldung/${tid}`);
+  await p.getByTestId('meldung-art-einzel').check();
   await p.getByLabel('Vorname').fill('Olli');
   await p.getByLabel('Nachname').fill('Online');
   await p.getByLabel('E-Mail-Adresse').fill(`olli-${geraet}@example.org`);

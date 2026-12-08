@@ -473,7 +473,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       },
       {
         titel: 'Startgeld',
-        text: ['Das Startgeld einer Mannschafts-Konkurrenz gilt je Spieler der Mannschaft. Mannschaften meldet die Turnierleitung von Hand – über die Online-Anmeldung werden sie nicht angeboten.'],
+        text: ['Das Startgeld einer Mannschafts-Konkurrenz gilt je Spieler der Mannschaft. Mannschaften meldet die Turnierleitung von Hand oder eine Mannschaftsführung über die Online-Anmeldung (Meldeweg „Mannschaft“).'],
       },
     ],
   },
@@ -483,6 +483,15 @@ export const HANDBUCH: HandbuchKapitel[] = [
     fuer: ['leitung', 'spieler'],
     einleitung: 'Spieler melden sich über einen Link selbst an. Ist eine Konkurrenz voll, kommen sie auf die Warteliste und rücken automatisch nach.',
     abschnitte: [
+      {
+        titel: 'Anmeldeseite: Karten und drei Meldewege',
+        text: [
+          'Die Anmeldeseite zeigt jede Konkurrenz als Karte: Termin und Beginn, Spielsystem, wer mitspielen darf (Q-TTR, Jahrgänge, Geschlecht), Startgeld und freie Plätze. Namen von Gemeldeten stehen dort nie.',
+          'Oben wählst du, wie du meldest: „Allein“ (nur dich), „Als Doppel“ (du und deine Partnerin bzw. dein Partner – sie bzw. er bestätigt per Mail; erscheint nur, wenn es ein Doppel gibt) oder „Mannschaft“ (als Mannschaftsführer/in mehrere Spieler auf einmal). Die Knöpfe auf einer Karte wählen den Weg und die Konkurrenz zugleich.',
+          'Bei „Mannschaft“ wählst du für jeden Spieler einzeln, wofür er gemeldet wird: Einzel ankreuzen, im Doppel die Partnerin bzw. den Partner aus deiner Liste wählen (bei ihr bzw. ihm erscheint die Auswahl von selbst), in Mannschafts-Konkurrenzen die Mannschaft wählen oder eine neue anlegen.',
+          'Ermäßigtes Startgeld: In der Konkurrenz unter „Startgeld“ kannst du z. B. „5 € Erwachsene / Jugend frei“ einstellen – ermäßigter Betrag (0 = frei), ältester Jahrgang, der ermäßigt zahlt, und eine Bezeichnung. Die Anmeldung fragt dann freiwillig nach dem Jahrgang; ohne Angabe gilt das volle Startgeld. Kasse und Siegprämien rechnen mit dem tatsächlichen Betrag.',
+        ],
+      },
       {
         titel: 'Gruppen- und Mannschaftsanmeldung',
         text: [

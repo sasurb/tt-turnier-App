@@ -1,6 +1,7 @@
 import { spielerName, type KonkurrenzZustand } from './modell';
 import { staerkeVon, systemVon } from './mannschaft';
 import { spielerVon, teilnehmerVon, type Buchung, type TurnierZustand } from './zustand';
+import { startgeldFuer } from './startgeld';
 
 /**
  * Kasse: Startgeld je Spieler (Summe der Konkurrenzen, in denen er gemeldet ist), Zahlungen und
@@ -48,7 +49,9 @@ export function postenVon(z: TurnierZustand, spieler: string): KassenZeile['post
   for (const id of z.konkurrenzReihe) {
     const k = z.konkurrenzen[id]!;
     if (!k.einst.startgeld || !teilnehmerVon(k, spieler)) continue;
-    aus.push({ konkurrenz: id, name: k.einst.name, betrag: k.einst.startgeld });
+    // ab 08.12.2026: ermäßigt nach Jahrgang (z. B. Jugend frei) – ohne Jahrgang volles Startgeld
+    const betrag = startgeldFuer(k.einst, z.spieler[spieler]?.jahrgang);
+    if (betrag > 0) aus.push({ konkurrenz: id, name: k.einst.name, betrag });
   }
   return aus;
 }

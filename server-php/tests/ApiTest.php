@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../src/bootstrap.php';
 
-use TtTurnier\{Anfrage, Api, Datenbank, TestMailer};
+use TtTurnier\{Anfrage, Anmeldung, Api, Datenbank, TestMailer};
 
 $fehler = 0;
 $anzahl = 0;
@@ -2907,6 +2907,75 @@ if (function_exists('pcntl_fork')) {
 }
 
 /* ---------------- Fragebogen (Umfrage) ---------------- */
+echo "Paket 08.12.2026: Konkurrenz-Karten, ermäßigtes Startgeld nach Jahrgang\n";
+$mailerK = new TestMailer();
+$api = neueApi($mailerK);
+rufe($api, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Sascha', 'email' => 'admin@example.org', 'passwort' => 'geheim123']);
+[, $d] = rufe($api, 'POST', 'login', ['email' => 'admin@example.org', 'passwort' => 'geheim123']);
+$admK = $d['token'];
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Wintercup', 'datum' => gmdate('Y-m-d', $zeit + 30 * 86400)], $admK);
+$wt = $d['turnier']['id'];
+$jgJetzt = (int)gmdate('Y', $api->jetzt());
+[$s, $d] = rufe($api, 'POST', 'anmeldung.einstellungen', ['turnier' => $wt, 'offen' => true, 'schluss' => null, 'hinweis' => '', 'angaben' => [], 'ort' => 'Halle', 'bank' => null,
+    'konkurrenzen' => [
+        ['id' => 'e', 'name' => 'Einzel', 'art' => 'einzel', 'max' => 16, 'startgeld' => 500, 'ermaessigung' => ['betrag' => 0, 'abJahrgang' => 2008, 'text' => ' Jugend<b> '],
+            'beginn' => '09:30', 'modus' => 'gruppen_ko', 'zulassung' => ['ttrMin' => null, 'ttrMax' => 1450, 'jahrgangVon' => null, 'jahrgangBis' => null, 'geschlecht' => ['w', 'x'], 'klassen' => ['A']]],
+        ['id' => 'd', 'name' => 'Doppel', 'art' => 'doppel', 'max' => null, 'startgeld' => 300, 'ermaessigung' => ['betrag' => 100, 'abJahrgang' => 2008, 'text' => 'Jugend'], 'modus' => '<script>', 'beginn' => '25:00'],
+        ['id' => 'x', 'name' => 'Ohne Geld', 'art' => 'einzel', 'max' => null, 'startgeld' => null, 'ermaessigung' => ['betrag' => 0, 'abJahrgang' => 2008, 'text' => 'Jugend'], 'zulassung' => ['ttrMin' => 'viel']],
+        ['id' => 'm', 'name' => 'Mannschaft', 'art' => 'mannschaft', 'max' => null, 'startgeld' => 400, 'form' => 'gruppe', 'min' => 2, 'maxSpieler' => 3, 'ermaessigung' => ['betrag' => -5, 'abJahrgang' => 2008]],
+    ]], $admK);
+$kk = array_column($d['einstellungen']['konkurrenzen'] ?? [], null, 'id');
+pruefe($s === 200 && $kk['e']['ermaessigung'] === ['betrag' => 0, 'abJahrgang' => 2008, 'text' => 'Jugendb'] && $kk['e']['beginn'] === '09:30' && $kk['e']['modus'] === 'gruppen_ko'
+    && $kk['e']['zulassung'] === ['ttrMin' => null, 'ttrMax' => 1450, 'jahrgangVon' => null, 'jahrgangBis' => null, 'geschlecht' => ['w']],
+    'Ermäßigung, Beginn, Spielsystem und Zulassung gespeichert (bereinigt, ohne Klassen)');
+pruefe($kk['d']['modus'] === null && $kk['d']['beginn'] === null && $kk['x']['ermaessigung'] === null && $kk['x']['zulassung'] === null && $kk['m']['ermaessigung'] === null,
+    'Ungültige Werte entfallen (Spielsystem mit Sonderzeichen, Uhrzeit, Ermäßigung ohne Startgeld oder negativ)');
+[, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $wt]);
+$ok = array_column($d['einstellungen']['konkurrenzen'], null, 'id');
+pruefe($ok['e']['ermaessigung']['betrag'] === 0 && $ok['e']['zulassung']['ttrMax'] === 1450 && $ok['e']['beginn'] === '09:30' && !isset($ok['e']['vorab']),
+    'Anmeldeseite (öffentlich) zeigt die Kartendaten');
+$einzelK = fn(string $vn, string $mail, array $extra = []) => $extra + [
+    'turnier' => $wt, 'vorname' => $vn, 'nachname' => 'Karte', 'verein' => 'TV', 'email' => $mail,
+    'konkurrenzen' => [['id' => 'e'], ['id' => 'd']], 'volljaehrig' => true, 'datenschutz' => true,
+];
+$linkK = function (string $an) use ($mailerK, $wt): string {
+    preg_match('~#/meldung/' . $wt . '/([a-f0-9]{64})~', mailAn($mailerK, $an)?->text ?? '', $x);
+    return $x[1] ?? '';
+};
+// 18 Jahre, Jahrgang in der Jugend (z. B. U19): Einzel frei, Doppel ermäßigt
+$jgJung = max(2008, $jgJetzt - 18);
+rufe($api, 'POST', 'anmeldung.senden', $einzelK('Jule', 'jule@example.org', ['jahrgang' => $jgJung]), null, [], '10.8.12.1');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $wt, 'schluessel' => $linkK('jule@example.org')]);
+pruefe($s === 200 && $d['startgeld'] === ($jgJung >= 2008 ? 100 : 800), 'Jahrgang freiwillig angegeben: ermäßigtes Startgeld (Einzel frei, Doppel 1 €)');
+rufe($api, 'POST', 'anmeldung.senden', $einzelK('Olaf', 'olaf@example.org'), null, [], '10.8.12.2');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $wt, 'schluessel' => $linkK('olaf@example.org')]);
+pruefe($s === 200 && $d['startgeld'] === 800, 'Ohne Jahrgang volles Startgeld');
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $admK, ['turnier' => $wt]);
+$nachVn = array_column($d['anmeldungen'], null, 'vorname');
+pruefe($nachVn['Jule']['jahrgang'] === $jgJung && $nachVn['Olaf']['jahrgang'] === null, 'Leitung sieht den freiwilligen Jahrgang (für die Kasse)');
+// Sammelmeldung: Startgeld je Spieler nach Jahrgang
+[$s] = rufe($api, 'POST', 'anmeldung.senden', ['turnier' => $wt, 'typ' => 'gruppe', 'vorname' => 'Mia', 'nachname' => 'Führerin', 'verein' => 'TSV', 'email' => 'mia@example.org',
+    'volljaehrig' => true, 'erziehungsberechtigte' => true, 'datenschutz' => true,
+    'personen' => [['vorname' => 'Kai', 'nachname' => 'K', 'jahrgang' => 2012], ['vorname' => 'Uwe', 'nachname' => 'U', 'jahrgang' => 1970], ['vorname' => 'Ole', 'nachname' => 'O', 'jahrgang' => 'alt']],
+    'meldungen' => [['konkurrenz' => 'e', 'personen' => [0]], ['konkurrenz' => 'e', 'personen' => [1]], ['konkurrenz' => 'd', 'personen' => [0, 1]],
+        ['konkurrenz' => 'm', 'personen' => [0, 1, 2], 'name' => 'TSV I', 'fuehrer' => -1, 'wechsler' => []]],
+], null, [], '10.8.12.3');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $wt, 'schluessel' => $linkK('mia@example.org')]);
+pruefe($s === 200 && $d['startgeld'] === 0 + 500 + (100 + 300) + 400 * 3, 'Sammelmeldung: Startgeld je Spieler mit Ermäßigung (Mannschaft ohne Ermäßigung, ungültiger Jahrgang = voll)');
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $admK, ['turnier' => $wt]);
+$mia = array_values(array_filter($d['anmeldungen'], fn($x) => $x['vorname'] === 'Mia'))[0];
+pruefe($mia['personen'][0]['jahrgang'] === 2012 && $mia['personen'][2]['jahrgang'] === null, 'Sammelmeldung: Jahrgang freiwillig gespeichert, ungültiger verworfen');
+// Ohne Ermäßigung bleibt es bei der Datensparsamkeit: Jahrgang wird nicht gespeichert
+rufe($api, 'POST', 'anmeldung.einstellungen', ['turnier' => $wt, 'offen' => true, 'schluss' => null, 'hinweis' => '', 'angaben' => [], 'ort' => '', 'bank' => null,
+    'konkurrenzen' => [['id' => 'e', 'name' => 'Einzel', 'art' => 'einzel', 'max' => 16, 'startgeld' => 500]]], $admK);
+rufe($api, 'POST', 'anmeldung.senden', $einzelK('Pia', 'pia@example.org', ['jahrgang' => 1990, 'konkurrenzen' => [['id' => 'e']]]), null, [], '10.8.12.4');
+rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $wt, 'schluessel' => $linkK('pia@example.org')]);
+[, $d] = rufe($api, 'GET', 'anmeldungen', null, $admK, ['turnier' => $wt]);
+$pia = array_values(array_filter($d['anmeldungen'], fn($x) => $x['vorname'] === 'Pia'))[0];
+pruefe($pia['jahrgang'] === null, 'Ohne Ermäßigung und ohne Pflichtangabe wird kein Jahrgang gespeichert');
+pruefe(Anmeldung::startgeldFuer(['startgeld' => 500, 'ermaessigung' => ['betrag' => 700, 'abJahrgang' => 2008, 'text' => '']], 2010) === 500
+    && Anmeldung::startgeldFuer(['startgeld' => 500, 'ermaessigung' => ['betrag' => 0, 'abJahrgang' => 2008, 'text' => '']], 2007) === 500, 'Ermäßigung nie über dem vollen Startgeld, gilt erst ab dem Jahrgang');
+
 echo "Fragebogen\n";
 $zeit = 1_800_000_000;
 $um = new TestMailer();

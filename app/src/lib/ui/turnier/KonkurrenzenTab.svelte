@@ -251,7 +251,7 @@
     {/if}
     {#if favMeldung}<p class="meldung ok" role="status">{favMeldung}</p>{/if}
     {#key favWahl}
-      <KonkurrenzForm knopf={T.konk.anlegen} start={favStart} {auswahl} speichern={anlegen} abbrechen={() => (neu = false)} {alsFavorit} />
+      <KonkurrenzForm datum={z.datum} knopf={T.konk.anlegen} start={favStart} {auswahl} speichern={anlegen} abbrechen={() => (neu = false)} {alsFavorit} />
     {/key}
     <p class="leise klein-text">{T.auswahl.text} <a href={linkZu(`t/${turnierId}/einstellungen/auswahl`)} data-testid="auswahl-link">{T.auswahl.titel} →</a></p>
     {#if z.spielerReihe.length}
@@ -282,7 +282,7 @@
     <details class="vorlage" bind:open={vorlageOffen}>
       <summary>{T.konk.klassenVorlage}</summary>
       {#if vorlageOffen}
-        <KonkurrenzForm start={vorlage} {auswahl} knopf={T.app.speichern} speichern={async (e) => { vorlage = e; vorlageOffen = false; }} abbrechen={() => (vorlageOffen = false)} />
+        <KonkurrenzForm datum={z.datum} start={vorlage} {auswahl} knopf={T.app.speichern} speichern={async (e) => { vorlage = e; vorlageOffen = false; }} abbrechen={() => (vorlageOffen = false)} />
       {/if}
     </details>
     <div class="reihe" style="margin-top:12px">

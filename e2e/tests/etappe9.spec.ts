@@ -84,6 +84,9 @@ test('Online-Anmeldung, Warteliste, Übernahme, Kasse mit Quittung, Helfer mit A
   const p = await oeffentlich.newPage();
   await p.goto(`./#/meldung/${tid}`);
   await expect(p.getByRole('heading', { name: `Frühjahrscup ${geraet}` })).toBeVisible();
+  // ab 08.12.2026: Konkurrenz-Karte mit freien Plätzen, dann Meldeweg „Allein“
+  await expect(p.getByTestId('melde-karte').getByTestId('mk-plaetze')).toHaveText('2 von 2 frei');
+  await p.getByTestId('meldung-art-einzel').check();
   await expect(p.getByText('noch 2 Plätze frei')).toBeVisible();
   await p.getByLabel('Vorname').fill('Ada');
   await p.getByLabel('Nachname').fill('Aufschlag');

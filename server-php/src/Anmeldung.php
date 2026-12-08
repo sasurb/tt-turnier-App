@@ -85,6 +85,9 @@ final class Anmeldung
             'id' => $k['id'], 'name' => $k['name'], 'art' => $k['art'], 'max' => $k['max'], 'startgeld' => $k['startgeld'],
             'form' => self::formVon($k), 'min' => $k['min'] ?? null, 'maxSpieler' => $k['maxSpieler'] ?? null,
             'freigegeben' => ($k['freigegeben'] ?? true) !== false,
+            // ab 08.12.2026: Angaben für die Konkurrenz-Karten (keine Personendaten)
+            'ermaessigung' => $k['ermaessigung'] ?? null, 'beginn' => $k['beginn'] ?? null, 'modus' => $k['modus'] ?? null,
+            'zulassung' => $k['zulassung'] ?? null,
         ], $e['konkurrenzen']);
         $e['gruppen'] = ($e['gruppen'] ?? true) !== false;
         return $e;
@@ -220,10 +223,50 @@ final class Anmeldung
         return isset($k['mannschaft']['name']) ? $k['mannschaft']['name'] . ' (' . implode(', ', array_map(static fn(string $pid): string => $namen[$pid] ?? '?', $k['wer'] ?? [])) . ')' : $wer;
     }
 
-    /** Spieler, die für einen Eintrag Startgeld zahlen (Startgeld gilt je Spieler, auch im Doppel und in der Mannschaft) */
-    private static function zahler(array $z, array $k): int
+    /**
+     * Startgeld eines Eintrags in Cent: je Spieler (auch im Doppel und in der Mannschaft), ab 08.12.2026 mit Ermäßigung
+     * nach Jahrgang (gleiche Regel wie engine/startgeld.ts startgeldFuer). Ohne bekannten Jahrgang volles Startgeld.
+     */
+    private static function startgeldEintrag(array $z, array $k, array $kk): int
     {
-        return self::istGruppe($z) ? max(1, count($k['wer'] ?? [])) : 1;
+        if (!self::istGruppe($z)) {
+            return self::startgeldFuer($kk, isset($z['d']['jahrgang']) && is_int($z['d']['jahrgang']) ? $z['d']['jahrgang'] : null);
+        }
+        $jahrgang = [];
+        foreach ($z['d']['personen'] ?? [] as $p) {
+            $jahrgang[(string)$p['pid']] = isset($p['jahrgang']) && is_int($p['jahrgang']) ? $p['jahrgang'] : null;
+        }
+        $wer = $k['wer'] ?? [];
+        if ($wer === []) {
+            return self::startgeldFuer($kk, null);
+        }
+        $summe = 0;
+        foreach ($wer as $pid) {
+            $summe += self::startgeldFuer($kk, $jahrgang[(string)$pid] ?? null);
+        }
+        return $summe;
+    }
+
+    /** Startgeld (Cent) einer Person mit diesem Jahrgang in einer Konkurrenz der Anmeldung */
+    public static function startgeldFuer(array $kk, ?int $jahrgang): int
+    {
+        $voll = is_int($kk['startgeld'] ?? null) ? (int)$kk['startgeld'] : 0;
+        $er = $kk['ermaessigung'] ?? null;
+        if ($voll <= 0 || !is_array($er) || $jahrgang === null || $jahrgang < (int)$er['abJahrgang']) {
+            return max(0, $voll);
+        }
+        return min((int)$er['betrag'], $voll);
+    }
+
+    /** Hat eine Konkurrenz der Anmeldung ein ermäßigtes Startgeld (dann ist der Jahrgang eine freiwillige Angabe)? */
+    private static function mitErmaessigung(array $e): bool
+    {
+        foreach ($e['konkurrenzen'] ?? [] as $kk) {
+            if (is_array($kk['ermaessigung'] ?? null) && is_int($kk['startgeld'] ?? null) && $kk['startgeld'] > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Sicht der Person auf ihre Anmeldung (AnmeldungStand) */
@@ -237,7 +280,7 @@ final class Anmeldung
                 $k['status'] = null; // noch keine Vergabe
             }
             if ($k['status'] === 'platz' && $kk !== null) {
-                $summe += (int)($kk['startgeld'] ?? 0) * self::zahler($z, $k);
+                $summe += self::startgeldEintrag($z, $k, $kk);
             }
             $wer = self::werText($z, $k);
             $liste[] = [
@@ -437,9 +480,10 @@ final class Anmeldung
         ];
         $email = $this->optionaleAdresse($a);
         $pflicht = $e['angaben'] ?? [];
-        // Datensparsamkeit: nur die Angaben speichern, die die Leitung verlangt (sonst verwerfen)
+        // Datensparsamkeit: nur die Angaben speichern, die die Leitung verlangt (sonst verwerfen). Ab 08.12.2026 darf
+        // der Jahrgang freiwillig mitkommen, wenn eine Konkurrenz ein ermäßigtes Startgeld nach Jahrgang hat.
         foreach (['ttr', 'klasse', 'geschlecht', 'jahrgang'] as $f) {
-            if (!in_array($f, $pflicht, true)) {
+            if (!in_array($f, $pflicht, true) && !($f === 'jahrgang' && self::mitErmaessigung($e))) {
                 unset($r[$f]);
             }
         }
@@ -592,7 +636,7 @@ final class Anmeldung
      * Angaben einer Person (Name und die verlangten Angaben); Fehlermeldungen mit dem Präfix $wer.
      * @return array{vorname:string,nachname:string,ttr:?int,klasse:?string,geschlecht:?string,jahrgang:?int}
      */
-    private function personLesen(mixed $roh, array $pflicht, string $wer): array
+    private function personLesen(mixed $roh, array $pflicht, string $wer, bool $jahrgangFreiwillig = false): array
     {
         $r = $roh instanceof \stdClass ? get_object_vars($roh) : $roh;
         if (!is_array($r)) {
@@ -625,11 +669,15 @@ final class Anmeldung
             }
             $p['geschlecht'] = $r['geschlecht'];
         }
+        $jg = $r['jahrgang'] ?? null;
+        $jgGut = is_int($jg) && $jg >= 1900 && $jg <= (int)gmdate('Y', $this->api->jetzt());
         if (in_array('jahrgang', $pflicht, true)) {
-            $jg = $r['jahrgang'] ?? null;
-            if (!is_int($jg) || $jg < 1900 || $jg > (int)gmdate('Y', $this->api->jetzt())) {
+            if (!$jgGut) {
                 throw new ApiFehler('ungueltig', "{$wer}: Bitte den Jahrgang angeben.");
             }
+            $p['jahrgang'] = $jg;
+        } elseif ($jahrgangFreiwillig && $jgGut) {
+            // ab 08.12.2026: freiwillig für das ermäßigte Startgeld (z. B. Jugend frei)
             $p['jahrgang'] = $jg;
         }
         return $p;
@@ -720,7 +768,7 @@ final class Anmeldung
         }
         $aus['personen'] = [];
         foreach ($roh as $i => $p) {
-            $aus['personen'][] = ['pid' => $pidVon[$i] ?? 'p' . ($i + 1)] + $this->personLesen($p, $pflicht, 'Person ' . ($i + 1));
+            $aus['personen'][] = ['pid' => $pidVon[$i] ?? 'p' . ($i + 1)] + $this->personLesen($p, $pflicht, 'Person ' . ($i + 1), self::mitErmaessigung($e));
         }
         $n = count($aus['personen']);
         $meld = $r['meldungen'] ?? null;
@@ -1440,7 +1488,48 @@ final class Anmeldung
             'form' => self::formLesen($art, $k['form'] ?? null),
             'min' => $art === 'mannschaft' ? self::staerke($k['min'] ?? null, 1) : null,
             'maxSpieler' => $art === 'mannschaft' ? max(self::staerke($k['min'] ?? null, 1), self::staerke($k['maxSpieler'] ?? null, self::staerke($k['min'] ?? null, 1) + 2)) : null,
+            // ab 08.12.2026: ermäßigtes Startgeld nach Jahrgang und Angaben für die Konkurrenz-Karten
+            'ermaessigung' => is_int($geld) && $geld > 0 && $geld <= 100000 ? self::ermaessigungLesen($k['ermaessigung'] ?? null) : null,
+            'beginn' => is_string($k['beginn'] ?? null) && preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $k['beginn']) ? $k['beginn'] : null,
+            'modus' => is_string($k['modus'] ?? null) && preg_match('/^[a-z_]{1,20}$/', $k['modus']) ? $k['modus'] : null,
+            'zulassung' => self::zulassungLesen($k['zulassung'] ?? null),
         ];
+    }
+
+    /** Ermäßigung {betrag (Cent, 0 = frei), abJahrgang, text} – ungültig = keine */
+    private static function ermaessigungLesen(mixed $x): ?array
+    {
+        $x = $x instanceof \stdClass ? get_object_vars($x) : $x;
+        if (!is_array($x)) {
+            return null;
+        }
+        $b = $x['betrag'] ?? null;
+        $ab = $x['abJahrgang'] ?? null;
+        if (!is_int($b) || $b < 0 || $b > 100000 || !is_int($ab) || $ab < 1900 || $ab > 2100) {
+            return null;
+        }
+        $text = is_string($x['text'] ?? null) ? mb_substr(trim((string)preg_replace('/[\x00-\x1F\x7F<>]/u', '', $x['text'])), 0, 20) : '';
+        return ['betrag' => $b, 'abJahrgang' => $ab, 'text' => $text];
+    }
+
+    /** Zulassung für die Anzeige (Q-TTR, Jahrgänge, Geschlecht) – ungültige Werte entfallen */
+    private static function zulassungLesen(mixed $x): ?array
+    {
+        $x = $x instanceof \stdClass ? get_object_vars($x) : $x;
+        if (!is_array($x)) {
+            return null;
+        }
+        $zahl = static fn(mixed $v, int $lo, int $hi): ?int => is_int($v) && $v >= $lo && $v <= $hi ? $v : null;
+        $g = is_array($x['geschlecht'] ?? null) ? array_values(array_unique(array_filter($x['geschlecht'], static fn($v): bool => in_array($v, ['m', 'w', 'd'], true)))) : [];
+        $aus = [
+            'ttrMin' => $zahl($x['ttrMin'] ?? null, 0, 4000), 'ttrMax' => $zahl($x['ttrMax'] ?? null, 0, 4000),
+            'jahrgangVon' => $zahl($x['jahrgangVon'] ?? null, 1900, 2100), 'jahrgangBis' => $zahl($x['jahrgangBis'] ?? null, 1900, 2100),
+            'geschlecht' => $g,
+        ];
+        if (($x['nurHobby'] ?? false) === true) {
+            $aus['nurHobby'] = true;
+        }
+        return $aus['ttrMin'] === null && $aus['ttrMax'] === null && $aus['jahrgangVon'] === null && $aus['jahrgangBis'] === null && $g === [] && !isset($aus['nurHobby']) ? null : $aus;
     }
 
     private static function freigegeben(array $konkurrenz): bool
