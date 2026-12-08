@@ -61,7 +61,7 @@
             <dt><Symbol name="kalender" groesse={18} /><span class="sr">{T.meldung.karten.termin}</span></dt>
             <dd>{datum(info.turnier.datum)}{k.beginn ? `, ${T.meldung.karten.ab(k.beginn)}` : ''}</dd>
           </div>
-          {#if k.modus && T.konk.modi[k.modus]}
+          {#if k.modus && Object.hasOwn(T.konk.modi, k.modus)}
             <div>
               <dt><Symbol name="tabellen" groesse={18} /><span class="sr">{T.meldung.karten.system}</span></dt>
               <dd>{T.konk.modi[k.modus]}{k.art === 'mannschaft' ? ` · ${T.meldung.karten.staerke(k.min ?? 1, k.maxSpieler ?? 20)}` : ''}</dd>

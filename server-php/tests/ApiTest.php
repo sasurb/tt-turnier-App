@@ -2920,7 +2920,7 @@ $jgJetzt = (int)gmdate('Y', $api->jetzt());
     'konkurrenzen' => [
         ['id' => 'e', 'name' => 'Einzel', 'art' => 'einzel', 'max' => 16, 'startgeld' => 500, 'ermaessigung' => ['betrag' => 0, 'abJahrgang' => 2008, 'text' => ' Jugend<b> '],
             'beginn' => '09:30', 'modus' => 'gruppen_ko', 'zulassung' => ['ttrMin' => null, 'ttrMax' => 1450, 'jahrgangVon' => null, 'jahrgangBis' => null, 'geschlecht' => ['w', 'x'], 'klassen' => ['A']]],
-        ['id' => 'd', 'name' => 'Doppel', 'art' => 'doppel', 'max' => null, 'startgeld' => 300, 'ermaessigung' => ['betrag' => 100, 'abJahrgang' => 2008, 'text' => 'Jugend'], 'modus' => '<script>', 'beginn' => '25:00'],
+        ['id' => 'd', 'name' => 'Doppel', 'art' => 'doppel', 'max' => null, 'startgeld' => 300, 'ermaessigung' => ['betrag' => 100, 'abJahrgang' => 2008, 'text' => 'Jugend'], 'modus' => 'constructor', 'beginn' => '25:00'],
         ['id' => 'x', 'name' => 'Ohne Geld', 'art' => 'einzel', 'max' => null, 'startgeld' => null, 'ermaessigung' => ['betrag' => 0, 'abJahrgang' => 2008, 'text' => 'Jugend'], 'zulassung' => ['ttrMin' => 'viel']],
         ['id' => 'm', 'name' => 'Mannschaft', 'art' => 'mannschaft', 'max' => null, 'startgeld' => 400, 'form' => 'gruppe', 'min' => 2, 'maxSpieler' => 3, 'ermaessigung' => ['betrag' => -5, 'abJahrgang' => 2008]],
     ]], $admK);
@@ -2947,12 +2947,12 @@ $jgJung = max(2008, $jgJetzt - 18);
 rufe($api, 'POST', 'anmeldung.senden', $einzelK('Jule', 'jule@example.org', ['jahrgang' => $jgJung]), null, [], '10.8.12.1');
 [$s, $d] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $wt, 'schluessel' => $linkK('jule@example.org')]);
 pruefe($s === 200 && $d['startgeld'] === ($jgJung >= 2008 ? 100 : 800), 'Jahrgang freiwillig angegeben: ermäßigtes Startgeld (Einzel frei, Doppel 1 €)');
-rufe($api, 'POST', 'anmeldung.senden', $einzelK('Olaf', 'olaf@example.org'), null, [], '10.8.12.2');
+rufe($api, 'POST', 'anmeldung.senden', $einzelK('Olaf', 'olaf@example.org', ['jahrgang' => 1980]), null, [], '10.8.12.2');
 [$s, $d] = rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $wt, 'schluessel' => $linkK('olaf@example.org')]);
-pruefe($s === 200 && $d['startgeld'] === 800, 'Ohne Jahrgang volles Startgeld');
+pruefe($s === 200 && $d['startgeld'] === 800, 'Erwachsener Jahrgang: volles Startgeld');
 [, $d] = rufe($api, 'GET', 'anmeldungen', null, $admK, ['turnier' => $wt]);
 $nachVn = array_column($d['anmeldungen'], null, 'vorname');
-pruefe($nachVn['Jule']['jahrgang'] === $jgJung && $nachVn['Olaf']['jahrgang'] === null, 'Leitung sieht den freiwilligen Jahrgang (für die Kasse)');
+pruefe($nachVn['Jule']['jahrgang'] === $jgJung && $nachVn['Olaf']['jahrgang'] === null, 'Leitung sieht den freiwilligen Jahrgang nur, wenn er ermäßigt (Datensparsamkeit)');
 // Sammelmeldung: Startgeld je Spieler nach Jahrgang
 [$s] = rufe($api, 'POST', 'anmeldung.senden', ['turnier' => $wt, 'typ' => 'gruppe', 'vorname' => 'Mia', 'nachname' => 'Führerin', 'verein' => 'TSV', 'email' => 'mia@example.org',
     'volljaehrig' => true, 'erziehungsberechtigte' => true, 'datenschutz' => true,
@@ -2964,7 +2964,7 @@ pruefe($nachVn['Jule']['jahrgang'] === $jgJung && $nachVn['Olaf']['jahrgang'] ==
 pruefe($s === 200 && $d['startgeld'] === 0 + 500 + (100 + 300) + 400 * 3, 'Sammelmeldung: Startgeld je Spieler mit Ermäßigung (Mannschaft ohne Ermäßigung, ungültiger Jahrgang = voll)');
 [, $d] = rufe($api, 'GET', 'anmeldungen', null, $admK, ['turnier' => $wt]);
 $mia = array_values(array_filter($d['anmeldungen'], fn($x) => $x['vorname'] === 'Mia'))[0];
-pruefe($mia['personen'][0]['jahrgang'] === 2012 && $mia['personen'][2]['jahrgang'] === null, 'Sammelmeldung: Jahrgang freiwillig gespeichert, ungültiger verworfen');
+pruefe($mia['personen'][0]['jahrgang'] === 2012 && $mia['personen'][1]['jahrgang'] === null && $mia['personen'][2]['jahrgang'] === null, 'Sammelmeldung: Jahrgang freiwillig gespeichert, ungültiger verworfen');
 // Ohne Ermäßigung bleibt es bei der Datensparsamkeit: Jahrgang wird nicht gespeichert
 rufe($api, 'POST', 'anmeldung.einstellungen', ['turnier' => $wt, 'offen' => true, 'schluss' => null, 'hinweis' => '', 'angaben' => [], 'ort' => '', 'bank' => null,
     'konkurrenzen' => [['id' => 'e', 'name' => 'Einzel', 'art' => 'einzel', 'max' => 16, 'startgeld' => 500]]], $admK);

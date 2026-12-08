@@ -60,7 +60,7 @@
   const gewaehlteK = $derived(angeboten.filter((k) => wahl[k.id]?.an));
   const emailGut = (t: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t.trim());
   /** Jahrgang freiwillig fürs ermäßigte Startgeld (nur wenn eine angebotene Konkurrenz eins hat und er nicht Pflicht ist) */
-  const jahrgangFreiwillig = $derived(!pflicht.has('jahrgang') && mitErmaessigung(angeboten));
+  const jahrgangFreiwillig = $derived(!pflicht.has('jahrgang') && mitErmaessigung(gewaehlteK));
   const jahrgangZahl = $derived(/^\d{4}$/.test(f.jahrgang.trim()) ? Number(f.jahrgang.trim()) : null);
   const vorschau = $derived(gewaehlteK.reduce((s, k) => s + startgeldFuer(k, jahrgangZahl), 0));
   const vollstaendig = $derived(

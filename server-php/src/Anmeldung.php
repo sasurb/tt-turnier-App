@@ -579,6 +579,17 @@ final class Anmeldung
             }
             $d['konkurrenzen'][] = $eintrag;
         }
+        // Datensparsamkeit (ab 08.12.2026): freiwilliger Jahrgang nur, wenn er für eine gewählte Konkurrenz ermäßigt
+        if ($d['jahrgang'] !== null && !in_array('jahrgang', $pflicht, true)) {
+            $nutzt = false;
+            foreach ($d['konkurrenzen'] as $k) {
+                $kk = self::konkurrenzVon($e, $k['id']);
+                $nutzt = $nutzt || ($kk !== null && self::startgeldFuer($kk, $d['jahrgang']) < (int)($kk['startgeld'] ?? 0));
+            }
+            if (!$nutzt) {
+                $d['jahrgang'] = null;
+            }
+        }
 
         $zeilen = $this->zeilen((string)$t['id']);
         // Je Adresse höchstens 5 Mails pro Stunde. Die Antwort ist immer gleich – sie verrät nicht, ob und wer
@@ -830,6 +841,25 @@ final class Anmeldung
                 $belegt[$kk['id']][$x] = true;
             }
             $aus['konkurrenzen'][] = $eintrag;
+        }
+        // Datensparsamkeit (ab 08.12.2026): freiwilliger Jahrgang nur, wenn er für eine gewählte Konkurrenz ermäßigt
+        if (!in_array('jahrgang', $pflicht, true)) {
+            foreach ($aus['personen'] as $i => $p) {
+                if ($p['jahrgang'] === null) {
+                    continue;
+                }
+                $nutzt = false;
+                foreach ($aus['konkurrenzen'] as $k) {
+                    $kk = self::konkurrenzVon($e, $k['id']);
+                    if ($kk !== null && in_array($p['pid'], $k['wer'] ?? [], true) && self::startgeldFuer($kk, $p['jahrgang']) < (int)($kk['startgeld'] ?? 0)) {
+                        $nutzt = true;
+                        break;
+                    }
+                }
+                if (!$nutzt) {
+                    $aus['personen'][$i]['jahrgang'] = null;
+                }
+            }
         }
         return $aus;
     }
@@ -1491,7 +1521,7 @@ final class Anmeldung
             // ab 08.12.2026: ermäßigtes Startgeld nach Jahrgang und Angaben für die Konkurrenz-Karten
             'ermaessigung' => is_int($geld) && $geld > 0 && $geld <= 100000 ? self::ermaessigungLesen($k['ermaessigung'] ?? null) : null,
             'beginn' => is_string($k['beginn'] ?? null) && preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $k['beginn']) ? $k['beginn'] : null,
-            'modus' => is_string($k['modus'] ?? null) && preg_match('/^[a-z_]{1,20}$/', $k['modus']) ? $k['modus'] : null,
+            'modus' => in_array($k['modus'] ?? null, ['jgj', 'gruppen_ko', 'gruppen_platz', 'ko', 'doppel_ko', 'schweizer', 'cup', 'kaiser'], true) ? $k['modus'] : null,
             'zulassung' => self::zulassungLesen($k['zulassung'] ?? null),
         ];
     }
