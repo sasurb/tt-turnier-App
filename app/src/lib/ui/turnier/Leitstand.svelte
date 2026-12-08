@@ -14,9 +14,9 @@
     beendeteSpiele,
     ergebnisFehlt,
     fehlendeCheckins,
+    automatischeAufrufe,
     name,
     rundeVon,
-    spielErgebnisText,
     tischKonkurrenzVon,
     tischAnordnung,
     tische,
@@ -25,6 +25,7 @@
     wartezeiten,
     type Anstehend,
   } from '../../engine/abfragen';
+  import { ergebnisTeile } from '../../engine/ergebnis';
   import { gruppenName, kuerzelVon, spielerName, uhrzeitText, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
   import { alleOffenenAufgerufenen, inPause, spielerVon, TISCHPLAN_MAX_FELDER, TISCHPLAN_MAX_SPALTEN, tischplanLesen, type TurnierZustand } from '../../engine/zustand';
   import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
@@ -32,7 +33,7 @@
   import TischFlaeche from './TischFlaeche.svelte';
   import SpielstartDialog from './SpielstartDialog.svelte';
   import { kassenZeile, startgeldKassiert } from '../../engine/kasse';
-  import { automatik, autoNochAmTisch, autoSchreiben, geraetAendern, geraetVon } from '../../automatik.svelte';
+  import { automatik, autoNochAmTisch, autoSchreiben, geraetAendern, geraetVon, anstossen } from '../../automatik.svelte';
   import { alsEineAktion } from '../../aktion';
   import { dauerText, filtern, kategorienVon, kontext, kurzNamenVon, mindestpauseWahl, seitenWartezeit, spaltenVerteilen, vereinVon, zeilenVon, type Sortierung } from '../../spielerliste';
   import Hilfe from '../Hilfe.svelte';
@@ -124,11 +125,13 @@
     nachVorname: boolean;
     pauseMin: number;
     tab: 'offen' | 'ergebnisse';
+    /** Ab 08.12.2026: Pauseneinstellungen in der Spielerliste aufgeklappt */
+    pausenOffen: boolean;
   }
   const ANSICHT_SCHLUESSEL = 'tt-leitstand';
   const breitAnfang = typeof matchMedia === 'function' ? matchMedia('(min-width: 1100px)').matches : true;
   function ansichtLesen(): Ansicht {
-    const std: Ansicht = { seite: 'links', liste: breitAnfang, reihen: 2, sort: 'verein', nachVorname: true, pauseMin: 15, tab: 'offen' };
+    const std: Ansicht = { seite: 'links', liste: breitAnfang, reihen: 2, sort: 'verein', nachVorname: true, pauseMin: 15, tab: 'offen', pausenOffen: false };
     try {
       const x = JSON.parse(gptLocalStorage.getItem(ANSICHT_SCHLUESSEL) ?? 'null') as Partial<Ansicht> | null;
       if (!x || typeof x !== 'object') return std;
@@ -141,6 +144,7 @@
         nachVorname: x.nachVorname !== false,
         pauseMin: (PAUSE_WAHL as readonly number[]).includes(x.pauseMin as number) ? (x.pauseMin as number) : 15,
         tab: x.tab === 'ergebnisse' ? 'ergebnisse' : 'offen',
+        pausenOffen: x.pausenOffen === true,
       };
     } catch {
       return std;
@@ -216,8 +220,23 @@
     // erst die Tische festlegen, dann einschalten – sonst belegt die Automatik schon vorher
     if (!(await senden(ART.turnierDaten, { autoAlle: alle }))) return;
     geraetAendern(turnierId, { automatisch: true });
+    anstossen(turnierId);
     melden(alle ? T.leitstand.autoAlleHinweis : T.leitstand.autoNeinHinweis);
   }
+  /** Ab 08.12.2026: Haken an einem Tisch setzt die Automatik dort sofort in Gang */
+  async function autoTischSetzen(nr: number, an: boolean) {
+    if ((await senden(ART.turnierDaten, { autoTisch: nr, autoAktiv: an })) && an) anstossen(turnierId);
+  }
+  /**
+   * Ab 08.12.2026: Belegt die Automatik freie Tische nur deshalb nicht, weil Spieler nicht eingecheckt sind
+   * (Backlog 10.4), steht das sichtbar im Leitstand – sonst wirkt es, als sei sie nicht angesprungen.
+   */
+  const autoWartetCheckin = $derived.by(() => {
+    if (!leitung || !geraet.automatisch || z.abgeschlossen || z.tagEnde) return [] as string[];
+    if (automatischeAufrufe(z, jetzt, false, null, new Set(), true).length) return [] as string[];
+    const ohne = automatischeAufrufe(z, jetzt, false, null, new Set(), false);
+    return [...new Set(ohne.flatMap((p) => fehlendeCheckins(z, p.spiel)))];
+  });
   async function autoZuruecknehmen() {
     const liste = autoZurueck;
     autoZurueck = [];
@@ -261,6 +280,8 @@
 
   /* ---------- Hilfsdaten ---------- */
   const laufend = $derived(alleOffenenAufgerufenen(z));
+  /** Ab 08.12.2026: „Tag beenden“ nur bei Turnieren über mehrere Tage */
+  const mehrtaegig = $derived(!!z.datum && !!z.enddatum && z.enddatum > z.datum);
   /** Spieler → Spiel am Tisch (aufgerufen oder laufend) */
   const amTisch = $derived.by(() => {
     const m = new Map<string, Spiel>();
@@ -791,11 +812,12 @@
           <Hilfe text={T.leitstand.automatikHilfe} />
         </div>
       {/if}
-      {#if leitung}
+      {#if leitung && (mehrtaegig || z.tagEnde)}
+        <!-- Ab 08.12.2026 nur bei Turnieren über mehrere Tage (oder wenn ein Tag schon beendet ist) -->
         <button type="button" class="kopf-knopf" aria-label={z.tagEnde ? 'Nächsten Turniertag starten' : 'Turniertag beenden'} title={z.tagEnde ? 'Nächsten Turniertag starten' : 'Turniertag beenden'} onclick={turniertagUmschalten} disabled={!z.tagEnde && laufend.length > 0}>
           {z.tagEnde ? 'Tag starten' : 'Tag beenden'}
         </button>
-      {:else if darfAufrufen && geraet.automatisch}
+      {:else if !leitung && darfAufrufen && geraet.automatisch}
         <span class="marke-auto">{T.leitstand.automatik}: {T.leitstand.automatikAn}</span>
       {/if}
       <div class="zahnrad-ort" bind:this={menueOrt}>
@@ -860,6 +882,12 @@
     </div>
   {/if}
 
+  {#if autoWartetCheckin.length}
+    <div class="meldungsband" role="status" data-testid="ls-auto-checkin">
+      <span>{T.leitstand.autoWartetCheckin(namen(autoWartetCheckin))}</span>
+      <Hilfe text={T.leitstand.autoWartetCheckinHilfe} />
+    </div>
+  {/if}
   {#if autoZurueck.length}
     <div class="meldungsband" role="status" data-testid="auto-zurueck">
       <span>{T.tische.autoAusFrage(autoZurueck.length)}</span>
@@ -899,6 +927,9 @@
                 </div>
                 <span class="leise einheit">{T.leitstand.minuten}</span>
               </div>
+              <!-- Ab 08.12.2026 einklappbar; Aufklapp-Zustand selbst gemerkt (nie direkt an den Turnierzustand binden) -->
+              <details class="pausen-einst" open={ansicht.pausenOffen} ontoggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== ansicht.pausenOffen) ansichtSetzen({ pausenOffen: o }); }} data-testid="ls-pausen-einstellungen">
+                <summary data-testid="ls-pausen-einstellungen-kopf">{T.leitstand.pausenEinstellungen}</summary>
               <div class="pause-zeile mindestpause" data-testid="ls-mindestpause">
                 {#if leitung}
                   <label for="ls-mindestpause-wahl" class="fett">{T.leitstand.mindestpause}</label><Hilfe text={T.leitstand.mindestpauseHilfe} />
@@ -930,6 +961,7 @@
                   <span class="fett">{T.leitstand.pauseSperreNur(z.pauseSperre ? T.tische.pauseMin(z.pauseSperre) : T.leitstand.keineSperre)}</span><Hilfe text={T.leitstand.pausenGrenzenHilfe} />
                 {/if}
               </div>
+              </details>
               <div class="pause-knoepfe">
                 <button class="warn" onclick={pauseVergeben} data-testid="ls-pause">{T.leitstand.inPauseSchicken(ausgewaehlt.length)}</button>
                 <button class="zweit warn" onclick={() => pauseBeenden(ausgewaehlt)}>{T.leitstand.pauseBeenden}</button>
@@ -1165,7 +1197,7 @@
                 {#if leitung && geraet.automatisch}
                   <label class="tisch-auto" title={T.leitstand.automatikTischHinweis(t.nr)}>
                     <input type="checkbox" checked={!z.tischAutomatikAus.includes(t.nr)} aria-label={T.leitstand.automatikTischLabel(t.nr)}
-                      onchange={(e) => void senden(ART.turnierDaten, { autoTisch: t.nr, autoAktiv: e.currentTarget.checked })} />
+                      onchange={(e) => void autoTischSetzen(t.nr, e.currentTarget.checked)} data-testid="ls-auto-tisch-{t.nr}" />
                     <span>{T.leitstand.automatikTisch}</span>
                   </label>
                 {/if}
@@ -1259,23 +1291,27 @@
           <ul class="ergebnisse" data-testid="ls-ergebnisse">
             {#each fehlt as s (s.konkurrenz + s.id)}
               <li class="erg offen" data-testid="ls-fehlt">
-                <div class="wachsen">
+                <div class="erg-info">
                   <span class="klein-titel">{beendetKopf(s)}</span>
                   <strong>Spiel {spielNummer(s)} · {paarText(s)}</strong>
-                  <span class="chip fehlt">{T.leitstand.ergebnisFehlt}</span>
                 </div>
-                <button onclick={() => oeffnen(s)}>{T.leitstand.eintragen}</button>
+                <span class="erg-stand"><span class="chip fehlt">{T.leitstand.ergebnisFehlt}</span></span>
+                <span class="erg-punkte"></span>
+                <button class="erg-knopf" onclick={() => oeffnen(s)}>{T.leitstand.eintragen}</button>
               </li>
             {/each}
             {#each beendet.slice(0, MAX_BEENDETE) as s (s.konkurrenz + s.id)}
-              <li class="erg">
-                <div class="wachsen">
+              {@const teile = s.ergebnis ? ergebnisTeile(s.ergebnis, s.ergebnis.gewinner ? name(z, s[s.ergebnis.gewinner]) : undefined) : null}
+              <!-- Ab 08.12.2026 feste Spalten: Spiel/Spieler · Sätze (groß) · Satzpunkte (klein) · Knopf – unabhängig von der Satzzahl -->
+              <li class="erg" data-testid="ls-beendet">
+                <div class="erg-info">
                   <span class="klein-titel">{beendetKopf(s)}</span>
                   <strong>Spiel {spielNummer(s)} · {paarText(s)}</strong>
                   {#if ergebnisHerkunft(s)}<span class="leise">{ergebnisHerkunft(s)}</span>{/if}
                 </div>
-                <span class="erg-text">{s.ergebnis ? spielErgebnisText(z, s, s.ergebnis) : ''}</span>
-                <button class="zweit ok" onclick={() => oeffnen(s)}>Ergebnis ändern</button>
+                <span class="erg-stand erg-text" data-testid="ls-erg-stand">{teile?.stand ?? ''}</span>
+                <span class="erg-punkte" data-testid="ls-erg-punkte">{teile?.punkte ?? ''}</span>
+                <button class="zweit ok erg-knopf" onclick={() => oeffnen(s)}>{T.leitstand.ergebnisAendern}</button>
               </li>
             {/each}
             {#if !fehlt.length && !beendet.length}<li class="leer">{T.leitstand.keineBeendeten}</li>{/if}
@@ -1537,6 +1573,9 @@
   .schiene small { font-size: 0.7rem; font-weight: 600; }
   .pause-kopf { padding: 10px 12px; border-bottom: 2px solid #e2e8f0; display: flex; flex-direction: column; gap: 8px; background: #f8fafc; }
   .pause-zeile { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pausen-einst { display: flex; flex-direction: column; gap: 8px; }
+  .pausen-einst > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; }
+  .pausen-einst[open] > .pause-zeile { margin-top: 6px; }
   .klein-seg .seg { min-width: 44px; padding: 0 8px; font-size: 0.82rem; }
   .einheit { font-size: 0.82rem; }
   .pause-knoepfe { display: flex; gap: 6px; }
@@ -1712,10 +1751,24 @@
 
   /* Ergebnisse */
   .ergebnisse { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .erg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 12px; border: 2px solid #475569; border-radius: 12px; background: #fff; }
+  /* Ab 08.12.2026: festes Raster, damit jede Kachel gleich aussieht (vorher brach das Ergebnis je nach Satzzahl um) */
+  .ergebnisse { container-type: inline-size; }
+  .erg { display: grid; grid-template-columns: minmax(0, 1fr) 3.5rem minmax(7rem, max-content) auto; grid-template-areas: 'info stand punkte knopf'; align-items: center; gap: 6px 14px; padding: 10px 12px; border: 2px solid #475569; border-radius: 12px; background: #fff; }
   .erg.offen { border-color: #c2410c; background: #fff7ed; }
-  .erg .wachsen { display: flex; flex-direction: column; gap: 2px; flex: 1 1 16rem; }
+  .erg-info { grid-area: info; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+  .erg-stand { grid-area: stand; text-align: center; white-space: nowrap; }
   .erg-text { font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  /* Satzpunkte nie umbrechen – sonst sähe eine Kachel mit 3 Sätzen anders aus als eine mit 2 */
+  .erg-punkte { grid-area: punkte; font-size: 0.9rem; font-weight: 600; color: #334155; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .erg.offen .erg-stand { grid-area: auto; grid-column: 2 / 4; grid-row: 1; text-align: left; }
+  .erg-knopf { grid-area: knopf; min-height: 44px; padding: 6px 12px; font-size: 0.9rem; }
+  /* Schmale Spalte (Handy, PC mit Spielerliste): Spiel und Knopf oben, Sätze und Punkte darunter – bei jeder Satzzahl gleich */
+  @container (max-width: 40rem) {
+    .erg { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'info info knopf' 'stand punkte punkte'; }
+    .erg-stand { text-align: left; }
+    .erg.offen .erg-stand { grid-column: 1 / 4; grid-row: 2; }
+    .erg.offen .erg-knopf { grid-column: 3; grid-row: 1; }
+  }
 
   .geist { position: fixed; z-index: 40; transform: translate(-50%, -130%); pointer-events: none; padding: 8px 12px; border-radius: 10px; background: #1d4ed8; color: #fff; font-weight: 700; box-shadow: 0 6px 20px rgb(0 0 0 / 30%); max-width: 80vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

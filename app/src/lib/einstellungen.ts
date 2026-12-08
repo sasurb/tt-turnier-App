@@ -174,3 +174,10 @@ export function eingabeAntippen(): boolean {
 export function setzeEingabeAntippen(an: boolean) {
   schreiben('tt.eingabe-antippen', an);
 }
+/** Ab 08.12.2026: im Leitstand eigene Einstellung, Standard „Antippen“ */
+export function eingabeAntippenLeitstand(): boolean {
+  return lesen<boolean>('tt.eingabe-antippen-leitstand', true);
+}
+export function setzeEingabeAntippenLeitstand(an: boolean) {
+  schreiben('tt.eingabe-antippen-leitstand', an);
+}

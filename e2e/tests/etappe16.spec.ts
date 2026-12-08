@@ -148,6 +148,12 @@ test('Startassistent, Auswahl in den Einstellungen, Teilnehmer ohne Konkurrenz',
   await doppel.getByLabel('Spieler 2').selectOption({ label: 'Dora Delta' });
   await doppel.getByTestId('paar-melden').click();
   await expect(doppel.getByText('1 Paar')).toBeVisible();
+  // Ab 08.12.2026: jede weitere Konkurrenz bietet wieder alle Spielsysteme an
+  await page.getByRole('button', { name: '+ Neue Konkurrenz' }).click();
+  const weitere = page.locator('.konk-form').first();
+  await expect(weitere.getByRole('radio', { name: /^K\.-o\.-System/ })).toBeVisible();
+  await expect(weitere.getByRole('radio', { name: /^Schweizer/ })).toBeVisible();
+  await weitere.getByRole('button', { name: 'Abbrechen' }).click();
 
   // Einstellungen: Doppel abwählen → Vorschau zeigt, was passiert
   await reiterOeffnen(page, 'Einstellungen');

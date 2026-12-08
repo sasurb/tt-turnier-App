@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Locator } from '@playwright/test';
 
 export async function reiterSichtbarMachen(page: Page, name: string | RegExp) {
   const navigation = page.getByRole('navigation', { name: 'Bereiche' });
@@ -71,4 +71,19 @@ export async function kassierenEinschalten(page: Page) {
   await haken.scrollIntoViewIfNeeded();
   await haken.check();
   await expect(page.getByText('Startgeld wird kassiert.')).toBeVisible();
+}
+
+/** Ergebnisdialog auf Tastatur-Eingabe stellen (ab 08.12.2026 ist im Leitstand „Antippen“ Standard) */
+export async function tastaturEingabe(dlg: Locator) {
+  const m = dlg.getByTestId('eingabe-methode');
+  if ((await m.textContent())?.trim() === 'Tastatur') await m.click();
+}
+
+/** Turnierdatum über die Einstellungen setzen (Ende optional, z. B. für Turniere über mehrere Tage) */
+export async function turnierDatumSetzen(page: Page, start: string, ende: string | null = null) {
+  await reiterOeffnen(page, 'Einstellungen');
+  const form = page.locator('form.kopf-form');
+  await form.getByTestId('turnier-datum').fill(start);
+  if (ende) await form.getByTestId('turnier-enddatum').fill(ende);
+  await form.getByRole('button', { name: 'Speichern' }).click();
 }

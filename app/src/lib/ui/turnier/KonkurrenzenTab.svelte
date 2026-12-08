@@ -15,7 +15,7 @@
   import TurnierAngaben from './TurnierAngaben.svelte';
   import { alsEineAktion } from '../../aktion';
   import { linkZu } from '../../router.svelte';
-  import { angeboten } from '../../engine/auswahl';
+  import { angeboten, auswahlErgaenzen, mitAllenModi } from '../../engine/auswahl';
   import { alsVorgabe, favoritenLaden, favoritenSetzen, type Favorit } from '../../favoriten.svelte';
 
   let { z, turnierId = '', eintragen, ziel = null, onlineFreigabe, ersatz = null }: { z: TurnierZustand; turnierId?: string; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: string | null; onlineFreigabe?: Snippet<[string]>; ersatz?: string | null } = $props();
@@ -31,7 +31,8 @@
   let nach = $state<'klasse' | 'ttr'>(z.klassenVorgabe?.nach === 'ttr' ? 'ttr' : 'klasse');
   // svelte-ignore state_referenced_locally
   let grenzen = $state(z.klassenVorgabe?.nach === 'ttr' && z.klassenVorgabe.grenzen.length ? z.klassenVorgabe.grenzen.join(', ') : '1200, 1500');
-  const auswahl = $derived(angeboten(z));
+  /** Ab 08.12.2026: Die erste Konkurrenz folgt der Auswahl des Startassistenten, jede weitere bietet alle Spielsysteme an */
+  const auswahl = $derived(z.konkurrenzReihe.length ? mitAllenModi(angeboten(z)) : angeboten(z));
   let vorlage = $state<KonkurrenzEinstellungen>(standardEinstellungen());
   let vorlageOffen = $state(false);
   let laeuft = $state(false);
@@ -126,6 +127,8 @@
   }
 
   async function anlegen(e: KonkurrenzEinstellungen) {
+    const erg = auswahlErgaenzen(z, e.art, e.modus);
+    if (erg) await eintragen(ART.turnierDaten, { konkurrenzarten: erg });
     await eintragen(ART.konkurrenzAngelegt, { id: kurzId(), einst: e });
     neu = false;
     formularOffen = false;

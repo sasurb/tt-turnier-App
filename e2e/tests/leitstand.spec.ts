@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { angabenSetzen, reiterOeffnen, namensform, kassierenEinschalten, tischeOeffnen } from './hilfen';
+import { angabenSetzen, reiterOeffnen, namensform, kassierenEinschalten, tischeOeffnen, tastaturEingabe, turnierDatumSetzen } from './hilfen';
 import { mkdirSync } from 'node:fs';
 
 /**
@@ -283,6 +283,7 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await bild(page, '72-leitstand-ergebnis-fehlt');
   await fehlt.getByRole('button', { name: 'Ergebnis eintragen' }).click();
   const dlg = page.getByRole('dialog');
+  await tastaturEingabe(dlg);
   for (const sz of [1, 2, 3]) {
     await dlg.getByTestId(`satz-${sz}`).getByRole('radio').first().click();
     await dlg.getByLabel(`Punkte des Verlierers Satz ${sz}`).fill('8');
@@ -458,6 +459,10 @@ test('Turniertag: drei von zwölf Wartezeiten an Spielen und fünf in der Spiele
   await page.goto('./#/schnell');
   await page.getByTestId('schnell-namen').fill(Array.from({ length: 12 }, (_, i) => `Person ${i + 1}`).join('\n'));
   await page.getByTestId('schnell-los').click();
+  // „Tag beenden“ gibt es ab 08.12.2026 nur bei Turnieren über mehrere Tage
+  const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+  const morgen = new Date(Date.now() + 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+  await turnierDatumSetzen(page, heute, morgen);
   await reiterOeffnen(page, 'Leitstand');
   const ls = page.getByTestId('leitstand');
   const erste = ls.getByTestId('ls-spiel').first();

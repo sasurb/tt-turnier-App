@@ -1,5 +1,15 @@
 # Änderungen der GPT-Version
 
+## 0.29.1-gpt.9 · Leitstand: Wünsche 08.12. vormittags (08.12.2026)
+
+- Pauseneinstellungen in der Spielerliste (Mindestpause, Pausenkontingent, Sperrzeit) einklappbar unter „Einstellungen Pausenzeiten“, standardmäßig zu; Zustand je Gerät gemerkt.
+- ⓘ zur Mindestpause verweist nicht mehr auf „Tische“.
+- „Tag beenden“ erscheint nur bei Turnieren über mehrere Tage (Enddatum nach dem Startdatum) – oder solange ein Tag beendet ist („Tag starten“).
+- Weitere Konkurrenzen: Sobald es eine Konkurrenz gibt, bieten neue Konkurrenzen und das Bearbeiten wieder alle Spielsysteme an; ein neu benutztes System wird in der Auswahl unter „Einstellungen“ mit angehakt. Die erste Konkurrenz nach dem Startassistenten folgt weiter dessen Auswahl.
+- Beleg-Automatik startet sofort: beim Einschalten („alle Tische“) und beim Setzen des Hakens an einem Tisch, ohne auf den 15-Sekunden-Takt zu warten. Wartet sie nur auf den Check-in (Regel aus Backlog 10.4), steht das jetzt als Hinweis mit Namen im Leitstand.
+- Ergebnisdialog im Leitstand: „Antippen“ ist Standard (eigene Geräte-Einstellung, unabhängig von „Spiele“).
+- „Ergebnisse eintragen“: Kacheln mit fester Aufteilung – Spiel/Spieler, Satzverhältnis (groß), Satzpunkte (klein, ohne Umbruch), kleinerer Knopf „Ergebnis ändern“; in schmalen Spalten Knopf oben neben dem Spiel, Sätze und Punkte darunter. Gleich bei 2, 3, 4 oder 5 Sätzen.
+
 ## 0.29.1-gpt.8 · Leitstand: Konkurrenzfarben und Hilfe-ⓘ (08.12.2026)
 
 - Mehrere Konkurrenzen: Auswahl „Bevorzugt: …“ steht zwischen Tischgrafik und den Knöpfen Start/Zurück/Spielende; die Konkurrenz des laufenden Spiels steht farbig über dem Status. Jede Konkurrenz hat eine Farbe – Rahmen um Tischkachel und offene Spiele, Punkt im Spaltenkopf, Erklärung im ⓘ der Tische.

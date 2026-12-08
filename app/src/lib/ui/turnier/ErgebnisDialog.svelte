@@ -5,7 +5,7 @@
   import { ART, type Aufgabe, type Rolle } from '@shared/protokoll';
   import { T } from '../../texte';
   import Hilfe from '../Hilfe.svelte';
-  import { eingabeAntippen, setzeEingabeAntippen } from '../../einstellungen';
+  import { eingabeAntippen, eingabeAntippenLeitstand, setzeEingabeAntippen, setzeEingabeAntippenLeitstand } from '../../einstellungen';
   import { name, nameLang, vorgabeVon } from '../../engine/abfragen';
   import { istRundenModus } from '../../engine/runden';
   import { ergebnisText, ergebnisWerten, gewinnSaetze, satzAusVerliererpunkten } from '../../engine/ergebnis';
@@ -25,6 +25,7 @@
     namen = null,
     seite = undefined,
     untertitel = null,
+    imLeitstand = false,
   }: {
     z: TurnierZustand;
     k: KonkurrenzZustand;
@@ -37,6 +38,8 @@
     aufgaben?: readonly Aufgabe[];
     eintragen: (art: string, daten: Record<string, unknown>) => Promise<unknown>;
     schliessen: () => void;
+    /** Ab 08.12.2026: im Leitstand geöffnet – dort ist „Antippen“ Standard (eigene Geräte-Einstellung) */
+    imLeitstand?: boolean;
     /** Teilspiel einer Mannschafts-Begegnung: Anzeigenamen der Seiten (Spieler) statt der Teilnehmer */
     namen?: [string, string] | null;
     /** Teilspiel: eigene Seite (null = nicht beteiligt); fehlt = aus der Meldung ermitteln */
@@ -69,7 +72,8 @@
   type Zeile = { gewinner: Seite | null; verlierer: string; a?: string; b?: string };
   let manuell = $state(false);
   /** Ballpunkte antippen statt tippen (Geräte-Einstellung, 0.26) */
-  let antippen = $state(eingabeAntippen());
+  // svelte-ignore state_referenced_locally
+  let antippen = $state(imLeitstand ? eingabeAntippenLeitstand() : eingabeAntippen());
   /** Knöpfe für die Klick-Eingabe: 0–19; ab 07.12.2026 schaltet „>19“ auf 20–39 um („<19“ zurück), darüber „+1“ */
   const ZAHLEN = Array.from({ length: 20 }, (_, i) => i);
   /** Umschaltung je Zahlenreihe (Satz und Seite); ohne Wahl entscheidet der eingetragene Wert */
@@ -77,7 +81,8 @@
   const istHoch = (key: string, wert: string) => hoch[key] ?? (wert !== '' && Number(wert) >= 20);
   function antippenSetzen(an: boolean) {
     antippen = an;
-    setzeEingabeAntippen(an);
+    if (imLeitstand) setzeEingabeAntippenLeitstand(an);
+    else setzeEingabeAntippen(an);
   }
   /** Ab 0.27: Beim Antippen werden fertige Sätze eingeklappt; hier stehen die Sätze, die gerade berichtigt werden */
   let berichtigen = $state<Record<number, boolean>>({});

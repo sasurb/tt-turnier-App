@@ -114,6 +114,7 @@ test('Leitstand: Kachel, Automatik-Rückfrage, Tischmenü, Zeitplan und Pausengr
 
   // Pausenbereich: drei Werte mit Hilfe
   if (!(await ls.getByTestId('ls-spielerliste').isVisible())) await ls.getByTestId('ls-liste-umschalten').click();
+  await ls.getByTestId('ls-pausen-einstellungen-kopf').click();
   await expect(ls.getByTestId('ls-mindestpause')).toContainText('Mindestpause zwischen Spielen');
   await expect(ls.getByTestId('ls-pause-kontingent-wahl')).toHaveValue('45');
   await expect(ls.getByTestId('ls-pause-sperre-wahl')).toHaveValue('30');

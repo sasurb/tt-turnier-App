@@ -231,3 +231,16 @@ export function ergebnisText(e: Ergebnis, ausSichtVon: Seite = 'a', gewinnerName
   const s = e.saetze.map(([x, y]) => (b ? `${y}:${x}` : `${x}:${y}`)).join(', ');
   return `${stand} (${s})${zusatz}`;
 }
+
+/**
+ * Ab 08.12.2026: Ergebnis getrennt in Satzverhältnis (groß) und Satzpunkte/Zusatz (klein) – für Kacheln mit fester
+ * Spaltenaufteilung (Leitstand → „Ergebnisse eintragen“). Mannschaft: Spiele groß, Sätze klein.
+ */
+export function ergebnisTeile(e: Ergebnis, gewinnerName?: string): { stand: string; punkte: string } {
+  if (e.spiele) return { stand: `${e.spiele[0]}:${e.spiele[1]}`, punkte: `${e.satzA}:${e.satzB} Sätze${e.art === 'kampflos' ? ' · kampflos' : ''}` };
+  const teile: string[] = [];
+  if (e.art === 'kampflos') teile.push('kampflos');
+  else if (e.saetze?.length) teile.push(e.saetze.map(([x, y]) => `${x}:${y}`).join(', '));
+  if (e.art === 'aufgabe' && e.gewinner) teile.push(`Aufgabe, ${gewinnerName || (e.gewinner === 'a' ? 'erste Seite' : 'zweite Seite')} gewinnt`);
+  return { stand: `${e.satzA}:${e.satzB}`, punkte: teile.join(' · ') };
+}

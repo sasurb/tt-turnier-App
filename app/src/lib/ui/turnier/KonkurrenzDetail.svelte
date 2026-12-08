@@ -15,7 +15,7 @@
   import { auslosungErstellen, gruppenKlassen, gruppenZahlVorschlag, klassenDerMeldungen, name, teilnehmerDaten } from '../../engine/abfragen';
   import { setzreihe } from '../../engine/auslosung';
   import { inEndrunde, type KonkurrenzEinstellungen, type KonkurrenzZustand } from '../../engine/modell';
-  import { angeboten } from '../../engine/auswahl';
+  import { angeboten, auswahlErgaenzen, mitAllenModi } from '../../engine/auswahl';
   import { neuerZufallswert } from '../../engine/zufall';
   import {
     auslosungAktuell,
@@ -205,6 +205,8 @@
   }
 
   async function speichern(e: KonkurrenzEinstellungen) {
+    const erg = auswahlErgaenzen(z, e.art, e.modus);
+    if (erg) await eintragen(ART.turnierDaten, { konkurrenzarten: erg });
     await eintragen(ART.konkurrenzGeaendert, { id: k.id, einst: e });
     bearbeiten = false;
   }
@@ -221,7 +223,7 @@
 
   {#if onlineFreigabe}{@render onlineFreigabe(k.id)}{/if}
   {#if bearbeiten}
-    <KonkurrenzForm start={k.einst} {gestartet} endrundeGestartet={k.gestartet.ko} mitMeldungen={n > 0} auswahl={angeboten(z)} knopf={T.konk.speichern} {speichern} abbrechen={() => (bearbeiten = false)} />
+    <KonkurrenzForm start={k.einst} {gestartet} endrundeGestartet={k.gestartet.ko} mitMeldungen={n > 0} auswahl={mitAllenModi(angeboten(z))} knopf={T.konk.speichern} {speichern} abbrechen={() => (bearbeiten = false)} />
   {:else}
     <div class="reihe">
       <button class="zweit klein" onclick={() => (bearbeiten = true)}>{T.tspieler.bearbeiten}</button>
