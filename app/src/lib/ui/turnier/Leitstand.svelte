@@ -1753,18 +1753,19 @@
   .ergebnisse { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   /* Ab 08.12.2026: festes Raster, damit jede Kachel gleich aussieht (vorher brach das Ergebnis je nach Satzzahl um) */
   .ergebnisse { container-type: inline-size; }
-  .erg { display: grid; grid-template-columns: minmax(0, 1fr) 3.5rem minmax(7rem, max-content) auto; grid-template-areas: 'info stand punkte knopf'; align-items: center; gap: 6px 14px; padding: 10px 12px; border: 2px solid #475569; border-radius: 12px; background: #fff; }
+  .erg { display: grid; grid-template-columns: minmax(0, 1fr) 3.5rem 13rem auto; grid-template-areas: 'info stand punkte knopf'; align-items: center; gap: 6px 14px; padding: 10px 12px; border: 2px solid #475569; border-radius: 12px; background: #fff; }
   .erg.offen { border-color: #c2410c; background: #fff7ed; }
   .erg-info { grid-area: info; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
   .erg-stand { grid-area: stand; text-align: center; white-space: nowrap; }
   .erg-text { font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-  /* Satzpunkte nie umbrechen – sonst sähe eine Kachel mit 3 Sätzen anders aus als eine mit 2 */
-  .erg-punkte { grid-area: punkte; font-size: 0.9rem; font-weight: 600; color: #334155; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* Satzpunkte in fester Spalte (bis 5 Sätze einzeilig) – die Satzzahl verschiebt nichts mehr */
+  .erg-punkte { grid-area: punkte; font-size: 0.85rem; font-weight: 600; color: #334155; font-variant-numeric: tabular-nums; }
   .erg.offen .erg-stand { grid-area: auto; grid-column: 2 / 4; grid-row: 1; text-align: left; }
-  .erg-knopf { grid-area: knopf; min-height: 44px; padding: 6px 12px; font-size: 0.9rem; }
+  .erg-knopf { grid-area: knopf; min-height: 44px; padding: 6px 10px; font-size: 0.85rem; }
   /* Schmale Spalte (Handy, PC mit Spielerliste): Spiel und Knopf oben, Sätze und Punkte darunter – bei jeder Satzzahl gleich */
-  @container (max-width: 40rem) {
+  @container (max-width: 36rem) {
     .erg { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'info info knopf' 'stand punkte punkte'; }
+    .erg-punkte { white-space: nowrap; }
     .erg-stand { text-align: left; }
     .erg.offen .erg-stand { grid-column: 1 / 4; grid-row: 2; }
     .erg.offen .erg-knopf { grid-column: 3; grid-row: 1; }

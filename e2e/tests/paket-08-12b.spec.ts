@@ -129,7 +129,7 @@ test('Ergebnisse: „Antippen“ als Standard im Leitstand, Kacheln gleich aufge
     // Satzpunkte einzeilig (kein Umbruch je nach Satzzahl)
     expect((await punkte.boundingBox())!.height).toBeLessThan(30);
     // breite Spalte: Knopf in derselben Reihe; schmale Spalte: Knopf oben neben dem Spiel
-    const breit = await k.evaluate((e) => e.getBoundingClientRect().width > 40 * 16);
+    const breit = await k.evaluate((e) => e.getBoundingClientRect().width > 36 * 16);
     if (breit) expect(Math.abs((await mitte(knopf)) - ms), 'Knopf in der Reihe der Sätze').toBeLessThan(14);
     else expect((await knopf.boundingBox())!.y).toBeLessThan((await stand.boundingBox())!.y);
     expect((await knopf.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -137,9 +137,24 @@ test('Ergebnisse: „Antippen“ als Standard im Leitstand, Kacheln gleich aufge
     expect(fp).toBeLessThan(parseFloat(groessen.at(-1)!));
   }
   expect(Math.abs(hoehen[0]! - hoehen[1]!), 'Kacheln gleich hoch').toBeLessThan(3);
+  // Spaltenaufteilung unabhängig von der Satzzahl
+  const spalten = await kacheln.evaluateAll((ks) => ks.map((k) => getComputedStyle(k).gridTemplateColumns));
+  expect(spalten[0]).toBe(spalten[1]);
   expect(groessen[0]).toBe(groessen[1]);
   await ohneQuerscrollen(page);
   await bild(page, 'p0812b-ergebnisse');
+  // Großer PC-Bildschirm: breite Spalte → alles in einer Reihe
+  if ((page.viewportSize()?.width ?? 0) >= 1100) {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const k = kacheln.first();
+    const kb = await k.evaluate((e) => e.getBoundingClientRect().width);
+    expect(kb).toBeGreaterThan(36 * 16);
+    const ms = await mitte(k.getByTestId('ls-erg-stand'));
+    expect(Math.abs((await mitte(k.getByRole('button', { name: 'Ergebnis ändern' }))) - ms)).toBeLessThan(14);
+    expect(Math.abs((await mitte(k.getByTestId('ls-erg-punkte'))) - ms)).toBeLessThan(14);
+    await bild(page, 'p0812b-ergebnisse-breit');
+    await page.setViewportSize({ width: 1280, height: 860 });
+  }
 
   // Umschalten auf Tastatur wird im Leitstand gemerkt
   await kacheln.first().getByRole('button', { name: 'Ergebnis ändern' }).click();
