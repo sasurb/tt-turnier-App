@@ -401,6 +401,12 @@
   }
   /** Ab 08.12.2026: Läuft nur eine Konkurrenz, entfallen Konkurrenzwahl und -anzeige am Tisch */
   const mehrereKonkurrenzen = $derived(z.konkurrenzReihe.length > 1);
+  /** Ab 08.12.2026: Farbe je Konkurrenz (Rahmen um Tischkachel und offene Spiele, nur bei mehreren Konkurrenzen) */
+  const KONKURRENZ_FARBEN = ['#2563eb', '#9333ea', '#0f766e', '#c2410c', '#db2777', '#4338ca', '#0e7490', '#78350f'];
+  function konkurrenzFarbe(kid: string): string {
+    const i = z.konkurrenzReihe.indexOf(kid);
+    return KONKURRENZ_FARBEN[(i < 0 ? 0 : i) % KONKURRENZ_FARBEN.length]!;
+  }
   /** Kurzangabe der am Tisch gespielten Konkurrenz (Kürzel, Gruppe) – oben im Band */
   function ortKurz(s: Spiel): string {
     const k = z.konkurrenzen[s.konkurrenz]!;
@@ -764,12 +770,15 @@
     <div class="ls-titel">
       <h2 class="unsichtbar">{T.leitstand.titel}</h2>
       {#if titel}{@render titel()}{:else}<span class="titel" aria-hidden="true">{T.leitstand.titel}</span>{/if}
-      {#if darfAufrufen}<button class="kopf-knopf" aria-expanded={ansicht.liste} aria-controls="ls-liste" aria-label={ansicht.liste ? T.leitstand.listeAusblenden : T.leitstand.listeEinblenden} title={ansicht.liste ? T.leitstand.listeAusblenden : T.leitstand.listeEinblenden} onclick={() => ansichtSetzen({ liste: !ansicht.liste })} data-testid="ls-liste-umschalten">
+      <!-- Ab 08.12.2026: Knopf und ⓘ in einem gemeinsamen Rahmen -->
+      <div class="knopf-gruppe">
+      {#if darfAufrufen}<button class="kopf-knopf in-gruppe" aria-expanded={ansicht.liste} aria-controls="ls-liste" aria-label={ansicht.liste ? T.leitstand.listeAusblenden : T.leitstand.listeEinblenden} title={ansicht.liste ? T.leitstand.listeAusblenden : T.leitstand.listeEinblenden} onclick={() => ansichtSetzen({ liste: !ansicht.liste })} data-testid="ls-liste-umschalten">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"></path><circle cx="4.5" cy="6" r="1.4"></circle><circle cx="4.5" cy="12" r="1.4"></circle><circle cx="4.5" cy="18" r="1.4"></circle></svg>
         <!-- seit 07.12.2026 direkt rechts neben dem Turniernamen -->
         {T.leitstand.spielerliste}
       </button>{/if}
       <Hilfe text={T.leitstand.hilfe} label={T.leitstand.hilfeLabel} />
+      </div>
     </div>
     <div class="kopf-rechts">
       {#if leitung}
@@ -1015,6 +1024,10 @@
                 <span class="lg-zeile"><i class="lg lauf"></i>{T.leitstand.legende.laeuft}</span>
                 <span class="lg-zeile"><i class="lg gesp"></i>{T.leitstand.legende.gesperrt}</span>
                 <span class="lg-zeile"><i class="lg pause"></i>{T.leitstand.legende.pause}</span>
+                {#if mehrereKonkurrenzen}
+                  <span class="legende-titel">{T.leitstand.legendeKonkurrenzen}</span>
+                  {#each z.konkurrenzReihe as kid (kid)}<span class="lg-zeile"><i class="lg" style:border="3px solid {konkurrenzFarbe(kid)}"></i>{z.konkurrenzen[kid]!.einst.name}</span>{/each}
+                {/if}
                 <span class="lg-text">{T.leitstand.wartezeitHilfe}</span>
               </span>
             {/snippet}
@@ -1075,6 +1088,8 @@
               class:ziel={ziehen?.ziel === t.nr && zst !== 'lauf' && zst !== 'gesperrt'}
               class:entfaellt={t.entfaellt}
               class:strittig={anzeige.hinweis === 'strittig'}
+              class:mit-kfarbe={mehrereKonkurrenzen && !!(s?.konkurrenz ?? eigen)}
+              style:--kfarbe={mehrereKonkurrenzen && (s?.konkurrenz ?? eigen) ? konkurrenzFarbe((s?.konkurrenz ?? eigen)!) : null}
               data-ls-tisch={t.nr}
               data-testid="ls-tisch-{t.nr}"
               aria-label={T.leitstand.tischAria(t.nr, zst === 'frei' ? T.leitstand.zustandFrei : zst === 'auf' ? T.leitstand.zustandAufgerufen(dauerText(seit)) : zst === 'lauf' ? T.leitstand.zustandLaeuft(dauerText(seit)) : T.leitstand.zustandGesperrt, s ? paarText(s) : '', eigenK?.einst.name ?? null)}
@@ -1083,7 +1098,7 @@
                 <span class="nr">{t.nr}</span>
                 <!-- Ab 08.12.2026: oben die am Tisch gespielte Konkurrenz (bei nur einer Konkurrenz nur die Gruppe), darunter der Status -->
                 <div class="band-mitte">
-                  {#if s && ortKurz(s)}<span class="kkurz" title={ortLang(s)} data-testid="ls-tisch-ort-{t.nr}">{ortKurz(s)}</span>{/if}
+                  {#if s && ortKurz(s)}<span class="kkurz" class:farbig={mehrereKonkurrenzen} style:--kfarbe={mehrereKonkurrenzen ? konkurrenzFarbe(s.konkurrenz) : null} title={ortLang(s)} data-testid="ls-tisch-ort-{t.nr}">{ortKurz(s)}</span>{/if}
                   <div class="status">
                     {#if zst === 'frei'}<span aria-hidden="true">○</span>{:else if zst === 'auf'}<span aria-hidden="true">🔔</span>{:else if zst === 'lauf'}<span aria-hidden="true">▶</span>{:else}<span aria-hidden="true">🔒</span>{/if}
                     <span>{zst === 'frei' ? T.leitstand.frei : zst === 'auf' ? T.leitstand.aufgerufen : zst === 'lauf' ? T.leitstand.laeuft : T.leitstand.gesperrt}</span>
@@ -1097,6 +1112,19 @@
                   <span class="konflikt">{T.leitstand.ergebnisStrittig}</span>
                 {:else if anzeige.hinweis === 'zu_bestaetigen'}
                   <span class="satzstand">{T.tische.zuBestaetigen}</span>
+                {/if}
+                {#if leitung && mehrereKonkurrenzen}
+                  <!-- Ab 08.12.2026: Wahl der bevorzugten Konkurrenz zwischen Tischgrafik und den Knöpfen (Start/Zurück/Spielende) -->
+                  <label class="kwahl unten" style:--kwahl-farbe={eigen ? konkurrenzFarbe(eigen) : null} title={T.leitstand.konkurrenzAnTisch(t.nr, eigenK?.einst.name ?? null)}>
+                    <span aria-hidden="true">{#if eigen}<i class="kpunkt" style:background={konkurrenzFarbe(eigen)}></i>{/if}{T.leitstand.bevorzugt(eigenK ? kuerzelVon(eigenK.einst) : T.leitstand.alle)}</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+                    <select value={eigen ?? ''} onchange={(e) => tischKonkurrenzSetzen(t.nr, e.currentTarget.value)} aria-label={T.leitstand.konkurrenzAnTisch(t.nr, eigenK?.einst.name ?? null)} data-testid="ls-tisch-konkurrenz-{t.nr}">
+                      <option value="">{T.leitstand.alleKonkurrenzen}</option>
+                      {#each z.konkurrenzReihe as kid (kid)}<option value={kid}>{z.konkurrenzen[kid]!.einst.name}</option>{/each}
+                    </select>
+                  </label>
+                {:else if mehrereKonkurrenzen && eigenK}
+                  <span class="klein-hinweis" title={T.leitstand.konkurrenzAnTisch(t.nr, eigenK.einst.name)}>{T.leitstand.bevorzugt(kuerzelVon(eigenK.einst))}</span>
                 {/if}
                 {#if s}
                   <div class="k-inhalt">
@@ -1134,19 +1162,6 @@
                 {:else if leitung}
                   <button class="zweit" onclick={() => freigeben(t.nr)}>{T.leitstand.freigeben}</button>
                 {/if}
-                {#if leitung && mehrereKonkurrenzen}
-                  <!-- Ab 08.12.2026: Wahl der bevorzugten Konkurrenz für die Beleg-Automatik unten am Tisch -->
-                  <label class="kwahl unten" title={T.leitstand.konkurrenzAnTisch(t.nr, eigenK?.einst.name ?? null)}>
-                    <span aria-hidden="true">{T.leitstand.bevorzugt(eigenK ? kuerzelVon(eigenK.einst) : T.leitstand.alle)}</span>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
-                    <select value={eigen ?? ''} onchange={(e) => tischKonkurrenzSetzen(t.nr, e.currentTarget.value)} aria-label={T.leitstand.konkurrenzAnTisch(t.nr, eigenK?.einst.name ?? null)} data-testid="ls-tisch-konkurrenz-{t.nr}">
-                      <option value="">{T.leitstand.alleKonkurrenzen}</option>
-                      {#each z.konkurrenzReihe as kid (kid)}<option value={kid}>{z.konkurrenzen[kid]!.einst.name}</option>{/each}
-                    </select>
-                  </label>
-                {:else if mehrereKonkurrenzen && eigenK}
-                  <span class="klein-hinweis" title={T.leitstand.konkurrenzAnTisch(t.nr, eigenK.einst.name)}>{T.leitstand.bevorzugt(kuerzelVon(eigenK.einst))}</span>
-                {/if}
                 {#if leitung && geraet.automatisch}
                   <label class="tisch-auto" title={T.leitstand.automatikTischHinweis(t.nr)}>
                     <input type="checkbox" checked={!z.tischAutomatikAus.includes(t.nr)} aria-label={T.leitstand.automatikTischLabel(t.nr)}
@@ -1181,7 +1196,7 @@
               {@const optionen = tischOptionen(sp.k)}
               <details class="spalte" open style="--span:{verteilung.nebeneinander ? (verteilung.je[i] ?? 1) : 1}; --innen:{verteilung.je[i] ?? 1}" data-testid="ls-spalte-{sp.k.id}">
                 <summary class="spalte-kopf">
-                  <h4>{sp.k.einst.name} <span class="leise">({kuerzelVon(sp.k.einst)})</span></h4>
+                  <h4>{#if mehrereKonkurrenzen}<i class="kpunkt gross" style:background={konkurrenzFarbe(sp.k.id)} aria-hidden="true"></i>{/if}{sp.k.einst.name} <span class="leise">({kuerzelVon(sp.k.einst)})</span></h4>
                   <span class="leise fett">{T.leitstand.spaltenZahlen(sp.liste.length, sp.amTisch, sp.fertig)}</span>
                 </summary>
                 {#if leitung}
@@ -1196,7 +1211,7 @@
                     {@const wa = wartendeSeiten.get(warteKennung(a.spiel, 'a'))}
                     {@const wb = wartendeSeiten.get(warteKennung(a.spiel, 'b'))}
                     {@const pz = planZeile(a.spiel)}
-                    <li class="spiel" class:pause={grund?.art === 'pause'} class:belegt={grund?.art === 'tisch'} class:gezogen={ziehen?.spiel === a.spiel} data-testid="ls-spiel">
+                    <li class="spiel" class:mit-kfarbe={mehrereKonkurrenzen} style:--kfarbe={mehrereKonkurrenzen ? konkurrenzFarbe(sp.k.id) : null} class:pause={grund?.art === 'pause'} class:belegt={grund?.art === 'tisch'} class:gezogen={ziehen?.spiel === a.spiel} data-testid="ls-spiel">
                       <div class="spiel-oben">
                         {#if !gesperrt}
                           <button
@@ -1434,7 +1449,7 @@
   h4 { margin: 0; font-size: 1rem; }
 
   /* Kopf: Titel, Spielerliste, Farberklärung, Automatik, Zahnrad, Uhr */
-  .kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; background: #14243a; color: #fff; border-radius: var(--radius) var(--radius) 0 0; }
+  .kopf { position: relative; z-index: 36; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; background: #14243a; color: #fff; border-radius: var(--radius) var(--radius) 0 0; }
   .unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
   .ls-titel { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
   .titel { font-size: 1.45rem; font-weight: 800; color: #fff; }
@@ -1461,7 +1476,7 @@
   .lg.pause { border: 2px dashed #f87171; background: #fef2f2; }
   .kopf-rechts { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-left: auto; }
   /* Beleg-Automatik: Schalter und ⓘ in einem gemeinsamen Rahmen (Beschriftung zweizeilig, spart Breite) */
-  .auto { display: flex; align-items: center; gap: 0; min-height: 44px; border-radius: 999px; border: 2px solid #cbd5e1; background: #334155; color: #fff; overflow: hidden; }
+  .auto { display: flex; align-items: center; gap: 0; min-height: 44px; border-radius: 999px; border: 2px solid #cbd5e1; background: #334155; color: #fff; }
   .auto.an { background: #15803d; }
   .auto :global(.knopf-hilfe) { color: #fff; }
   .schalter { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 6px; border: 0; border-radius: 999px 0 0 999px; background: transparent; color: #fff; font-size: 0.82rem; text-align: left; }
@@ -1601,7 +1616,19 @@
   .frei-auswahl { margin: auto 0 0 auto; max-width: 100%; padding: 4px; min-height: 44px; }
   /* Haken je Tisch: klein, nur sichtbar (und nur dann Platz verbrauchend), wenn die Beleg-Automatik an ist */
   .tisch-menue-knopf { flex: none; align-self: stretch; min-width: 44px; min-height: 44px; border-radius: 0; padding: 0; font-size: 1.3rem; font-weight: 800; line-height: 1; background: transparent; color: inherit; border: 0; border-left: 1px solid currentColor; }
-  .kwahl.unten { min-height: 30px; margin-top: 4px; border: 1px solid var(--linie); font-size: 0.78rem; overflow: visible; }
+  .kwahl.unten { min-height: 30px; margin: 4px 0; border: 2px solid var(--kwahl-farbe, var(--linie)); font-size: 0.78rem; overflow: visible; }
+  .kpunkt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; flex: none; }
+  .kpunkt.gross { width: 14px; height: 14px; margin-right: 6px; }
+  /* Ab 08.12.2026: farbiger Rahmen je Konkurrenz (außen, damit Zustandsfarbe und Ziel-/Strittig-Rahmen bleiben) */
+  .kachel.mit-kfarbe { box-shadow: 0 0 0 4px var(--kfarbe); }
+  .band .kkurz.farbig { background: var(--kfarbe); color: #fff; border-color: #fff; }
+  .spiel.mit-kfarbe { box-shadow: inset 6px 0 0 var(--kfarbe); padding-left: 14px; }
+  .spiel.mit-kfarbe:not(.pause) { border-color: var(--kfarbe); }
+  .knopf-gruppe { display: inline-flex; align-items: center; gap: 0; min-height: 44px; padding-right: 10px; border: 2px solid #94a3b8; border-radius: 10px; background: #1e293b; }
+  .knopf-gruppe:has(.kopf-knopf[aria-expanded='true']) { border-color: #fff; }
+  .knopf-gruppe .kopf-knopf.in-gruppe { border: 0; background: transparent; }
+  .knopf-gruppe :global(.hilfe) { margin-left: 0; }
+  .knopf-gruppe :global(.knopf-hilfe) { color: #fff; }
   .kwahl.unten span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .kwahl.unten select { inset: -7px 0; height: calc(100% + 14px); }
   .menue-haken { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 4px 0; font-weight: 400; }
@@ -1696,7 +1723,9 @@
      Lange Turniernamen kürzen sich visuell, bleiben aber als Überschrift vollständig im DOM. */
   @media (min-width: 1100px) {
     .kopf { flex-wrap: nowrap; column-gap: 6px; }
-    .ls-titel { flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; gap: 6px; }
+    /* kein overflow: hidden – sonst schneidet es die Hilfe-Blase ab (08.12.2026); der Name kürzt sich selbst */
+    .ls-titel { flex: 1 1 auto; flex-wrap: nowrap; gap: 6px; }
+    .ls-titel .knopf-gruppe { flex: none; }
     .ls-titel :global(h1) { min-width: 4rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
     .ls-titel .kopf-knopf { flex: none; }
     .ls-titel :global([data-testid='angemeldet-als']) { flex: 0 1 8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

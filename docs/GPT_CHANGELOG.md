@@ -1,5 +1,10 @@
 # Änderungen der GPT-Version
 
+## 0.29.1-gpt.8 · Leitstand: Konkurrenzfarben und Hilfe-ⓘ (08.12.2026)
+
+- Mehrere Konkurrenzen: Auswahl „Bevorzugt: …“ steht zwischen Tischgrafik und den Knöpfen Start/Zurück/Spielende; die Konkurrenz des laufenden Spiels steht farbig über dem Status. Jede Konkurrenz hat eine Farbe – Rahmen um Tischkachel und offene Spiele, Punkt im Spaltenkopf, Erklärung im ⓘ der Tische.
+- ⓘ neben „Spielerliste“ sitzt mit dem Knopf in einem Rahmen. Beide ⓘ im Kopf (Spielerliste, Beleg-Automatik) zeigen ihre Blase wieder – sie wurde am PC vom Kopf abgeschnitten.
+
 ## 0.29.1-gpt.7 · Leitstand und Pausenkiosk (08.12.2026)
 
 - Tischkachel: oben im Band die Konkurrenz des Spiels am Tisch (Kürzel, Gruppe), unten „Bevorzugt: …“ für die Beleg-Automatik; bei nur einer Konkurrenz entfällt beides (nur die Gruppe bleibt).

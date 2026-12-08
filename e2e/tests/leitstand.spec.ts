@@ -210,6 +210,26 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   const erstes = herren.getByTestId('ls-spiel').first();
   const namen = (await erstes.locator('.nm').allTextContents()).map((x) => x.trim());
   await erstes.getByTestId('ls-auf-tisch').selectOption({ label: 'Tisch 1' });
+  // Ab 08.12.2026 (mehrere Konkurrenzen): Konkurrenz des Spiels oben im Band, farbiger Rahmen an Kachel und offenen Spielen,
+  // Auswahl „Bevorzugt“ zwischen Tischgrafik und den Knöpfen Start/Zurück
+  {
+    const k1 = ls.getByTestId('ls-tisch-1');
+    await expect(k1.getByTestId('ls-tisch-ort-1')).toBeVisible();
+    await expect(k1.getByTestId('ls-tisch-ort-1')).toHaveAttribute('title', /^Herren A/);
+    await expect(k1).toHaveClass(/\bmit-kfarbe\b/);
+    await expect(herren.getByTestId('ls-spiel').first()).toHaveClass(/\bmit-kfarbe\b/);
+    const lage = await k1.evaluate((el) => {
+      const ort = el.querySelector('.band .kkurz')!.getBoundingClientRect();
+      const status = el.querySelector('.band .status')!.getBoundingClientRect();
+      const grafik = el.querySelector('.koerper > :first-child')!.getBoundingClientRect();
+      const wahl = el.querySelector('.koerper .kwahl')!.getBoundingClientRect();
+      const knopf = el.querySelector('.knoepfe')!.getBoundingClientRect();
+      return { ortUeberStatus: ort.bottom <= status.top + 1, wahlUnterGrafik: wahl.top >= grafik.bottom - 1, wahlUeberKnoepfen: wahl.bottom <= knopf.top + 1 };
+    });
+    expect(lage).toEqual({ ortUeberStatus: true, wahlUnterGrafik: true, wahlUeberKnoepfen: true });
+    const farben = await ls.evaluate((el) => [...el.querySelectorAll('.kachel.mit-kfarbe')].map((k) => getComputedStyle(k).getPropertyValue('--kfarbe')));
+    expect(new Set(farben).size, 'Herren A und Damen in verschiedenen Farben').toBeGreaterThanOrEqual(2);
+  }
   const t1 = ls.getByTestId('ls-tisch-1');
   await expect(t1).toHaveClass(/\bauf\b/);
   await expect(t1).toContainText('Aufgerufen');

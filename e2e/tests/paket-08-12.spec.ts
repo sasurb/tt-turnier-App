@@ -36,6 +36,18 @@ test('Leitstand: Kachel, Automatik-Rückfrage, Tischmenü, Zeitplan und Pausengr
   while (Number(await page.getByTestId('ls-tischanzahl').textContent()) < 3) await page.getByTestId('ls-tische-mehr').click();
   await page.getByTestId('ls-menue').getByRole('button', { name: 'Fertig' }).click();
 
+  // ⓘ neben „Spielerliste“ (im gemeinsamen Rahmen) und neben der Beleg-Automatik öffnen eine sichtbare Blase
+  for (const ort of ['.knopf-gruppe', '.auto']) {
+    await ls.locator(`${ort} .knopf-hilfe`).click();
+    const sichtbar = await ls.locator(`${ort} .blase`).evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      const p = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(20, r.height / 2));
+      return r.height > 40 && (p === b || b.contains(p));
+    });
+    expect(sichtbar, `Hilfe ${ort} sichtbar`).toBe(true);
+    await page.mouse.click(2, 300);
+  }
+
   // Nur eine Konkurrenz: keine Konkurrenzwahl und keine Konkurrenz-Anzeige am Tisch
   const t1 = ls.getByTestId('ls-tisch-1');
   await ls.getByTestId('ls-spiel').first().getByTestId('ls-auf-tisch').selectOption({ label: 'Tisch 1' });

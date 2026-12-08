@@ -2894,6 +2894,7 @@ export const T = {
     autoNeinHinweis: 'Beleg-Automatik an. Setze den Haken an den Tischen, die sie belegen soll.',
     autoAlleHinweis: 'Beleg-Automatik an – sie belegt alle Tische.',
     bevorzugt: (name: string) => `Bevorzugt: ${name}`,
+    legendeKonkurrenzen: 'Rahmenfarbe je Konkurrenz',
     tischMenue: (nr: number) => `Funktionen Tisch ${nr}`,
     verlegen: 'Auf anderen Tisch verlegen',
     zweiterTischAendern: 'Zweiter Tisch',
