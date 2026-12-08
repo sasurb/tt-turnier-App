@@ -2707,7 +2707,7 @@ export const T = {
     automatikAn: 'An',
     automatikAus: 'Aus',
     automatikHilfe:
-      'Beleg-Automatik: Ist das an, ruft dieses Gerät für jeden frei werdenden Tisch das nächste spielbare Spiel auf. Nur wenn sie an ist, erscheint an jedem Tisch ein Haken: Ohne Haken belegt die Automatik diesen Tisch nicht. Vorrang hat, wer am längsten wartet (seit dem Ende seines letzten Spiels); wer gerade gespielt hat, kommt erst danach. Ist der Tisch einer Konkurrenz zugeordnet, nimmt er nur deren Spiele – hat sie keine mehr, hilft er bei den anderen aus. Spieler in Pause oder an einem anderen Tisch werden übersprungen, ein zurückgenommener Aufruf wird 5 Minuten zurückgestellt. Läuft, solange das Turnier auf diesem Gerät geöffnet ist.',
+      'Beleg-Automatik: Ist das an, ruft dieses Gerät für jeden frei werdenden Tisch das nächste spielbare Spiel auf. Nur wenn sie an ist, erscheint an jedem Tisch ein Haken: Ohne Haken belegt die Automatik diesen Tisch nicht. Vorrang hat, wer am längsten wartet (seit dem Ende seines letzten Spiels); wer gerade gespielt hat, kommt erst danach. Ist der Tisch einer Konkurrenz zugeordnet, nimmt er nur deren Spiele – hat sie keine mehr, hilft er bei den anderen aus. Spieler in Pause oder an einem anderen Tisch werden übersprungen, ein zurückgenommener Aufruf wird 5 Minuten zurückgestellt. Der Check-in ist keine Voraussetzung: Sind Spieler noch nicht eingecheckt, fragt die Automatik vorher nach („Aufrufen“ oder „Ablehnen“). Läuft, solange das Turnier auf diesem Gerät geöffnet ist.',
     automatikAusgeschaltet: 'Automatische Belegung aus – laufende Aufrufe bleiben bestehen.',
     uhr: 'Uhrzeit',
     ansicht: 'Ansicht',
@@ -2894,8 +2894,6 @@ export const T = {
     autoAlleNein: 'Nein, Tische einzeln wählen',
     autoNeinHinweis: 'Beleg-Automatik an. Setze den Haken an den Tischen, die sie belegen soll.',
     autoAlleHinweis: 'Beleg-Automatik an – sie belegt alle Tische.',
-    autoWartetCheckin: (namen: string) => `Beleg-Automatik wartet auf den Check-in: ${namen}`,
-    autoWartetCheckinHilfe: 'Die Beleg-Automatik ruft nur Spiele auf, deren Spieler alle eingecheckt sind. Check-in unter „Check-in“ bzw. „Kasse“ – oder das Spiel von Hand auf einen Tisch ziehen; beim Spielstart wird dann automatisch eingecheckt.',
     bevorzugt: (name: string) => `Bevorzugt: ${name}`,
     legendeKonkurrenzen: 'Rahmenfarbe je Konkurrenz',
     tischMenue: (nr: number) => `Funktionen Tisch ${nr}`,
@@ -2918,6 +2916,16 @@ export const T = {
     aendern: 'Ändern',
     ergebnisAendern: 'Ergebnis ändern',
     mehrBeendete: (n: number) => `${n} weitere beendete Spiele unter „Spiele“.`,
+  },
+  /** Ab 08.12.2026: Rückfrage der Beleg-Automatik bei nicht eingecheckten Spielern */
+  automatik: {
+    rueckfragenTitel: 'Rückfragen der Beleg-Automatik',
+    rueckfrage: (nr: string, paar: string, tisch: number) => `Beleg-Automatik: Spiel ${nr} · ${paar} an Tisch ${tisch} aufrufen?`,
+    nichtEingecheckt: (namen: string) => `Noch nicht eingecheckt: ${namen}`,
+    rueckfrageHilfe: 'Die Beleg-Automatik belegt Tische unabhängig vom Check-in. Sind Spieler noch nicht eingecheckt, fragt sie vorher; der Tisch bleibt so lange frei. „Aufrufen“ ruft das Spiel auf – beim Spielstart werden die Spieler automatisch eingecheckt. „Ablehnen“ stellt das Spiel 5 Minuten zurück; der Tisch bekommt dann das nächste Spiel.',
+    aufrufen: 'Aufrufen',
+    ablehnen: 'Ablehnen',
+    rueckfrageVerfallen: 'Der Aufruf ist nicht mehr möglich (Tisch oder Spieler inzwischen belegt). Die Beleg-Automatik sucht neu.',
   },
   zuschauer: {
     vor: (datum: string | null) =>

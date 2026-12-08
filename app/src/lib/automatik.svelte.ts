@@ -1,9 +1,9 @@
 import { gptLocalStorage } from './gptSpeicher';
 import { ART } from '@shared/protokoll';
 import { aufrufGeraet, setzeAufrufGeraet, type AufrufGeraet } from './ansage';
-import { automatischeAufrufe } from './engine/abfragen';
+import { automatischeAufrufe, beschaeftigt, fehlendeCheckins, tische } from './engine/abfragen';
 import type { Spiel } from './engine/modell';
-import type { TurnierZustand } from './engine/zustand';
+import { spielerVon, type TurnierZustand } from './engine/zustand';
 
 /**
  * Automatisches Belegen freier Tische (ab 0.19 ausgelagert aus dem Reiter „Tische“): läuft für Leitung und
@@ -40,6 +40,32 @@ export function anstossZaehler(turnier: string): number {
   return anstoesse[turnier] ?? 0;
 }
 
+/**
+ * Ab 08.12.2026 (Wunsch Sascha): Die Automatik arbeitet unabhängig vom Check-in – die Turnierleitung darf ja auch nicht
+ * eingecheckte Spieler aufrufen. Betrifft ein automatischer Aufruf nicht eingecheckte Spieler, wird er nicht gesendet,
+ * sondern als Rückfrage vorgemerkt; der Tisch bleibt so lange frei gehalten. „Aufrufen“ sendet ihn, „Ablehnen“ stellt
+ * das Spiel 5 Minuten zurück (danach fragt die Automatik ggf. erneut).
+ */
+export interface Rueckfrage {
+  schluessel: string;
+  konkurrenz: string;
+  spiel: string;
+  tisch: number;
+  tisch2: number | null;
+  schiri: string | null;
+  /** nicht eingecheckte Beteiligte */
+  fehlend: string[];
+}
+const rueckfragen = $state<Record<string, Rueckfrage[]>>({});
+export function rueckfragenVon(turnier: string): Rueckfrage[] {
+  return rueckfragen[turnier] ?? [];
+}
+function rueckfragenSetzen(turnier: string, liste: Rueckfrage[]) {
+  const alt = rueckfragen[turnier] ?? [];
+  if (alt.length === liste.length && alt.every((r, i) => r.schluessel === liste[i]!.schluessel && r.tisch === liste[i]!.tisch && r.fehlend.join() === liste[i]!.fehlend.join())) return;
+  rueckfragen[turnier] = liste;
+}
+
 /** So lange stellt die Automatik ein Spiel zurück, dessen Aufruf abgelehnt oder von Hand ersetzt wurde */
 export const ZURUECKSTELLEN_MS = 5 * 60_000;
 
@@ -63,7 +89,10 @@ class Lauf {
    */
   schritt(z: TurnierZustand, ich: string | null, eintragen: Eintragen) {
     const g = geraetVon(this.turnier);
-    if (!g.automatisch || z.abgeschlossen || z.tagEnde) return;
+    if (!g.automatisch || z.abgeschlossen || z.tagEnde) {
+      rueckfragenSetzen(this.turnier, []);
+      return;
+    }
     const t = Date.now();
     for (const [k, u] of this.unterwegs) {
       const [kid, sid] = k.split('/');
@@ -75,21 +104,85 @@ class Lauf {
       }
     }
     for (const [k, bis] of this.zurueckgestellt) if (bis < t) this.zurueckgestellt.delete(k);
-    const sperre = new Set([...this.zurueckgestellt.keys(), ...this.unterwegs.keys()]);
+    // Offene Rückfragen prüfen: Spiel noch offen, Tisch noch frei und automatisch, Spieler frei, noch jemand ohne Check-in?
+    const offen = this.gueltigeRueckfragen(z);
+    const sperre = new Set([...this.zurueckgestellt.keys(), ...this.unterwegs.keys(), ...offen.map((r) => r.schluessel)]);
     const tischeUnterwegs = new Set([...this.unterwegs.values()].map((u) => u.tisch));
-    for (const p of automatischeAufrufe(z, t, g.schiriVerlierer, ich, sperre, true)) {
-      if (tischeUnterwegs.has(p.tisch)) continue;
+    const gemerkt = new Set<string>();
+    for (const r of offen) {
+      tischeUnterwegs.add(r.tisch);
+      if (r.tisch2 !== null) tischeUnterwegs.add(r.tisch2);
+      for (const id of this.beteiligte(z, r)) gemerkt.add(id);
+    }
+    const neu = [...offen];
+    for (const p of automatischeAufrufe(z, t, g.schiriVerlierer, ich, sperre, false)) {
+      if (tischeUnterwegs.has(p.tisch) || (p.tisch2 !== null && tischeUnterwegs.has(p.tisch2))) continue;
       const schl = `${p.spiel.konkurrenz}/${p.spiel.id}`;
-      this.unterwegs.set(schl, { tisch: p.tisch, seit: t });
-      autoMerken(this.turnier, schl);
+      const k = z.konkurrenzen[p.spiel.konkurrenz]!;
+      const beteiligt = [...spielerVon(k, p.spiel.a), ...spielerVon(k, p.spiel.b)];
+      if (beteiligt.some((id) => gemerkt.has(id))) continue; // Spieler steckt schon in einer offenen Rückfrage
       tischeUnterwegs.add(p.tisch);
       if (p.tisch2 !== null) tischeUnterwegs.add(p.tisch2);
-      void eintragen(
-        ART.spielAufgerufen,
-        { konkurrenz: p.spiel.konkurrenz, spiel: p.spiel.id, tisch: p.tisch, auto: true, ...(p.tisch2 !== null ? { tisch2: p.tisch2 } : {}), ...(p.schiri ? { schiri: { spieler: p.schiri } } : {}) },
-        { still: true },
-      ).catch(() => undefined);
+      const fehlend = fehlendeCheckins(z, p.spiel);
+      if (fehlend.length) {
+        neu.push({ schluessel: schl, konkurrenz: p.spiel.konkurrenz, spiel: p.spiel.id, tisch: p.tisch, tisch2: p.tisch2, schiri: p.schiri, fehlend });
+        for (const id of beteiligt) gemerkt.add(id);
+        continue;
+      }
+      this.senden(schl, p.spiel.konkurrenz, p.spiel.id, p.tisch, p.tisch2, p.schiri, eintragen, t);
     }
+    rueckfragenSetzen(this.turnier, neu);
+  }
+
+  private beteiligte(z: TurnierZustand, r: Pick<Rueckfrage, 'konkurrenz' | 'spiel'>): string[] {
+    const k = z.konkurrenzen[r.konkurrenz];
+    const s = k?.spiele[r.spiel];
+    if (!k || !s) return [];
+    return [...spielerVon(k, s.a), ...spielerVon(k, s.b)];
+  }
+
+  /** Rückfragen, die noch gelten (sonst verfallen sie still; die Automatik rechnet beim nächsten Durchgang neu) */
+  private gueltigeRueckfragen(z: TurnierZustand): Rueckfrage[] {
+    const frei = new Set(tische(z).filter((x) => !x.gesperrt && !x.spiel && !z.tischAutomatikAus.includes(x.nr)).map((x) => x.nr));
+    const busy = beschaeftigt(z);
+    const aus: Rueckfrage[] = [];
+    for (const r of rueckfragenVon(this.turnier)) {
+      const s = z.konkurrenzen[r.konkurrenz]?.spiele[r.spiel];
+      if (!s || s.status !== 'offen' || s.eintrag || s.tisch !== null || s.ende || this.istZurueckgestellt(s)) continue;
+      if (!frei.has(r.tisch) || (r.tisch2 !== null && !frei.has(r.tisch2))) continue;
+      if (this.beteiligte(z, r).some((id) => busy.has(id))) continue;
+      const fehlend = fehlendeCheckins(z, s);
+      if (!fehlend.length) continue; // inzwischen eingecheckt → normaler Aufruf im selben Durchgang
+      aus.push({ ...r, fehlend });
+    }
+    return aus;
+  }
+
+  private senden(schl: string, konkurrenz: string, spiel: string, tisch: number, tisch2: number | null, schiri: string | null, eintragen: Eintragen, t = Date.now()) {
+    this.unterwegs.set(schl, { tisch, seit: t });
+    autoMerken(this.turnier, schl);
+    void eintragen(
+      ART.spielAufgerufen,
+      { konkurrenz, spiel, tisch, auto: true, ...(tisch2 !== null ? { tisch2 } : {}), ...(schiri ? { schiri: { spieler: schiri } } : {}) },
+      { still: true },
+    ).catch(() => undefined);
+  }
+
+  /** Rückfrage bestätigt: nur, wenn sie noch gilt (Tisch frei, Spieler frei) – sonst false */
+  bestaetigen(z: TurnierZustand, schluessel: string, eintragen: Eintragen): boolean {
+    const r = this.gueltigeRueckfragen(z).find((x) => x.schluessel === schluessel);
+    rueckfragenSetzen(this.turnier, rueckfragenVon(this.turnier).filter((x) => x.schluessel !== schluessel));
+    if (!r) return false;
+    this.senden(r.schluessel, r.konkurrenz, r.spiel, r.tisch, r.tisch2, r.schiri, eintragen);
+    return true;
+  }
+
+  /** Rückfrage abgelehnt: Spiel 5 Minuten zurückstellen, der Tisch wird beim nächsten Durchgang anders belegt */
+  ablehnen(schluessel: string) {
+    const r = rueckfragenVon(this.turnier).find((x) => x.schluessel === schluessel);
+    rueckfragenSetzen(this.turnier, rueckfragenVon(this.turnier).filter((x) => x.schluessel !== schluessel));
+    if (r) this.zurueckstellen({ konkurrenz: r.konkurrenz, id: r.spiel });
+    anstossen(this.turnier);
   }
 }
 

@@ -14,7 +14,6 @@
     beendeteSpiele,
     ergebnisFehlt,
     fehlendeCheckins,
-    automatischeAufrufe,
     name,
     rundeVon,
     tischKonkurrenzVon,
@@ -227,16 +226,6 @@
   async function autoTischSetzen(nr: number, an: boolean) {
     if ((await senden(ART.turnierDaten, { autoTisch: nr, autoAktiv: an })) && an) anstossen(turnierId);
   }
-  /**
-   * Ab 08.12.2026: Belegt die Automatik freie Tische nur deshalb nicht, weil Spieler nicht eingecheckt sind
-   * (Backlog 10.4), steht das sichtbar im Leitstand – sonst wirkt es, als sei sie nicht angesprungen.
-   */
-  const autoWartetCheckin = $derived.by(() => {
-    if (!leitung || !geraet.automatisch || z.abgeschlossen || z.tagEnde) return [] as string[];
-    if (automatischeAufrufe(z, jetzt, false, null, new Set(), true).length) return [] as string[];
-    const ohne = automatischeAufrufe(z, jetzt, false, null, new Set(), false);
-    return [...new Set(ohne.flatMap((p) => fehlendeCheckins(z, p.spiel)))];
-  });
   async function autoZuruecknehmen() {
     const liste = autoZurueck;
     autoZurueck = [];
@@ -882,12 +871,6 @@
     </div>
   {/if}
 
-  {#if autoWartetCheckin.length}
-    <div class="meldungsband" role="status" data-testid="ls-auto-checkin">
-      <span>{T.leitstand.autoWartetCheckin(namen(autoWartetCheckin))}</span>
-      <Hilfe text={T.leitstand.autoWartetCheckinHilfe} />
-    </div>
-  {/if}
   {#if autoZurueck.length}
     <div class="meldungsband" role="status" data-testid="auto-zurueck">
       <span>{T.tische.autoAusFrage(autoZurueck.length)}</span>

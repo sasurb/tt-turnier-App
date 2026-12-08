@@ -49,7 +49,8 @@
   import QrCode from './turnier/QrCode.svelte';
   import Tische from './turnier/Tische.svelte';
   import Leitstand from './turnier/Leitstand.svelte';
-  import { automatik, geraetVon, anstossZaehler } from '../automatik.svelte';
+  import { automatik, geraetVon, anstossZaehler, rueckfragenVon } from '../automatik.svelte';
+  import { spielNummer } from '../engine/abfragen';
   import DruckExport from './turnier/DruckExport.svelte';
   import KasseTab from './turnier/KasseTab.svelte';
   import { startgeldKassiert } from '../engine/kasse';
@@ -614,6 +615,18 @@
   });
   onDestroy(() => clearInterval(automatikUhr));
 
+  /** Ab 08.12.2026: Rückfragen der Beleg-Automatik (Aufruf mit nicht eingecheckten Spielern) */
+  const rueckfragen = $derived(zustand ? rueckfragenVon(id) : []);
+  function rueckfrageText(r: { konkurrenz: string; spiel: string; tisch: number }): string {
+    const s = zustand?.konkurrenzen[r.konkurrenz]?.spiele[r.spiel];
+    if (!zustand || !s) return '';
+    return T.automatik.rueckfrage(spielNummer(s), `${spName(zustand, s.a)} – ${spName(zustand, s.b)}`, r.tisch);
+  }
+  function rueckfrageAufrufen(schluessel: string) {
+    if (!zustand) return;
+    if (!automatik(id).bestaetigen(zustand, schluessel, eintragen)) hinweis = T.automatik.rueckfrageVerfallen;
+  }
+
   /** Einträge zurücknehmen (zurueck = true) oder wiederherstellen – vorher prüfen, ob es gefahrlos geht */
   async function rueckgaengig(ids: string[], zurueck = true) {
     const p = rueckgaengigPruefen(ereignisse, ids, zurueck, autor());
@@ -995,6 +1008,21 @@
     >
   </nav>
   <div class="hauptteil">
+  {#if rueckfragen.length}
+    <section class="rueckfragen" aria-label={T.automatik.rueckfragenTitel} data-testid="auto-rueckfragen">
+      {#each rueckfragen as r (r.schluessel)}
+        <div class="rueckfrage" role="alert" data-testid="auto-rueckfrage">
+          <div class="wachsen">
+            <strong>{rueckfrageText(r)}</strong>
+            <span>{T.automatik.nichtEingecheckt(r.fehlend.map((x) => spName(zustand!, x)).join(', '))}</span>
+          </div>
+          <Hilfe text={T.automatik.rueckfrageHilfe} />
+          <button class="ok" onclick={() => rueckfrageAufrufen(r.schluessel)} data-testid="auto-rueckfrage-ja">{T.automatik.aufrufen}</button>
+          <button class="zweit gefahr" onclick={() => automatik(id).ablehnen(r.schluessel)} data-testid="auto-rueckfrage-nein">{T.automatik.ablehnen}</button>
+        </div>
+      {/each}
+    </section>
+  {/if}
   {#if hinweis}<div class="meldung ok" role="status">{hinweis}</div>{/if}
   {#if sperre?.zentrale}<div class="meldung info" role="status" data-testid="sperre">{T.zentrale.gesperrtOnline(sperre.zentrale)}</div>{/if}
   {#if sperre?.abgegeben}<div class="meldung info" role="status" data-testid="sperre">{T.zentrale.abgegebenHinweis}</div>{/if}
@@ -1431,6 +1459,12 @@
   .eintrag.weg .text { text-decoration: line-through; color: var(--leise); }
   .eintrag.weg .marke { margin-left: 6px; text-decoration: none; display: inline-block; }
   .verlauf-hilfe { display: flex; align-items: center; gap: 4px; }
+  /* Ab 08.12.2026: Rückfragen der Beleg-Automatik – auffällig, in jedem Reiter oben */
+  .rueckfragen { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; position: sticky; top: 8px; z-index: 25; }
+  .rueckfrage { box-shadow: 0 6px 20px rgb(0 0 0 / 18%); }
+  .rueckfrage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 2px solid #c2410c; border-radius: 12px; background: #fff7ed; color: #1f2937; }
+  .rueckfrage .wachsen { display: flex; flex-direction: column; gap: 2px; flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+  .rueckfrage button { min-height: 44px; }
   .aktion {
     position: fixed;
     left: 50%;
