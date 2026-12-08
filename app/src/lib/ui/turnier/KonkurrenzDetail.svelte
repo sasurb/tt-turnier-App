@@ -223,7 +223,7 @@
 
   {#if onlineFreigabe}{@render onlineFreigabe(k.id)}{/if}
   {#if bearbeiten}
-    <KonkurrenzForm start={k.einst} {gestartet} endrundeGestartet={k.gestartet.ko} mitMeldungen={n > 0} auswahl={mitAllenModi(angeboten(z))} knopf={T.konk.speichern} {speichern} abbrechen={() => (bearbeiten = false)} />
+    <KonkurrenzForm datum={z.datum} start={k.einst} {gestartet} endrundeGestartet={k.gestartet.ko} mitMeldungen={n > 0} auswahl={mitAllenModi(angeboten(z))} knopf={T.konk.speichern} {speichern} abbrechen={() => (bearbeiten = false)} />
   {:else}
     <div class="reihe">
       <button class="zweit klein" onclick={() => (bearbeiten = true)}>{T.tspieler.bearbeiten}</button>

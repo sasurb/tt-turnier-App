@@ -17,6 +17,14 @@ export function anmeldeKonkurrenzen(z: TurnierZustand, auswahl: string[], formen
       const k = z.konkurrenzen[id]!;
       const art = k.einst.art;
       const aus: AnmeldungKonkurrenz = { id, name: k.einst.name, art, max: k.einst.maxTeilnehmer, startgeld: k.einst.startgeld };
+      // ab 08.12.2026: Ermäßigung und Angaben für die Konkurrenz-Karten der Anmeldeseite (keine Personendaten)
+      if (k.einst.startgeld && k.einst.ermaessigung) aus.ermaessigung = { ...k.einst.ermaessigung };
+      if (k.einst.beginn) aus.beginn = k.einst.beginn;
+      aus.modus = k.einst.modus;
+      const zu = k.einst.zulassung;
+      if (zu.ttrMin !== null || zu.ttrMax !== null || zu.jahrgangVon !== null || zu.jahrgangBis !== null || zu.geschlecht.length || zu.nurHobby) {
+        aus.zulassung = { ttrMin: zu.ttrMin, ttrMax: zu.ttrMax, jahrgangVon: zu.jahrgangVon, jahrgangBis: zu.jahrgangBis, geschlecht: [...zu.geschlecht], ...(zu.nurHobby ? { nurHobby: true } : {}) };
+      }
       // ab 0.18: Anmeldeform und Sollstärke (Mannschaft)
       if (art !== 'einzel') aus.form = formen[id] ?? standardForm(art);
       if (art === 'mannschaft') {
@@ -26,6 +34,11 @@ export function anmeldeKonkurrenzen(z: TurnierZustand, auswahl: string[], formen
       }
       return aus;
     });
+}
+
+/** Jahrgang ins Turnier übernehmen: wenn die Leitung ihn verlangt oder (ab 08.12.2026) ein Startgeld nach Jahrgang ermäßigt ist */
+export function jahrgangUebernehmen(z: Pick<TurnierZustand, 'angaben' | 'konkurrenzReihe' | 'konkurrenzen'>): boolean {
+  return z.angaben.includes('jahrgang') || z.konkurrenzReihe.some((id) => !!z.konkurrenzen[id]?.einst.startgeld && !!z.konkurrenzen[id]?.einst.ermaessigung);
 }
 
 export function standardForm(art: AnmeldungKonkurrenz['art']): AnmeldeForm {
@@ -77,7 +90,7 @@ export function uebernahmePlanen(z: TurnierZustand, liste: AnmeldungEintrag[]): 
       }
       if (z.angaben.includes('klasse') && a.klasse) daten.klasse = a.klasse;
       if (z.angaben.includes('geschlecht') && a.geschlecht) daten.geschlecht = a.geschlecht;
-      if (z.angaben.includes('jahrgang') && a.jahrgang !== null) daten.jahrgang = a.jahrgang;
+      if (jahrgangUebernehmen(z) && a.jahrgang !== null) daten.jahrgang = a.jahrgang;
       schritte.push({ id: `anm-${a.id}-sp`, art: ART.spielerAngelegt, daten, text: `${name}: Spieler anlegen` });
       spielerDa = true;
     }
@@ -136,7 +149,7 @@ function gruppeUebernehmen(z: TurnierZustand, a: AnmeldungEintrag, schritte: Ueb
       }
       if (z.angaben.includes('klasse') && p.klasse) daten.klasse = p.klasse;
       if (z.angaben.includes('geschlecht') && p.geschlecht) daten.geschlecht = p.geschlecht;
-      if (z.angaben.includes('jahrgang') && p.jahrgang !== null) daten.jahrgang = p.jahrgang;
+      if (jahrgangUebernehmen(z) && p.jahrgang !== null) daten.jahrgang = p.jahrgang;
     }
     schritte.push({ id: `anm-${sid}`, art: ART.spielerAngelegt, daten, text: `${name(pid)}: ${pid === 'leitung' ? 'Begleitperson' : 'Spieler'} anlegen` });
   }

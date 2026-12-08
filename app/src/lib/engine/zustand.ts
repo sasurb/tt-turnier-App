@@ -1,6 +1,7 @@
 import { T } from '../texte';
 import { vereinsVorgabeLesen, vorgabeErsetzen, type VereinsVorgabe } from './vereinsvorgabe';
 import { praemieLesen, type Auszahlung } from './praemie';
+import { ermaessigungLesen } from './startgeld';
 import { kassenZeile } from './kasse';
 import { ALLE_AUFGABEN, ART, hatAufgabe, HELFER_STANDARD, ID_MUSTER, PAUSE_KONTINGENT_STANDARD, PAUSE_KONTINGENT_WAHL, PAUSE_MAX_MINUTEN, PAUSE_MAX_SPIELER, PAUSE_SPERRE_STANDARD, PAUSE_SPERRE_WAHL, UST_SAETZE, type Aufgabe, type Autor, type KasseEinstellungen, type NamenFuerZuschauer } from '@shared/protokoll';
 import type { LokalesEreignis } from './typen';
@@ -403,6 +404,10 @@ export function einstellungenLesen(d: unknown, basis: KonkurrenzEinstellungen): 
   if (x.beginn === null || (typeof x.beginn === 'string' && UHRZEIT_MUSTER.test(x.beginn))) e.beginn = x.beginn;
   const sg = zahl(x.startgeld, 0, 100_000);
   if (sg !== undefined) e.startgeld = sg;
+  if ('ermaessigung' in x) {
+    const er = ermaessigungLesen(x.ermaessigung);
+    if (er !== undefined) e.ermaessigung = er;
+  }
   const mt = zahl(x.maxTeilnehmer, 2, 1000);
   if (mt !== undefined) e.maxTeilnehmer = mt;
   if ('praemie' in x) {

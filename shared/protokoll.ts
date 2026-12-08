@@ -1022,10 +1022,37 @@ export interface AnmeldungKonkurrenz {
   maxSpieler?: number | null;
   /** Startgeld in Cent; null = keins */
   startgeld: number | null;
+  /** Ab 08.12.2026: ermäßigtes Startgeld nach Jahrgang (z. B. Jugend frei); null/fehlt = keins */
+  ermaessigung?: StartgeldErmaessigung | null;
+  /** Ab 08.12.2026, nur Anzeige auf den Konkurrenz-Karten: frühester Beginn („HH:MM“) */
+  beginn?: string | null;
+  /** Ab 08.12.2026, nur Anzeige: Spielsystem (Modus-ID der Engine, z. B. „gruppen_ko“) */
+  modus?: string | null;
+  /** Ab 08.12.2026, nur Anzeige: Zulassung (Q-TTR, Jahrgänge, Geschlecht) */
+  zulassung?: AnmeldungZulassung | null;
   /** Nur Leitung: Plätze, die schon von Hand im Turnier vergeben sind (zählen gegen die Höchstzahl) */
   vorab?: number;
 }
 export type AnmeldeForm = 'einzel' | 'gruppe' | 'beides';
+/**
+ * Ermäßigtes Startgeld (ab 08.12.2026): Wer im Jahrgang `abJahrgang` oder später geboren ist, zahlt `betrag` (Cent, 0 = frei)
+ * statt des vollen Startgelds. `text` benennt die Gruppe („Jugend“). Ohne bekannten Jahrgang gilt das volle Startgeld.
+ */
+export interface StartgeldErmaessigung {
+  betrag: number;
+  abJahrgang: number;
+  text: string;
+}
+export const ERMAESSIGUNG_TEXT_MAX = 20;
+/** Zulassung einer Konkurrenz für die Anzeige auf der Anmeldeseite (keine personenbezogenen Daten) */
+export interface AnmeldungZulassung {
+  ttrMin: number | null;
+  ttrMax: number | null;
+  jahrgangVon: number | null;
+  jahrgangBis: number | null;
+  geschlecht: ('m' | 'w' | 'd')[];
+  nurHobby?: boolean;
+}
 export interface AnmeldungEinstellungen {
   offen: boolean;
   /** Gruppenanmeldung durch eine volljährige Mannschaftsleitung (ab 0.18; fehlt = an) */

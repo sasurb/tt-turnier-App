@@ -11,6 +11,7 @@
   import { alsEineAktion } from '../../aktion';
   import { anmeldeKonkurrenzen, standardForm, uebernahmePlanen } from '../../engine/anmeldung';
   import { startgeldKassiert } from '../../engine/kasse';
+  import { startgeldText } from '../../engine/startgeld';
   import { euro } from '../../engine/modell';
   import type { TurnierZustand } from '../../engine/zustand';
   import Hilfe from '../Hilfe.svelte';
@@ -443,7 +444,7 @@
                 {[
                   T.anm.platz((belegung[kid]?.plaetze ?? 0) + (konkurrenzenFuer([kid])[0]?.vorab ?? 0), k.einst.maxTeilnehmer),
                   belegung[kid]?.warteliste ? T.anm.warteliste(belegung[kid]!.warteliste) : '',
-                  k.einst.startgeld ? euro(k.einst.startgeld) : '',
+                  k.einst.startgeld ? startgeldText(k.einst) : '',
                 ]
                   .filter(Boolean)
                   .map((x) => ` · ${x}`)

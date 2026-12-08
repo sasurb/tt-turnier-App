@@ -12,6 +12,11 @@
   import QrCode from './turnier/QrCode.svelte';
   import GruppenMeldung from './GruppenMeldung.svelte';
   import { vereinsVorschlaege } from '../vereine';
+  import { tick } from 'svelte';
+  import MeldeKarten from './MeldeKarten.svelte';
+  import Symbol from './Symbol.svelte';
+  import { konkurrenzenFuerWeg, wegeDesTurniers, type Meldeweg } from './meldewege';
+  import { mitErmaessigung, startgeldFuer, startgeldText } from '../engine/startgeld';
 
   /**
    * Öffentliche Online-Anmeldung zu einem Turnier (#/meldung/<turnier>) und – mit dem Schlüssel aus
@@ -28,7 +33,9 @@
   let abgemeldet = $state(false);
 
   let f = $state({ vorname: '', nachname: '', verein: '', email: '', ttr: '', klasse: '', geschlecht: '', jahrgang: '' });
-  let wahl = $state<Record<string, { an: boolean; partner: string; partnerEmail: string }>>({});
+  let wahl = $state<Record<string, { an: boolean }>>({});
+  /** Ab 08.12.2026: Doppel – eine Partnerin bzw. ein Partner für alle gewählten Doppel/Mixed */
+  let partner = $state({ name: '', email: '' });
   /** Q-TTR vorhanden (ja) oder Einstufung mit 4 Fragen (nein) */
   let hatTtr = $state<'ja' | 'nein' | ''>('');
   /** Ab 0.17 (Frage 8C): online nur ab 18 */
@@ -39,23 +46,32 @@
   let emailEinwilligung = $state(false);
   let emailGeloescht = $state(false);
   let website = $state(''); // Fangfeld für Bots
-  /** Ab 0.18: selbst anmelden oder als Mannschaftsleitung eine Gruppe */
-  let art = $state<'einzel' | 'gruppe'>('einzel');
-  /** Konkurrenzen, für die man sich einzeln anmelden kann (ganze Mannschaften nur über die Gruppenanmeldung) */
-  const einzelKonkurrenzen = $derived((info?.einstellungen.konkurrenzen ?? []).filter((k) => !(k.art === 'mannschaft' && (k.form ?? 'gruppe') === 'gruppe') && !(info?.mail === false && k.art !== 'einzel' && k.form === 'gruppe')));
+  /** Ab 08.12.2026: Meldeweg – allein, als Doppel oder als Mannschaftsführer/in (Sammelmeldung) */
+  let weg = $state<Meldeweg | null>(null);
+  const wege = $derived(info ? wegeDesTurniers(info) : { allein: false, doppel: false, mannschaft: false });
+  /** Doppel ohne Mailversand läuft über die Sammelmeldung (die Partnerin bzw. der Partner kann nicht per Mail bestätigen) */
+  const sammel = $derived(weg === 'mannschaft' || (weg === 'doppel' && info?.mail === false));
+  /** Konkurrenzen des gewählten Weges (allein bzw. als Doppel) */
+  const angeboten = $derived(info && (weg === 'allein' || weg === 'doppel') ? konkurrenzenFuerWeg(info, weg) : []);
 
   const pflicht = $derived(new Set(info?.einstellungen.angaben ?? []));
   const datum = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
-  const gewaehlt = $derived(Object.entries(wahl).filter(([, w]) => w.an));
+  const gewaehlt = $derived(Object.entries(wahl).filter(([id, w]) => w.an && angeboten.some((k) => k.id === id)));
+  const gewaehlteK = $derived(angeboten.filter((k) => wahl[k.id]?.an));
+  const emailGut = (t: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t.trim());
+  /** Jahrgang freiwillig fürs ermäßigte Startgeld (nur wenn eine angebotene Konkurrenz eins hat und er nicht Pflicht ist) */
+  const jahrgangFreiwillig = $derived(!pflicht.has('jahrgang') && mitErmaessigung(gewaehlteK));
+  const jahrgangZahl = $derived(/^\d{4}$/.test(f.jahrgang.trim()) ? Number(f.jahrgang.trim()) : null);
+  const vorschau = $derived(gewaehlteK.reduce((s, k) => s + startgeldFuer(k, jahrgangZahl), 0));
   const vollstaendig = $derived(
     !!f.vorname.trim() &&
       !!f.nachname.trim() &&
-      (!f.email.trim() || /.+@.+\..+/.test(f.email.trim())) &&
+      (weg === 'doppel' ? emailGut(f.email) : !f.email.trim() || emailGut(f.email)) &&
       gewaehlt.length > 0 &&
       datenschutz &&
       volljaehrig &&
-      gewaehlt.every(([, w]) => !w.partner.trim() || /.+@.+\..+/.test(w.partnerEmail.trim())) &&
-      gewaehlt.every(([id, w]) => info?.einstellungen.konkurrenzen.find((k) => k.id === id)?.form !== 'gruppe' || w.partner.trim() !== '') &&
+      (weg !== 'doppel' || (partner.name.trim().length >= 3 && emailGut(partner.email) && partner.email.trim().toLowerCase() !== f.email.trim().toLowerCase())) &&
+      (!jahrgangFreiwillig || f.jahrgang.trim() === '' || jahrgangZahl !== null) &&
       (!pflicht.has('ttr') || (hatTtr !== '' && f.ttr !== '')) &&
       (!pflicht.has('klasse') || !!f.klasse.trim()) &&
       (!pflicht.has('geschlecht') || !!f.geschlecht) &&
@@ -74,8 +90,12 @@
       else {
         const a = await api.anmeldungInfo(turnier);
         info = { ...a, einstellungen: { ...a.einstellungen, konkurrenzen: a.einstellungen.konkurrenzen.filter(k => k.freigegeben !== false) } };
-        wahl = Object.fromEntries(info.einstellungen.konkurrenzen.map((k) => [k.id, { an: info!.einstellungen.konkurrenzen.length === 1, partner: '', partnerEmail: '' }]));
-        if (info.gruppe && (info.einzel === false || modus === 'gruppe')) art = 'gruppe';
+        wahl = Object.fromEntries(info.einstellungen.konkurrenzen.map((k) => [k.id, { an: info!.einstellungen.konkurrenzen.length === 1 }]));
+        const w = wegeDesTurniers(info);
+        const offen = (Object.keys(w) as Meldeweg[]).filter((x) => w[x]);
+        if (modus === 'gruppe' && w.mannschaft) weg = 'mannschaft';
+        else if (modus === 'einzel' && w.allein) weg = 'allein';
+        else if (offen.length === 1) weg = offen[0]!;
       }
     } catch (x) {
       fehler = fehlerText(x, T.app.fehlerAllgemein);
@@ -83,6 +103,18 @@
       laedt = false;
     }
   });
+
+  /** Meldeweg wählen (Kachel oben oder Knopf auf einer Karte) und zum Formular springen */
+  async function wegWaehlen(w: Meldeweg, konkurrenz: string | null = null) {
+    weg = w;
+    fehler = '';
+    if (konkurrenz && w !== 'mannschaft' && wahl[konkurrenz]) wahl[konkurrenz]!.an = true;
+    vorwahl = konkurrenz;
+    await tick();
+    document.getElementById('meldeformular')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  /** Konkurrenz, von deren Karte aus die Sammelmeldung geöffnet wurde (dort vorausgewählt) */
+  let vorwahl = $state<string | null>(null);
 
   function frei(id: string): string {
     const k = info!.einstellungen.konkurrenzen.find((x) => x.id === id)!;
@@ -112,10 +144,8 @@
         ...(pflicht.has('ttr') && hatTtr === 'nein' ? { ttrGeschaetzt: true } : {}),
         klasse: pflicht.has('klasse') ? f.klasse.trim() || null : null,
         geschlecht: pflicht.has('geschlecht') ? ((f.geschlecht || null) as 'm' | 'w' | 'd' | null) : null,
-        jahrgang: pflicht.has('jahrgang') ? zahl(f.jahrgang) : null,
-        konkurrenzen: gewaehlt
-          .filter(([id]) => einzelKonkurrenzen.some((k) => k.id === id))
-          .map(([id, w]) => ({ id, ...(w.partner.trim() && info?.einstellungen.konkurrenzen.find((k) => k.id === id)?.form !== 'einzel' ? { partner: w.partner.trim(), partnerEmail: w.partnerEmail.trim() } : {}) })),
+        jahrgang: pflicht.has('jahrgang') || jahrgangFreiwillig ? zahl(f.jahrgang) : null,
+        konkurrenzen: gewaehlt.map(([id]) => ({ id, ...(weg === 'doppel' ? { partner: partner.name.trim(), partnerEmail: partner.email.trim() } : {}) })),
         volljaehrig,
         datenschutz,
         ...(f.email.trim() && emailEinwilligung ? { emailEinwilligung: true } : {}),
@@ -194,6 +224,7 @@
 {#if laedt}
   <p class="leise">{T.meldung.laden}</p>
 {:else if stand}
+  <div class="schmal">
   {#if stand.turnier.datum}<p class="leise">{datum(stand.turnier.datum)}</p>{/if}
   {#if !stand.bestaetigt}
     <div class="meldung info" role="status">{stand.hatMail === false ? T.meldung.eingegangenOhneMail : T.meldung.bitteBestaetigen}</div>
@@ -263,6 +294,7 @@
     </section>
   {/if}
   <p class="leise">{stand.hatMail === false ? 'Speichere die Adresse dieser Seite, um später den Stand zu prüfen oder die Anmeldung zu ändern. Gib den persönlichen Link nicht weiter.' : T.meldung.linkAufheben}</p>
+  </div>
 {:else if fehler && !info}
   <div class="meldung fehler" role="alert">{fehler}</div>
   <a class="knopf zweit" href={linkZu('')}>{T.app.zurueck}</a>
@@ -271,37 +303,69 @@
     {[datum(info.turnier.datum), info.einstellungen.ort, info.turnier.veranstalter].filter(Boolean).join(' · ')}
   </p>
   {#if info.einstellungen.hinweis}<p class="hinweis">{info.einstellungen.hinweis}</p>{/if}
-  {#if info.einstellungen.schluss}<p class="leise">{T.meldung.schluss(new Date(info.einstellungen.schluss).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</p>{/if}
+  {#if info.einstellungen.schluss}<p class="schluss" data-testid="meldeschluss">{T.meldung.schluss(new Date(info.einstellungen.schluss).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</p>{/if}
   {#if gesendet}
     <div class="meldung ok" role="status" data-testid="meldung-gesendet">{T.meldung.gesendet}</div>
   {:else if info.jugend && !info.gruppe}
     <div class="meldung info" role="status" data-testid="meldung-jugend">{T.meldung.jugend}</div>
-  {:else if !info.moeglich}
-    <div class="meldung info" role="status">{T.meldung.geschlossen}</div>
   {:else}
-    {#if info.gruppe}
-      {#if info.einzel === false}
-        <div class="meldung info" role="status" data-testid="meldung-jugend">{T.meldung.jugendGruppe}</div>
-      {:else}
-        <fieldset class="art-wahl">
-          <legend>{T.meldung.artFrage}<Hilfe text={T.anm.gruppenHilfe} /></legend>
-          <label class="wahl"><input type="radio" name="m-art" value="einzel" bind:group={art} />{T.meldung.artEinzel}</label>
-          <label class="wahl"><input type="radio" name="m-art" value="gruppe" bind:group={art} data-testid="meldung-art-gruppe" />{T.meldung.artGruppe}</label>
-        </fieldset>
-      {/if}
-    {/if}
-    {#if art === 'gruppe'}
-      <GruppenMeldung {info} {turnier} gesendet={() => { gesendet = true; scrollTo(0, 0); }} />
+    {#if !info.moeglich}
+      <div class="meldung info" role="status">{T.meldung.geschlossen}</div>
     {:else}
-    <form class="karte" onsubmit={senden} novalidate>
-      <label>{T.meldung.vorname}<input bind:value={f.vorname} autocomplete="given-name" maxlength="80" required /></label>
-      <label>{T.meldung.nachname}<input bind:value={f.nachname} autocomplete="family-name" maxlength="80" required /></label>
+      {#if info.einzel === false}<div class="meldung info" role="status" data-testid="meldung-jugend">{T.meldung.jugendGruppe}</div>{/if}
+      <fieldset class="wege" data-testid="meldewege">
+        <legend>{T.meldung.wege.frage}<Hilfe text={T.meldung.wege.hilfe} /></legend>
+        <div class="wege-raster">
+          <label class="weg" class:aktiv={weg === 'allein'} class:aus={!wege.allein}>
+            <input type="radio" name="m-weg" value="allein" bind:group={weg} disabled={!wege.allein} onchange={() => wegWaehlen('allein')} data-testid="meldung-art-einzel" />
+            <Symbol name="person" groesse={26} />
+            <span class="weg-text"><strong>{T.meldung.wege.allein}</strong><span>{wege.allein ? T.meldung.wege.alleinText : T.meldung.wege.nichtJugend}</span></span>
+          </label>
+          {#if wege.doppel || info.einstellungen.konkurrenzen.some((k) => k.art === 'doppel' || k.art === 'mixed')}
+            <label class="weg" class:aktiv={weg === 'doppel'} class:aus={!wege.doppel}>
+              <input type="radio" name="m-weg" value="doppel" bind:group={weg} disabled={!wege.doppel} onchange={() => wegWaehlen('doppel')} data-testid="meldung-art-doppel" />
+              <Symbol name="paar" groesse={26} />
+              <span class="weg-text"><strong>{T.meldung.wege.doppel}</strong><span>{wege.doppel ? T.meldung.wege.doppelText : info.einzel === false ? T.meldung.wege.nichtJugend : T.meldung.doppel.keine}</span></span>
+            </label>
+          {/if}
+          <label class="weg" class:aktiv={weg === 'mannschaft'} class:aus={!wege.mannschaft}>
+            <input type="radio" name="m-weg" value="mannschaft" bind:group={weg} disabled={!wege.mannschaft} onchange={() => wegWaehlen('mannschaft')} data-testid="meldung-art-gruppe" />
+            <Symbol name="mannschaft" groesse={26} />
+            <span class="weg-text"><strong>{T.meldung.wege.mannschaft}</strong><span>{wege.mannschaft ? T.meldung.wege.mannschaftText : T.meldung.wege.nichtGruppe}</span></span>
+          </label>
+        </div>
+      </fieldset>
+    {/if}
+
+    <MeldeKarten {info} aktiv={weg} waehlen={(w, k) => wegWaehlen(w, k)} />
+
+    {#if info.moeglich}
+    <div id="meldeformular" class="formular-anker">
+    {#if weg === null}
+      <p class="leise waehlen">{T.meldung.wege.waehlen}</p>
+    {:else if sammel}
+      <h2>{weg === 'doppel' ? T.meldung.karten.knopfDoppel : T.meldung.karten.knopfMannschaft}</h2>
+      {#if weg === 'doppel'}<p class="meldung info" data-testid="meldung-doppel-sammel">{T.meldung.doppel.ohneMail}</p>{/if}
+      {#key `${weg}|${vorwahl ?? ''}`}
+        <GruppenMeldung {info} {turnier} vorlage={weg === 'doppel' ? 'doppel' : null} {vorwahl} gesendet={() => { gesendet = true; scrollTo(0, 0); }} />
+      {/key}
+    {:else}
+    <h2>{weg === 'doppel' ? T.meldung.karten.knopfDoppel : T.meldung.karten.knopfAllein}</h2>
+    <form class="karte" onsubmit={senden} novalidate data-testid="meldung-formular">
+      <div class="raster2">
+        <label>{T.meldung.vorname}<input bind:value={f.vorname} autocomplete="given-name" maxlength="80" required /></label>
+        <label>{T.meldung.nachname}<input bind:value={f.nachname} autocomplete="family-name" maxlength="80" required /></label>
+      </div>
       <label>{T.meldung.verein}<input bind:value={f.verein} autocomplete="organization" maxlength="120" list="meldung-vereine" data-testid="meldung-verein" /></label>
       <datalist id="meldung-vereine">{#each vereinsVorschlaege() as v (v)}<option value={v}></option>{/each}</datalist>
       {#if info.mail !== false}
       <div class="label-zeile"><label for="m-email">{T.meldung.email}</label><Hilfe text={T.meldung.emailHilfe} /></div>
-      <input id="m-email" type="email" bind:value={f.email} autocomplete="email" maxlength="190" aria-describedby="m-email-hinweis" />
-      <p class="leise" id="m-email-hinweis">Die Angabe deiner E-Mail-Adresse ist freiwillig. Ohne zusätzliche Einwilligung löschen wir sie automatisch vier Wochen (28 Tage) nach Turnierende.</p>
+      <input id="m-email" type="email" bind:value={f.email} autocomplete="email" maxlength="190" aria-describedby="m-email-hinweis" required={weg === 'doppel'} />
+      {#if weg === 'doppel'}
+        <p class="leise" id="m-email-hinweis">{T.meldung.doppel.emailPflicht}</p>
+      {:else}
+        <p class="leise" id="m-email-hinweis">Die Angabe deiner E-Mail-Adresse ist freiwillig. Ohne zusätzliche Einwilligung löschen wir sie automatisch vier Wochen (28 Tage) nach Turnierende.</p>
+      {/if}
       {#if f.email.trim()}
         <label class="haken">
           <input type="checkbox" bind:checked={emailEinwilligung} data-testid="meldung-email-einwilligung" />
@@ -326,26 +390,32 @@
           </select>
         </label>
       {/if}
-      {#if pflicht.has('jahrgang')}<label>{T.meldung.jahrgang}<input bind:value={f.jahrgang} inputmode="numeric" maxlength="4" /></label>{/if}
+      {#if pflicht.has('jahrgang')}
+        <label>{T.meldung.jahrgang}<input bind:value={f.jahrgang} inputmode="numeric" maxlength="4" /></label>
+      {:else if jahrgangFreiwillig}
+        <div class="label-zeile"><label for="m-jg">{T.meldung.jahrgangErm}</label><Hilfe text={T.meldung.jahrgangErmHilfe} /></div>
+        <input id="m-jg" bind:value={f.jahrgang} inputmode="numeric" maxlength="4" data-testid="meldung-jahrgang-erm" />
+      {/if}
+
+      {#if weg === 'doppel'}
+        <fieldset class="partner" data-testid="meldung-partner-block">
+          <legend>{T.meldung.doppel.partnerTitel}</legend>
+          <label>{T.meldung.doppel.partnerName}<input bind:value={partner.name} maxlength="80" autocomplete="off" data-testid="meldung-partner" /></label>
+          <div class="label-zeile"><label for="m-pe">{T.meldung.partnerEmail}</label><Hilfe text={T.meldung.partnerEmailHilfe} /></div>
+          <input id="m-pe" type="email" bind:value={partner.email} maxlength="190" autocomplete="off" inputmode="email" data-testid="meldung-partner-email" />
+        </fieldset>
+      {/if}
 
       <fieldset>
-        <legend>{T.meldung.konkurrenzen}</legend>
-        {#each einzelKonkurrenzen as k (k.id)}
+        <legend>{weg === 'doppel' ? T.meldung.doppel.konkurrenzen : T.meldung.konkurrenzen}</legend>
+        {#each angeboten as k (k.id)}
           <label class="haken">
             <input type="checkbox" bind:checked={wahl[k.id]!.an} data-testid="meldung-konkurrenz" />
-            <span>{k.name} <span class="leise">· {frei(k.id)}{k.startgeld ? ` · ${T.meldung.startgeld(euro(k.startgeld))}` : ''}</span></span>
+            <span>{k.name} <span class="leise">· {frei(k.id)}{k.startgeld ? ` · ${T.meldung.startgeld(startgeldText(k))}` : ''}{weg === 'allein' && k.art !== 'einzel' && k.art !== 'mannschaft' ? ` · ${T.meldung.karten.alleinDoppel}` : ''}</span></span>
           </label>
-          {#if info.mail !== false && (k.art === 'doppel' || k.art === 'mixed') && k.form !== 'einzel' && wahl[k.id]!.an}
-            <label class="einzug">{T.meldung.partner}<input bind:value={wahl[k.id]!.partner} maxlength="80" /></label>
-            {#if wahl[k.id]!.partner.trim()}
-              <div class="einzug">
-                <div class="label-zeile"><label for="pm-{k.id}">{T.meldung.partnerEmail}</label><Hilfe text={T.meldung.partnerEmailHilfe} /></div>
-                <input id="pm-{k.id}" type="email" bind:value={wahl[k.id]!.partnerEmail} maxlength="190" autocomplete="off" inputmode="email" />
-              </div>
-            {/if}
-          {/if}
         {/each}
       </fieldset>
+      {#if vorschau > 0}<p class="vorschau" data-testid="meldung-startgeld-vorschau">{T.meldung.startgeldVorschau(euro(vorschau))}</p>{/if}
 
       <div class="label-zeile">
         <label class="haken"><input type="checkbox" bind:checked={volljaehrig} data-testid="meldung-volljaehrig" /> {T.meldung.volljaehrig}</label>
@@ -363,6 +433,8 @@
       <button type="submit" class="breit ok" disabled={sendet || !vollstaendig} data-testid="meldung-senden">{T.meldung.senden}</button>
     </form>
     {/if}
+    </div>
+    {/if}
   {/if}
 {/if}
 
@@ -377,6 +449,25 @@
   .st-platz { color: var(--gruen); }
   .st-warteliste { color: var(--orange-text); }
   .st-abgemeldet { color: var(--leise); }
+  .schluss { font-weight: 600; }
+  .schmal, form[data-testid='meldung-formular'] { max-width: 48rem; }
+  .formular-anker > :global([data-testid='gruppen-meldung']) { max-width: 72rem; }
+  .wege-raster { max-width: 72rem; }
+  .wege { margin: 16px 0 4px; }
+  .wege legend { display: flex; align-items: center; gap: 6px; font-size: 1.1rem; }
+  .wege-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 10px; }
+  .weg { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border: 2px solid var(--linie); border-radius: 12px; background: var(--flaeche); cursor: pointer; font-weight: 400; margin: 0; color: var(--text); }
+  .weg input { width: 22px; height: 22px; min-height: 0; flex: none; margin: 0; }
+  .weg.aktiv { border-color: var(--k-ok); background: color-mix(in srgb, var(--t-ok) 8%, var(--flaeche)); }
+  .weg.aus { opacity: 0.6; cursor: not-allowed; }
+  .weg-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .weg-text span { color: var(--leise); font-size: 0.92rem; }
+  .formular-anker { scroll-margin-top: 12px; margin-top: 20px; }
+  .waehlen { padding: 12px 0; }
+  .raster2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0 12px; align-items: end; }
+  .partner { border: 1px solid var(--linie); border-radius: 10px; padding: 8px 12px; }
+  .partner legend { padding: 0 4px; }
+  .vorschau { font-weight: 700; margin: 4px 0 12px; }
   .fang { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   .ttr-frage { border: 0; padding: 0; margin: 12px 0 0; }
   .ttr-frage legend { font-weight: 700; padding: 0; }

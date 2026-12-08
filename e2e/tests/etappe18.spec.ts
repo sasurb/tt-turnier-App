@@ -249,14 +249,15 @@ test('Gruppenanmeldung mit Mannschaft, Übernahme, Mannschafts-Check-in, Auslosu
   await nn.nth(0).fill('Aufschlag');
   await vn.nth(1).fill('Tom');
   await nn.nth(1).fill('Block');
-  const einzel = g.locator('fieldset.konkurrenz', { hasText: 'Einzel' }).first();
-  await einzel.getByLabel('Tim Aufschlag').check();
-  await einzel.getByLabel('Tom Block').check();
-  const teams = g.locator('fieldset.konkurrenz', { hasText: 'Teams' });
-  await teams.getByTestId('g-team-neu').click();
+  // ab 08.12.2026: Konkurrenzen je Spieler wählen
+  const pers = g.getByTestId('g-person');
+  await pers.nth(0).getByTestId('g-k-einzel').check();
+  await pers.nth(1).getByTestId('g-k-einzel').check();
+  await pers.nth(0).getByTestId('g-k-mannschaft').selectOption('neu');
+  await pers.nth(1).getByTestId('g-k-mannschaft').selectOption({ label: 'Mannschaft 1' });
+  const teams = g.getByTestId('g-mannschaften');
   await teams.getByTestId('g-team-name').fill('TSV Jugend I');
-  await teams.getByTestId('g-team').getByLabel('Tim Aufschlag').first().check();
-  await teams.getByTestId('g-team').getByLabel('Tom Block').first().check();
+  await expect(teams.getByTestId('g-team-spieler')).toContainText('Tim Aufschlag, Tom Block');
   await expect(g.getByTestId('g-zusammenfassung')).toHaveText('2 Personen, 3 Meldungen');
   await g.getByTestId('g-volljaehrig').check();
   await g.getByTestId('g-eltern').check();
@@ -345,9 +346,10 @@ test('Gruppenanmeldung mit Mannschaft, Übernahme, Mannschafts-Check-in, Auslosu
   await g2.getByTestId('g-person-neu').click();
   await g2.getByTestId('g-vorname').nth(2).fill('Max');
   await g2.getByTestId('g-nachname').nth(2).fill('Mittel');
-  const team2 = g2.locator('fieldset.konkurrenz', { hasText: 'Teams' }).getByTestId('g-team');
-  await team2.getByLabel('Tom Block').first().uncheck();
-  await team2.getByLabel('Max Mittel').first().check();
+  const pers2 = g2.getByTestId('g-person');
+  await pers2.nth(1).getByTestId('g-k-mannschaft').selectOption('');
+  await pers2.nth(2).getByTestId('g-k-mannschaft').selectOption({ label: 'TSV Jugend I' });
+  await expect(g2.getByTestId('g-team-spieler')).toContainText('Tim Aufschlag, Max Mittel');
   await layoutPruefen(p2, g2);
   await bild(p2, '24-gruppe-aendern');
   await g2.getByTestId('g-senden').click();

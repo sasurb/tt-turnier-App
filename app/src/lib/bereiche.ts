@@ -24,7 +24,7 @@ export type Bereich = (typeof BEREICHE)[number];
 export type SymbolTeil = { d: string } | { c: [number, number, number] } | { e: [number, number, number, number] };
 
 /** Strichsymbole 24 × 24 (eigene Zeichnung, Linienstärke 2) */
-export const SYMBOLE: Record<Bereich | 'stationen' | 'einklappen' | 'ausklappen' | 'hilfe' | 'turniere' | 'sparte', SymbolTeil[]> = {
+export const SYMBOLE: Record<Bereich | 'stationen' | 'einklappen' | 'ausklappen' | 'hilfe' | 'turniere' | 'sparte' | 'kalender' | 'zulassung' | 'person' | 'paar' | 'mannschaft', SymbolTeil[]> = {
   leitstand: [{ d: 'M3 4h18v12H3z' }, { d: 'M8 20h8M12 16v4M3 10h18M12 4v12' }],
   meine: [{ c: [12, 8, 4] }, { d: 'M4 21c0-4 4-6 8-6s8 2 8 6' }],
   spiele: [{ d: 'M9 6h11M9 12h11M9 18h11' }, { c: [4.5, 6, 1.5] }, { c: [4.5, 12, 1.5] }, { c: [4.5, 18, 1.5] }],
@@ -45,4 +45,10 @@ export const SYMBOLE: Record<Bereich | 'stationen' | 'einklappen' | 'ausklappen'
   hilfe: [{ c: [12, 12, 9] }, { d: 'M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h0' }],
   turniere: [{ d: 'M8 3h8v4a4 4 0 0 1-8 0zM5 4H3v2a3 3 0 0 0 5 2M19 4h2v2a3 3 0 0 1-5 2M12 11v5M8 21h8M9 16h6v5H9z' }],
   sparte: [{ d: 'M3 21h18M5 21V9l7-5 7 5v12M10 21v-6h4v6' }],
+  // ab 08.12.2026: Konkurrenz-Karten der Anmeldeseite
+  kalender: [{ d: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5' }, { d: 'M8 14h2M14 14h2M8 17h2' }],
+  zulassung: [{ d: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z' }, { d: 'M9 12l2 2 4-4' }],
+  person: [{ c: [12, 7, 4] }, { d: 'M5 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5' }],
+  paar: [{ c: [8, 8, 3] }, { c: [16, 8, 3] }, { d: 'M2 20c0-3 2.5-5 6-5 1.6 0 3 .4 4 1.2 1-.8 2.4-1.2 4-1.2 3.5 0 6 2 6 5' }],
+  mannschaft: [{ c: [12, 6, 2.5] }, { c: [5, 9, 2.2] }, { c: [19, 9, 2.2] }, { d: 'M7 21c0-3 2-5 5-5s5 2 5 5M1.5 19c0-2.5 1.5-4 3.5-4M22.5 19c0-2.5-1.5-4-3.5-4' }],
 };

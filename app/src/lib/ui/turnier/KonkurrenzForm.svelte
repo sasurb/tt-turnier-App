@@ -7,6 +7,7 @@
   import { klassen as klassenStore } from '../../klassen.svelte';
   import Hilfe from '../Hilfe.svelte';
   import WertungInfo from './WertungInfo.svelte';
+  import { jugendAbJahrgang } from '../../engine/startgeld';
 
   let {
     start = standardEinstellungen(),
@@ -18,6 +19,7 @@
     speichern,
     abbrechen,
     alsFavorit,
+    datum = null,
   }: {
     start?: KonkurrenzEinstellungen;
     gestartet?: boolean;
@@ -32,6 +34,8 @@
     abbrechen: () => void;
     /** Ab 0.18: Vorgaben als Favorit speichern (statt anlegen) */
     alsFavorit?: (e: KonkurrenzEinstellungen) => Promise<void>;
+    /** Turnierdatum (für den Vorschlag „Jugend ab Jahrgang“) */
+    datum?: string | null;
   } = $props();
 
   const id = Math.random().toString(36).slice(2, 7);
@@ -77,6 +81,14 @@
   let startgeld = $state(start.startgeld ? (start.startgeld / 100).toFixed(2).replace('.', ',') : '');
   // svelte-ignore state_referenced_locally
   let maxTeilnehmer = $state(start.maxTeilnehmer === null ? '' : String(start.maxTeilnehmer));
+  /* Ab 08.12.2026: ermäßigtes Startgeld nach Jahrgang (z. B. 5 € Erwachsene / Jugend frei) */
+  // svelte-ignore state_referenced_locally
+  let erm = $state({
+    an: !!start.ermaessigung,
+    betrag: start.ermaessigung ? (start.ermaessigung.betrag / 100).toFixed(2).replace('.', ',') : '0',
+    ab: String(start.ermaessigung?.abJahrgang ?? jugendAbJahrgang(datum)),
+    text: start.ermaessigung?.text ?? 'Jugend',
+  });
   const mitGruppen = $derived(e.modus === 'jgj' || e.modus === 'gruppen_ko' || e.modus === 'gruppen_platz');
   const mitVorrunde = $derived(e.modus === 'gruppen_ko' || e.modus === 'gruppen_platz');
   const einfachesKo = $derived(e.modus === 'ko' || e.modus === 'gruppen_ko');
@@ -127,6 +139,20 @@
       fehler = T.konk.startgeldFalsch;
       return;
     }
+    let ermaessigung: KonkurrenzEinstellungen['ermaessigung'] = null;
+    if (geld && erm.an) {
+      const b = centAus(erm.betrag.trim() === '' ? '0' : erm.betrag);
+      const ab = Number(erm.ab);
+      if (b === undefined || b === null || b >= geld) {
+        fehler = T.konk.ermFalschBetrag;
+        return;
+      }
+      if (!/^\d{4}$/.test(erm.ab.trim()) || ab < 1900 || ab > 2100) {
+        fehler = T.konk.ermFalschJahrgang;
+        return;
+      }
+      ermaessigung = { betrag: b, abJahrgang: ab, text: erm.text.trim().slice(0, 20) };
+    }
     const max = zahl(maxTeilnehmer);
     let mannschaft = null as KonkurrenzEinstellungen['mannschaft'];
     if (e.art === 'mannschaft') {
@@ -152,6 +178,7 @@
       beginn: /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(beginn) ? beginn : null,
       vorgabe: mitVorgabe ? vorgabeJe : null,
       startgeld: geld,
+      ermaessigung,
       mannschaft,
       zweiTische: e.art === 'mannschaft' && e.zweiTische,
       kuerzel: kuerzel.trim().toUpperCase(),
@@ -378,6 +405,19 @@
       <input id="mt-{id}" bind:value={maxTeilnehmer} inputmode="numeric" placeholder={T.konk.unbegrenzt} data-testid="max-teilnehmer" />
     </div>
   </div>
+  {#if startgeld.trim() && centAus(startgeld)}
+    <div class="label-zeile erm-schalter">
+      <label class="haken-text"><input type="checkbox" bind:checked={erm.an} data-testid="erm-an" /> {T.konk.ermAn}</label>
+      <Hilfe text={T.konk.ermHilfe} />
+    </div>
+    {#if erm.an}
+      <div class="raster feldraster erm" data-testid="erm-felder">
+        <div><label for="eb-{id}">{T.konk.ermBetrag}</label><input id="eb-{id}" bind:value={erm.betrag} inputmode="decimal" placeholder="0,00" data-testid="erm-betrag" /></div>
+        <div><label for="ea-{id}">{T.konk.ermAb}</label><input id="ea-{id}" bind:value={erm.ab} inputmode="numeric" maxlength="4" data-testid="erm-ab" /></div>
+        <div><label for="et-{id}">{T.konk.ermText}</label><input id="et-{id}" bind:value={erm.text} maxlength="20" placeholder="Jugend" data-testid="erm-text" /></div>
+      </div>
+    {/if}
+  {/if}
   <details class="weitere">
     <summary>{T.konk.weitere}</summary>
     <div class="raster feldraster">
@@ -433,6 +473,9 @@
 </form>
 
 <style>
+  .erm-schalter { margin-top: 8px; }
+  .haken-text { display: flex; gap: 10px; align-items: center; font-weight: 400; min-height: 44px; margin: 0; }
+  .haken-text input { width: 22px; height: 22px; min-height: 0; flex: none; }
   input.kuerzel { max-width: 9rem; text-transform: uppercase; }
   .raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
   @media (max-width: 480px) {

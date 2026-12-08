@@ -64,6 +64,7 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
     await expect(gast).toHaveURL(/\/gruppe$/);
     await expect(gast.getByTestId('meldung-art-gruppe')).toBeChecked();
     await gast.goto(anmelden);
+    await gast.getByTestId('meldung-art-einzel').check(); // ab 08.12.2026: Meldeweg wählen
     await expect(gast.getByRole('checkbox', { name: /Einzel Blau/ })).toBeVisible();
     await expect(gast.getByRole('checkbox', { name: /Einzel Rot/ })).toHaveCount(0);
     await gast.getByLabel('Vorname', { exact: true }).fill('Elli');
@@ -85,7 +86,7 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
     for (const [i, vorname] of ['Tim', 'Tina', 'Tom'].entries()) {
       await formular.getByTestId('g-vorname').nth(i).fill(vorname);
       await formular.getByTestId('g-nachname').nth(i).fill('Test');
-      await formular.getByRole('checkbox', { name: vorname + ' Test' }).check();
+      await formular.getByTestId('g-person').nth(i).getByTestId('g-k-einzel').check();
     }
     await formular.getByTestId('g-volljaehrig').check();
     await formular.getByTestId('g-eltern').check();
@@ -96,6 +97,7 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
     await expect(gast.getByTestId('meldung-stand').getByRole('listitem')).toHaveCount(3);
 
     await gast.goto(anmelden);
+    await gast.getByTestId('meldung-art-einzel').check();
     await expect(gast.getByTestId('meldung-volljaehrig')).toBeVisible();
     const mail = gast.locator('#m-email');
     if (await mail.count()) {
