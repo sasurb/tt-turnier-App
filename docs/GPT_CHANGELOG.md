@@ -1,5 +1,11 @@
 # Änderungen der GPT-Version
 
+## 0.29.1-gpt.10 · Beleg-Automatik unabhängig vom Check-in (08.12.2026)
+
+- Die Beleg-Automatik wählt Spiele jetzt ohne Rücksicht auf den Check-in (die Turnierleitung darf ja auch nicht eingecheckte Spieler aufrufen). Ersetzt die Regel aus Backlog 10.4, Punkt 1.
+- Sind Beteiligte noch nicht eingecheckt, ruft sie nicht selbst auf, sondern zeigt oben in jedem Reiter eine Rückfrage („Spiel … an Tisch … aufrufen? Noch nicht eingecheckt: …“) mit „Aufrufen“ und „Ablehnen“. Der Tisch bleibt so lange frei, die Spieler werden nicht anderswo eingeplant. „Ablehnen“ stellt das Spiel 5 Minuten zurück; der Tisch bekommt dann das nächste Spiel. Wird der Tisch inzwischen anders belegt, verfällt die Rückfrage.
+- Der Check-in-Hinweis im Leitstand aus gpt.9 entfällt (durch die Rückfrage ersetzt).
+
 ## 0.29.1-gpt.9 · Leitstand: Wünsche 08.12. vormittags (08.12.2026)
 
 - Pauseneinstellungen in der Spielerliste (Mindestpause, Pausenkontingent, Sperrzeit) einklappbar unter „Einstellungen Pausenzeiten“, standardmäßig zu; Zustand je Gerät gemerkt.

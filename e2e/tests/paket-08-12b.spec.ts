@@ -169,36 +169,51 @@ test('Ergebnisse: „Antippen“ als Standard im Leitstand, Kacheln gleich aufge
   expect(fehler).toEqual([]);
 });
 
-test('Beleg-Automatik startet sofort: Haken an einem Tisch und „alle Tische“; Hinweis bei fehlendem Check-in', async ({ page }) => {
+test('Beleg-Automatik startet sofort und fragt bei nicht eingecheckten Spielern nach', async ({ page }) => {
   const fehler: string[] = [];
   page.on('pageerror', (e) => fehler.push(e.message));
   page.on('dialog', (d) => void d.accept());
   let ls = await schnell(page, 8);
   await tischeAuf(page, 3);
 
-  // Check-in aller Spieler (Automatik ruft nur eingecheckte auf, Backlog 10.4)
+  // Niemand eingecheckt: Haken an Tisch 1 → sofort eine Rückfrage, Tisch bleibt frei
   await page.getByTestId('ls-automatik').click();
   await page.getByTestId('ls-auto-frage').getByTestId('ls-auto-einzeln').click();
   await ls.getByTestId('ls-auto-tisch-1').check();
-  await expect(ls.getByTestId('ls-auto-checkin')).toBeVisible();
-  await expect(ls.getByTestId('ls-auto-checkin')).toContainText('wartet auf den Check-in');
-  await bild(page, 'p0812b-automatik-checkin');
-  await ls.getByTestId('ls-auto-tisch-1').uncheck();
+  const frage = page.getByTestId('auto-rueckfrage');
+  await expect(frage).toHaveCount(1, { timeout: 5_000 });
+  await expect(frage).toContainText('an Tisch 1 aufrufen?');
+  await expect(frage).toContainText('Noch nicht eingecheckt: Person');
+  expect((await frage.getByTestId('auto-rueckfrage-ja').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(ls.getByTestId('ls-tisch-1')).toHaveClass(/\bfrei\b/);
+  await ohneQuerscrollen(page);
+  await bild(page, 'p0812b-automatik-rueckfrage');
+  // Ablehnen: dieses Spiel wird zurückgestellt, für Tisch 1 kommt die Rückfrage zum nächsten Spiel
+  const erstes = await frage.locator('strong').textContent();
+  await frage.getByTestId('auto-rueckfrage-nein').click();
+  await expect(frage).toHaveCount(1, { timeout: 5_000 });
+  await expect(frage.locator('strong')).not.toHaveText(erstes!);
+  // Aufrufen: Spiel steht an Tisch 1
+  await frage.getByTestId('auto-rueckfrage-ja').click();
+  await expect(ls.getByTestId('ls-tisch-1')).toHaveClass(/\bauf\b/, { timeout: 5_000 });
+  await expect(page.getByTestId('auto-rueckfrage')).toHaveCount(0);
+
+  // Die Rückfrage erscheint auch in anderen Reitern (Automatik läuft reiterunabhängig)
+  await ls.getByTestId('ls-auto-tisch-2').check();
+  await expect(page.getByTestId('auto-rueckfrage')).toHaveCount(1, { timeout: 5_000 });
+  await reiterOeffnen(page, 'Spiele');
+  await expect(page.getByTestId('auto-rueckfrage')).toHaveCount(1);
+  await page.getByTestId('auto-rueckfrage').getByTestId('auto-rueckfrage-nein').click();
+
+  // Alle eingecheckt: Haken setzen ruft ohne Rückfrage sofort auf
   await reiterOeffnen(page, /Check-in|Kasse/);
   const liste = page.getByTestId('kasse-liste');
-  for (const b of await liste.getByTestId('checkin').all()) await b.click();
+  for (const b of await liste.getByTestId('checkin').all()) if (!/Da/.test((await b.textContent()) ?? '')) await b.click();
   await expect(liste.getByTestId('checkin').filter({ hasText: 'Da' })).toHaveCount(8);
   await reiterOeffnen(page, 'Leitstand');
   ls = page.getByTestId('leitstand');
-  await expect(ls.getByTestId('ls-auto-checkin')).toHaveCount(0);
-  await expect(ls.getByTestId('ls-tisch-1')).toHaveClass(/\bfrei\b/);
-
-  // Haken an Tisch 1 → sofort belegt (nicht erst nach dem 15-s-Takt)
-  await ls.getByTestId('ls-auto-tisch-1').check();
-  await expect(ls.getByTestId('ls-tisch-1')).toHaveClass(/\bauf\b/, { timeout: 5_000 });
-  await expect(ls.getByTestId('ls-tisch-2')).toHaveClass(/\bfrei\b/);
-  await ls.getByTestId('ls-auto-tisch-2').check();
   await expect(ls.getByTestId('ls-tisch-2')).toHaveClass(/\bauf\b/, { timeout: 5_000 });
+  await expect(page.getByTestId('auto-rueckfrage')).toHaveCount(0);
 
   // Aus und wieder an mit „alle Tische“ → Tisch 3 sofort belegt
   await page.getByTestId('ls-automatik').click();
