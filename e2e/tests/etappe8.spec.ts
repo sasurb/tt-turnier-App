@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { angabenSetzen, reiterOeffnen } from './hilfen';
+import { angabenSetzen, reiterOeffnen, tischeOeffnen } from './hilfen';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -102,7 +102,7 @@ test('Rückgängig, Nachmelden, Zeitplan, Vorplanen und Ziehen auf Tische', asyn
   await expect(page.getByTestId('geschaetzt').first()).toContainText(/ca\. \d\d:\d\d/);
 
   // Tische: Zeitplan mit Ende, Vorplanen, Ziehen auf einen freien Tisch
-  await page.getByRole('link', { name: 'Tische', exact: true }).click();
+  await tischeOeffnen(page);
   await expect(page.getByTestId('zeitplan-ende')).toContainText(/Voraussichtliches Ende: ca\. \d\d:\d\d Uhr/);
   const zeitplan = page.getByTestId('zeitplan');
   await zeitplan.getByText('Schätzung anpassen').click();
@@ -163,7 +163,7 @@ test('Rückgängig, Nachmelden, Zeitplan, Vorplanen und Ziehen auf Tische', asyn
   await layoutPruefen(page, prot);
   await bild(page, '54-verlauf');
   // Nach dem Zurücknehmen ist Tisch 1 wieder frei
-  await page.getByRole('link', { name: 'Tische', exact: true }).click();
+  await tischeOeffnen(page);
   await expect(page.getByTestId('tisch-1').getByText('frei')).toBeVisible();
   expect(fehler, 'Fehler auf der Seite').toEqual([]);
 });
@@ -199,7 +199,7 @@ test('Lasttest: 128 Spieler in 32 Gruppen bleiben bedienbar', async ({ page }) =
   const spieleMs = Date.now() - t0;
 
   t0 = Date.now();
-  await page.getByRole('link', { name: 'Tische', exact: true }).click();
+  await tischeOeffnen(page);
   await expect(page.getByTestId('zeitplan-ende')).toBeVisible();
   const tischeMs = Date.now() - t0;
   await layoutPruefen(page);

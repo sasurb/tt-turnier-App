@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN } from './einrichten';
 import { reiterOeffnen } from './hilfen';
+import { mkdirSync } from 'node:fs';
 
 for (const satzweise of [false,true]) {
 test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennungen und Pausenlimit', async ({page}) => {
@@ -167,20 +168,38 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennun
   await expect(kiosk.getByRole('heading',{name:'Spielfeld',exact:true})).toBeVisible();
   await ende();
   await start('pausenraum',15);
-  await kiosk.getByLabel('Spielerkennung',{exact:true}).fill(code('c'));
-  await kiosk.getByRole('button',{name:'Weiter',exact:true}).click();
-  await expect(kiosk.getByRole('button',{name:'30 Min.'})).toBeDisabled();
-  await kiosk.getByRole('button',{name:'10 Min.'}).click();
-  await expect(kiosk.getByText(/Voraussichtlich zurück um/)).toBeVisible();
-  await kiosk.getByLabel('Spielerkennung erneut eingeben').fill(code('b'));
-  await kiosk.getByRole('button',{name:'Pause bestätigen'}).click();
-  await expect(kiosk.getByRole('alert')).toContainText('Kennungen stimmen nicht überein');
-  await kiosk.getByLabel('Spielerkennung',{exact:true}).fill(code('c'));
-  await kiosk.getByRole('button',{name:'Weiter',exact:true}).click();
-  await kiosk.getByRole('button',{name:'10 Min.'}).click();
-  await kiosk.getByLabel('Spielerkennung erneut eingeben').fill(code('c'));
-  await kiosk.getByRole('button',{name:'Pause bestätigen'}).click();
+  // Ab 08.12.2026: nächste Spiele immer sichtbar, großer Knopf, Kennung nur einmal
+  const naechste = kiosk.getByTestId('kiosk-naechste');
+  await expect(naechste.getByRole('heading', { name: 'Als Nächstes' })).toBeVisible();
+  await expect(naechste.locator('li')).not.toHaveCount(0);
+  const bilder = `bilder/${test.info().project.name}`;
+  mkdirSync(bilder, { recursive: true });
+  if (!satzweise) await page.screenshot({ path: `${bilder}/p0812-kiosk-start.png`, fullPage: true });
+  await kiosk.getByTestId('kiosk-pause-anmelden').click();
+  await expect(kiosk.getByTestId('kiosk-zeit-30')).toHaveCount(0);
+  await kiosk.getByTestId('kiosk-zeit-10').click();
+  await kiosk.getByTestId('kiosk-kennung').fill(code('c'));
+  await kiosk.getByTestId('kiosk-weiter').click();
+  await expect(kiosk.getByText(/zurück um/)).toBeVisible();
+  await expect(kiosk.getByText(/Heute danach noch 35 Minuten/)).toBeVisible();
+  if (!satzweise) await page.screenshot({ path: `${bilder}/p0812-kiosk-bestaetigen.png`, fullPage: true });
+  await kiosk.getByTestId('kiosk-bestaetigen').click();
   await expect(kiosk.getByRole('status')).toContainText('Pause bestätigt bis');
+  await kiosk.getByTestId('kiosk-pause-anmelden').click();
+  await kiosk.getByTestId('kiosk-zeit-5').click();
+  await kiosk.getByTestId('kiosk-kennung').fill(code('c'));
+  await kiosk.getByTestId('kiosk-weiter').click();
+  await expect(kiosk.getByRole('alert')).toContainText('bereits Pause');
+  await kiosk.getByTestId('kiosk-pause-beenden').click();
+  await kiosk.getByTestId('kiosk-kennung').fill(code('c'));
+  await kiosk.getByTestId('kiosk-weiter').click();
+  await kiosk.getByTestId('kiosk-ende-bestaetigen').click();
+  await expect(kiosk.getByRole('status')).toContainText('Pause beendet');
+  await kiosk.getByTestId('kiosk-pause-anmelden').click();
+  await kiosk.getByTestId('kiosk-zeit-5').click();
+  await kiosk.getByTestId('kiosk-kennung').fill(code('c'));
+  await kiosk.getByTestId('kiosk-weiter').click();
+  await expect(kiosk.getByRole('alert')).toContainText('erst ab');
   await ende();
 });
 }

@@ -62,8 +62,7 @@ import type {
   RundmailAnfrage,
   RundmailAntwort,
   VerteilerAntwort,
-  VerteilerEintragenAnfrage,
-} from '@shared/protokoll';
+  VerteilerEintragenAnfrage, StationPausenAntwort} from '@shared/protokoll';
 
 export interface IchAntwort {
   rolle: Rolle;
@@ -622,7 +621,7 @@ export class Api {
   stationEreignisse(token: string, turnier: string, ab: number) {
     return this.rufe<AbholenAntwort>('GET','station.ereignisse',{token,query:{turnier,ab:String(ab)}});
   }
-  stationPruefen(token: string, code: string): Promise<{spieler:string}>;
+  stationPruefen(token: string, code: string): Promise<{spieler:string} & Partial<StationPausenAntwort>>;
   stationPruefen(token: string, code: string, zweck: 'ergebnis'): Promise<StationPruefenAntwort>;
   stationPruefen(token: string, code: string, zweck?: 'ergebnis') {
     return this.rufe<StationPruefenAntwort|{spieler:string}>('POST','station.pruefen',{token,rumpf:{code,...(zweck?{zweck}:{})}});

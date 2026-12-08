@@ -551,6 +551,7 @@ public final class KernTest {
         Zentrale z3 = new Zentrale(new Speicher(ordner), new PlattformJvm(null), new Online(2000), () -> uhr);
         a = rufe(z3, "GET", "events", null, null, q("turnier", tid, "ab", "0"), false);
         pruefe(a.s == 200 && Long.valueOf(213).equals(a.g("hoechsteSeq")), "beschädigte letzte Zeile wird übersprungen");
+        pausenkioskPruefen(z3, konto);
     }
 
     static void etappe10() throws Exception {
@@ -1094,4 +1095,71 @@ public final class KernTest {
         pruefe(a.s == 200 && a.l("angenommen").size() == 1, "Wechsel der Endrunde nach Start der Vorrunde: Server lässt ihn zu");
     }
 
+
+    /** Ab 08.12.2026: Pausenkiosk wie PHP – Kennung einmal, vorzeitiges Ende, Sperrzeit, Tageskontingent */
+    static void pausenkioskPruefen(Zentrale z, String konto) {
+        long vorher = uhr;
+        A a = rufe(z, "POST", "turnier.anlegen", Json.obj("name", "Pausenkiosk", "datum", "2027-01-15"), konto);
+        String tid = (String) Json.alsObjekt(a.g("turnier")).get("id");
+        String leitung = (String) Json.alsObjekt(a.g("leitung")).get("code");
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", leitung), null);
+        a = rufe(z, "POST", "codes.anlegen", Json.obj("turnier", tid, "eintraege", liste(
+            Json.obj("rolle", "spieler", "bezug", "sp1", "name", "Anna"), Json.obj("rolle", "spieler", "bezug", "sp2", "name", "Ben"))), a.t("token"));
+        String sp1 = null, sp2 = null;
+        for (Object o : a.l("codes")) {
+            Map<String, Object> c = Json.alsObjekt(o);
+            if ("sp1".equals(c.get("bezug"))) sp1 = (String) c.get("code");
+            if ("sp2".equals(c.get("bezug"))) sp2 = (String) c.get("code");
+        }
+        a = rufe(z, "POST", "station.oeffnen", Json.obj("turnier", tid, "code", leitung, "modus", "pausenraum", "maxPause", 15), null);
+        String st = a.t("token");
+        long[] n = {0};
+        java.util.function.Function<Map<String, Object>, A> melden = r -> {
+            A s = rufe(z, "GET", "station.ereignisse", null, st, q("turnier", tid, "ab", "0"), false);
+            Map<String, Object> m = new LinkedHashMap<>(r);
+            n[0]++;
+            m.put("id", "st-" + String.format("%32s", Long.toHexString(n[0])).replace(' ', 'b'));
+            m.put("seq", s.g("hoechsteSeq"));
+            return rufe(z, "POST", "station.melden", m, st);
+        };
+        a = rufe(z, "POST", "station.pruefen", Json.obj("code", sp1), st);
+        pruefe(a.s == 200 && "sp1".equals(a.t("spieler")) && Long.valueOf(45).equals(a.g("rest")) && a.g("gesperrtBis") == null && Boolean.FALSE.equals(a.g("laeuft")), "Pausenkiosk: Konto mit Standard 45 Minuten");
+        a = melden.apply(Json.obj("codeA", sp1, "codeB", sp2, "minuten", 10));
+        pruefe(a.s == 400, "Pausenkiosk: verschiedene Kennungen abgelehnt");
+        a = melden.apply(Json.obj("codeA", sp1, "codeB", sp1, "minuten", 10));
+        pruefe(a.s == 200, "Pausenkiosk: Pause angemeldet");
+        uhr += 300;
+        a = rufe(z, "POST", "station.pruefen", Json.obj("code", sp1), st);
+        pruefe(Boolean.TRUE.equals(a.g("laeuft")) && Long.valueOf(40).equals(a.g("rest")), "Pausenkiosk: laufende Pause zählt bis jetzt");
+        a = melden.apply(Json.obj("codeA", sp1, "codeB", sp1, "minuten", 5));
+        pruefe(a.s == 400 && a.t("meldung").contains("bereits Pause"), "Pausenkiosk: keine zweite Pause");
+        a = melden.apply(Json.obj("ende", true, "codeA", sp1, "minuten", 5));
+        pruefe(a.s == 400, "Pausenkiosk: Pausenende ohne Minuten");
+        a = melden.apply(Json.obj("ende", true, "codeA", sp1));
+        pruefe(a.s == 200, "Pausenkiosk: Pause vorzeitig beendet");
+        a = melden.apply(Json.obj("ende", true, "codeA", sp1));
+        pruefe(a.s == 400 && a.t("meldung").contains("keine hier angemeldete Pause"), "Pausenkiosk: Pausenende nur bei laufender Pause");
+        uhr += 60;
+        a = rufe(z, "POST", "station.pruefen", Json.obj("code", sp1), st);
+        pruefe(Long.valueOf(40).equals(a.g("rest")) && Zentrale.iso(uhr - 60 + 1800).equals(a.g("gesperrtBis")), "Pausenkiosk: nur genommene Zeit, Sperrzeit ab Ende");
+        a = melden.apply(Json.obj("codeA", sp1, "codeB", sp1, "minuten", 5));
+        pruefe(a.s == 400 && a.t("meldung").contains("erst ab"), "Pausenkiosk: Sperrzeit");
+        for (int i = 0; i < 2; i++) {
+            uhr += 1800;
+            a = melden.apply(Json.obj("codeA", sp1, "codeB", sp1, "minuten", 15));
+            pruefe(a.s == 200, "Pausenkiosk: weitere Pause " + (i + 1));
+            uhr += 900;
+        }
+        uhr += 1800;
+        a = melden.apply(Json.obj("codeA", sp1, "codeB", sp1, "minuten", 15));
+        pruefe(a.s == 400 && a.t("meldung").contains("nur noch 10 Minuten"), "Pausenkiosk: Restkontingent");
+        a = melden.apply(Json.obj("codeA", sp1, "codeB", sp1, "minuten", 10));
+        pruefe(a.s == 200, "Pausenkiosk: Rest genutzt");
+        uhr += 600 + 1800;
+        a = melden.apply(Json.obj("codeA", sp1, "codeB", sp1, "minuten", 5));
+        pruefe(a.s == 400 && a.t("meldung").contains("aufgebraucht"), "Pausenkiosk: Kontingent aufgebraucht");
+        a = rufe(z, "POST", "station.beenden", Json.obj("turnier", tid, "code", leitung), st);
+        pruefe(a.s == 200, "Pausenkiosk: Station beendet");
+        uhr = vorher;
+    }
 }

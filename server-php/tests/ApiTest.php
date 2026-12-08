@@ -767,6 +767,74 @@ foreach (['spiel.geplant', 'auslosung.geaendert', 'eintrag.zurueckgenommen'] as 
 [$s, $d] = rufe($api, 'GET', 'events', null, $tokH, ['turnier' => $tid, 'ab' => '0']);
 $autor = $d['ereignisse'][0]['autor'] ?? [];
 pruefe($autor === ['rolle' => 'spieler', 'name' => 'Anna Neu', 'spieler' => 'sp1'], 'Autor mit Spieler-ID, gesetzt vom Server');
+// Ab 08.12.2026: Pausenkiosk – Kennung einmal, vorzeitiges Ende, Sperrzeit und Tageskontingent auf dem Server
+[, $d] = rufe($api, 'POST', 'station.oeffnen', ['turnier' => $tid, 'code' => $leitKennung, 'modus' => 'pausenraum', 'maxPause' => 15]);
+$stationPause = $d['token'] ?? '';
+$zeitVorPause = $zeit;
+$stand = function () use ($api, $stationPause, $tid): int {
+    [, $d] = rufe($api, 'GET', 'station.ereignisse', null, $stationPause, ['turnier' => $tid, 'ab' => '0']);
+    return (int)($d['hoechsteSeq'] ?? 0);
+};
+$pauseMelden = function (array $r) use ($api, $stationPause, $stand): array {
+    static $n = 0;
+    $n++;
+    return rufe($api, 'POST', 'station.melden', ['id' => 'st-' . str_pad(dechex($n), 32, 'a', STR_PAD_LEFT), 'seq' => $stand()] + $r, $stationPause);
+};
+$sp1 = $codes['sp1'];
+[$s, $d] = rufe($api, 'POST', 'station.pruefen', ['code' => $sp1], $stationPause);
+pruefe($s === 200 && $d['spieler'] === 'sp1' && $d['rest'] === 45 && $d['gesperrtBis'] === null && $d['laeuft'] === false, 'Pausenkiosk: Konto mit Standard 45 Minuten');
+[$s] = $pauseMelden(['codeA' => $sp1, 'codeB' => $codes['sp2'] ?? '999999', 'minuten' => 10]);
+pruefe($s === 400, 'Pausenkiosk: verschiedene Kennungen abgelehnt');
+[$s] = $pauseMelden(['codeA' => $sp1, 'codeB' => $sp1, 'minuten' => 16]);
+pruefe($s === 400, 'Pausenkiosk: Stationsgrenze 15 Minuten');
+[$s, $d] = $pauseMelden(['codeA' => $sp1, 'codeB' => $sp1, 'minuten' => 10]);
+pruefe($s === 200 && $d['spieler'] === 'sp1', 'Pausenkiosk: Pause angemeldet');
+$zeit += 300;
+[$s, $d] = rufe($api, 'POST', 'station.pruefen', ['code' => $sp1], $stationPause);
+pruefe($s === 200 && $d['laeuft'] === true && $d['rest'] === 40, 'Pausenkiosk: laufende Pause zählt bis jetzt');
+[$s, $d] = $pauseMelden(['codeA' => $sp1, 'codeB' => $sp1, 'minuten' => 5]);
+pruefe($s === 400 && str_contains($d['meldung'] ?? '', 'bereits Pause'), 'Pausenkiosk: keine zweite Pause');
+[$s] = $pauseMelden(['ende' => true, 'codeA' => $sp1, 'minuten' => 5]);
+pruefe($s === 400, 'Pausenkiosk: Pausenende ohne Minuten');
+[$s] = $pauseMelden(['ende' => 'ja', 'codeA' => $sp1]);
+pruefe($s === 400, 'Pausenkiosk: Pausenende nur mit true');
+[$s, $d] = $pauseMelden(['ende' => true, 'codeA' => $sp1]);
+pruefe($s === 200, 'Pausenkiosk: Pause vorzeitig beendet');
+[$s, $d] = $pauseMelden(['ende' => true, 'codeA' => $sp1]);
+pruefe($s === 400 && str_contains($d['meldung'] ?? '', 'keine hier angemeldete Pause'), 'Pausenkiosk: Pausenende nur bei laufender Pause');
+$zeit += 60;
+[$s, $d] = rufe($api, 'POST', 'station.pruefen', ['code' => $sp1], $stationPause);
+pruefe($s === 200 && $d['laeuft'] === false && $d['rest'] === 40 && $d['gesperrtBis'] === Api::iso($zeit - 60 + 1800), 'Pausenkiosk: nur genommene Zeit, Sperrzeit ab Ende');
+[$s, $d] = $pauseMelden(['codeA' => $sp1, 'codeB' => $sp1, 'minuten' => 5]);
+pruefe($s === 400 && str_contains($d['meldung'] ?? '', 'erst ab'), 'Pausenkiosk: Sperrzeit');
+foreach ([15, 15] as $i => $m) {
+    $zeit += 1800;
+    [$s] = $pauseMelden(['codeA' => $sp1, 'codeB' => $sp1, 'minuten' => $m]);
+    pruefe($s === 200, 'Pausenkiosk: weitere Pause ' . ($i + 1));
+    $zeit += $m * 60;
+}
+$zeit += 1800;
+[$s, $d] = $pauseMelden(['codeA' => $sp1, 'codeB' => $sp1, 'minuten' => 15]);
+pruefe($s === 400 && str_contains($d['meldung'] ?? '', 'nur noch 10 Minuten'), 'Pausenkiosk: Restkontingent');
+[$s] = $pauseMelden(['codeA' => $sp1, 'codeB' => $sp1, 'minuten' => 10]);
+pruefe($s === 200, 'Pausenkiosk: Rest genutzt');
+$zeit += 600 + 1800;
+[$s, $d] = $pauseMelden(['codeA' => $sp1, 'codeB' => $sp1, 'minuten' => 5]);
+pruefe($s === 400 && str_contains($d['meldung'] ?? '', 'aufgebraucht'), 'Pausenkiosk: Kontingent aufgebraucht');
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $leitKennung]);
+$tokLeitPause = $d['token'] ?? '';
+[$s] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('pause-grenzen-sp', 'turnier.daten', ['pauseKontingent' => 0, 'pauseSperre' => 0])]], $tokSp, ['turnier' => $tid]);
+[$s] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('pause-grenzen-h', 'turnier.daten', ['pauseKontingent' => 0, 'pauseSperre' => 0])]], $tokH, ['turnier' => $tid]);
+[$s, $d] = $pauseMelden(['codeA' => $sp1, 'codeB' => $sp1, 'minuten' => 5]);
+pruefe($s === 400, 'Pausenkiosk: Grenzen von Spieler/Helfer zählen nicht');
+[$s] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('pause-grenzen-l', 'turnier.daten', ['pauseKontingent' => 0, 'pauseSperre' => 0])]], $tokLeitPause, ['turnier' => $tid]);
+pruefe($s === 200, 'Pausenkiosk: Leitung hebt Grenzen auf');
+[$s] = $pauseMelden(['codeA' => $sp1, 'codeB' => $sp1, 'minuten' => 5]);
+pruefe($s === 200, 'Pausenkiosk: ohne Grenze wieder möglich');
+[$s] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('pause-grenzen-l2', 'turnier.daten', ['pauseKontingent' => 45, 'pauseSperre' => 30])]], $tokLeitPause, ['turnier' => $tid]);
+$zeit = $zeitVorPause;
+[$s] = rufe($api, 'POST', 'station.beenden', ['turnier' => $tid, 'code' => $leitKennung], $stationPause);
+pruefe($s === 200, 'Pausenkiosk: Station beendet');
 
 [$s, $d] = rufe($api, 'POST', 'code.neu', ['turnier' => $tid, 'rolle' => 'spieler', 'bezug' => 'sp1'], $leit);
 pruefe($s === 200 && $d['code']['code'] !== $codes['sp1'], 'neuer Code ausgegeben');

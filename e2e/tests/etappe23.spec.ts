@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { ADMIN } from './einrichten';
-import { angabenSetzen, namensform, reiterOeffnen } from './hilfen';
+import { angabenSetzen, namensform, reiterOeffnen, tischeOeffnen } from './hilfen';
 import { letzteMail } from './mails';
 
 /**
@@ -147,7 +147,7 @@ test('0.23: Leitstand-Kopf, Hallenplan, Turnierbaum, Kasse, Zugang per Mail, Wer
   await layoutPruefen(page, ls);
   await bild(page, 'leitstand');
   // Reiter „Tische“ in derselben Reihenfolge (ohne Lücke)
-  await reiterOeffnen(page, 'Tische');
+  await tischeOeffnen(page);
   const tischNr = await page.getByTestId('tische').locator('> li').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.tisch));
   expect(tischNr).toEqual(['3', '2', '1', '4']);
 

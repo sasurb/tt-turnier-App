@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { angabenSetzen, reiterOeffnen, namensform, kassierenEinschalten } from './hilfen';
+import { angabenSetzen, reiterOeffnen, namensform, kassierenEinschalten, tischeOeffnen } from './hilfen';
 import { mkdirSync } from 'node:fs';
 
 /**
@@ -318,6 +318,9 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
 
   // Einschalten: Tisch 4 erhält das spielbare Damenspiel automatisch; die Haken je Tisch erscheinen erst jetzt
   await page.getByTestId('ls-automatik').click();
+  // Ab 08.12.2026: Rückfrage, ob an allen Tischen
+  await expect(page.getByTestId('ls-auto-frage')).toBeVisible();
+  await page.getByTestId('ls-auto-alle').click();
   await expect(page.getByTestId('ls-automatik')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('ls-automatik')).toContainText('An');
   const tisch1Automatik = ls.getByRole('checkbox', { name: 'Beleg-Automatik für Tisch 1' });
@@ -413,7 +416,7 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
 
 test('0.19 Reiter „Tische“: Start und Spielende auch im Tischdialog, aufgerufen gelb', async ({ page }) => {
   await turnierAnlegen(page);
-  await reiterOeffnen(page, 'Tische');
+  await tischeOeffnen(page);
   const t1 = page.getByTestId('tisch-1');
   await t1.getByRole('button', { name: 'Tisch 1: frei' }).click();
   const auswahl = page.getByTestId('tisch-auswahl');

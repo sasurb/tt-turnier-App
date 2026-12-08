@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { angabenSetzen, reiterOeffnen } from './hilfen';
+import { angabenSetzen, reiterOeffnen, tischeOeffnen } from './hilfen';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { ADMIN } from './einrichten';
 
@@ -84,7 +84,7 @@ test('Online: automatischer Aufruf, Live-Anzeige für Zuschauer, Kurzform, Druck
   }
 
   // Tische: Automatik belegt beide Tische, Mindestpause einstellbar
-  await page.getByRole('link', { name: 'Tische', exact: true }).click();
+  await tischeOeffnen(page);
   const einst = page.getByTestId('aufruf-einstellungen');
   await einst.locator('summary').click();
   await einst.getByTestId('pause').selectOption('3');
@@ -134,7 +134,7 @@ test('Online: automatischer Aufruf, Live-Anzeige für Zuschauer, Kurzform, Druck
   expect(roh).not.toContain('Alpha');
   expect(roh).toContain('"sicht":"kurz"');
   // Die Leitung sieht weiter die vollen Namen
-  await page.getByRole('link', { name: 'Tische', exact: true }).click();
+  await tischeOeffnen(page);
   await expect(page.getByTestId('tische')).toContainText(/Alpha|Beta|Gamma|Delta/);
   await zuschauer.close();
 

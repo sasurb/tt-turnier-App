@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { angabenSetzen, reiterOeffnen, reiterSichtbarMachen, teilnehmerTab, kassierenEinschalten } from './hilfen';
+import { angabenSetzen, reiterOeffnen, reiterSichtbarMachen, teilnehmerTab, kassierenEinschalten, tischeOeffnen } from './hilfen';
 import { mkdirSync } from 'node:fs';
 import { ADMIN } from './einrichten';
 import { letzteMail } from './mails';
@@ -275,7 +275,7 @@ test('Online-Anmeldung, Warteliste, Übernahme, Kasse mit Quittung, Helfer mit A
   await page.getByRole('button', { name: 'Auslosen' }).click();
   page.once('dialog', (d) => void d.accept());
   await page.getByTestId('starten').click();
-  await page.getByRole('link', { name: 'Tische', exact: true }).click();
+  await tischeOeffnen(page);
   const einst = page.getByTestId('aufruf-einstellungen');
   await einst.locator('summary').click();
   await einst.getByTestId('automatisch').check();
@@ -285,7 +285,7 @@ test('Online-Anmeldung, Warteliste, Übernahme, Kasse mit Quittung, Helfer mit A
   await layoutPruefen(s);
   await bild(s, '99-aufruf-hinweis');
   // V-010: Ein Spieler bekommt am Tisch keine Leitungsfunktionen – Antippen öffnet direkt sein Spiel
-  await reiterOeffnen(s, 'Tische');
+  await tischeOeffnen(s);
   await s.getByTestId('tisch-1').getByRole('button', { name: /^Tisch 1: / }).click();
   await expect(s.getByRole('dialog')).toBeVisible();
   await expect(s.getByRole('dialog')).toContainText(/Ben Netz.*Cem Netz|Cem Netz.*Ben Netz/);
@@ -338,7 +338,7 @@ test('Paket 10.5: Helfer als Schiedsrichter unter Tische und im Leitstand auswä
   await konkurrenz.getByTestId('starten').click();
 
   // Unter „Tische“ bleibt die freie Spielerauswahl erhalten und wird um den Helfer ergänzt.
-  await reiterOeffnen(page, 'Tische');
+  await tischeOeffnen(page);
   await page.getByTestId('naechste').getByRole('button', { name: 'An Tisch 1' }).first().click();
   const tischAufruf = page.getByTestId('aufruf');
   await tischAufruf.getByLabel('Schiedsrichter').selectOption({ label: `Tom ${suffix}` });

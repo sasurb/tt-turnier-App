@@ -15,6 +15,15 @@ export async function reiterSichtbarMachen(page: Page, name: string | RegExp) {
   return link;
 }
 
+/**
+ * Reiter „Tische“ öffnen. Ab 08.12.2026 steht er für Leitung und Helfer mit Spielaufruf nicht mehr im Menü (alles im
+ * Leitstand), bleibt aber über die Adresse erreichbar – die älteren Tests nutzen ihn weiter so.
+ */
+export async function tischeOeffnen(page: Page) {
+  await page.evaluate(() => { location.hash = location.hash.replace(/^(#\/t\/[^/]+).*$/, '$1/tische'); });
+  await expect(page.getByTestId('tische')).toBeVisible();
+}
+
 export async function reiterOeffnen(page: Page, name: string | RegExp) {
   const link = await reiterSichtbarMachen(page, name);
   await link.click();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { angabenSetzen, reiterOeffnen, reiterSichtbarMachen } from './hilfen';
+import { angabenSetzen, reiterOeffnen, reiterSichtbarMachen, tischeOeffnen } from './hilfen';
 import { mkdirSync } from 'node:fs';
 import { registrierlinkOeffnen, letzteMail } from './mails';
 import { ADMIN } from './einrichten';
@@ -572,7 +572,7 @@ test('Etappe 5: Doppel mit Trostrunde, Spielaufruf an Tische mit Schiedsrichter'
   await konk.getByTestId('starten').click();
 
   // Tische: erstes Spiel an Tisch 1 mit Schiedsrichter
-  await page.getByRole('link', { name: 'Tische' }).click();
+  await tischeOeffnen(page);
   await expect(page.getByTestId('tische').locator('li')).toHaveCount(2);
   await page.getByTestId('naechste').getByRole('button', { name: 'An Tisch 1' }).first().click();
   // Schiedsrichter: der erste vorgeschlagene freie Spieler (Paare sind zufällig)

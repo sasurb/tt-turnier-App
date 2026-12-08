@@ -10,11 +10,14 @@
   import { zentraleGeheimnisVergessen } from '../geheimnis';
   import { berechnen, alleOffenenAufgerufenen, spielerVon, inPause } from '../engine/zustand';
   import { ausServer, type LokalesEreignis } from '../engine/typen';
-  import { nameLang, spielNummer } from '../engine/abfragen';
+  import { anstehendeSpiele, nameLang, rundeVon, spielNummer } from '../engine/abfragen';
+  import { kurzName } from '../spielerliste';
+  import { pausenKonto, uhrzeitBerlin } from '../engine/zustand';
   import { einstFuer, festeSaetzeVon, spielerName, type Seite } from '../engine/modell';
   import { istMannschaft } from '../engine/mannschaft';
   import { ergebnisWerten, satzAusVerliererpunkten, satzFehler } from '../engine/ergebnis';
-  import type { StationsModus, StationMeldung, StationPruefenAntwort } from '@shared/protokoll';
+  import type { StationsModus, StationMeldung, StationPruefenAntwort, StationPausenAntwort } from '@shared/protokoll';
+  import type { KonkurrenzZustand, Spiel } from '../engine/modell';
 
   let { id, modus }: {id:string; modus:StationsModus} = $props();
   let code = $state(''), code2 = $state(''), freigabe = $state(''), max = $state(30);
@@ -31,8 +34,36 @@
   let k = $derived(auswahl ? z.konkurrenzen[auswahl.k] : undefined);
   let s = $derived(k && auswahl ? k.spiele[auswahl.s] : undefined);
   let spiele = $derived(alleOffenenAufgerufenen(z).filter(x=>!!x.gestartet && !x.eintrag && !!x.a && !!x.b && !istMannschaft(z.konkurrenzen[x.konkurrenz]!)).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
-  let spieler = $state<string|null>(null), ersteKennung = '', minuten = $state<number|undefined>(undefined);
   let begrenzung = $derived(Math.min(aktiv?.maxPause ?? 120,120));
+  let jetzt = $state(Date.now());
+  /* ---------- Pausenraum (ab 08.12.2026): nächste Spiele, großer Knopf, Kennung nur einmal ---------- */
+  type PausenSchritt = 'start' | 'zeit' | 'kennung' | 'bestaetigen' | 'ende-kennung' | 'ende-bestaetigen';
+  let schritt = $state<PausenSchritt>('start');
+  let spieler = $state<string|null>(null), minuten = $state<number|undefined>(undefined);
+  let konto = $state<StationPausenAntwort|null>(null);
+  let letzteEingabe = Date.now();
+  const PAUSEN_ZEITEN = [5, 10, 15, 20, 30, 45, 60, 90, 120];
+  /** Höchstens wählbar: Stationsgrenze und (nach der Kennung) das Restkontingent von heute */
+  let hoechstens = $derived(konto?.rest != null ? Math.min(begrenzung, konto.rest) : begrenzung);
+  let zeitWahl = $derived(PAUSEN_ZEITEN.filter(m => m <= hoechstens).concat(PAUSEN_ZEITEN.includes(hoechstens) || hoechstens < 5 ? [] : [hoechstens]).sort((a,b)=>a-b));
+  /** Kiosk-Anzeige: Namen wie für Zuschauer; bei Jugendturnieren immer Kurzform */
+  function seite(k: KonkurrenzZustand, tn: string | null): string {
+    if (!tn) return '–';
+    if (!z.jugend || k.mannschaften?.[tn]) return nameLang(z, tn, k);
+    return spielerVon(k, tn).map(id => kurzName(z.spieler[id])).join(' / ') || nameLang(z, tn, k);
+  }
+  const MAX_NAECHSTE = 40;
+  let aufgerufen = $derived(alleOffenenAufgerufenen(z).filter(x => !x.gestartet).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
+  let naechste = $derived(typ === 'pausenraum' ? anstehendeSpiele(z, jetzt).slice(0, MAX_NAECHSTE) : []);
+  function ortText(sp: Spiel): string {
+    const kk = z.konkurrenzen[sp.konkurrenz]!;
+    return z.konkurrenzReihe.length > 1 ? `${kk.einst.name} · ${rundeVon(kk, sp)}` : rundeVon(kk, sp);
+  }
+  function eingabe_(){ letzteEingabe = Date.now(); }
+  function seiteSpieler(id: string): string {
+    const p = z.spieler[id];
+    return z.jugend ? kurzName(p) : spielerName(p);
+  }
   let aufgabe = $state(false), aufgebendeSeite = $state<Seite | null>(null);
   let laufendA = $state<number | undefined>(0), laufendB = $state<number | undefined>(0);
   let manuell = $state(false);
@@ -83,9 +114,8 @@
     }
     return stand;
   });
-  let jetzt = $state(Date.now());
-  let rueckkehr = $derived(minuten !== undefined && Number.isInteger(minuten) && minuten >= 1 && minuten <= begrenzung
-    ? new Date(jetzt + minuten * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : null);
+  let rueckkehr = $derived(minuten !== undefined && Number.isInteger(minuten) && minuten >= 1 && minuten <= hoechstens
+    ? uhrzeitBerlin(jetzt + minuten * 60000) : null);
   let eingabe = $derived.by(() => {
     if (aufgabe && !aufgebendeSeite) return null;
     const zusatz = aufgabe && aufgebendeSeite ? { aufgabe: aufgebendeSeite } : {};
@@ -177,7 +207,7 @@
     finally{freigabe='';beschaeftigt=false;}
   }
   function zurListe() { aufgabe=false;aufgebendeSeite=null;laufendA=0;laufendB=0;auswahl=null;gespeichert=[];zeilen=[leer()];standA=undefined;standB=undefined;code='';code2='';manuell=false;ergebnisFreigabe=null;zweitePINNoetig=false; }
-  function pauseReset(){spieler=null;ersteKennung='';code='';code2='';minuten=undefined;}
+  function pauseReset(){spieler=null;code='';code2='';minuten=undefined;konto=null;schritt='start';}
   function spielWaehlen(kk:string,ss:string){
     zurListe();fehler='';meldung='';auswahl={k:kk,s:ss};
     gespeichert = [...(z.konkurrenzen[kk]?.spiele[ss]?.stationsSaetze ?? [])];
@@ -207,17 +237,65 @@
     if(spielerVon(konk,spiel.b).includes(person))return 'b';
     return null;
   }
-  async function pauseIdentifizieren(e:SubmitEvent){
-    e.preventDefault();if(!aktiv||beschaeftigt)return;beschaeftigt=true;fehler='';meldung='';
+  function zeitWaehlen(m:number){
+    eingabe_();fehler='';meldung='';minuten=m;
+    // Nach der Kennung (zu lange Pause gewählt) direkt zur Bestätigung
+    schritt = spieler ? 'bestaetigen' : 'kennung';
+  }
+  async function pauseKennung(e:SubmitEvent){
+    e.preventDefault();if(!aktiv||beschaeftigt)return;beschaeftigt=true;fehler='';meldung='';eingabe_();
+    const ende = schritt==='ende-kennung';
     try{
       await neuLaden();
       const a=await api.stationPruefen(aktiv.token,code);
       if(!a.spieler)throw new Error('Für die Pause ist eine Spielerkennung erforderlich.');
       const person=z.spieler[a.spieler];
-      if(!person||person.begleitung)throw new Error('Diese Kennung kann hier noch keine Pause anmelden.');
-      if(inPause(z,a.spieler,Date.now()))throw new Error('Du machst bereits Pause.');
-      ersteKennung=code;spieler=a.spieler;code='';minuten=undefined;
-    }catch(e){fehler=text(e);pauseReset();}finally{beschaeftigt=false;}
+      if(!person||person.begleitung)throw new Error('Diese Kennung kann hier keine Pause anmelden.');
+      const k:StationPausenAntwort={spieler:a.spieler,rest:a.rest??null,gesperrtBis:a.gesperrtBis??null,laeuft:a.laeuft??false};
+      if(ende){
+        if(!k.laeuft)throw new Error(inPause(z,a.spieler,Date.now())?'Diese Pause hat die Turnierleitung eingetragen. Bitte wende dich dort.':'Für dich läuft gerade keine Pause.');
+        spieler=a.spieler;konto=k;schritt='ende-bestaetigen';
+        return;
+      }
+      if(k.laeuft||inPause(z,a.spieler,Date.now()))throw new Error('Du machst bereits Pause. Zum vorzeitigen Ende „Pause beenden“ wählen.');
+      if(alleOffenenAufgerufenen(z).some(x=>{const kk=z.konkurrenzen[x.konkurrenz];return !!kk&&(spielerVon(kk,x.a).includes(a.spieler!)||spielerVon(kk,x.b).includes(a.spieler!));}))throw new Error('Du bist bereits aufgerufen. Bitte wende dich an die Turnierleitung.');
+      if(k.gesperrtBis)throw new Error('Eine neue Pause ist erst ab '+uhrzeitBerlin(Date.parse(k.gesperrtBis))+' Uhr möglich.');
+      if(k.rest!==null&&k.rest<1)throw new Error('Die Pausenzeit für heute ist aufgebraucht. Bitte wende dich an die Turnierleitung.');
+      spieler=a.spieler;konto=k;
+      if(minuten===undefined||minuten>hoechstens){
+        meldung='Heute sind noch '+k.rest+' Minuten Pause möglich. Bitte eine kürzere Pause wählen.';
+        minuten=undefined;schritt='zeit';
+      }else schritt='bestaetigen';
+    }catch(e){fehler=text(e);const behalten=minuten;pauseReset();if(!ende&&behalten!==undefined)minuten=behalten;}
+    finally{beschaeftigt=false;}
+  }
+  async function pauseSenden(ende:boolean){
+    if(!aktiv||beschaeftigt||!bereit||!spieler)return;beschaeftigt=true;fehler='';meldung='';eingabe_();
+    const akt=aktiv, wer=spieler;
+    try{
+      await neuLaden();
+      const nr=neueId();
+      let r:StationMeldung;
+      if(ende) r={id:nr,seq,ende:true,codeA:code};
+      else{
+        if(minuten===undefined||!Number.isInteger(minuten)||minuten<1||minuten>hoechstens)throw new Error('Bitte gültige Pausendauer auswählen.');
+        r={id:nr,seq,codeA:code,codeB:code,minuten};
+      }
+      const antwort=await api.stationMelden(akt.token,r);
+      await neuLaden(true);
+      const warnung=z.warnungen.find(w=>w.ereignis===antwort.id);
+      if(warnung)throw new Error(warnung.text);
+      if(ende){
+        if(inPause(z,wer,Date.now()))throw new Error('Pausenende noch nicht bestätigt. Bitte Turnierleitung informieren.');
+        pauseReset();meldung='Pause beendet. Du kannst wieder aufgerufen werden.';
+      }else{
+        const pause=z.pausen[antwort.spieler];
+        if(!pause||!inPause(z,antwort.spieler,Date.now()))throw new Error('Pause noch nicht bestätigt. Bitte Turnierleitung informieren.');
+        const rest=pausenKonto(z,antwort.spieler,Date.now()).rest;
+        pauseReset();meldung='Pause bestätigt bis '+uhrzeitBerlin(Date.parse(pause))+' Uhr.'+(rest!==null?' Heute noch '+rest+' Minuten Pause möglich.':'');
+      }
+    }catch(e){fehler=text(e);pauseReset();}
+    finally{code='';beschaeftigt=false;}
   }
   async function melden(e:SubmitEvent){
     e.preventDefault();if(!aktiv||beschaeftigt||!bereit)return;beschaeftigt=true;fehler='';meldung='';
@@ -228,10 +306,7 @@
       const nr=neueId();
       let r:StationMeldung;
       const ziel=auswahl;
-      if(typ==='pausenraum'){
-        if(!spieler||minuten===undefined||!Number.isInteger(minuten)||minuten<1||minuten>begrenzung)throw new Error('Bitte gültige Pausendauer auswählen.');
-        r={id:nr,seq,codeA:ersteKennung,codeB:code2,minuten};
-      }else{
+      {
         if(!ziel||!k||!s||!spiele.some(x=>x.konkurrenz===ziel.k&&x.id===ziel.s)||!s.a||!s.b||!eingabe||(nurEinSatz ? !einzelSatz : !wertung?.ok))throw new Error('Spielstand oder Satzpunkte ungültig. Bitte neu auswählen.');
         if ((s.stationsSaetze?.length ?? 0) !== gespeichert.length)
           throw new Error('Ein weiterer Satz wurde gespeichert. Bitte die Partie erneut auswählen.');
@@ -278,13 +353,9 @@
         }
         if(gespielt?.eintrag?.ereignis!==antwort.id || gespielt.stand!=='bestaetigt')throw new Error('Ergebnis noch nicht bestätigt. Bitte Turnierleitung informieren.');
         zurListe();meldung='Ergebnis bestätigt. Der Tisch ist wieder frei.';
-      }else{
-        const pause=z.pausen[antwort.spieler];
-        if(!pause||!inPause(z,antwort.spieler,Date.now()))throw new Error('Pause noch nicht bestätigt. Bitte Turnierleitung informieren.');
-        pauseReset();meldung='Pause bestätigt bis '+new Date(pause).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr.';
       }
     }catch(e){fehler=text(e);}
-    finally{code='';code2='';if(typ==='pausenraum'&&fehler)pauseReset();beschaeftigt=false;}
+    finally{code='';code2='';beschaeftigt=false;}
   }
   async function endeAnzeigen() {
     freigabe = '';
@@ -323,8 +394,13 @@
     const f=()=>vollbild=!!document.fullscreenElement;
     document.addEventListener('fullscreenchange',f);f();
     if(station.aktiv){void aktualisieren();}
-    const timer=setInterval(()=>{jetzt=Date.now();if(station.aktiv&&!beschaeftigt)void aktualisieren();},4000);
-    return()=>{clearInterval(timer);document.removeEventListener('fullscreenchange',f);ersteKennung='';};
+    const timer=setInterval(()=>{
+      jetzt=Date.now();
+      // Kiosk: angefangene Pausen-Eingaben nach 90 Sekunden ohne Bedienung verwerfen (Kennung nicht stehen lassen)
+      if(schritt!=='start'&&!beschaeftigt&&jetzt-letzteEingabe>90_000){pauseReset();fehler='';}
+      if(station.aktiv&&!beschaeftigt)void aktualisieren();
+    },4000);
+    return()=>{clearInterval(timer);document.removeEventListener('fullscreenchange',f);code='';};
   });
 </script>
 
@@ -453,24 +529,67 @@
         </form>
       {:else}<p>Dieses Spiel ist nicht mehr verfügbar.</p><button onclick={zurListe}>Zur Spieleliste</button>{/if}
     {:else}
-      {#if !spieler}
-        <form class="karte" onsubmit={pauseIdentifizieren}>
-          <h2>Pause anmelden</h2><p>Maximal {begrenzung} Minuten.</p>
-          <label>Spielerkennung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code}/></label>
-          <button disabled={beschaeftigt}>Weiter</button>
-        </form>
-      {:else}
-        <form class="karte" onsubmit={melden}>
-          <h2>{spielerName(z.spieler[spieler])} – Pausendauer</h2>
-          <p>Maximal {begrenzung} Minuten.</p>
-          <div class="zeiten">{#each [5,10,15,30] as m}<button type="button" class="zweit" class:gewinner={minuten===m} aria-pressed={minuten===m} disabled={beschaeftigt||m>begrenzung} onclick={()=>minuten=m}>{m} Min.</button>{/each}</div>
-          <label>Minuten <input type="number" min="1" max={begrenzung} required disabled={beschaeftigt} bind:value={minuten}/></label>
-          {#if rueckkehr}<p class="rueckkehr">Voraussichtlich zurück um <strong>{rueckkehr} Uhr</strong></p>{/if}
-          <label>Spielerkennung erneut eingeben <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
-          <button disabled={beschaeftigt}>Pause bestätigen</button>
+      <!-- Pausenraum ab 08.12.2026: großer Knopf, darunter immer die nächsten Spiele -->
+      {#if schritt==='start'}
+        <section class="pause-start" aria-label="Pause">
+          <button type="button" class="gross" disabled={beschaeftigt} onclick={()=>{eingabe_();fehler='';meldung='';minuten=undefined;schritt='zeit';}} data-testid="kiosk-pause-anmelden">Pause anmelden</button>
+          <button type="button" class="zweit" disabled={beschaeftigt} onclick={()=>{eingabe_();fehler='';meldung='';schritt='ende-kennung';}} data-testid="kiosk-pause-beenden">Pause beenden</button>
+          <p class="leise">Höchstens {begrenzung} Minuten je Pause{#if z.pauseKontingent}, {z.pauseKontingent} Minuten je Tag{/if}{#if z.pauseSperre}, danach {z.pauseSperre} Minuten bis zur nächsten Pause{/if}. Gilt nur für hier angemeldete Pausen – Wartezeit zwischen den Spielen zählt nicht.</p>
+        </section>
+      {:else if schritt==='zeit'}
+        <section class="karte" aria-labelledby="pz-titel">
+          <h2 id="pz-titel">{spieler ? seiteSpieler(spieler) + ' – ' : ''}Wie lange?</h2>
+          <div class="zeiten">{#each zeitWahl as m (m)}<button type="button" class="zweit" disabled={beschaeftigt} onclick={()=>zeitWaehlen(m)} data-testid="kiosk-zeit-{m}">{m} Min.</button>{/each}</div>
           <button type="button" class="zweit" disabled={beschaeftigt} onclick={pauseReset}>Abbrechen</button>
+        </section>
+      {:else if schritt==='kennung'||schritt==='ende-kennung'}
+        <form class="karte" onsubmit={pauseKennung}>
+          <h2>{schritt==='kennung' ? `Pause ${minuten} Minuten` : 'Pause beenden'}</h2>
+          <label>Deine Spielerkennung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code} oninput={eingabe_} data-testid="kiosk-kennung"/></label>
+          <div class="paar">
+            <button disabled={beschaeftigt} data-testid="kiosk-weiter">Weiter</button>
+            <button type="button" class="zweit" disabled={beschaeftigt} onclick={pauseReset}>Abbrechen</button>
+          </div>
         </form>
+      {:else if spieler}
+        <section class="karte bestaetigung" aria-labelledby="pb-titel">
+          <h2 id="pb-titel">{seiteSpieler(spieler)}</h2>
+          {#if schritt==='bestaetigen'}
+            <p class="rueckkehr">{minuten} Minuten Pause – zurück um <strong>{rueckkehr} Uhr</strong></p>
+            {#if konto?.rest != null}<p class="leise">Heute danach noch {Math.max(0, konto.rest - (minuten ?? 0))} Minuten Pause möglich.</p>{/if}
+            <div class="paar">
+              <button disabled={beschaeftigt||!rueckkehr} onclick={()=>pauseSenden(false)} data-testid="kiosk-bestaetigen">Pause bestätigen</button>
+              <button type="button" class="zweit" disabled={beschaeftigt} onclick={()=>{eingabe_();schritt='zeit';}}>Andere Dauer</button>
+            </div>
+          {:else}
+            {@const bis = z.pausen[spieler]}
+            <p>Pause bis {bis ? uhrzeitBerlin(Date.parse(bis)) : '–'} Uhr jetzt beenden?</p>
+            <div class="paar">
+              <button class="ok" disabled={beschaeftigt} onclick={()=>pauseSenden(true)} data-testid="kiosk-ende-bestaetigen">Pause jetzt beenden</button>
+            </div>
+          {/if}
+          <button type="button" class="zweit" disabled={beschaeftigt} onclick={pauseReset}>Abbrechen</button>
+        </section>
       {/if}
+      <section class="naechste" aria-labelledby="ns-titel" data-testid="kiosk-naechste">
+        {#if aufgerufen.length}
+          <h2>Jetzt aufgerufen</h2>
+          <ul class="spielraster">
+            {#each aufgerufen as x (x.konkurrenz+'|'+x.id)}
+              {@const kk = z.konkurrenzen[x.konkurrenz]!}
+              <li class="aufgerufen"><strong class="tisch">Tisch {x.tisch}</strong><span>{seite(kk,x.a)}</span><span class="gegen">gegen</span><span>{seite(kk,x.b)}</span><small>{ortText(x)}</small></li>
+            {/each}
+          </ul>
+        {/if}
+        <h2 id="ns-titel">Als Nächstes</h2>
+        {#if !naechste.length}<p>Zurzeit stehen keine weiteren Spiele an.</p>{/if}
+        <ol class="spielraster">
+          {#each naechste as a, i (a.spiel.konkurrenz+'|'+a.spiel.id)}
+            {@const kk = z.konkurrenzen[a.spiel.konkurrenz]!}
+            <li class:wartet={!a.bereit}><span class="nr" aria-hidden="true">{i+1}</span><span>{seite(kk,a.spiel.a)}</span><span class="gegen">gegen</span><span>{seite(kk,a.spiel.b)}</span><small>{ortText(a.spiel)}{#if a.spiel.plan?.tisch} · Tisch {a.spiel.plan.tisch}{/if}{#if a.ab} · ab {a.ab} Uhr{/if}</small></li>
+          {/each}
+        </ol>
+      </section>
     {/if}
   {/if}
 </main>
@@ -501,6 +620,19 @@
   .rueckkehr{margin:0;font-variant-numeric:tabular-nums;}
   .spiel small{font-weight:normal;}
   .gewinner{background:#176a45!important;color:#fff!important;border-color:#176a45!important;}
+  .pause-start{display:grid;gap:.75rem;margin:1rem 0;}
+  .pause-start .gross{min-height:6rem;font-size:clamp(1.6rem,4vw,2.4rem);font-weight:800;}
+  .pause-start p{margin:0;}
+  .bestaetigung .rueckkehr{font-size:1.3rem;}
+  .naechste h2{margin:1.2rem 0 .5rem;}
+  .spielraster{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));gap:.5rem;}
+  .spielraster li{display:grid;gap:.1rem;border:1px solid var(--linie,#b8c2ca);border-radius:.5rem;padding:.5rem .65rem;font-size:1.1rem;overflow-wrap:anywhere;min-width:0;position:relative;}
+  .spielraster li .gegen,.spielraster small{color:var(--leise);font-size:.9rem;}
+  .spielraster li .nr{position:absolute;top:.35rem;right:.5rem;font-weight:800;color:var(--leise);font-variant-numeric:tabular-nums;}
+  .spielraster li.aufgerufen{background:#fef3c7;border-color:#ca8a04;color:#1c1917;}
+  .spielraster li.aufgerufen .gegen,.spielraster li.aufgerufen small{color:#44403c;}
+  .spielraster .tisch{font-size:1.25rem;}
+  .spielraster li.wartet{opacity:.75;}
   .umschalter{display:flex;align-items:center;gap:.5rem;}.umschalter input{width:auto;min-height:24px;}
   @media(max-width:380px){.paar{grid-template-columns:1fr;}}
 </style>

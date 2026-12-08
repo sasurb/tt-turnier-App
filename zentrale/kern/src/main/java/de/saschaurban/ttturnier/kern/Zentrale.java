@@ -1086,7 +1086,88 @@ public final class Zentrale implements HttpServer.Bearbeiter {
 
     private Map<String, Object> stationPruefen(Anf a) {
         String code = Json.alsText(a.rumpf.get("code"));
-        return "ergebnis".equals(a.rumpf.get("zweck")) ? stationErgebnisPIN(a, code) : stationSpieler(a, code);
+        if ("ergebnis".equals(a.rumpf.get("zweck"))) return stationErgebnisPIN(a, code);
+        Map<String, Object> aus = new LinkedHashMap<>(stationSpieler(a, code));
+        Map<String, Object> s = stationSitzung(a);
+        if ("station_pausenraum".equals(s.get("rolle"))) {
+            // Ab 08.12.2026: Pausenkonto für die Anzeige am Kiosk (maßgeblich bleibt station.melden)
+            Speicher.Turnier t = turnierLaden((String) s.get("turnier"), a);
+            long[] k;
+            synchronized (this) { k = pausenKonto(t, (String) aus.get("spieler"), jetzt()); }
+            aus.put("rest", k[0] < 0 ? null : k[0]);
+            aus.put("gesperrtBis", k[1] > 0 ? iso(k[1]) : null);
+            aus.put("laeuft", k[2] == 1);
+        }
+        return aus;
+    }
+
+    /** shared/protokoll.ts PAUSE_KONTINGENT_WAHL / PAUSE_SPERRE_WAHL (ab 08.12.2026) */
+    private static final List<Long> PAUSE_KONTINGENT_WAHL = Arrays.asList(0L, 15L, 20L, 30L, 45L, 60L, 90L, 120L);
+    private static final List<Long> PAUSE_SPERRE_WAHL = Arrays.asList(0L, 10L, 15L, 20L, 30L, 45L, 60L);
+    private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
+
+    /** Letzter gültiger Ganzzahlwert eines Feldes in turnier.daten (nur Leitung), wie Api::turnierDatenWert */
+    private static Long turnierDatenZahl(Speicher.Turnier t, String feld, List<Long> erlaubt) {
+        for (int i = t.ereignisse.size() - 1; i >= 0; i--) {
+            Map<String, Object> e = t.ereignisse.get(i);
+            if (!"turnier.daten".equals(e.get("art"))) continue;
+            Map<String, Object> au = Json.alsObjekt(e.get("autor"));
+            if (au == null || !Arrays.asList("leitung", "admin", "veranstalter").contains(au.get("rolle"))) continue;
+            Map<String, Object> d = Json.alsObjekt(e.get("daten"));
+            if (d == null || !d.containsKey(feld)) continue;
+            Long v = Json.alsGanzzahl(d.get(feld));
+            if (v != null && erlaubt.contains(v)) return v;
+        }
+        return null;
+    }
+
+    /**
+     * Ab 08.12.2026: Pausenkonto für Kiosk-Pausen, rechnet wie Api::pausenKonto (PHP) und pausenKonto() in der Engine.
+     * Ergebnis: {Restminuten oder -1 = ohne Grenze, gesperrt bis (Sekunden) oder 0, läuft 1/0}.
+     */
+    private static long[] pausenKonto(Speicher.Turnier t, String spieler, long jetzt) {
+        Long kw = turnierDatenZahl(t, "pauseKontingent", PAUSE_KONTINGENT_WAHL);
+        Long sw = turnierDatenZahl(t, "pauseSperre", PAUSE_SPERRE_WAHL);
+        long kontingent = kw == null ? 45 : kw;
+        long sperrMin = sw == null ? 30 : sw;
+        List<long[]> pausen = new ArrayList<>();
+        for (Map<String, Object> e : t.ereignisse) {
+            Object art = e.get("art");
+            if (!"station.pause".equals(art) && !"station.pause_ende".equals(art) && !"spieler.pause_ende".equals(art)) continue;
+            Map<String, Object> d = Json.alsObjekt(e.get("daten"));
+            List<Object> ids = d == null ? null : Json.alsListe(d.get("spieler"));
+            if (ids == null || !ids.contains(spieler)) continue;
+            if ("spieler.pause_ende".equals(art)) {
+                // kürzt eine Kiosk-Pause nur von Leitung oder Helfern (die Zeit stammt vom Gerät)
+                Map<String, Object> au = Json.alsObjekt(e.get("autor"));
+                if (au == null || !Arrays.asList("leitung", "helfer", "admin", "veranstalter").contains(au.get("rolle"))) continue;
+            }
+            long z = ausIso(e.get("zeit"), -1);
+            if (z < 0) continue;
+            int n = pausen.size();
+            if ("station.pause".equals(art)) {
+                long bis = ausIso(d.get("bis"), -1);
+                if (ids.size() != 1 || bis <= z || (n > 0 && pausen.get(n - 1)[1] > z)) continue;
+                pausen.add(new long[]{z, bis});
+            } else if (n > 0 && pausen.get(n - 1)[0] <= z && z < pausen.get(n - 1)[1]) {
+                pausen.get(n - 1)[1] = z;
+            }
+        }
+        LocalDate tag = Instant.ofEpochSecond(jetzt).atZone(BERLIN).toLocalDate();
+        long sek = 0, sperre = 0;
+        boolean laeuft = false;
+        for (long[] p : pausen) {
+            if (p[0] > jetzt) continue;
+            if (Instant.ofEpochSecond(p[0]).atZone(BERLIN).toLocalDate().equals(tag)) sek += Math.min(p[1], jetzt) - p[0];
+            if (p[1] > jetzt) laeuft = true;
+            else if (sperrMin > 0) sperre = Math.max(sperre, p[1] + sperrMin * 60);
+        }
+        long rest = kontingent > 0 ? Math.max(0, Math.floorDiv(kontingent * 60 - sek, 60)) : -1;
+        return new long[]{rest, !laeuft && sperre > jetzt ? sperre : 0, laeuft ? 1 : 0};
+    }
+
+    private static String berlinUhr(long sekunden) {
+        return String.format(Locale.ROOT, "%tR", Instant.ofEpochSecond(sekunden).atZone(BERLIN));
     }
 
     private static Map<String, Object> stationPunkte(Object roh) {
@@ -1132,6 +1213,9 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         String codeB = Objects.toString(Json.alsText(r.get("codeB")), "").replaceAll("\\s+", "");
         boolean pause = "station_pausenraum".equals(s.get("rolle"));
         boolean einzelSatz = r.containsKey("satz");
+        boolean pauseEnde = pause && Boolean.TRUE.equals(r.get("ende"));
+        begrenzen("st:" + sha256(a.token).substring(0, 24), 60, 60, "Zu viele Meldungen in kurzer Zeit. Bitte kurz warten.");
+        if (r.containsKey("ende") && (!pauseEnde || r.containsKey("minuten"))) throw new ApiFehler("ungueltig", "Ungültiges Pausenende.");
         Long nummer = Json.alsGanzzahl(r.get("nummer"));
         if (einzelSatz && (pause || r.containsKey("ergebnis") || nummer == null || nummer < 1 || nummer > 9))
             throw new ApiFehler("ungueltig", "Ungültige Satzmeldung.");
@@ -1140,6 +1224,8 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         List<String[]> kennungen = new ArrayList<>();
         if (!einzelSatz) {
             if (pause) {
+                // Ab 08.12.2026: Pausenende mit einer Kennung
+                if (pauseEnde && codeB.isEmpty()) codeB = codeA;
                 if (!codeA.equals(codeB)) throw new ApiFehler("ungueltig", "Die beiden Kennungen stimmen nicht überein.");
                 aId = (String) stationSpieler(a, codeA).get("spieler");
                 bId = aId;
@@ -1174,9 +1260,11 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             }
         }
         long j = jetzt();
-        String art = pause ? "station.pause" : einzelSatz ? "station.satz" : "station.ergebnis";
+        String art = pauseEnde ? "station.pause_ende" : pause ? "station.pause" : einzelSatz ? "station.satz" : "station.ergebnis";
         Map<String, Object> daten;
-        if (pause) {
+        if (pauseEnde) {
+            daten = Json.obj("spieler", Collections.singletonList(aId));
+        } else if (pause) {
             Long min = Json.alsGanzzahl(r.get("minuten"));
             if (min == null || min < 1 || min > Math.min(120, Long.parseLong((String) s.get("bezug"))))
                 throw new ApiFehler("ungueltig", "Die Pause überschreitet die erlaubte Dauer.");
@@ -1219,6 +1307,15 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             }
             if (t.hoechsteSeq() != erwartet) throw new ApiFehler("konflikt", "Der Turnierstand hat sich geändert. Bitte erneut prüfen.");
             if (t.ereignisse.size() >= MAX_JE_TURNIER) throw new ApiFehler("zu_gross", "Höchstzahl an Einträgen erreicht.");
+            if (pauseEnde && pausenKonto(t, aId, j)[2] != 1) throw new ApiFehler("ungueltig", "Es läuft keine hier angemeldete Pause. Bitte wende dich an die Turnierleitung.");
+            if (pause && !pauseEnde) {
+                // Ab 08.12.2026: Sperrzeit und Tageskontingent
+                long[] k = pausenKonto(t, aId, j);
+                if (k[2] == 1) throw new ApiFehler("ungueltig", "Du machst bereits Pause.");
+                if (k[1] > 0) throw new ApiFehler("ungueltig", "Eine neue Pause ist erst ab " + berlinUhr(k[1]) + " Uhr möglich.");
+                long min = Json.alsGanzzahl(daten.get("minuten"));
+                if (k[0] >= 0 && min > k[0]) throw new ApiFehler("ungueltig", k[0] > 0 ? "Heute sind nur noch " + k[0] + " Minuten Pause möglich." : "Die Pausenzeit für heute ist aufgebraucht. Bitte wende dich an die Turnierleitung.");
+            }
             long nr = t.hoechsteSeq() + 1;
             Map<String, Object> e = Json.obj("id", id, "art", art, "daten", daten, "zeit", iso(j), "geraet", geraet, "seq", nr,
                 "empfangen", iso(j), "autor", Json.obj("rolle", "helfer", "name", pause ? "Pausenraum" : "Spielfeld",
