@@ -6,13 +6,14 @@
   import { anstehendeSpiele, beschaeftigt, fehlendeCheckins, freierTisch, name, rundeVon, tischeNachPlan, tische, verliererAmTisch } from '../../engine/abfragen';
   import { autoNochAmTisch, autoSchreiben, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { spielerName, uhrzeitText, type Spiel } from '../../engine/modell';
-  import { gelernteSatzMinuten, zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
+  import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
   import { inPause, spielerVon, type TurnierZustand } from '../../engine/zustand';
   import { Ansager, ansageText, aufrufeVon, neueAufrufe, type AufrufGeraet } from '../../ansage';
   import { tischAnzeigen, type TischAnzeige } from '../../engine/tischanzeige';
   import Hilfe from '../Hilfe.svelte';
   import { mindestpauseWahl } from '../../spielerliste';
   import TischFlaeche from './TischFlaeche.svelte';
+  import ZeitplanKarte from './ZeitplanKarte.svelte';
   import SpielstartDialog from './SpielstartDialog.svelte';
   import { kassenZeile, startgeldKassiert } from '../../engine/kasse';
 
@@ -237,17 +238,6 @@
     const jj = jetzt;
     zeitplanGedrosselt(zz, jj, (p) => (plan = p));
   });
-  const gelernt = $derived(gelernteSatzMinuten(z));
-  const offeneKonkurrenzen = $derived(z.konkurrenzReihe.filter((id) => plan.konkurrenzEnde.get(id) !== null));
-  function planName(e: { spiel: string | null; konkurrenz: string; titel: string }): string {
-    const k = z.konkurrenzen[e.konkurrenz]!;
-    const s = e.spiel ? k.spiele[e.spiel] : undefined;
-    if (!s) return `${k.einst.name} · ${e.titel} (${T.tische.spaeter})`;
-    return `${s.a ? name(z, s.a) : '?'} – ${s.b ? name(z, s.b) : '?'}`;
-  }
-  async function zeitplanSetzen(d: Record<string, unknown>) {
-    await eintragen(ART.turnierDaten, d);
-  }
   /** Vorgeplantes Spiel für einen Tisch (noch nicht aufgerufen) */
   function geplantFuer(nr: number): Spiel | null {
     return naechste.find((a) => a.spiel.plan?.tisch === nr)?.spiel ?? null;
@@ -334,7 +324,6 @@
     }
     await eintragen(ART.spielGestartet, { konkurrenz: s.konkurrenz, spiel: s.id });
   }
-  const SATZ_MINUTEN = [2, 3, 4, 5, 6, 7, 8, 10];
   function namen(ids: string[]) {
     return ids.map((id) => spielerName(z.spieler[id])).join(', ');
   }
@@ -534,52 +523,7 @@
 {/if}
 </div>
 <div class="o6">
-<details class="karte zeitplan" data-testid="zeitplan" open>
-  <summary>{T.tische.zeitplan}<Hilfe text={T.tische.zeitplanHilfe} /></summary>
-  {#if plan.ende === null}
-    <p class="leise">{T.tische.zeitplanLeer}</p>
-  {:else}
-    <p class="ende" data-testid="zeitplan-ende"><strong>{T.tische.ende(uhrzeitText(plan.ende))}</strong></p>
-    {#if offeneKonkurrenzen.length > 1}
-      <ul class="enden">
-        {#each offeneKonkurrenzen as kid (kid)}<li>{T.tische.endeKonkurrenz(z.konkurrenzen[kid]!.einst.name, uhrzeitText(plan.konkurrenzEnde.get(kid)!))}</li>{/each}
-      </ul>
-    {/if}
-    <p class="leise klein">{T.tische.satzMinuten(plan.satzMinuten, plan.gelernt)}</p>
-    {#if plan.nichtPlanbar}<p class="meldung info">{T.tische.nichtPlanbar(plan.nichtPlanbar)}</p>{/if}
-    <ol class="bahnen">
-      {#each plan.tische as b (b.nr)}
-        <li class="bahn" data-tisch={b.nr} class:ziel={ziehen?.ziel === b.nr}>
-          <strong>{T.tische.zeitplanTisch(b.nr)}</strong>
-          <ul>
-            {#each b.eintraege.slice(0, 6) as e (e.schluessel)}
-              <li class:laeuft={e.laeuft} class:spaeter={!e.spiel}><span class="uhr">{uhrzeitText(e.start)}</span> <span class="wer">{planName(e)}</span></li>
-            {/each}
-            {#if b.eintraege.length > 6}<li class="leise">{T.tische.zeitplanMehr(b.eintraege.length - 6)}</li>{/if}
-          </ul>
-        </li>
-      {/each}
-    </ol>
-  {/if}
-  {#if leitung}
-    <details class="anpassen">
-      <summary>{T.tische.anpassen}</summary>
-      <div class="raster">
-        <div>
-          <div class="label-zeile"><label for="zb">{T.tische.beginn}</label><Hilfe text={T.tische.beginnHilfe} /></div>
-          <input id="zb" type="time" value={z.beginn ?? ''} onchange={(e) => zeitplanSetzen({ beginn: e.currentTarget.value || null })} />
-        </div>
-        <div>
-          <label for="zs">{T.tische.satzMin}</label>
-          <select id="zs" value={z.satzMinuten === null ? '' : String(z.satzMinuten)} onchange={(e) => zeitplanSetzen({ satzMinuten: e.currentTarget.value ? Number(e.currentTarget.value) : null })} data-testid="satz-minuten">
-            <option value="">{T.tische.satzMinAuto(gelernt)}</option>
-            {#each SATZ_MINUTEN as m (m)}<option value={String(m)}>{T.tische.satzMinWahl(m)}</option>{/each}
-          </select>
-        </div>
-      </div>
-    </details>
-  {/if}
-</details>
+<ZeitplanKarte {z} {leitung} {eintragen} zielTisch={ziehen?.ziel ?? null} />
 </div>
 </div>
 </div>
@@ -701,7 +645,7 @@
     .aktionen { flex: 1 1 100%; justify-content: flex-start; padding-left: 54px; }
   }
   .griff { min-width: 44px; padding: 0; font-size: 1.3rem; touch-action: none; cursor: grab; flex: none; }
-  .tisch.ziel, .bahn.ziel { outline: 3px solid var(--orange); outline-offset: 2px; }
+  .tisch.ziel { outline: 3px solid var(--orange); outline-offset: 2px; }
   .ablage { margin-top: 6px; border: 2px dashed var(--blau); border-radius: 8px; padding: 6px; text-align: center; color: var(--blau); font-weight: 600; }
   .geplant { color: var(--blau); font-weight: 600; }
   .zaehler button { min-width: 48px; font-size: 1.2rem; }
@@ -723,20 +667,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .zeitplan summary { display: flex; align-items: center; font-size: 1.1rem; font-weight: 700; }
-  .ende { font-size: 1.1rem; margin: 8px 0 4px; }
-  .enden { margin: 0 0 6px; padding-left: 1.2rem; }
-  .bahnen { list-style: none; padding: 0; margin: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 10px; }
-  .bahn { border: 1px solid var(--linie); border-radius: 10px; padding: 8px 10px; min-width: 0; }
-  .bahn ul { list-style: none; margin: 4px 0 0; padding: 0; }
-  .bahn li { display: flex; gap: 8px; padding: 3px 0; border-top: 1px solid var(--linie); font-size: 0.92rem; }
-  .bahn li:first-child { border-top: 0; }
-  .bahn .uhr { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; }
-  .bahn .wer { overflow-wrap: anywhere; min-width: 0; }
-  .bahn .laeuft .uhr { color: var(--gruen); }
-  .bahn .spaeter { color: var(--leise); font-style: italic; }
-  .anpassen { margin-top: 12px; }
-  .anpassen summary { font-size: 0.95rem; color: var(--blau); }
   .raster { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
   @media (max-width: 480px) {
     .raster { grid-template-columns: 1fr; }

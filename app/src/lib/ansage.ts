@@ -192,6 +192,8 @@ export interface AufrufGeraet {
   automatisch: boolean;
   /** Beim automatischen Aufruf: Verlierer des vorigen Spiels am Tisch pfeift */
   schiriVerlierer: boolean;
+  /** Ab 08.12.2026: Leitstand fragt bei jedem Aufruf von Hand nach dem Schiedsrichter */
+  schiriFragen?: boolean;
 }
 export function aufrufGeraet(turnier: string): AufrufGeraet {
   return lesen(`tt-aufruf-${turnier}`, { ansage: false, automatisch: false, schiriVerlierer: false });

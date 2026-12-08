@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { angabenSetzen, namensform, reiterOeffnen } from './hilfen';
+import { angabenSetzen, namensform, reiterOeffnen, tischeOeffnen } from './hilfen';
 
 /**
  * Paket 0.27 (Wünsche 01.12.):
@@ -121,6 +121,6 @@ test('Leitstand: Namen nach Namensform, Wartezeit bei der länger wartenden Seit
   await expect(page.getByTestId('ls-meldung')).toContainText('Mindestpause: 5 Minuten');
   await layoutPruefen(page, liste);
   await bild(page, 'p27-02-leitstand');
-  await reiterOeffnen(page, 'Tische');
+  await tischeOeffnen(page);
   await expect(page.getByTestId('pause')).toHaveValue('5');
 });

@@ -15,6 +15,11 @@ final class Api
     private const MAX_EREIGNISSE = 200;
     private const PAUSE_MAX_SPIELER = 200;
     private const MAX_JE_TURNIER = 50000;
+    /** shared/protokoll.ts PAUSE_KONTINGENT_WAHL / PAUSE_SPERRE_WAHL (ab 08.12.2026) */
+    private const PAUSE_KONTINGENT_WAHL = [0, 15, 20, 30, 45, 60, 90, 120];
+    private const PAUSE_KONTINGENT_STANDARD = 45;
+    private const PAUSE_SPERRE_WAHL = [0, 10, 15, 20, 30, 45, 60];
+    private const PAUSE_SPERRE_STANDARD = 30;
     private const MAX_DATEN_BYTES = 16384;
     private const SITZUNG_DAUER = 60 * 60 * 24 * 30;      // 30 Tage
     private const VERSUCHE_FENSTER = 15 * 60;             // 15 Minuten
@@ -1256,9 +1261,74 @@ final class Api
     private function stationPruefen(Anfrage $a): array
     {
         $code = (string)($a->rumpf['code'] ?? '');
-        return ($a->rumpf['zweck'] ?? null) === 'ergebnis'
-            ? $this->stationErgebnisPIN($a, $code)
-            : $this->stationSpieler($a, $code);
+        if (($a->rumpf['zweck'] ?? null) === 'ergebnis') return $this->stationErgebnisPIN($a, $code);
+        $antwort = $this->stationSpieler($a, $code);
+        $s = $this->stationSitzung($a);
+        if ($s['rolle'] === 'station_pausenraum') {
+            // Ab 08.12.2026: Pausenkonto für die Anzeige am Kiosk (maßgeblich bleibt die Prüfung in station.melden)
+            $k = $this->pausenKonto((string)$s['turnier_id'], $antwort['spieler'], $this->jetzt());
+            $antwort += ['rest' => $k['rest'], 'gesperrtBis' => $k['gesperrtBis'] === null ? null : self::iso($k['gesperrtBis']), 'laeuft' => $k['laeuft']];
+        }
+        return $antwort;
+    }
+
+    /** Kalendertag in Europe/Berlin (Grundlage des Pausenkontingents je Turniertag) */
+    private static function berlinTag(int $zeit): string
+    {
+        return (new \DateTimeImmutable('@' . $zeit))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d');
+    }
+
+    private static function berlinUhr(int $zeit): string
+    {
+        return (new \DateTimeImmutable('@' . $zeit))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('H:i');
+    }
+
+    /**
+     * Ab 08.12.2026: Pausenkonto eines Spielers für Kiosk-Pausen – rechnet wie pausenKonto() in app/src/lib/engine/zustand.ts.
+     * Genutzt zählt nur die tatsächliche Dauer (station.pause_ende / spieler.pause_ende kürzen), je Kalendertag Europe/Berlin.
+     * @return array{rest: ?int, gesperrtBis: ?int, laeuft: bool}
+     */
+    private function pausenKonto(string $turnierId, string $spieler, int $jetzt): array
+    {
+        $kontingent = $this->turnierDatenWert($turnierId, 'pauseKontingent', self::PAUSE_KONTINGENT_WAHL) ?? self::PAUSE_KONTINGENT_STANDARD;
+        $sperrMin = $this->turnierDatenWert($turnierId, 'pauseSperre', self::PAUSE_SPERRE_WAHL) ?? self::PAUSE_SPERRE_STANDARD;
+        // LIKE nur als Vorfilter (Unterstrich ist dort Platzhalter), gültig ist der exakte Vergleich unten
+        $zeilen = $this->db->alle(
+            "SELECT art, zeit, daten, autor_rolle FROM gpt_ereignisse WHERE turnier_id = ? AND art IN ('station.pause', 'station.pause_ende', 'spieler.pause_ende') AND daten LIKE ? ORDER BY seq",
+            [$turnierId, '%"' . $spieler . '"%']
+        );
+        $pausen = [];
+        foreach ($zeilen as $z) {
+            $d = json_decode((string)$z['daten'], true);
+            if (!is_array($d) || !is_array($d['spieler'] ?? null) || !in_array($spieler, $d['spieler'], true)) continue;
+            // spieler.pause_ende kürzt eine Kiosk-Pause nur von Leitung oder Helfern (die Zeit stammt vom Gerät)
+            if ($z['art'] === 'spieler.pause_ende' && !in_array($z['autor_rolle'], ['leitung', 'helfer', 'admin', 'veranstalter'], true)) continue;
+            $t = strtotime((string)$z['zeit']);
+            if ($t === false) continue;
+            $n = count($pausen);
+            if ($z['art'] === 'station.pause') {
+                $bis = is_string($d['bis'] ?? null) ? strtotime($d['bis']) : false;
+                if (count($d['spieler']) !== 1 || $bis === false || $bis <= $t || ($n && $pausen[$n - 1][1] > $t)) continue;
+                $pausen[] = [$t, $bis];
+            } elseif ($n && $pausen[$n - 1][0] <= $t && $t < $pausen[$n - 1][1]) {
+                $pausen[$n - 1][1] = $t;
+            }
+        }
+        $tag = self::berlinTag($jetzt);
+        $sek = 0;
+        $laeuft = false;
+        $sperre = 0;
+        foreach ($pausen as [$von, $bis]) {
+            if ($von > $jetzt) continue;
+            if (self::berlinTag($von) === $tag) $sek += min($bis, $jetzt) - $von;
+            if ($bis > $jetzt) $laeuft = true;
+            elseif ($sperrMin) $sperre = max($sperre, $bis + $sperrMin * 60);
+        }
+        return [
+            'rest' => $kontingent ? max(0, intdiv($kontingent * 60 - $sek, 60)) : null,
+            'gesperrtBis' => !$laeuft && $sperre > $jetzt ? $sperre : null,
+            'laeuft' => $laeuft,
+        ];
     }
 
     /** Prüft eine Kennung für den endgültigen Ergebnisabschluss, ohne eine normale Sitzung auszugeben. */
@@ -1306,6 +1376,10 @@ final class Api
         $codeB = is_string($r['codeB'] ?? null) ? preg_replace('/\s+/', '', $r['codeB']) : '';
         $pause = $s['rolle'] === 'station_pausenraum';
         $einzelSatz = array_key_exists('satz', $r);
+        $pauseEnde = $pause && ($r['ende'] ?? null) === true;
+        // Ab 08.12.2026: Meldungen je Station begrenzen (schützt vor massenhaftem Pausenende/-anmelden)
+        $this->begrenzen('st:' . substr(hash('sha256', (string)$a->token), 0, 24), 60, 60, 'Zu viele Meldungen in kurzer Zeit. Bitte kurz warten.');
+        if (array_key_exists('ende', $r) && (!$pauseEnde || array_key_exists('minuten', $r))) throw new ApiFehler('ungueltig', 'Ungültiges Pausenende.');
         if ($einzelSatz && ($pause || isset($r['ergebnis']) || !is_int($r['nummer'] ?? null) || $r['nummer'] < 1 || $r['nummer'] > 9))
             throw new ApiFehler('ungueltig', 'Ungültige Satzmeldung.');
         $kennungen = [];
@@ -1313,6 +1387,8 @@ final class Api
         $bId = '';
         if (!$einzelSatz) {
             if ($pause) {
+                // Ab 08.12.2026: Pausenende mit einer Kennung; Anmeldung schickt dieselbe Kennung zweimal (eine Eingabe)
+                if ($pauseEnde && $codeB === '') $codeB = $codeA;
                 if ($codeA !== $codeB) throw new ApiFehler('ungueltig', 'Die beiden Kennungen stimmen nicht überein.');
                 $aId = $this->stationSpieler($a, $codeA)['spieler'];
                 $bId = $aId;
@@ -1348,8 +1424,10 @@ final class Api
             }
         }
         $jetzt = $this->jetzt();
-        $art = $pause ? 'station.pause' : ($einzelSatz ? 'station.satz' : 'station.ergebnis');
-        if ($pause) {
+        $art = $pauseEnde ? 'station.pause_ende' : ($pause ? 'station.pause' : ($einzelSatz ? 'station.satz' : 'station.ergebnis'));
+        if ($pauseEnde) {
+            $daten = ['spieler' => [$aId]];
+        } elseif ($pause) {
             $min = $r['minuten'] ?? null;
             if (!is_int($min) || $min < 1 || $min > min(120, (int)$s['bezug'])) throw new ApiFehler('ungueltig', 'Die Pause überschreitet die erlaubte Dauer.');
             $daten = ['spieler' => [$aId], 'bis' => self::iso($jetzt + $min * 60), 'minuten' => $min];
@@ -1398,6 +1476,18 @@ final class Api
                 $stand = $this->db->eine('SELECT MAX(seq) AS m, COUNT(*) AS n FROM gpt_ereignisse WHERE turnier_id = ?', [$t['id']]);
                 if ((int)($stand['m'] ?? 0) !== $seq) throw new ApiFehler('konflikt', 'Der Turnierstand hat sich geändert. Bitte erneut prüfen.');
                 if ((int)$stand['n'] >= self::MAX_JE_TURNIER) throw new ApiFehler('zu_gross', 'Höchstzahl an Einträgen erreicht.');
+                if ($pauseEnde && !$this->pausenKonto((string)$t['id'], $aId, $jetzt)['laeuft']) {
+                    throw new ApiFehler('ungueltig', 'Es läuft keine hier angemeldete Pause. Bitte wende dich an die Turnierleitung.');
+                }
+                if ($pause && !$pauseEnde) {
+                    // Ab 08.12.2026: Sperrzeit und Tageskontingent, unter der Sperre geprüft
+                    $k = $this->pausenKonto((string)$t['id'], $aId, $jetzt);
+                    if ($k['laeuft']) throw new ApiFehler('ungueltig', 'Du machst bereits Pause.');
+                    if ($k['gesperrtBis'] !== null) throw new ApiFehler('ungueltig', 'Eine neue Pause ist erst ab ' . self::berlinUhr($k['gesperrtBis']) . ' Uhr möglich.');
+                    if ($k['rest'] !== null && $daten['minuten'] > $k['rest']) {
+                        throw new ApiFehler('ungueltig', $k['rest'] > 0 ? 'Heute sind nur noch ' . $k['rest'] . ' Minuten Pause möglich.' : 'Die Pausenzeit für heute ist aufgebraucht. Bitte wende dich an die Turnierleitung.');
+                    }
+                }
                 $nr = $this->einEreignis($t['id'], ['id' => $id, 'art' => $art, 'zeit' => self::iso($jetzt), 'geraet' => $geraet, 'daten' => $daten],
                     'helfer', $pause ? 'Pausenraum' : 'Spielfeld', null, false, [$pause ? 'aufruf' : 'ergebnisse'], (string)($t['datum'] ?? ''));
             }

@@ -116,7 +116,9 @@ test('PC-Ansicht: Seitenleiste, Raster je Bereich, farbige Knöpfe', async ({ pa
     expect(n.y + n.height, 'Reiter über dem Inhalt').toBeLessThanOrEqual(h.y + 1);
   }
 
-  for (const r of ['Leitstand', 'Spiele', 'Tische', 'Tabellen', 'Teilnehmer', 'Check-in', 'Konkurrenzen', 'Zugänge', 'Drucken', 'Spielerpool', 'Einstellungen']) {
+  // Ab 08.12.2026: „Tische“ steht für die Leitung nicht mehr im Menü (alle Funktionen im Leitstand)
+  await expect(nav.getByRole('link', { name: 'Tische', exact: true })).toHaveCount(0);
+  for (const r of ['Leitstand', 'Spiele', 'Tabellen', 'Teilnehmer', 'Check-in', 'Konkurrenzen', 'Zugänge', 'Drucken', 'Spielerpool', 'Einstellungen']) {
     await reiterOeffnen(page, r);
     // Aktiver Reiter trägt seine Bereichsfarbe, die Karten darunter auch
     const aktiv = nav.getByRole('link', { name: r, exact: true });

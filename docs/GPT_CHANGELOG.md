@@ -1,5 +1,13 @@
 # Änderungen der GPT-Version
 
+## 0.29.1-gpt.7 · Leitstand und Pausenkiosk (08.12.2026)
+
+- Tischkachel: oben im Band die Konkurrenz des Spiels am Tisch (Kürzel, Gruppe), unten „Bevorzugt: …“ für die Beleg-Automatik; bei nur einer Konkurrenz entfällt beides (nur die Gruppe bleibt).
+- Beleg-Automatik: Beim Einschalten Rückfrage „an allen Tischen?“ – „Nein“ schaltet sie an keinem Tisch ein, die Haken erscheinen an allen Tischen (`turnier.daten.autoAlle`). Beim Ausschalten Angebot, automatische Aufrufe zurückzunehmen.
+- Funktionen aus „Tische“ im Leitstand: Tischmenü ⋯ (Ergebnis, verlegen, zweiter Tisch, Ansage wiederholen, letztes Spiel, sperren/freigeben), im Zahnrad Ansage, „Verlierer pfeift“, „Schiedsrichter beim Aufruf wählen“, Zeitplan unter den Tischen. „Tische“ steht für Leitung und Helfer mit Spielaufruf nicht mehr im Menü (Adresse …/tische bleibt).
+- Pausenkiosk: zeigt immer aufgerufene und nächste Spiele (bis 40), großer Knopf „Pause anmelden“ → Dauer → Kennung einmal → Bestätigung; „Pause beenden“ mit Kennung (`station.pause_ende`). Eingaben verfallen nach 90 s.
+- Pausengrenzen für Kiosk-Pausen: Sperrzeit nach einer Pause (Standard 30 Min.) und Kontingent je Kalendertag (Standard 45 Min.), einstellbar im Pausenbereich des Leitstands (`turnier.daten.pauseKontingent`, `pauseSperre`, nur Leitung); geprüft in Engine, PHP und Zentrale. Pausen von Leitung/Helfern zählen nicht.
+
 ## 0.29.1-gpt.6 · Abgelaufene Eingabestation sperrt nicht mehr (07.12.2026)
 
 - Ein im Browser gespeicherter, auf dem Server aber abgelaufener oder beendeter Stationszugang sperrte jede Seite (auch Fragebogen und Auswertung); „Station beenden“ scheiterte ebenfalls. Meldet der Server den Zugang als ungültig, gibt die App das Gerät jetzt frei. Bei Netzwerkfehlern bleibt die Sperre bestehen.

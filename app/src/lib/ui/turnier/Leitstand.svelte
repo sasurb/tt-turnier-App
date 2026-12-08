@@ -1,7 +1,10 @@
 <script lang="ts">
   import { gptLocalStorage } from '../../gptSpeicher';
   import type { Snippet } from 'svelte';
-  import { ART, PAUSE_MAX_SPIELER, PAUSE_WAHL } from '@shared/protokoll';
+  import { ART, PAUSE_KONTINGENT_WAHL, PAUSE_MAX_SPIELER, PAUSE_SPERRE_WAHL, PAUSE_WAHL } from '@shared/protokoll';
+  import { onDestroy, untrack } from 'svelte';
+  import { Ansager, ansageText, aufrufeVon, neueAufrufe } from '../../ansage';
+  import ZeitplanKarte from './ZeitplanKarte.svelte';
   import { ergebnisHerkunft, spielNummer } from '../../engine/abfragen';
   import { linkZu } from '../../router.svelte';
   import { T } from '../../texte';
@@ -25,11 +28,11 @@
   import { gruppenName, kuerzelVon, spielerName, uhrzeitText, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
   import { alleOffenenAufgerufenen, inPause, spielerVon, TISCHPLAN_MAX_FELDER, TISCHPLAN_MAX_SPALTEN, tischplanLesen, type TurnierZustand } from '../../engine/zustand';
   import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
-  import { tischAnzeige, type TischAnzeige } from '../../engine/tischanzeige';
+  import { tischAnzeige, zuletztAmTisch, type TischAnzeige } from '../../engine/tischanzeige';
   import TischFlaeche from './TischFlaeche.svelte';
   import SpielstartDialog from './SpielstartDialog.svelte';
   import { kassenZeile, startgeldKassiert } from '../../engine/kasse';
-  import { automatik, geraetAendern, geraetVon } from '../../automatik.svelte';
+  import { automatik, autoNochAmTisch, autoSchreiben, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { alsEineAktion } from '../../aktion';
   import { dauerText, filtern, kategorienVon, kontext, kurzNamenVon, mindestpauseWahl, seitenWartezeit, spaltenVerteilen, vereinVon, zeilenVon, type Sortierung } from '../../spielerliste';
   import Hilfe from '../Hilfe.svelte';
@@ -189,11 +192,72 @@
 
   /* ---------- Automatik (nur Leitung schaltet hier) ---------- */
   const geraet = $derived(geraetVon(turnierId));
+  /** Ab 08.12.2026: Beim Einschalten fragen, ob alle Tische belegt werden; beim Ausschalten automatische Aufrufe zurücknehmen */
+  let autoFrage = $state(false);
+  let autoFrageDialog = $state<HTMLDialogElement>();
+  $effect(() => {
+    if (autoFrageDialog && !autoFrageDialog.open) autoFrageDialog.showModal();
+  });
+  let autoZurueck = $state<Spiel[]>([]);
   function automatikUmschalten() {
-    const an = !geraet.automatisch;
-    geraetAendern(turnierId, { automatisch: an });
-    melden(an ? '' : T.leitstand.automatikAusgeschaltet);
+    if (!geraet.automatisch) {
+      autoZurueck = [];
+      autoFrage = true;
+      return;
+    }
+    geraetAendern(turnierId, { automatisch: false });
+    autoZurueck = autoNochAmTisch(turnierId, z);
+    if (!autoZurueck.length) autoSchreiben(turnierId, []);
+    melden(T.leitstand.automatikAusgeschaltet);
   }
+  async function automatikEinschalten(alle: boolean) {
+    autoFrage = false;
+    autoSchreiben(turnierId, []);
+    // erst die Tische festlegen, dann einschalten – sonst belegt die Automatik schon vorher
+    if (!(await senden(ART.turnierDaten, { autoAlle: alle }))) return;
+    geraetAendern(turnierId, { automatisch: true });
+    melden(alle ? T.leitstand.autoAlleHinweis : T.leitstand.autoNeinHinweis);
+  }
+  async function autoZuruecknehmen() {
+    const liste = autoZurueck;
+    autoZurueck = [];
+    autoSchreiben(turnierId, []);
+    await alsEineAktion(async () => {
+      for (const s of liste) await senden(ART.spielAufrufZurueck, { konkurrenz: s.konkurrenz, spiel: s.id });
+    });
+    melden(T.tische.autoZurueckGemacht(liste.length));
+  }
+  function autoBehalten() {
+    autoZurueck = [];
+    autoSchreiben(turnierId, []);
+  }
+
+  /* ---------- Ansage am Gerät (ab 08.12.2026 auch im Leitstand) ---------- */
+  const ansager = new Ansager();
+  let tonBereit = $state(false);
+  let keineStimme = $state(false);
+  const bekannt = new Set<string>();
+  async function ansageEin(an: boolean) {
+    geraetAendern(turnierId, { ansage: an });
+    if (!an) {
+      ansager.stoppen();
+      return;
+    }
+    keineStimme = false;
+    tonBereit = await ansager.freischalten();
+    keineStimme = !tonBereit;
+    for (const a of aufrufeVon(z)) bekannt.add(a.schluessel); // nur künftige Aufrufe ansagen
+  }
+  $effect(() => {
+    const neu = neueAufrufe(bekannt, aufrufeVon(z));
+    if (!tonBereit || !geraet.ansage) return;
+    for (const a of neu) untrack(() => ansager.sagen(ansageText(z, a)));
+  });
+  function wiederholen(s: Spiel) {
+    const a = aufrufeVon(z).find((x) => x.spiel.id === s.id && x.spiel.konkurrenz === s.konkurrenz);
+    if (a) ansager.sagen(ansageText(z, a));
+  }
+  onDestroy(() => ansager.stoppen());
 
   /* ---------- Hilfsdaten ---------- */
   const laufend = $derived(alleOffenenAufgerufenen(z));
@@ -238,6 +302,14 @@
   async function mindestpauseSetzen(min: number) {
     if (!leitung || !Number.isInteger(min) || min < 0) return;
     if (await senden(ART.turnierDaten, { pause: min })) melden(T.leitstand.mindestpauseNur(min === 0 ? T.tische.pauseAus : T.tische.pauseMin(min)));
+  }
+  /** Ab 08.12.2026: Grenzen für Pausen vom Pausenkiosk (nur Turnierleitung) */
+  async function pausenGrenzeSetzen(feld: 'pauseKontingent' | 'pauseSperre', min: number) {
+    if (!leitung || !Number.isInteger(min) || min < 0) return;
+    if (!(await senden(ART.turnierDaten, { [feld]: min }))) return;
+    melden(feld === 'pauseKontingent'
+      ? T.leitstand.pauseKontingentNur(min ? T.tische.pauseMin(min) : T.leitstand.ohneGrenze)
+      : T.leitstand.pauseSperreNur(min ? T.tische.pauseMin(min) : T.leitstand.keineSperre));
   }
   async function pauseVergeben() {
     const ids = ausgewaehlt;
@@ -327,6 +399,14 @@
     const g = s.phase === 'gruppen' && s.gruppe !== null && k.gruppen.length > 1 ? ` · Gruppe ${gruppenName(s.gruppe)}` : '';
     return `${k.einst.name}${g}`;
   }
+  /** Ab 08.12.2026: Läuft nur eine Konkurrenz, entfallen Konkurrenzwahl und -anzeige am Tisch */
+  const mehrereKonkurrenzen = $derived(z.konkurrenzReihe.length > 1);
+  /** Kurzangabe der am Tisch gespielten Konkurrenz (Kürzel, Gruppe) – oben im Band */
+  function ortKurz(s: Spiel): string {
+    const k = z.konkurrenzen[s.konkurrenz]!;
+    const g = s.phase === 'gruppen' && s.gruppe !== null && k.gruppen.length > 1 ? `Gruppe ${gruppenName(s.gruppe)}` : '';
+    return [mehrereKonkurrenzen ? kuerzelVon(k.einst) : '', g].filter(Boolean).join(' · ');
+  }
   async function tischKonkurrenzSetzen(nr: number, kid: string) {
     await senden(ART.tischKonkurrenz, { tisch: nr, konkurrenz: kid || null });
   }
@@ -350,6 +430,39 @@
   }
   async function freigeben(nr: number) {
     await senden(ART.tischGesperrt, { nr, gesperrt: false });
+  }
+
+  function mitSchiriName(s: Spiel): boolean {
+    return !!s.schiri?.name;
+  }
+  /* ---------- Funktionen eines Tisches (ab 08.12.2026, wie früher im Reiter „Tische“) ---------- */
+  let tischMenue = $state<number | null>(null);
+  let tischMenueDialog = $state<HTMLDialogElement>();
+  $effect(() => {
+    if (tischMenueDialog && !tischMenueDialog.open) tischMenueDialog.showModal();
+  });
+  const menueTisch = $derived(tischMenue === null ? null : (tischListe.find((t) => t.nr === tischMenue) ?? null));
+  const menueZuletzt = $derived(menueTisch && !menueTisch.spiel && !menueTisch.gesperrt ? zuletztAmTisch(z, menueTisch.nr, jetzt) : null);
+  const freieNummern = $derived(tischListe.filter((t) => !t.spiel && !t.gesperrt && !t.entfaellt).map((t) => t.nr));
+  function menueZu() {
+    tischMenueDialog?.close();
+    tischMenue = null;
+  }
+  async function verlegen(s: Spiel, bisher: number, ziel: number) {
+    if (!freieNummern.includes(ziel)) return;
+    const ok = await senden(ART.spielAufgerufen, {
+      konkurrenz: s.konkurrenz, spiel: s.id,
+      tisch: s.tisch === bisher ? ziel : s.tisch,
+      ...(s.tisch2 ? { tisch2: s.tisch2 === bisher ? ziel : s.tisch2 } : {}),
+      ...(s.schiri ? { schiri: s.schiri } : {}),
+    });
+    if (ok) melden(T.leitstand.verlegtMeldung(bisher, ziel));
+  }
+  async function zweiterTischSetzen(s: Spiel, nr: number) {
+    await senden(ART.spielAufgerufen, { konkurrenz: s.konkurrenz, spiel: s.id, tisch: s.tisch, ...(nr ? { tisch2: nr } : {}), ...(s.schiri ? { schiri: s.schiri } : {}) });
+  }
+  async function sperren(nr: number) {
+    await senden(ART.tischGesperrt, { nr, gesperrt: true });
   }
 
   /* ---------- Hallenplan bearbeiten (ab 0.23, nur Leitung): Tisch antippen, dann Ziel antippen = tauschen ---------- */
@@ -543,7 +656,7 @@
     }
     const kandidat = geraet.schiriVerlierer ? verliererAmTisch(z, nr, beteiligt) : null;
     const v = kandidat && schiriSpielerAuswahl(s).includes(kandidat) ? kandidat : null;
-    if (schiriUeberschrieben === undefined && schiriHelfer.length) {
+    if (schiriUeberschrieben === undefined && (schiriHelfer.length || geraet.schiriFragen)) {
       schiriZuweisung = { spiel: s, tisch: nr };
       schiriAuswahl = v ? `spieler:${v}` : '';
       schiriName = '';
@@ -701,6 +814,14 @@
                 <button class="seg" aria-pressed={!ansicht.nachVorname} onclick={() => { ansichtSetzen({ nachVorname: false }); filter = null; }}>{T.leitstand.nachname}</button>
               </div>
             </div>
+            {#if darfAufrufen}
+              <!-- Ab 08.12.2026: Geräte-Einstellungen wie früher unter „Tische“ -->
+              <label class="haken menue-haken"><input type="checkbox" checked={geraet.ansage} onchange={(e) => ansageEin(e.currentTarget.checked)} data-testid="ls-ansage" /> <span>{T.tische.ansage}<Hilfe text={T.tische.ansageHilfe} /></span></label>
+              {#if geraet.ansage && !tonBereit && !keineStimme}<button class="zweit" onclick={() => ansageEin(true)}>{T.tische.tonAn}</button>{/if}
+              {#if keineStimme}<p class="meldung info">{T.tische.keineStimme}</p>{/if}
+              <label class="haken menue-haken"><input type="checkbox" checked={geraet.schiriVerlierer} onchange={(e) => geraetAendern(turnierId, { schiriVerlierer: e.currentTarget.checked })} data-testid="ls-schiri-verlierer" /> <span>{T.tische.schiriVerlierer}</span></label>
+              <label class="haken menue-haken"><input type="checkbox" checked={!!geraet.schiriFragen} onchange={(e) => geraetAendern(turnierId, { schiriFragen: e.currentTarget.checked })} data-testid="ls-schiri-fragen" /> <span>{T.leitstand.schiriFragen}<Hilfe text={T.leitstand.schiriFragenHilfe} /></span></label>
+            {/if}
             {#if leitung}
               <div class="menue-zeile">
                 <span class="fett">{T.leitstand.hallenplan}<Hilfe text={T.leitstand.hallenplanHilfe} /></span>
@@ -727,6 +848,14 @@
     <div class="meldungsband" role="status" data-testid="ls-meldung">
       <span>{meldung}</span>
       <button class="zu" aria-label={T.leitstand.meldungSchliessen} onclick={() => melden('')}>×</button>
+    </div>
+  {/if}
+
+  {#if autoZurueck.length}
+    <div class="meldungsband" role="status" data-testid="auto-zurueck">
+      <span>{T.tische.autoAusFrage(autoZurueck.length)}</span>
+      <button class="warn" onclick={autoZuruecknehmen}>{T.tische.autoZurueck(autoZurueck.length)}</button>
+      <button class="zweit" onclick={autoBehalten}>{T.tische.autoBehalten}</button>
     </div>
   {/if}
 
@@ -769,6 +898,27 @@
                   </select>
                 {:else}
                   <span class="fett">{T.leitstand.mindestpauseNur(z.pause === 0 ? T.tische.pauseAus : T.tische.pauseMin(z.pause))}</span><Hilfe text={T.leitstand.mindestpauseHilfe} />
+                {/if}
+              </div>
+              <!-- Ab 08.12.2026: Grenzen für Pausen vom Pausenkiosk -->
+              <div class="pause-zeile mindestpause" data-testid="ls-pause-kontingent">
+                {#if leitung}
+                  <label for="ls-pause-kontingent-wahl" class="fett">{T.leitstand.pauseKontingent}</label><Hilfe text={T.leitstand.pausenGrenzenHilfe} />
+                  <select id="ls-pause-kontingent-wahl" value={z.pauseKontingent} onchange={(e) => pausenGrenzeSetzen('pauseKontingent', Number(e.currentTarget.value))} data-testid="ls-pause-kontingent-wahl">
+                    {#each PAUSE_KONTINGENT_WAHL as p (p)}<option value={p}>{p === 0 ? T.leitstand.ohneGrenze : T.tische.pauseMin(p)}</option>{/each}
+                  </select>
+                {:else}
+                  <span class="fett">{T.leitstand.pauseKontingentNur(z.pauseKontingent ? T.tische.pauseMin(z.pauseKontingent) : T.leitstand.ohneGrenze)}</span><Hilfe text={T.leitstand.pausenGrenzenHilfe} />
+                {/if}
+              </div>
+              <div class="pause-zeile mindestpause" data-testid="ls-pause-sperre">
+                {#if leitung}
+                  <label for="ls-pause-sperre-wahl" class="fett">{T.leitstand.pauseSperre}</label><Hilfe text={T.leitstand.pausenGrenzenHilfe} />
+                  <select id="ls-pause-sperre-wahl" value={z.pauseSperre} onchange={(e) => pausenGrenzeSetzen('pauseSperre', Number(e.currentTarget.value))} data-testid="ls-pause-sperre-wahl">
+                    {#each PAUSE_SPERRE_WAHL as p (p)}<option value={p}>{p === 0 ? T.leitstand.keineSperre : T.tische.pauseMin(p)}</option>{/each}
+                  </select>
+                {:else}
+                  <span class="fett">{T.leitstand.pauseSperreNur(z.pauseSperre ? T.tische.pauseMin(z.pauseSperre) : T.leitstand.keineSperre)}</span><Hilfe text={T.leitstand.pausenGrenzenHilfe} />
                 {/if}
               </div>
               <div class="pause-knoepfe">
@@ -931,25 +1081,15 @@
             >
               <div class="band">
                 <span class="nr">{t.nr}</span>
-                <!-- Konkurrenz des Tisches und Status teilen sich die Höhe des Bandes (Konkurrenz oben, Status direkt darunter) -->
+                <!-- Ab 08.12.2026: oben die am Tisch gespielte Konkurrenz (bei nur einer Konkurrenz nur die Gruppe), darunter der Status -->
                 <div class="band-mitte">
-                  {#if leitung}
-                    <label class="kwahl" title={T.leitstand.konkurrenzAnTisch(t.nr, eigenK?.einst.name ?? null)}>
-                      <span aria-hidden="true">{eigenK ? kuerzelVon(eigenK.einst) : T.leitstand.alle}</span>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
-                      <select value={eigen ?? ''} onchange={(e) => tischKonkurrenzSetzen(t.nr, e.currentTarget.value)} aria-label={T.leitstand.konkurrenzAnTisch(t.nr, eigenK?.einst.name ?? null)} data-testid="ls-tisch-konkurrenz-{t.nr}">
-                        <option value="">{T.leitstand.alleKonkurrenzen}</option>
-                        {#each z.konkurrenzReihe as kid (kid)}<option value={kid}>{z.konkurrenzen[kid]!.einst.name}</option>{/each}
-                      </select>
-                    </label>
-                  {:else}
-                    <span class="kkurz" title={T.leitstand.konkurrenzAnTisch(t.nr, eigenK?.einst.name ?? null)}>{eigenK ? kuerzelVon(eigenK.einst) : T.leitstand.alle}</span>
-                  {/if}
+                  {#if s && ortKurz(s)}<span class="kkurz" title={ortLang(s)} data-testid="ls-tisch-ort-{t.nr}">{ortKurz(s)}</span>{/if}
                   <div class="status">
                     {#if zst === 'frei'}<span aria-hidden="true">○</span>{:else if zst === 'auf'}<span aria-hidden="true">🔔</span>{:else if zst === 'lauf'}<span aria-hidden="true">▶</span>{:else}<span aria-hidden="true">🔒</span>{/if}
                     <span>{zst === 'frei' ? T.leitstand.frei : zst === 'auf' ? T.leitstand.aufgerufen : zst === 'lauf' ? T.leitstand.laeuft : T.leitstand.gesperrt}</span>
                   </div>
                 </div>
+                <button class="tisch-menue-knopf" aria-label={T.leitstand.tischMenue(t.nr)} title={T.leitstand.tischMenue(t.nr)} onclick={() => (tischMenue = t.nr)} data-testid="ls-tisch-menue-{t.nr}">⋯</button>
               </div>
               <div class="koerper">
                 <TischFlaeche ohneNummer kompakt anzeige={bild} {details} zeitTestId={`ls-seit-${t.nr}`} endeTestId={`ls-tisch-prognose-${t.nr}`} ende={prognose?.laeuft ? prognose.ende : null} label={s ? `${T.tische.tisch(t.nr)}: ${paarText(s)}` : T.tische.tisch(t.nr)} />
@@ -961,7 +1101,6 @@
                 {#if s}
                   <div class="k-inhalt">
                     <div class="namen">
-                      <span class="konk" title={ortLang(s)}>{ortLang(s)}</span>
                       {#if s.schiri}<span class="klein-hinweis">{T.spiele.schiri(s.schiri.name)}</span>{/if}
                       {#if s.tisch2}<span class="klein-hinweis">{T.tische.mitTisch(s.tisch === t.nr ? s.tisch2 : s.tisch!)}</span>{/if}
                     </div>
@@ -994,6 +1133,19 @@
                   </select>
                 {:else if leitung}
                   <button class="zweit" onclick={() => freigeben(t.nr)}>{T.leitstand.freigeben}</button>
+                {/if}
+                {#if leitung && mehrereKonkurrenzen}
+                  <!-- Ab 08.12.2026: Wahl der bevorzugten Konkurrenz für die Beleg-Automatik unten am Tisch -->
+                  <label class="kwahl unten" title={T.leitstand.konkurrenzAnTisch(t.nr, eigenK?.einst.name ?? null)}>
+                    <span aria-hidden="true">{T.leitstand.bevorzugt(eigenK ? kuerzelVon(eigenK.einst) : T.leitstand.alle)}</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+                    <select value={eigen ?? ''} onchange={(e) => tischKonkurrenzSetzen(t.nr, e.currentTarget.value)} aria-label={T.leitstand.konkurrenzAnTisch(t.nr, eigenK?.einst.name ?? null)} data-testid="ls-tisch-konkurrenz-{t.nr}">
+                      <option value="">{T.leitstand.alleKonkurrenzen}</option>
+                      {#each z.konkurrenzReihe as kid (kid)}<option value={kid}>{z.konkurrenzen[kid]!.einst.name}</option>{/each}
+                    </select>
+                  </label>
+                {:else if mehrereKonkurrenzen && eigenK}
+                  <span class="klein-hinweis" title={T.leitstand.konkurrenzAnTisch(t.nr, eigenK.einst.name)}>{T.leitstand.bevorzugt(kuerzelVon(eigenK.einst))}</span>
                 {/if}
                 {#if leitung && geraet.automatisch}
                   <label class="tisch-auto" title={T.leitstand.automatikTischHinweis(t.nr)}>
@@ -1118,9 +1270,68 @@
         </div>
       </section>
       </div>
+      <ZeitplanKarte {z} {leitung} {eintragen} zielTisch={ziehen?.ziel ?? null} offen={false} />
     </div>{/if}
   </div>
 </section>
+
+{#if autoFrage}
+  <dialog class="karte verfuegbar-dialog" bind:this={autoFrageDialog} onclose={() => (autoFrage = false)} aria-labelledby="auto-frage-titel" data-testid="ls-auto-frage">
+    <h2 id="auto-frage-titel">{T.leitstand.autoFrageTitel}</h2>
+    <p>{T.leitstand.autoFrageText}</p>
+    <div class="dknoepfe">
+      <button class="ok" onclick={() => { autoFrageDialog?.close(); void automatikEinschalten(true); }} data-testid="ls-auto-alle">{T.leitstand.autoAlleJa}</button>
+      <button class="zweit" onclick={() => { autoFrageDialog?.close(); void automatikEinschalten(false); }} data-testid="ls-auto-einzeln">{T.leitstand.autoAlleNein}</button>
+      <button class="zweit neutral" onclick={() => autoFrageDialog?.close()}>{T.app.abbrechen}</button>
+    </div>
+  </dialog>
+{/if}
+
+{#if menueTisch}
+  {@const mt = menueTisch}
+  {@const ms = mt.spiel}
+  <dialog class="karte verfuegbar-dialog" bind:this={tischMenueDialog} onclose={() => (tischMenue = null)} aria-labelledby="tisch-menue-titel" data-testid="ls-tisch-funktionen">
+    <div class="dkopf">
+      <h2 id="tisch-menue-titel">{T.tische.tisch(mt.nr)}{#if ms}: {paarText(ms)}{/if}</h2>
+      <button class="zweit neutral zu-knopf" onclick={menueZu} aria-label={T.app.schliessen}>✕</button>
+    </div>
+    {#if ms && mitSchiriName(ms)}<p class="leise">{T.spiele.schiri(ms.schiri!.name)}</p>{/if}
+    <div class="dknoepfe">
+      {#if ms}
+        <button class="ok" onclick={() => { const sp = ms; menueZu(); oeffnen(sp); }} data-testid="ls-menue-ergebnis">{T.tische.ergebnis}</button>
+        {#if darfAufrufen && freieNummern.length}
+          <label for="ls-verlegen">{T.leitstand.verlegen}</label>
+          <select id="ls-verlegen" onchange={(e) => { const nr = Number(e.currentTarget.value); const sp = ms, bisher = mt.nr; if (nr) { menueZu(); void verlegen(sp, bisher, nr); } }} data-testid="ls-menue-verlegen">
+            <option value="">{T.tische.wechselnAuf}</option>
+            {#each freieNummern as nr (nr)}<option value={nr}>{T.tische.tisch(nr)}</option>{/each}
+          </select>
+        {/if}
+        {#if darfAufrufen && z.konkurrenzen[ms.konkurrenz]?.einst.art === 'mannschaft' && z.konkurrenzen[ms.konkurrenz]?.einst.zweiTische && ms.tisch === mt.nr}
+          <label for="ls-tisch2">{T.leitstand.zweiterTischAendern}</label>
+          <select id="ls-tisch2" value={ms.tisch2 ?? 0} onchange={(e) => { const nr = Number(e.currentTarget.value); const sp = ms; menueZu(); void zweiterTischSetzen(sp, nr); }} data-testid="ls-menue-tisch2">
+            <option value={0}>{T.tische.keinZweiter}</option>
+            {#if ms.tisch2}<option value={ms.tisch2}>{T.tische.tisch(ms.tisch2)}</option>{/if}
+            {#each freieNummern as nr (nr)}<option value={nr}>{T.tische.tisch(nr)}</option>{/each}
+          </select>
+        {/if}
+        {#if tonBereit && geraet.ansage}<button class="zweit" onclick={() => wiederholen(ms)}>🔊 {T.tische.wiederholen}</button>{/if}
+      {:else}
+        {#if menueZuletzt}
+          {@const l = menueZuletzt}
+          <button class="zweit" onclick={() => { menueZu(); oeffnen(l); }} data-testid="ls-menue-letztes">{T.leitstand.letztesSpiel}</button>
+        {/if}
+        {#if leitung}
+          {#if mt.gesperrt}
+            <button class="zweit ok" onclick={() => { const nr = mt.nr; menueZu(); void freigeben(nr); }} data-testid="ls-menue-freigeben">{T.tische.freigeben}</button>
+          {:else}
+            <button class="zweit warn" title={T.tische.sperrenHilfe} onclick={() => { const nr = mt.nr; menueZu(); void sperren(nr); }} data-testid="ls-menue-sperren">{T.tische.sperren}</button>
+          {/if}
+        {/if}
+        {#if !menueZuletzt && !leitung}<p class="leise">{T.tische.keineFunktion}</p>{/if}
+      {/if}
+    </div>
+  </dialog>
+{/if}
 
 {#if planen}
   <PlanenDialog {z} spiel={planen} {tischListe} {eintragen} schliessen={() => (planen = null)} />
@@ -1143,9 +1354,11 @@
           {#each schiriSpielerAuswahl(schiriZuweisung.spiel) as id (id)}<option value={'spieler:' + id}>{spielerName(z.spieler[id])}</option>{/each}
         </optgroup>
       {/if}
-      <optgroup label={T.tische.schiriHelfer}>
-        {#each schiriHelfer as name (name)}<option value={'helfer:' + name}>{name}</option>{/each}
-      </optgroup>
+      {#if schiriHelfer.length}
+        <optgroup label={T.tische.schiriHelfer}>
+          {#each schiriHelfer as name (name)}<option value={'helfer:' + name}>{name}</option>{/each}
+        </optgroup>
+      {/if}
       <option value="name">{T.tische.schiriName}</option>
     </select>
     {#if schiriAuswahl === 'name'}
@@ -1279,7 +1492,11 @@
   .seg[aria-pressed='true'] { background: #0f172a; color: #fff; border-color: #0f172a; position: relative; }
 
   .meldungsband { display: flex; align-items: center; gap: 12px; padding: 4px 16px; background: #1e3a8a; color: #fff; font-weight: 600; }
-  .meldungsband span { flex: 1; }
+  .meldungsband span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  /* Rückfrage beim Ausschalten der Automatik: Knöpfe umbrechen am Handy */
+  .meldungsband[data-testid='auto-zurueck'] { flex-wrap: wrap; padding: 8px 16px; }
+  .meldungsband[data-testid='auto-zurueck'] span { flex: 1 1 100%; }
+  .meldungsband[data-testid='auto-zurueck'] button { flex: 1 1 12rem; min-height: 44px; }
   .zu { width: 44px; height: 44px; min-height: 44px; padding: 0; background: transparent; color: #fff; font-size: 1.5rem; }
 
   .flaeche { display: flex; flex-wrap: wrap; gap: 14px; padding: 14px; align-items: flex-start; }
@@ -1308,7 +1525,10 @@
   .klein-seg .seg { min-width: 44px; padding: 0 8px; font-size: 0.82rem; }
   .einheit { font-size: 0.82rem; }
   .pause-knoepfe { display: flex; gap: 6px; }
-  .mindestpause select { min-height: 44px; flex: 1 1 8rem; min-width: 0; }
+  /* ab 08.12.2026: Beschriftung mit ⓘ in einer Zeile, Auswahl darunter über die ganze Breite */
+  .mindestpause { gap: 2px 6px; margin-top: 4px; }
+  .mindestpause > label, .mindestpause > .fett { flex: 0 1 auto; min-width: 0; font-size: 0.92rem; }
+  .mindestpause select { min-height: 44px; flex: 1 1 100%; min-width: 0; }
   .pause-knoepfe button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; font-size: 0.88rem; white-space: nowrap; }
   .sortierung { padding: 6px 12px 2px; display: flex; flex-direction: column; gap: 0; }
   .wahl-zeile { display: flex; align-items: center; gap: 2px 4px; flex-wrap: wrap; }
@@ -1366,7 +1586,7 @@
   .kachel.auf { border-color: #ca8a04; background: #fefce8; --band: #facc15; --band-text: #1c1917; --status: #713f12; }
   .kachel.lauf { border-color: #b91c1c; background: #fef2f2; --band: #b91c1c; --band-text: #fff; --status: #991b1b; }
   .kachel.gesperrt { border-color: #64748b; background: #f1f5f9; --band: #64748b; --band-text: #fff; --status: #334155; }
-  .band { flex: none; box-sizing: border-box; min-height: 44px; background: var(--band); color: var(--band-text); display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px; }
+  .band { flex: none; box-sizing: border-box; min-height: 44px; background: var(--band); color: var(--band-text); display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 0 0 6px; }
   /* Konkurrenz des Tisches oben, Status (Frei / Aufgerufen / Läuft) direkt darunter – beides in der Höhe des Bandes */
   .band-mitte { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 1px; }
   .band .kwahl { width: 100%; min-width: 0; min-height: 22px; height: 22px; padding: 0 6px; font-size: 0.78rem; overflow: visible; }
@@ -1380,6 +1600,20 @@
   .kkurz { min-height: 28px; display: flex; align-items: center; font-size: 0.8rem; font-weight: 800; padding: 0 6px; border-radius: 6px; border: 2px solid currentColor; }
   .frei-auswahl { margin: auto 0 0 auto; max-width: 100%; padding: 4px; min-height: 44px; }
   /* Haken je Tisch: klein, nur sichtbar (und nur dann Platz verbrauchend), wenn die Beleg-Automatik an ist */
+  .tisch-menue-knopf { flex: none; align-self: stretch; min-width: 44px; min-height: 44px; border-radius: 0; padding: 0; font-size: 1.3rem; font-weight: 800; line-height: 1; background: transparent; color: inherit; border: 0; border-left: 1px solid currentColor; }
+  .kwahl.unten { min-height: 30px; margin-top: 4px; border: 1px solid var(--linie); font-size: 0.78rem; overflow: visible; }
+  .kwahl.unten span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kwahl.unten select { inset: -7px 0; height: calc(100% + 14px); }
+  .menue-haken { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 4px 0; font-weight: 400; }
+  .menue-haken input { width: 22px; height: 22px; min-height: 0; flex: none; }
+  .menue-haken span { display: inline-flex; align-items: center; }
+  .dkopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .dkopf h2 { margin: 0; overflow-wrap: anywhere; }
+  .zu-knopf { min-width: 44px; }
+  .dknoepfe { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .dknoepfe button { width: 100%; }
+  .dknoepfe select { min-height: 48px; }
+  .dknoepfe label { margin: 4px 0 -4px; }
   .tisch-auto { display: flex; gap: .3rem; align-items: center; margin: 0; min-height: 30px; font-size: .7rem; font-weight: 600; white-space: nowrap; overflow: hidden; }
   .tisch-auto span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .tisch-auto input { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; }

@@ -509,6 +509,8 @@ type StationsKennungen = { codeA: string; codeB: string };
 type StationsSpiel = { konkurrenz: string; spiel: string; a: string; b: string };
 export type StationMeldung = { id: string; seq: number } & (
   ({ minuten: number } & StationsKennungen)
+  /** Ab 08.12.2026: laufende Pause am Kiosk vorzeitig beenden (eine Spielerkennung) */
+  | { ende: true; codeA: string }
   | (StationsSpiel & { codeA: string; codeB?: string; spielerA?: string; spielerB?: string; ergebnis: StationsErgebnis })
   | (StationsSpiel & { satz: [number, number]; nummer: number })
 );
@@ -519,6 +521,16 @@ export interface StationPruefenAntwort {
   darfErgebnis: boolean;
 }
 export interface StationMeldungAntwort { id: string; seq: number; spieler: string }
+/** Ab 08.12.2026: Antwort von station.pruefen im Pausenraum (ohne zweck) */
+export interface StationPausenAntwort {
+  spieler: string;
+  /** Restliche Pausenminuten heute (null = ohne Tagesgrenze) */
+  rest: number | null;
+  /** Neue Pause erst ab dieser Zeit (ISO-UTC), sonst null */
+  gesperrtBis: string | null;
+  /** Läuft gerade eine Pause dieses Spielers? */
+  laeuft: boolean;
+}
 
 /**
  * Sicherung per Mail: Abstand in Minuten. 0 = aus, -1 = nur beim Abschließen des Turniers.
@@ -668,6 +680,16 @@ export const PAUSE_MAX_MINUTEN = 120;
 export const PAUSE_MAX_SPIELER = 200;
 /** Ab 0.19: Wählbare Pausen im Leitstand (Minuten) */
 export const PAUSE_WAHL = [10, 15, 30] as const;
+/**
+ * Ab 08.12.2026: Grenzen für Pausen, die Spieler selbst am Pausenkiosk anmelden (turnier.daten pauseKontingent,
+ * pauseSperre; nur Leitung). Kontingent = Minuten je Turniertag (Kalendertag Europe/Berlin), Sperrzeit = Minuten
+ * nach dem Ende einer Pause bis zur nächsten. 0 = ohne Grenze. Pausen der Leitung oder von Helfern zählen nicht.
+ * PHP (Api::pausenKonto) und Zentrale (Zentrale.pausenKonto) rechnen gleich.
+ */
+export const PAUSE_KONTINGENT_WAHL = [0, 15, 20, 30, 45, 60, 90, 120] as const;
+export const PAUSE_KONTINGENT_STANDARD = 45;
+export const PAUSE_SPERRE_WAHL = [0, 10, 15, 20, 30, 45, 60] as const;
+export const PAUSE_SPERRE_STANDARD = 30;
 
 /**
  * Arten, die mit Spieler- bzw. Helferkennung gesendet werden dürfen. Alles andere nur die Leitung.
@@ -887,6 +909,8 @@ export const ART = {
   stationSatz: 'station.satz',
   stationErgebnis: 'station.ergebnis',
   stationPause: 'station.pause',
+  /** Ab 08.12.2026: Spieler beendet am Pausenkiosk seine Pause vorzeitig */
+  stationPauseEnde: 'station.pause_ende',
   spielBestaetigt: 'spiel.bestaetigt',
   spielAngefochten: 'spiel.angefochten',
   /** Leitung entscheidet einen Konflikt / eine Anfechtung zugunsten eines Eintrags */

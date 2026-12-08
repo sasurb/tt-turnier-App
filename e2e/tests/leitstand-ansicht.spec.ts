@@ -62,22 +62,26 @@ test('Leitstand-Ansicht: Kopfzeile, Beleg-Automatik, Tischkachel, Spielerliste u
   await expect(t1).toHaveClass(/\blauf\b/);
   const kachel = await t1.evaluate((el) => {
     const band = el.querySelector('.band')!.getBoundingClientRect();
-    const kw = el.querySelector('.kwahl')!.getBoundingClientRect();
+    // Ab 08.12.2026: oben im Band die am Tisch gespielte Konkurrenz (entfällt bei nur einer), die Wahl der bevorzugten Konkurrenz unten
+    const kwEl = el.querySelector('.band .kkurz');
+    const kw = kwEl ? kwEl.getBoundingClientRect() : null;
+    const wahl = el.querySelector('.koerper .kwahl');
     const st = el.querySelector('.band .status')!.getBoundingClientRect();
     const beginn = el.querySelector('.zeit .beginn') as HTMLElement;
     const ende = el.querySelector('.zeit .ende') as HTMLElement | null;
     const b = beginn.getBoundingClientRect();
     return {
       bandHoehe: Math.round(band.height),
-      konkurrenzUeberStatus: kw.bottom <= st.top + 1 && kw.left >= band.left && Math.abs(kw.left - st.left) < 80,
-      beideImBand: st.bottom <= band.bottom + 1 && kw.top >= band.top - 1,
+      konkurrenzUeberStatus: kw ? kw.bottom <= st.top + 1 && kw.left >= band.left : true,
+      beideImBand: st.bottom <= band.bottom + 1 && (kw ? kw.top >= band.top - 1 : true),
+      wahlUnterBand: wahl ? wahl.getBoundingClientRect().top >= band.bottom - 1 : true,
       beginnEinzeilig: b.height <= parseFloat(getComputedStyle(beginn).lineHeight) * 1.2,
       beginnVollstaendig: beginn.scrollWidth <= beginn.clientWidth + 1,
       endeDarunter: ende ? ende.getBoundingClientRect().top >= b.bottom - 1 : true,
     };
   });
   expect(kachel.bandHoehe, 'Band nicht höher als bisher (44 px)').toBeLessThanOrEqual(46);
-  expect(kachel).toMatchObject({ konkurrenzUeberStatus: true, beideImBand: true, beginnEinzeilig: true, beginnVollstaendig: true, endeDarunter: true });
+  expect(kachel).toMatchObject({ konkurrenzUeberStatus: true, beideImBand: true, wahlUnterBand: true, beginnEinzeilig: true, beginnVollstaendig: true, endeDarunter: true });
 
   // --- Beleg-Automatik: ohne „An“ keine Haken an den Tischen, mit „An“ ein kleiner Haken je Tisch ---
   // (Tisch 1 läuft schon; so ruft die Automatik beim Einschalten nichts auf und der Test bleibt gleich)
@@ -86,6 +90,7 @@ test('Leitstand-Ansicht: Kopfzeile, Beleg-Automatik, Tischkachel, Spielerliste u
   await expect(ls.locator('.tisch-auto')).toHaveCount(0);
   const hoeheOhne = (await t1.boundingBox())!.height;
   await auto.click();
+  await page.getByTestId('ls-auto-alle').click();
   await expect(auto).toHaveAttribute('aria-pressed', 'true');
   const haken = ls.locator('.tisch-auto');
   expect(await haken.count()).toBeGreaterThanOrEqual(1);

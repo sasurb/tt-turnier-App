@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { angabenSetzen, reiterOeffnen } from './hilfen';
+import { angabenSetzen, reiterOeffnen, tischeOeffnen } from './hilfen';
 import { mkdirSync } from 'node:fs';
 
 /**
@@ -60,7 +60,7 @@ test('V-010: Tische als Tischtennistisch, Funktionen per Antippen, letztes Ergeb
   await page.getByTestId('starten').click();
   await expect(konk.getByText('Gruppenphase')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Tische', exact: true }).click();
+  await tischeOeffnen(page);
   const t1 = page.getByTestId('tisch-1');
   const t2 = page.getByTestId('tisch-2');
   const t3 = page.getByTestId('tisch-3');
@@ -143,7 +143,7 @@ test('V-010: Tische als Tischtennistisch, Funktionen per Antippen, letztes Ergeb
     if (await checkin.getAttribute('aria-pressed') === 'false') await checkin.click();
     await expect(checkin).toHaveAttribute('aria-pressed', 'true');
   }
-  await reiterOeffnen(page, 'Tische');
+  await tischeOeffnen(page);
 
   // Automatik versehentlich eingeschaltet: Aufrufe bleiben, lassen sich aber gesammelt zurücknehmen
   const einst = page.getByTestId('aufruf-einstellungen');

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { reiterOeffnen } from './hilfen';
+import { reiterOeffnen, tischeOeffnen } from './hilfen';
 
 test('V-005 und V-009: Teilnehmerstart ohne Einzelkonkurrenz und manuelle Verlängerung', async ({ page }) => {
   await page.goto('./#/schnell');
@@ -73,7 +73,7 @@ test('F-006: Ergebniseingabe, Spiele, Tische und Navigation im Hoch- und Querfor
       await expect(dialog).toBeVisible();
       expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
       await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
-      await reiterOeffnen(page, 'Tische');
+      await tischeOeffnen(page);
       await expect(page.getByTestId('tische')).toBeVisible();
       await ohneUeberlauf();
     }

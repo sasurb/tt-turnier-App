@@ -2,7 +2,7 @@ import { T } from '../texte';
 import { vereinsVorgabeLesen, vorgabeErsetzen, type VereinsVorgabe } from './vereinsvorgabe';
 import { praemieLesen, type Auszahlung } from './praemie';
 import { kassenZeile } from './kasse';
-import { ALLE_AUFGABEN, ART, hatAufgabe, HELFER_STANDARD, ID_MUSTER, PAUSE_MAX_MINUTEN, PAUSE_MAX_SPIELER, UST_SAETZE, type Aufgabe, type Autor, type KasseEinstellungen, type NamenFuerZuschauer } from '@shared/protokoll';
+import { ALLE_AUFGABEN, ART, hatAufgabe, HELFER_STANDARD, ID_MUSTER, PAUSE_KONTINGENT_STANDARD, PAUSE_KONTINGENT_WAHL, PAUSE_MAX_MINUTEN, PAUSE_MAX_SPIELER, PAUSE_SPERRE_STANDARD, PAUSE_SPERRE_WAHL, UST_SAETZE, type Aufgabe, type Autor, type KasseEinstellungen, type NamenFuerZuschauer } from '@shared/protokoll';
 import type { LokalesEreignis } from './typen';
 import { abgleichLesen, STANDARD_WERTUNG, wertungLesen, type WertungsEinstellung } from './livepz';
 import { eingabeTauschen, ergebnisGleich, ergebnisWerten, gewinnSaetze, satzFehler } from './ergebnis';
@@ -99,6 +99,12 @@ export interface TurnierZustand {
   namen: NamenFuerZuschauer;
   /** Pausenschutz: so viele Minuten nach dem letzten Spiel gilt ein Spieler noch als „in der Pause“ (0 = aus) */
   pause: number;
+  /** Ab 08.12.2026: Pausenkontingent je Turniertag in Minuten für Kiosk-Pausen (0 = ohne Grenze) */
+  pauseKontingent: number;
+  /** Ab 08.12.2026: Sperrzeit nach einer Kiosk-Pause in Minuten (0 = aus) */
+  pauseSperre: number;
+  /** Ab 08.12.2026: am Pausenkiosk angemeldete Pausen je Spieler (von/bis in ms; bis = tatsächliches Ende) */
+  stationsPausen: Record<string, { von: number; bis: number }[]>;
   /** Geplanter Beginn „HH:MM“ (für den Zeitplan); null = ab jetzt */
   beginn: string | null;
   /** Minuten je Satz für den Zeitplan; null = aus den gespielten Spielen lernen (Standard 4) */
@@ -186,6 +192,9 @@ export function leererZustand(): TurnierZustand {
     veroeffentlichung: { ...ALLES_OEFFENTLICH },
     namen: 'voll',
     pause: 0,
+    pauseKontingent: PAUSE_KONTINGENT_STANDARD,
+    pauseSperre: PAUSE_SPERRE_STANDARD,
+    stationsPausen: leer(),
     beginn: null,
     satzMinuten: null,
     zurueckgenommen: [],
@@ -1029,7 +1038,7 @@ export function nachTurnierende(enddatum: string | null, zeit: string): boolean 
 }
 
 export function fristgebundeneAktion(art: string): boolean {
-  return art === ART.spielErgebnis || art === ART.spielFortgesetzt || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationPause || art === ART.spielAufgerufen || art === ART.phaseGestartet;
+  return art === ART.spielErgebnis || art === ART.spielFortgesetzt || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationPause || art === ART.stationPauseEnde || art === ART.spielAufgerufen || art === ART.phaseGestartet;
 }
 
 /* ---------------- Ereignisse anwenden ---------------- */
@@ -1111,6 +1120,12 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       if (ort !== undefined) z.ort = ort;
       const t = zahl(d.tische, 1, 200);
       if (t !== undefined) z.tische = t;
+      // Ab 08.12.2026: Beleg-Automatik an allen Tischen ein- (true) oder ausschalten (false)
+      if (typeof d.autoAlle === 'boolean') {
+        // ohne festgelegte Tischzahl alle möglichen Tische (höchstens 200)
+        const n = Math.min(200, z.tische ?? 200);
+        z.tischAutomatikAus = d.autoAlle ? [] : Array.from({ length: n }, (_, i) => i + 1);
+      }
       const autoTisch = zahl(d.autoTisch, 1, 200);
       if (autoTisch && typeof d.autoAktiv === 'boolean') {
         z.tischAutomatikAus = z.tischAutomatikAus.filter(n => n !== autoTisch);
@@ -1123,6 +1138,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         } else if (d.turniertag === 'starten' && z.tagEnde && e.zeit >= z.tagEnde) {
           z.tagStart = e.zeit;
           z.tagEnde = null;
+          for (const id of Object.keys(z.stationsPausen)) stationsPauseBeenden(z, id, Date.parse(e.zeit));
           z.pausen = leer();
           z.pauseSeit = leer();
         }
@@ -1150,6 +1166,9 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       if (typeof d.appWertung === 'boolean' || d.appWertung === null) z.appWertung = d.appWertung as boolean | null;
       const pause = zahl(d.pause, 0, 60);
       if (pause !== undefined && pause !== null) z.pause = pause;
+      // nur ganze Zahlen aus der Liste (wie PHP in_array strikt / Java alsGanzzahl)
+      if (Number.isInteger(d.pauseKontingent) && (PAUSE_KONTINGENT_WAHL as readonly unknown[]).includes(d.pauseKontingent)) z.pauseKontingent = d.pauseKontingent as number;
+      if (Number.isInteger(d.pauseSperre) && (PAUSE_SPERRE_WAHL as readonly unknown[]).includes(d.pauseSperre)) z.pauseSperre = d.pauseSperre as number;
       if (d.beginn === null || (typeof d.beginn === 'string' && UHRZEIT_MUSTER.test(d.beginn))) z.beginn = d.beginn;
       const sm = zahl(d.satzMinuten, 2, 15);
       if (sm !== undefined) z.satzMinuten = sm;
@@ -1661,8 +1680,25 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       if (alleOffenenAufgerufenen(z).some(s => { const k = z.konkurrenzen[s.konkurrenz]; return !!k && (spielerVon(k,s.a).includes(id) || spielerVon(k,s.b).includes(id)); })) {
         warnen('Du bist bereits aufgerufen. Bitte wende dich an die Turnierleitung.'); break;
       }
+      // Ab 08.12.2026: Sperrzeit und Tageskontingent (gleiche Regeln wie auf den Servern)
+      const konto = pausenKonto(z, id, von);
+      if (konto.gesperrtBis) { warnen(`Eine neue Pause ist erst ab ${uhrzeitBerlin(konto.gesperrtBis)} Uhr möglich.`); break; }
+      if (konto.rest !== null && bis - von > konto.rest * 60_000) {
+        warnen(konto.rest ? `Heute sind nur noch ${konto.rest} Minuten Pause möglich.` : 'Die Pausenzeit für heute ist aufgebraucht. Bitte wende dich an die Turnierleitung.'); break;
+      }
       z.pauseSeit[id] = e.zeit;
       z.pausen[id] = new Date(bis).toISOString();
+      (z.stationsPausen[id] ??= []).push({ von: Math.floor(von / 1000) * 1000, bis: Math.floor(bis / 1000) * 1000 });
+      break;
+    }
+    case ART.stationPauseEnde: {
+      if (e.autor?.rolle !== 'helfer' || !hatAufgabe(aufgaben, 'pause') || z.abgeschlossen) { warnen('Pausenende nicht zulässig.'); break; }
+      const id = Array.isArray(d.spieler) && d.spieler.length === 1 && typeof d.spieler[0] === 'string' ? d.spieler[0] : null;
+      const t = Date.parse(e.zeit);
+      if (!id || !z.spieler[id] || !Number.isFinite(t) || zukunftsZeit(e)) { warnen('Pausenende ungültig.'); break; }
+      if (!inPause(z, id, t)) { warnen('Es läuft keine Pause.'); break; }
+      delete z.pausen[id];
+      stationsPauseBeenden(z, id, t);
       break;
     }
     case ART.spielerPause:
@@ -1692,7 +1728,13 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         break;
       }
       if (e.art === ART.spielerPauseEnde) {
-        for (const id of ids) delete z.pausen[id];
+        const t = Date.parse(e.zeit);
+        // Kiosk-Pausen kürzt nur die Leitung oder ein Helfer (Zeit vom Gerät; wie Api::pausenKonto)
+        const kuerzen = e.autor?.rolle === 'leitung' || e.autor?.rolle === 'helfer';
+        for (const id of ids) {
+          delete z.pausen[id];
+          if (Number.isFinite(t) && kuerzen) stationsPauseBeenden(z, id, t);
+        }
         break;
       }
       const von = ISO_UTC.test(e.zeit) ? Date.parse(e.zeit) : NaN;
@@ -2500,6 +2542,56 @@ function zukunftsZeit(e: LokalesEreignis): boolean {
 }
 
 /** Ab 0.19: Spieler ist zu diesem Zeitpunkt (ISO bzw. ms) in einer vergebenen Pause */
+/** Kalendertag in Europe/Berlin („2026-12-08“) – Grundlage des Pausenkontingents je Turniertag */
+const BERLIN_TAG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
+const BERLIN_UHR = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+export function berlinTag(ms: number): string {
+  return BERLIN_TAG.format(new Date(ms));
+}
+export function uhrzeitBerlin(ms: number): string {
+  return BERLIN_UHR.format(new Date(ms));
+}
+function stationsPauseBeenden(z: TurnierZustand, id: string, ms: number) {
+  // in ganzen Sekunden wie die Server (strtotime / Instant.getEpochSecond)
+  const t = Math.floor(ms / 1000) * 1000;
+  const l = z.stationsPausen[id];
+  const p = l?.[l.length - 1];
+  if (p && p.von <= t && t < p.bis) p.bis = t;
+}
+export interface PausenKonto {
+  /** Restminuten heute (null = ohne Tagesgrenze) */
+  rest: number | null;
+  /** Neue Pause erst ab (ms), sonst null */
+  gesperrtBis: number | null;
+  /** Kiosk-Pause läuft gerade */
+  laeuft: boolean;
+  /** Heute schon genutzte Minuten (abgerundet) */
+  genutzt: number;
+}
+/**
+ * Ab 08.12.2026: Pausenkonto eines Spielers für Pausen vom Kiosk. Genutzt zählt nur die tatsächlich genommene Zeit
+ * (vorzeitiges Ende kürzt), je Kalendertag in Europe/Berlin. Sperrzeit läuft ab dem Ende der letzten Kiosk-Pause.
+ * Server: Api::pausenKonto (PHP), Zentrale.pausenKonto (Java).
+ */
+export function pausenKonto(z: TurnierZustand, id: string, jetzt: number): PausenKonto {
+  const tag = berlinTag(jetzt);
+  let ms = 0;
+  let laeuft = false;
+  let sperre = 0;
+  for (const p of z.stationsPausen[id] ?? []) {
+    if (p.von > jetzt) continue;
+    if (berlinTag(p.von) === tag) ms += Math.min(p.bis, jetzt) - p.von;
+    if (p.bis > jetzt) laeuft = true;
+    else if (z.pauseSperre) sperre = Math.max(sperre, p.bis + z.pauseSperre * 60_000);
+  }
+  return {
+    rest: z.pauseKontingent ? Math.max(0, Math.floor((z.pauseKontingent * 60_000 - ms) / 60_000)) : null,
+    gesperrtBis: !laeuft && sperre > jetzt ? sperre : null,
+    laeuft,
+    genutzt: Math.floor(ms / 60_000),
+  };
+}
+
 export function inPause(z: TurnierZustand, spieler: string, zeit: string | number): boolean {
   const bis = z.pausen[spieler];
   if (!bis) return false;

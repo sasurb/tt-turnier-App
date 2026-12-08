@@ -263,6 +263,12 @@
   const mitTischen = $derived(!!zustand && Object.values(zustand.konkurrenzen).some((k) => k.gestartet.gruppen || k.gestartet.ko));
   /** Leitstand (ab 0.19) für Leitung und Helfer mit „Spielaufruf“, sobald eine Konkurrenz läuft */
   const mitLeitstand = $derived((mitTischen && (leitung || darfAufgabe('tischaufruf'))) || (rolle === 'helfer' && darfAufgabe('pause')));
+  /**
+   * Ab 08.12.2026: Wer den Leitstand hat und Spiele aufrufen darf, findet dort alle Funktionen von „Tische“ – der Bereich
+   * steht dann nicht mehr im Menü. Über die Adresse …/tische bleibt er erreichbar (Rückfallebene).
+   */
+  const tischeVerdeckt = $derived(mitLeitstand && (leitung || darfAufgabe('tischaufruf')));
+  const mitTischenImMenue = $derived(mitTischen && !tischeVerdeckt);
   const reiterListe = $derived<Reiter[]>(
     leitung
       ? [
@@ -270,7 +276,7 @@
           // ab 0.21: „Tabellen“ direkt unter dem Leitstand, erst wenn das Turnier läuft
           ...(mitTischen ? ['tabellen' as const] : []),
           'spiele',
-          ...(mitTischen ? ['tische' as const] : []),
+          ...(mitTischenImMenue ? ['tische' as const] : []),
           ...(spielfeldStation || pausenStation ? ['stationen' as const] : []),
           'teilnehmer',
           'kasse',
@@ -281,10 +287,10 @@
           'einstellungen',
         ]
       : rolle === 'spieler'
-        ? ['meine', ...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(eintrag?.helfer ? ['drucken' as const] : [])]
+        ? ['meine', ...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischenImMenue ? ['tische' as const] : []), ...(eintrag?.helfer ? ['drucken' as const] : [])]
         : rolle === 'helfer'
-          ? [...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischen ? ['tische' as const] : []), ...(spielfeldStation ? ['stationen' as const] : []), ...((darfAufgabe('startgeld') || darfAufgabe('checkin')) ? ['kasse' as const] : []), 'drucken']
-          : ['tabellen', 'spiele', ...(mitTischen ? ['tische' as const] : [])],
+          ? [...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischenImMenue ? ['tische' as const] : []), ...(spielfeldStation ? ['stationen' as const] : []), ...((darfAufgabe('startgeld') || darfAufgabe('checkin')) ? ['kasse' as const] : []), 'drucken']
+          : ['tabellen', 'spiele', ...(mitTischenImMenue ? ['tische' as const] : [])],
   );
   /** Reiterleiste am Handy: aktiven Reiter in die Mitte rollen (Schatten an den Rändern zeigen „hier geht es weiter“) */
   let mehrOffen = $state(false);
@@ -329,9 +335,7 @@
           ? aufgaben.length > 0 && aufgaben.every(a => a === 'startgeld' || a === 'checkin' || a === 'kasse')
             ? 'kasse'
             : aufgaben.length === 1 && (darfAufgabe('tischaufruf') || darfAufgabe('pause')) && mitLeitstand
-              ? breit || !darfAufgabe('tischaufruf')
-                ? 'leitstand'
-                : 'tische'
+              ? 'leitstand'
               : 'spiele'
           : 'tabellen',
   );
@@ -339,7 +343,7 @@
   const spielLink = $derived(reiter === 'spiel' && weitere.length === 2 ? { k: weitere[0]!, s: weitere[1]! } : null);
   /** Frühere Adressen …/anmeldung (bis 0.12) und …/spieler (bis 0.13): heute Reiter „Teilnehmer“ */
   const reiterNeu = $derived(reiter === 'anmeldung' || reiter === 'spieler' ? 'teilnehmer' : reiter);
-  const aktiv = $derived<Reiter>(spielLink ? (rolle === 'spieler' ? 'meine' : 'spiele') : reiterNeu && reiterListe.includes(reiterNeu as Reiter) ? (reiterNeu as Reiter) : standardReiter);
+  const aktiv = $derived<Reiter>(spielLink ? (rolle === 'spieler' ? 'meine' : 'spiele') : reiterNeu && (reiterListe.includes(reiterNeu as Reiter) || (reiterNeu === 'tische' && mitTischen)) ? (reiterNeu as Reiter) : standardReiter);
   /** Seitenleiste am PC (ab 0.20): eingeklappt nur Symbole; ohne eigene Wahl im Leitstand eingeklappt */
   let leiste = $state<LeisteWahl>(leisteLesen());
   const leisteSchmal = $derived(leiste === 'schmal' || (leiste === 'auto' && aktiv === 'leitstand'));

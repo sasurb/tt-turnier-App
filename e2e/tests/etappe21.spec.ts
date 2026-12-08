@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { angabenSetzen, reiterOeffnen, namensform } from './hilfen';
+import { angabenSetzen, reiterOeffnen, namensform, tischeOeffnen } from './hilfen';
 
 /**
  * 0.21 Wünsche zur Desktopansicht: Leitstand mit Schaltern im dunklen Kopf (Spielerliste, Farberklärung, Zahnrad
@@ -176,7 +176,8 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   await expect(t1.locator('.status')).toContainText('Aufgerufen');
   await expect(t1.getByTestId('ls-seit-1')).toHaveText(/^(gerade aufgerufen|aufgerufen seit \d+ Min\.)$/);
   await expect(t1.locator('.nm').first()).toHaveText(/^[A-Z][a-z]+ [A-Z]\.$/);
-  await expect(t1.locator('.konk')).toHaveText('Herren');
+  // ab 08.12.2026: Konkurrenz des Spiels oben im Band (Kürzel, voller Name im Tooltip)
+  await expect(t1.getByTestId('ls-tisch-ort-1')).toHaveAttribute('title', /^Herren/);
   // Knöpfe neben den Namen, sobald die Kachel breit genug ist (ab 17rem; seit 07.12.2026 teilen sich Tische und offene Spiele die Breite)
   const koerperBreite = await t1.locator('.koerper').evaluate((el) => el.getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize));
   if (koerperBreite >= 17) {
@@ -207,7 +208,7 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   await expect(ls.getByTestId('ls-tisch-4')).toBeVisible();
 
   // Reiter „Tische“: nächste Spiele mehrspaltig am PC
-  await reiterOeffnen(page, 'Tische');
+  await tischeOeffnen(page);
   const naechste = page.getByTestId('naechste');
   await expect(naechste).toBeVisible();
   if (pc) {
