@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { angabenSetzen, reiterOeffnen, namensform, kassierenEinschalten, tischeOeffnen } from './hilfen';
+import { angabenSetzen, reiterOeffnen, namensform, kassierenEinschalten, tischeOeffnen, tastaturEingabe, turnierDatumSetzen } from './hilfen';
 import { mkdirSync } from 'node:fs';
 
 /**
@@ -210,6 +210,26 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   const erstes = herren.getByTestId('ls-spiel').first();
   const namen = (await erstes.locator('.nm').allTextContents()).map((x) => x.trim());
   await erstes.getByTestId('ls-auf-tisch').selectOption({ label: 'Tisch 1' });
+  // Ab 08.12.2026 (mehrere Konkurrenzen): Konkurrenz des Spiels oben im Band, farbiger Rahmen an Kachel und offenen Spielen,
+  // Auswahl „Bevorzugt“ zwischen Tischgrafik und den Knöpfen Start/Zurück
+  {
+    const k1 = ls.getByTestId('ls-tisch-1');
+    await expect(k1.getByTestId('ls-tisch-ort-1')).toBeVisible();
+    await expect(k1.getByTestId('ls-tisch-ort-1')).toHaveAttribute('title', /^Herren A/);
+    await expect(k1).toHaveClass(/\bmit-kfarbe\b/);
+    await expect(herren.getByTestId('ls-spiel').first()).toHaveClass(/\bmit-kfarbe\b/);
+    const lage = await k1.evaluate((el) => {
+      const ort = el.querySelector('.band .kkurz')!.getBoundingClientRect();
+      const status = el.querySelector('.band .status')!.getBoundingClientRect();
+      const grafik = el.querySelector('.koerper > :first-child')!.getBoundingClientRect();
+      const wahl = el.querySelector('.koerper .kwahl')!.getBoundingClientRect();
+      const knopf = el.querySelector('.knoepfe')!.getBoundingClientRect();
+      return { ortUeberStatus: ort.bottom <= status.top + 1, wahlUnterGrafik: wahl.top >= grafik.bottom - 1, wahlUeberKnoepfen: wahl.bottom <= knopf.top + 1 };
+    });
+    expect(lage).toEqual({ ortUeberStatus: true, wahlUnterGrafik: true, wahlUeberKnoepfen: true });
+    const farben = await ls.evaluate((el) => [...el.querySelectorAll('.kachel.mit-kfarbe')].map((k) => getComputedStyle(k).getPropertyValue('--kfarbe')));
+    expect(new Set(farben).size, 'Herren A und Damen in verschiedenen Farben').toBeGreaterThanOrEqual(2);
+  }
   const t1 = ls.getByTestId('ls-tisch-1');
   await expect(t1).toHaveClass(/\bauf\b/);
   await expect(t1).toContainText('Aufgerufen');
@@ -263,6 +283,7 @@ test('0.19 Leitstand: Tische, Spielzettel-Ablauf, Pause, Spielerliste, Konkurren
   await bild(page, '72-leitstand-ergebnis-fehlt');
   await fehlt.getByRole('button', { name: 'Ergebnis eintragen' }).click();
   const dlg = page.getByRole('dialog');
+  await tastaturEingabe(dlg);
   for (const sz of [1, 2, 3]) {
     await dlg.getByTestId(`satz-${sz}`).getByRole('radio').first().click();
     await dlg.getByLabel(`Punkte des Verlierers Satz ${sz}`).fill('8');
@@ -438,6 +459,10 @@ test('Turniertag: drei von zwölf Wartezeiten an Spielen und fünf in der Spiele
   await page.goto('./#/schnell');
   await page.getByTestId('schnell-namen').fill(Array.from({ length: 12 }, (_, i) => `Person ${i + 1}`).join('\n'));
   await page.getByTestId('schnell-los').click();
+  // „Tag beenden“ gibt es ab 08.12.2026 nur bei Turnieren über mehrere Tage
+  const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+  const morgen = new Date(Date.now() + 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+  await turnierDatumSetzen(page, heute, morgen);
   await reiterOeffnen(page, 'Leitstand');
   const ls = page.getByTestId('leitstand');
   const erste = ls.getByTestId('ls-spiel').first();

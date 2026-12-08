@@ -49,7 +49,7 @@
   import QrCode from './turnier/QrCode.svelte';
   import Tische from './turnier/Tische.svelte';
   import Leitstand from './turnier/Leitstand.svelte';
-  import { automatik, geraetVon } from '../automatik.svelte';
+  import { automatik, geraetVon, anstossZaehler } from '../automatik.svelte';
   import DruckExport from './turnier/DruckExport.svelte';
   import KasseTab from './turnier/KasseTab.svelte';
   import { startgeldKassiert } from '../engine/kasse';
@@ -607,6 +607,7 @@
   $effect(() => {
     const z = zustand;
     void automatikTakt;
+    void anstossZaehler(id);
     if (!z || laedt || wechsel || !mitTischen || !(leitung || darfAufgabe('tischaufruf')) || sperre?.zentrale || sperre?.abgegeben || !geraetVon(id).automatisch) return;
     const meinSpieler = ich;
     untrack(() => automatik(id).schritt(z, meinSpieler, eintragen));
@@ -1266,7 +1267,7 @@
       {#if offenesSpiel.k.einst.art === 'mannschaft'}
         <BegegnungDialog z={zustand} k={offenesSpiel.k} spiel={offenesSpiel.s} turnierId={id} {rolle} {ich} helfer={rolle === 'spieler' && !!eintrag?.helfer} {aufgaben} {eintragen} schliessen={() => (offen = null)} />
       {:else}
-        <ErgebnisDialog z={zustand} k={offenesSpiel.k} spiel={offenesSpiel.s} {rolle} {ich} helfer={rolle === 'spieler' && !!eintrag?.helfer} {aufgaben} {eintragen} schliessen={() => (offen = null)} />
+        <ErgebnisDialog z={zustand} k={offenesSpiel.k} spiel={offenesSpiel.s} {rolle} {ich} helfer={rolle === 'spieler' && !!eintrag?.helfer} {aufgaben} {eintragen} imLeitstand={aktiv === 'leitstand'} schliessen={() => (offen = null)} />
       {/if}
     {/if}
   {/if}

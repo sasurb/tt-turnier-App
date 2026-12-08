@@ -28,6 +28,18 @@ export function geraetAendern(turnier: string, neu: Partial<AufrufGeraet>): Aufr
   return g;
 }
 
+/**
+ * Ab 08.12.2026: sofortiger Anstoß (Einschalten, Haken an einem Tisch). Die Ansicht, in der die Automatik läuft,
+ * liest den Zähler und rechnet dann gleich einen Durchgang statt auf den nächsten Takt zu warten.
+ */
+const anstoesse = $state<Record<string, number>>({});
+export function anstossen(turnier: string) {
+  anstoesse[turnier] = (anstoesse[turnier] ?? 0) + 1;
+}
+export function anstossZaehler(turnier: string): number {
+  return anstoesse[turnier] ?? 0;
+}
+
 /** So lange stellt die Automatik ein Spiel zurück, dessen Aufruf abgelehnt oder von Hand ersetzt wurde */
 export const ZURUECKSTELLEN_MS = 5 * 60_000;
 

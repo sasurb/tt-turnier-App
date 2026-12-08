@@ -115,6 +115,8 @@ test('Leitstand: Namen nach Namensform, Wartezeit bei der länger wartenden Seit
   await expect(angezeigt).toHaveText('noch kein Spiel');
 
   // Mindestpause im Pausenbereich einstellen → gilt auch unter „Tische“
+  // ab 08.12.2026 unter „Einstellungen Pausenzeiten“ (eingeklappt)
+  await liste.getByTestId('ls-pausen-einstellungen-kopf').click();
   const mp = liste.getByTestId('ls-mindestpause-wahl');
   await expect(mp).toBeVisible();
   await mp.selectOption('5');

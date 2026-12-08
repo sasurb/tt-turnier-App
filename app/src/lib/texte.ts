@@ -286,7 +286,7 @@ export const T = {
   },
   auswahl: {
     titel: 'Konkurrenzarten und Spielsysteme',
-    text: 'Unter „Konkurrenzen“ stehen nur die hier gewählten zur Wahl. Wird etwas abgewählt, zeigt die App vorher, was mit bestehenden Konkurrenzen passiert.',
+    text: 'Unter „Konkurrenzen“ stehen nur die hier gewählten Arten zur Wahl. Die erste Konkurrenz bietet die hier gewählten Spielsysteme an, jede weitere alle – ein neu benutztes System wird hier dann mit angehakt. Wird etwas abgewählt, zeigt die App vorher, was mit bestehenden Konkurrenzen passiert.',
     hilfe:
       'Eine abgewählte Art löscht ihre Konkurrenzen (nur ohne Ergebnisse; „Rückgängig“ holt sie zurück). Die Spieler bleiben im Turnier – wer danach in keiner Konkurrenz mehr steht, ist unter „Teilnehmer“ markiert und lässt sich dort gesammelt neu melden. Ein abgewähltes Spielsystem stellt noch nicht gestartete Konkurrenzen auf ein gewähltes um; laufende Konkurrenzen behalten ihr System, dann lässt es sich nicht abwählen.',
     arten: 'Konkurrenzarten',
@@ -2877,6 +2877,7 @@ export const T = {
     wartezeitNie: 'noch kein Spiel',
     wartezeitAria: (wer: string, dauer: string) => `${wer} wartet ${dauer}`,
     wartezeitHilfe: 'Die Zeit steht hinter dem Spieler bzw. Paar, das länger wartet – gerechnet ab dem Ende seines letzten Spiels. Bei gleicher Wartezeit steht sie bei beiden.',
+    pausenEinstellungen: 'Einstellungen Pausenzeiten',
     mindestpause: 'Mindestpause zwischen Spielen',
     mindestpauseNur: (text: string) => `Mindestpause: ${text}`,
     pauseKontingent: 'Pausenkontingent je Tag',
@@ -2893,7 +2894,10 @@ export const T = {
     autoAlleNein: 'Nein, Tische einzeln wählen',
     autoNeinHinweis: 'Beleg-Automatik an. Setze den Haken an den Tischen, die sie belegen soll.',
     autoAlleHinweis: 'Beleg-Automatik an – sie belegt alle Tische.',
+    autoWartetCheckin: (namen: string) => `Beleg-Automatik wartet auf den Check-in: ${namen}`,
+    autoWartetCheckinHilfe: 'Die Beleg-Automatik ruft nur Spiele auf, deren Spieler alle eingecheckt sind. Check-in unter „Check-in“ bzw. „Kasse“ – oder das Spiel von Hand auf einen Tisch ziehen; beim Spielstart wird dann automatisch eingecheckt.',
     bevorzugt: (name: string) => `Bevorzugt: ${name}`,
+    legendeKonkurrenzen: 'Rahmenfarbe je Konkurrenz',
     tischMenue: (nr: number) => `Funktionen Tisch ${nr}`,
     verlegen: 'Auf anderen Tisch verlegen',
     zweiterTischAendern: 'Zweiter Tisch',
@@ -2903,7 +2907,7 @@ export const T = {
     schiriFragenHilfe: 'Ist das an, fragt der Leitstand bei jedem Aufruf von Hand nach dem Schiedsrichter. Sind Helfer als Schiedsrichter angelegt, fragt er immer.',
     ansageHinweis: 'Aufrufe werden auf diesem Gerät angesagt.',
     mindestpauseHilfe:
-      'Wer gerade ein Spiel beendet hat, gilt so lange als „in der Pause“: Seine nächsten Spiele rücken nach hinten und werden nicht automatisch aufgerufen. Von Hand aufrufen geht trotzdem. Dieselbe Einstellung wie unter „Tische“; ändern kann sie nur die Turnierleitung.',
+      'Wer gerade ein Spiel beendet hat, gilt so lange als „in der Pause“: Seine nächsten Spiele rücken nach hinten und werden nicht automatisch aufgerufen. Von Hand aufrufen geht trotzdem. Ändern kann sie nur die Turnierleitung.',
     geplantTisch: (nr: number) => `geplant an Tisch ${nr}`,
     planenLabel: (paar: string) => `${paar} vorplanen`,
     ergebnisFehlt: 'Ergebnis fehlt',
@@ -2912,6 +2916,7 @@ export const T = {
     beendetKopf: (konk: string, runde: string, tisch: number | null, zeit: string) => `${konk} · ${runde}${tisch ? ` · Tisch ${tisch}` : ''} · beendet ${zeit}`,
     eintragen: 'Ergebnis eintragen',
     aendern: 'Ändern',
+    ergebnisAendern: 'Ergebnis ändern',
     mehrBeendete: (n: number) => `${n} weitere beendete Spiele unter „Spiele“.`,
   },
   zuschauer: {

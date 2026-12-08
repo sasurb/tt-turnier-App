@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { angabenSetzen, reiterOeffnen } from './hilfen';
+import { angabenSetzen, reiterOeffnen, tastaturEingabe } from './hilfen';
 
 /**
  * Paket 0.28 (Wünsche 01.12.):
@@ -45,6 +45,7 @@ async function schnellTurnier(page: Page, namen: string, modus: 'ko' | 'gruppen_
 async function ergebnis(page: Page, spiel: Locator, gewinntLinks: boolean, saetze = 2) {
   await spiel.click();
   const dlg = page.getByRole('dialog');
+  await tastaturEingabe(dlg);
   for (let sz = 1; sz <= saetze; sz++) {
     await dlg.getByTestId(`satz-${sz}`).getByRole('radio').nth(gewinntLinks ? 0 : 1).click();
     await dlg.getByLabel(`Punkte des Verlierers Satz ${sz}`).fill('6');

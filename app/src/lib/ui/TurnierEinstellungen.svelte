@@ -330,7 +330,7 @@
       <div class="label-zeile"><label for="te-datum">{T.turnierDatum.start}</label><Hilfe text={T.einstellungen.datumHilfe} /></div>
       <input id="te-datum" type="date" bind:value={tDatum} data-testid="turnier-datum" />
       <div class="label-zeile"><label for="te-ende">{T.turnierDatum.ende}</label><Hilfe text={T.turnierDatum.endeHilfe} /></div>
-      <input id="te-ende" type="date" min={tDatum} bind:value={tEnde} />
+      <input id="te-ende" type="date" min={tDatum} bind:value={tEnde} data-testid="turnier-enddatum" />
       {#if !tEnde}<small class="leise">{T.turnierDatum.offen}</small>{/if}
       <button type="submit" class="zweit ok" disabled={tName.trim().length < 2}>{T.app.speichern}</button>
     </form>

@@ -15,6 +15,24 @@ export function angeboten(z: Pick<TurnierZustand, 'konkurrenzarten'>): Konkurren
   return z.konkurrenzarten ?? ALLES_AUSWAEHLBAR;
 }
 
+/**
+ * Ab 08.12.2026: Beim Anlegen oder Bearbeiten einer Konkurrenz stehen immer alle Spielsysteme zur Wahl –
+ * die Auswahl des Startassistenten schränkt nur noch die Arten ein.
+ */
+export function mitAllenModi(a: KonkurrenzAuswahl): KonkurrenzAuswahl {
+  return { arten: a.arten, modi: [...MODI] };
+}
+
+/**
+ * Nimmt das Spielsystem (und die Art) einer neuen Konkurrenz in die Auswahl des Turniers auf, damit sie unter
+ * „Einstellungen“ angehakt erscheint. null = schon enthalten bzw. Turnier ohne Festlegung (alles angeboten).
+ */
+export function auswahlErgaenzen(z: Pick<TurnierZustand, 'konkurrenzarten'>, art: KonkurrenzArt, modus: Modus): KonkurrenzAuswahl | null {
+  const a = z.konkurrenzarten;
+  if (!a || (a.arten.includes(art) && a.modi.includes(modus))) return null;
+  return auswahlOrdnen({ arten: [...a.arten, art], modi: [...a.modi, modus] });
+}
+
 /** Spielsysteme, die für eine Art in Frage kommen (Mannschaften nur Gruppen, jeder gegen jeden, K.-o.) */
 export function modiFuerArt(a: Pick<KonkurrenzAuswahl, 'modi'>, art: KonkurrenzArt): Modus[] {
   return MODI.filter((m) => a.modi.includes(m) && (art !== 'mannschaft' || MODI_MANNSCHAFT.includes(m)));
