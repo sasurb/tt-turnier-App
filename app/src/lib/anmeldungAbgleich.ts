@@ -24,7 +24,7 @@ export function konkurrenzenMitVorab(z: TurnierZustand, wahl: string[], formen: 
 }
 
 /** Neue Einstellungen, falls sich etwas geändert hat – sonst null */
-export function abgleichNoetig(z: TurnierZustand, e: AnmeldungEinstellungen, liste: AnmeldungEintrag[]): AnmeldungEinstellungen | null {
+export function abgleichNoetig(z: TurnierZustand, e: AnmeldungEinstellungen, liste: AnmeldungEintrag[], mitBank = true): AnmeldungEinstellungen | null {
   const formen: Record<string, AnmeldeForm> = {};
   for (const k of e.konkurrenzen) if (k.form) formen[k.id] = k.form;
   const neu = konkurrenzenMitVorab(z, e.konkurrenzen.map((k) => k.id), formen, liste)
@@ -33,7 +33,7 @@ export function abgleichNoetig(z: TurnierZustand, e: AnmeldungEinstellungen, lis
   const vollstaendig = neu.length > 0 && neu.length === e.konkurrenzen.length;
   const konkAnders = vollstaendig && JSON.stringify(neu) !== JSON.stringify(e.konkurrenzen);
   // Ab 0.25: wird kein Startgeld (mehr) kassiert, verschwindet die Bankverbindung auch auf der Anmeldeseite
-  const bankWeg = vollstaendig && e.bank !== null && !startgeldKassiert(z);
+  const bankWeg = mitBank && vollstaendig && e.bank !== null && !startgeldKassiert(z);
   if (!(konkAnders || bankWeg) || !(z.datum || !e.offen)) return null;
   return { ...e, ...(konkAnders ? { konkurrenzen: neu } : {}), ...(bankWeg ? { bank: null } : {}) };
 }
@@ -41,6 +41,7 @@ export function abgleichNoetig(z: TurnierZustand, e: AnmeldungEinstellungen, lis
 /** Vom Server laden und bei Bedarf still nachziehen; liefert den aktuellen Stand */
 export async function anmeldungAbgleichen(z: TurnierZustand, token: string, turnierId: string) {
   const a = await api.anmeldungen(token, turnierId);
-  const neu = abgleichNoetig(z, a.einstellungen, a.anmeldungen);
+  // Im Hintergrund nur die Konkurrenzen nachziehen – die Bankverbindung regelt der Reiter „Online-Anmeldungen“
+  const neu = abgleichNoetig(z, a.einstellungen, a.anmeldungen, false);
   return neu ? await api.anmeldungEinstellungen(token, turnierId, neu) : a;
 }

@@ -45,7 +45,7 @@ describe.skipIf(!basis)('Integration mit echtem Server', () => {
     await api.bedingungenAnnehmen(v.token);
     const t = await api.turnierAnlegen(v.token, {
       name: 'Integrationstest',
-      datum: '2026-12-01',
+      datum: new Date().toISOString().slice(0, 10), // heute: Zuschauerfenster offen (festes Datum lief nach 7 Tagen ab)
     });
     expect(t.turnier.id).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
     expect(t.leitung.code).toMatch(/^[0-9]{6}$/);

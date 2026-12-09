@@ -11,6 +11,7 @@
   import Hilfe from '../Hilfe.svelte';
   import { appBasis } from '../../zentrale.svelte';
   import KontoZugaenge from './KontoZugaenge.svelte';
+  import { gptLocalStorage } from '../../gptSpeicher';
 
   /**
    * Zugänge eines Online-Turniers: je Person eine sechsstellige Kennung.
@@ -56,13 +57,13 @@
   type AlleRolle = 'leitung' | 'helfer' | 'spieler';
   const TEXT_SCHLUESSEL = 'tt.zugang-text.';
   function textLesen(r: AlleRolle): string {
-    try { return localStorage.getItem(TEXT_SCHLUESSEL + r) ?? T.codes.alleStandard(r); } catch { return T.codes.alleStandard(r); }
+    try { return gptLocalStorage.getItem(TEXT_SCHLUESSEL + r) ?? T.codes.alleStandard(r); } catch { return T.codes.alleStandard(r); }
   }
   let alleText = $state<Record<AlleRolle, string>>({ leitung: textLesen('leitung'), helfer: textLesen('helfer'), spieler: textLesen('spieler') });
   let alleStand = $state<Record<string, { ok: boolean; text: string; ohne?: string[] } | 'laeuft'>>({});
   function textMerken(r: AlleRolle, wert: string) {
     alleText = { ...alleText, [r]: wert };
-    try { localStorage.setItem(TEXT_SCHLUESSEL + r, wert); } catch { /* ohne Speicher nur für diese Seite */ }
+    try { gptLocalStorage.setItem(TEXT_SCHLUESSEL + r, wert); } catch { /* ohne Speicher nur für diese Seite */ }
   }
   async function anAlle(r: AlleRolle, anzahl: number) {
     if (!confirm(T.codes.alleFrage(T.codes[r], anzahl))) return;

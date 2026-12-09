@@ -29,7 +29,8 @@ export async function reiterOeffnen(page: Page, name: string | RegExp) {
   const navigation = page.getByRole('navigation', { name: 'Bereiche' });
   if (/Check-in|Kasse/.test(typeof name === 'string' ? name : name.source) && !(await navigation.getByRole('link', { name, exact: true }).count())) {
     await page.evaluate(() => { location.hash = location.hash.replace(/^(#\/t\/[^/]+).*$/, '$1/kasse'); });
-    await expect(page.locator('[data-bereich="kasse"]').first()).toBeVisible();
+    await expect(page.getByTestId('turnier-raster')).toHaveAttribute('data-bereich', 'kasse');
+    await page.evaluate(() => scrollTo(0, 0));
     return;
   }
   const link = await reiterSichtbarMachen(page, name);
