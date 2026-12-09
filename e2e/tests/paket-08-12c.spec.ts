@@ -71,7 +71,7 @@ test('Konkurrenz-Karten, Doppel über die Karte, Mannschaft mit Auswahl je Spiel
   await page.getByLabel(/Jeder gegen jeden/).check();
   await page.getByTestId('startgeld').fill('3');
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
-  await expect(page.getByTestId('konkurrenz')).toHaveCount(2);
+  await expect(page.getByTestId('konk-reiter').getByRole('tab')).toHaveCount(2);
 
   await reiterOeffnen(page, /^Teilnehmer/);
   await teilnehmerTab(page, /Online-Anmeldungen/);

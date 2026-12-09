@@ -2208,7 +2208,7 @@ export const T = {
     gruppeEmailZweck: 'Pflichtangabe für die Bestätigung und Nachrichten zum Turnier. Gelöscht 30 Tage nach dem letzten Turniertag.',
     emailPflicht: 'E-Mail-Adresse (Pflicht)',
     emailZweck: 'Wir brauchen die Adresse für die Bestätigung und für Nachrichten zu diesem Turnier (z. B. bei einer Absage). Sie wird 30 Tage nach dem letzten Turniertag gelöscht – außer du stimmst unten der Aufnahme in den Spielerpool zu.',
-    pool: (veranstalter: string) => `Ja, nehmt mich in den Spielerpool ${veranstalter ? `von „${veranstalter}“` : 'des Veranstalters'} auf (Name, Verein, E-Mail), damit ich zu weiteren Turnieren eingeladen werden kann. Freiwillig, jederzeit widerrufbar.`,
+    pool: (veranstalter: string) => `Ja, nehmt mich in den Spielerpool ${veranstalter ? `von „${veranstalter}“` : 'des Veranstalters'} auf (Name, Verein, E-Mail) und ladet mich per E-Mail zu weiteren Turnieren ein. Den Pool sehen die Spartenleitung und die Turnierleitungen des Veranstalters. Freiwillig, jederzeit widerrufbar.`,
     poolHilfe: 'Ohne Häkchen wird deine E-Mail-Adresse 30 Tage nach dem letzten Turniertag gelöscht. Mit Häkchen speichert der Veranstalter Name, Verein, deine freiwilligen Angaben (z. B. TTR) und die E-Mail-Adresse in seinem Spielerpool und darf dich zu weiteren Turnieren einladen. Widerruf jederzeit über den Abbestell-Link in jeder Einladung oder per Mail an die Turnierleitung – dann werden Adresse und Einwilligung entfernt.',
     ttr: 'TTR-Wert',
     klasse: 'Leistungsklasse',

@@ -328,7 +328,7 @@
     {@const st = alleStand[r]}
     <div class="an-alle" data-testid="zugaenge-an-alle-{r}">
       <div class="label-zeile"><label for="alle-text-{r}">{T.codes.alleTitel}</label><Hilfe text={T.codes.alleHilfe(r)} /></div>
-      <textarea id="alle-text-{r}" rows="4" maxlength="2000" value={alleText[r]} oninput={(e) => textMerken(r, e.currentTarget.value)} data-testid="zugaenge-alle-text-{r}"></textarea>
+      <textarea id="alle-text-{r}" rows="4" maxlength="1000" value={alleText[r]} oninput={(e) => textMerken(r, e.currentTarget.value)} data-testid="zugaenge-alle-text-{r}"></textarea>
       <div class="reihe">
         <button class="ok" disabled={st === 'laeuft'} onclick={() => anAlle(r, anzahl)} data-testid="zugaenge-alle-senden-{r}">{st === 'laeuft' ? T.codes.mailLaeuft : T.codes.alleSenden}</button>
         <button class="zweit klein neutral" onclick={() => textMerken(r, T.codes.alleStandard(r))}>{T.codes.alleTextZuruecksetzen}</button>

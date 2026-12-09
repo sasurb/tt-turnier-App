@@ -106,6 +106,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
 
   // Zugänge: Turnierkennung (8 Ziffern), Link, Leitungskennung der Leitung, Spielerkennungen
   await reiterOeffnen(page, 'Zugänge');
+  await page.getByTestId('abschnitt-teilen').locator('summary').click(); // ab 09.12.2026 eingeklappt
   const turnierKennung = (await page.getByTestId('turnierkennung').innerText()).replace(/\s/g, '');
   expect(turnierKennung).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
   const link = await page.getByLabel('Turnier ansehen – Link', { exact: true }).inputValue();

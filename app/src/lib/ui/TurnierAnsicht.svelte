@@ -1040,7 +1040,7 @@
         <span class="nav-gruppe nur-pc" aria-hidden="true">{navGruppe(r)}</span>
       {/if}
       <a href={linkZu(`t/${id}/${r}`)} data-bereich={r} class:nebenbereich={!hauptReiter.has(r)} class:aktiv={aktiv === r} onclick={() => (mehrOffen = false)} aria-current={aktiv === r ? 'page' : undefined} title={leisteSchmal ? reiterText(r) : undefined}
-        ><span class="sym"><Symbol name={r} /></span><span class="text">{reiterText(r)}{#if r === 'teilnehmer' && leitung && anmeldungMoeglich}<small class="unter" data-testid="reiter-teilnehmer-zusatz">{T.reiter.teilnehmerZusatz}</small>{/if}</span>{#if r === 'teilnehmer' && anmeldungNeu > 0}<span class="zaehler" data-testid="reiter-neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>{anmeldungNeu}</span>{/if}</a
+        ><span class="sym"><Symbol name={r} /></span><span class="text">{reiterText(r)}{#if r === 'teilnehmer' && leitung && anmeldungMoeglich}<small class="unter" data-testid="reiter-teilnehmer-zusatz" data-zusatz={T.reiter.teilnehmerZusatz}></small>{/if}</span>{#if r === 'teilnehmer' && anmeldungNeu > 0}<span class="zaehler" data-testid="reiter-neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>{anmeldungNeu}</span>{/if}</a
       >
     {/each}
     {#if rolle === 'zuschauer'}<a href={linkZu(`live/${id}`)} data-bereich="live" title={leisteSchmal ? 'Live' : undefined}><span class="sym"><Symbol name="live" /></span><span class="text">Live</span></a>{/if}
@@ -1409,6 +1409,8 @@
   .abschnitt-zu > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
   .abschnitt-zu > summary h2 { margin: 0; font-size: 1.15rem; }
   .reiter a .text .unter { display: block; font-size: 0.72rem; font-weight: 500; line-height: 1.1; opacity: 0.85; }
+  /* Zusatz nur sichtbar (Pseudo-Inhalt mit leerem Alternativtext): Name des Links bleibt „Teilnehmer“ */
+  .reiter a .text .unter::after { content: attr(data-zusatz); content: attr(data-zusatz) / ''; }
   .reiter a .sym { color: var(--gpt-nav-icon); display: inline-flex; flex: none; }
   .reiter a:hover { background: var(--gpt-nav-hover); color: #fff; }
   .reiter a.aktiv { background: var(--gpt-nav-active); border-color: var(--gpt-nav-active); color: #fff; font-weight: 700; }

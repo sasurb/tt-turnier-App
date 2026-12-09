@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN } from './einrichten';
 import { letzteMail } from './mails';
-import { reiterOeffnen, teilnehmerTab } from './hilfen';
+import { reiterOeffnen, teilnehmerTab, konkurrenzKarte } from './hilfen';
 
 test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten', async ({ browser, page }, info) => {
   await page.goto('./#/anmelden');
@@ -33,6 +33,7 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
   await expect(anm.getByTestId('anmeldung-status')).toHaveText('Anmeldung geöffnet');
 
   await reiterOeffnen(page, 'Zugänge');
+  await page.getByTestId('anmeldungsfreigaben').locator('summary').click(); // ab 09.12.2026 eingeklappt
   const blau = page.getByLabel('Online-Anmeldung für Einzel Blau');
   const rot = page.getByLabel('Online-Anmeldung für Einzel Rot');
   await expect(blau).toBeChecked();
@@ -40,15 +41,20 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
   await blau.uncheck();
   await expect(blau).not.toBeChecked();
   await reiterOeffnen(page, 'Konkurrenzen');
+  // ab 09.12.2026: Konkurrenzen als Karteireiter
+  await konkurrenzKarte(page, 'Einzel Blau');
   await expect(blau).not.toBeChecked();
-  await expect(rot).toBeChecked();
-  await rot.uncheck();
   await blau.check();
   await expect(blau).toBeChecked();
+  await konkurrenzKarte(page, 'Einzel Rot');
+  await expect(rot).toBeChecked();
+  await rot.uncheck();
   await reiterOeffnen(page, 'Zugänge');
+  await page.getByTestId('anmeldungsfreigaben').locator('summary').click();
   await expect(blau).toBeChecked();
   await expect(rot).not.toBeChecked();
 
+  await page.getByTestId('abschnitt-teilen').locator('summary').click(); // ab 09.12.2026 eingeklappt
   const ansehen = await page.getByTestId('teilen-link').getByRole('textbox').inputValue();
   const anmelden = await page.getByTestId('teilen-anmeldung').getByRole('textbox').inputValue();
   expect(ansehen).not.toEqual(anmelden);
@@ -57,6 +63,15 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
   const zuschauer = await browser.newContext({ ...info.project.use });
   try {
     const gast = await zuschauer.newPage();
+    const perMailBestaetigen = async (adresse: string) => {
+      let link: string | undefined;
+      await expect.poll(() => {
+        link = /#\/meldung\/[A-Z0-9-]+\/[a-f0-9]{64}/.exec(letzteMail(adresse, /Bitte bestätigen/)?.text ?? '')?.[0];
+        return !!link;
+      }).toBe(true);
+      await gast.goto(new URL(link!, gast.url()).toString());
+      await gast.getByTestId('meldung-jetzt-bestaetigen').click();
+    };
     await gast.goto(ansehen);
     const anmeldung = gast.getByTestId('oeffentliche-anmeldung');
     await expect(anmeldung.getByRole('link', { name: 'Einzelanmeldung' })).toBeVisible();
@@ -68,13 +83,16 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
     await expect(gast.getByRole('checkbox', { name: /Einzel Blau/ })).toBeVisible();
     await expect(gast.getByRole('checkbox', { name: /Einzel Rot/ })).toHaveCount(0);
     await gast.getByLabel('Vorname', { exact: true }).fill('Elli');
-    await gast.getByLabel('Nachname', { exact: true }).fill('Ohne Mail');
+    await gast.getByLabel('Nachname', { exact: true }).fill('Mit Mail');
     await gast.getByTestId('meldung-volljaehrig').check();
     await gast.getByTestId('meldung-datenschutz').check();
+    // ab 09.12.2026: E-Mail ist Pflicht (Server mit Mailversand)
+    await expect(gast.getByTestId('meldung-senden')).toBeDisabled();
+    const elli = `elli-${info.project.name}@example.org`;
+    await gast.getByTestId('meldung-email').fill(elli);
     await gast.getByTestId('meldung-senden').click();
-    await expect(gast.getByTestId('meldung-jetzt-bestaetigen')).toBeVisible();
-    await expect(gast.getByText(/Deine Anmeldung ist bei uns eingegangen. Bitte bestätige sie direkt hier./)).toBeVisible();
-    await gast.getByTestId('meldung-jetzt-bestaetigen').click();
+    await expect(gast.getByTestId('meldung-gesendet')).toBeVisible();
+    await perMailBestaetigen(elli);
     await expect(gast.getByTestId('meldung-bestaetigt')).toBeVisible();
 
     await gast.goto(anmelden.replace(/\/einzel$/, '') + '/gruppe');
@@ -91,8 +109,10 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
     await formular.getByTestId('g-volljaehrig').check();
     await formular.getByTestId('g-eltern').check();
     await formular.getByTestId('g-datenschutz').check();
+    const mara = `mara-${info.project.name}@example.org`;
+    await formular.getByTestId('g-email').fill(mara);
     await formular.getByTestId('g-senden').click();
-    await gast.getByTestId('meldung-jetzt-bestaetigen').click();
+    await perMailBestaetigen(mara);
     await expect(gast.getByTestId('meldung-bestaetigt')).toBeVisible();
     await expect(gast.getByTestId('meldung-stand').getByRole('listitem')).toHaveCount(3);
 
@@ -105,7 +125,8 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
       await gast.getByLabel('Vorname', { exact: true }).fill('Pia');
       await gast.getByLabel('Nachname', { exact: true }).fill('Kontakt');
       await mail.fill(adresse);
-      const einwilligung = gast.getByTestId('meldung-email-einwilligung');
+      // ab 09.12.2026: statt „E-Mail länger behalten“ das Häkchen für den Spielerpool des Veranstalters
+      const einwilligung = gast.getByTestId('meldung-pool');
       await expect(einwilligung).not.toBeChecked();
       await einwilligung.check();
       await gast.getByTestId('meldung-volljaehrig').check();
@@ -119,9 +140,9 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
       }).toBe(true);
       await gast.goto(new URL(link!, gast.url()).toString());
       await gast.getByTestId('meldung-jetzt-bestaetigen').click();
-      await expect(gast.getByText('Deine Einwilligung für weitere Nachrichten zu diesem Turnier ist aktiv.')).toBeVisible();
+      await expect(gast.getByText('Deine Adresse wird 30 Tage nach dem letzten Turniertag entfernt.')).toBeVisible();
       gast.once('dialog', d => void d.accept());
-      await gast.getByRole('button', { name: 'Widerrufen und E-Mail löschen' }).click();
+      await gast.getByRole('button', { name: 'E-Mail löschen', exact: true }).click();
       await expect(gast.getByText('Die E-Mail-Adresse wurde entfernt. Deine Anmeldung bleibt bestehen.')).toBeVisible();
       await expect(gast.getByTestId('meldung-stand')).toContainText('Platz sicher');
       await gast.reload();

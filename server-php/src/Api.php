@@ -3827,8 +3827,9 @@ final class Api
 
     /**
      * POST code.mail { turnier, rolle, bezug, email } (ab 0.23, nur Turnierleitung): schickt Link und Kennung einer
-     * Person per Mail. Die Adresse wird nur für diesen Versand benutzt und nirgends gespeichert – auch nicht in der
-     * Mail-Warteschlange (scheitert der Versand, kommt ein Fehler zurück) und nicht im Server-Protokoll. Nur für
+     * Person per Mail. Ab 09.12.2026 wird die Adresse nach erfolgreichem Versand am Zugang gespeichert (gpt_codes.email,
+     * Löschung 30 Tage nach dem letzten Turniertag); nicht in der Mail-Warteschlange (scheitert der Versand, kommt ein
+     * Fehler zurück) und nicht im Server-Protokoll. Nur für
      * freigegebene Sparten (wie Online-Anmeldung und Rundmail), gegen Missbrauch als Mail-Schleuder gedrosselt.
      */
     private function codeMail(Anfrage $a): array
@@ -3916,7 +3917,7 @@ final class Api
     }
 
     /** Ab 09.12.2026: Höchstlänge des frei formulierten Textes einer Zugangsmail an alle */
-    private const ZUGANG_TEXT_MAX = 2000;
+    private const ZUGANG_TEXT_MAX = 1000;
 
     /**
      * Ab 09.12.2026: Mail-Adressen der Zugänge einer Rolle. Reihenfolge: am Zugang gespeichert → eigene Online-Anmeldung
@@ -3987,6 +3988,8 @@ final class Api
         $tid = (string)$t['id'];
         $tidText = strlen($tid) === 8 ? substr($tid, 0, 4) . ' ' . substr($tid, 4) : $tid;
         $datum = $t['datum'] !== null ? ' am ' . gmdate('d.m.Y', (int)strtotime((string)$t['datum'] . 'T12:00:00Z')) : '';
+        // Sicherheitsprüfung 09.12. (N7): „an alle“ je Rolle und Turnier höchstens 3× am Tag
+        $this->begrenzen('zugang-alle|' . $t['id'] . '|' . $rolle, 3, self::TAG, 'An diese Gruppe wurden heute schon dreimal alle Zugänge verschickt. Bitte morgen wieder oder einzeln senden.');
         // Empfänger bündeln: je Adresse eine Mail (Mannschaftsleitung bekommt alle Kennungen ihrer Spieler)
         $je = [];
         $ohne = [];
@@ -4023,7 +4026,7 @@ final class Api
                 . ($mehrere ? "Persönliche Zugänge zum Turnier „{$tname}“{$datum}:\n" : "Dein persönlicher Zugang zum Turnier „{$tname}“{$datum}:\n")
                 . implode("\n", $bloecke) . "\n\n"
                 . "Oder in der App „Turnier beitreten“ wählen: Turnierkennung {$tidText} und die persönliche Kennung eingeben.\n\n"
-                . ($empf['gruppe'] ? "Du bekommst diese Mail als Mannschaftsleitung. Bitte gib jede Kennung nur an die jeweilige Person weiter – mit deiner eigenen Kennung siehst du die Kennungen deiner Spieler auch in der App.\n\n" : '')
+                . ($empf['gruppe'] ? "Du bekommst diese Mail, weil du diese Spieler online angemeldet hast. Bitte gib jede Kennung nur an die jeweilige Person weiter. Bist du als Mannschaftsführung gemeldet, siehst du die Kennungen mit deiner eigenen Kennung auch in der App.\n\n" : '')
                 . "Das ist eine persönliche Kennung: Bitte nicht weitergeben – wer sie hat, kann unter diesem Namen eintragen.\n"
                 . "Datenschutzhinweis: " . $this->appUrl() . "#/datenschutz";
             if ($this->mailer->senden(new Mail($empf['an'], mb_substr(($mehrere ? 'Zugänge: ' : 'Dein Zugang: ') . $tname, 0, 200), $text . $this->mailFuss($antwort !== null), $antwort))) {
@@ -4568,6 +4571,11 @@ final class Api
         $jetzt = $this->jetzt();
         foreach ($this->db->alle("SELECT DISTINCT t.id, t.datum FROM gpt_turniere t JOIN gpt_codes c ON c.turnier_id = t.id WHERE c.email <> ''") as $t) {
             $ende = $this->turnierEndeFuerAnmeldung($t);
+            // Sicherheitsprüfung 09.12. (N5): ohne Ende (kein Datum, wiedereröffnet) 30 Tage nach der letzten Änderung
+            if ($ende === null) {
+                $letzte = $this->db->eine('SELECT MAX(empfangen) AS m FROM gpt_ereignisse WHERE turnier_id = ?', [$t['id']]);
+                $ende = isset($letzte['m']) ? (int)$letzte['m'] : null;
+            }
             if ($ende !== null && $ende + 30 * self::TAG <= $jetzt) {
                 $this->db->ausfuehren("UPDATE gpt_codes SET email = '' WHERE turnier_id = ?", [$t['id']]);
             }

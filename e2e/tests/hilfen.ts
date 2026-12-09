@@ -25,6 +25,13 @@ export async function tischeOeffnen(page: Page) {
 }
 
 export async function reiterOeffnen(page: Page, name: string | RegExp) {
+  // Ab 09.12.2026: „Check-in“ / „Kasse & Check-in“ steht für die Leitung erst im Turnierbetrieb im Menü – vorher über die Adresse
+  const navigation = page.getByRole('navigation', { name: 'Bereiche' });
+  if (/Check-in|Kasse/.test(typeof name === 'string' ? name : name.source) && !(await navigation.getByRole('link', { name, exact: true }).count())) {
+    await page.evaluate(() => { location.hash = location.hash.replace(/^(#\/t\/[^/]+).*$/, '$1/kasse'); });
+    await expect(page.locator('[data-bereich="kasse"]').first()).toBeVisible();
+    return;
+  }
   const link = await reiterSichtbarMachen(page, name);
   await link.click();
   // Nebenreiter schließen das Menü sofort. Erst nach der Hash-Navigation ist der neue Reiter sichtbar.
@@ -86,4 +93,18 @@ export async function turnierDatumSetzen(page: Page, start: string, ende: string
   await form.getByTestId('turnier-datum').fill(start);
   if (ende) await form.getByTestId('turnier-enddatum').fill(ende);
   await form.getByRole('button', { name: 'Speichern' }).click();
+}
+
+/** Ab 09.12.2026: Bei mehreren Konkurrenzen erst den Karteireiter wählen, dann die Karte der Konkurrenz liefern */
+export async function konkurrenzKarte(page: Page, name: string) {
+  const tab = page.getByTestId('konk-reiter').getByRole('tab').filter({ hasText: name });
+  if (await tab.count()) await tab.first().click();
+  return page.getByTestId('konkurrenz').filter({ hasText: name });
+}
+
+/** Ab 09.12.2026: im Reiter „Teilnehmer je Konkurrenz“ den Karteireiter einer Konkurrenz wählen */
+export async function teilnehmerKonkurrenz(page: Page, name: string) {
+  const tab = page.getByTestId('tn-reiter').getByRole('tab').filter({ hasText: name });
+  if (await tab.count()) await tab.first().click();
+  return page.getByTestId('abschnitt-konkurrenz').filter({ hasText: name });
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { reiterOeffnen, teilnehmerTab, kassierenEinschalten } from './hilfen';
+import { reiterOeffnen, teilnehmerTab, kassierenEinschalten, konkurrenzKarte } from './hilfen';
 import { mkdirSync } from 'node:fs';
 import { ADMIN } from './einrichten';
 import { letzteMail } from './mails';
@@ -85,9 +85,10 @@ test('Posteingang, Nachricht an Teilnehmer, Ergebnisse verschicken, Verteiler', 
   await expect(ida.getByTestId('postfach-zahl')).toHaveCount(0);
 
   // Leitung schickt eine Nachricht an alle Teilnehmer
-  await reiterOeffnen(page, /^Teilnehmer/);
+  // ab 09.12.2026: „Nachricht an Teilnehmer“ im Bereich „Nachrichten“ → „Neue Nachricht“
+  await reiterOeffnen(page, 'Nachrichten');
+  await page.getByTestId('nachrichten-neu-schreiben').click();
   const rm = page.getByTestId('abschnitt-rundmail');
-  await rm.locator('summary').click();
   await rm.getByTestId('rm-alle').check();
   await expect(rm.getByTestId('rm-anzahl')).toHaveText('2 Personen gewählt');
   await rm.getByLabel('Betreff').fill('Beginn 10 Uhr');
@@ -98,10 +99,13 @@ test('Posteingang, Nachricht an Teilnehmer, Ergebnisse verschicken, Verteiler', 
   await rm.getByTestId('rm-senden').click();
   await expect(rm.getByText(/Verschickt: 2 in den Posteingang/)).toBeVisible();
   // Leitung mit Konto: ✉ „Gesendet“
+  // ab 09.12.2026: Briefumschlag öffnet den Bereich „Nachrichten“ – Ordner „Gesendet“
   await page.getByTestId('postfach-knopf').click();
-  await expect(page.getByTestId('postfach')).toContainText('Gesendete Nachrichten');
-  await expect(page.getByTestId('postfach')).toContainText('Posteingang: 2');
-  await page.getByTestId('postfach').getByRole('button', { name: 'Schließen' }).last().click();
+  await page.getByTestId('nachrichten-gesendet').click();
+  const gesendet = page.getByTestId('nachrichten');
+  await expect(gesendet.getByTestId('nachricht').first()).toContainText('Beginn 10 Uhr');
+  await gesendet.getByTestId('nachricht').first().locator('button').first().click();
+  await expect(gesendet).toContainText('Posteingang: 2');
 
   // Ida: nach dem Neuladen zeigt die Glocke 1; Text bleibt Text (kein HTML)
   await ida.reload();
@@ -109,13 +113,12 @@ test('Posteingang, Nachricht an Teilnehmer, Ergebnisse verschicken, Verteiler', 
   await layoutPruefen(ida, ida.locator('.kopf'));
   await bild(ida, '18-02-glocke');
   await ida.getByTestId('postfach-knopf').click();
-  const pf = ida.getByTestId('postfach');
+  const pf = ida.getByTestId('nachrichten');
   await expect(pf).toContainText('Beginn 10 Uhr');
   await expect(pf).toContainText('Bitte <b>pünktlich</b> sein.');
   await expect(pf.locator('b')).toHaveCount(0);
   await layoutPruefen(ida, pf);
   await bild(ida, '18-03-posteingang');
-  await pf.getByRole('button', { name: 'Schließen' }).last().click();
   await expect(ida.getByTestId('postfach-zahl')).toHaveCount(0);
 
   // Ergebnisse eintragen (ein Spiel), abschließen, verschicken
@@ -149,7 +152,7 @@ test('Posteingang, Nachricht an Teilnehmer, Ergebnisse verschicken, Verteiler', 
   await ida.reload();
   await expect(ida.getByTestId('postfach-zahl')).toHaveText('1');
   await ida.getByTestId('postfach-knopf').click();
-  await expect(ida.getByTestId('postfach')).toContainText(/Offen: \d\. Platz/);
+  await expect(ida.getByTestId('nachrichten')).toContainText(/Offen: \d\. Platz/);
   await ida.context().close();
 
   // Verteiler: Link aus den Einstellungen, eintragen, bestätigen, Spartenleitung sieht den Eintrag, abbestellen
@@ -175,7 +178,7 @@ test('Posteingang, Nachricht an Teilnehmer, Ergebnisse verschicken, Verteiler', 
   const vt = page.getByTestId('sparte-verteiler');
   await vt.locator('summary').click();
   await expect(vt).toContainText('Vera Verteiler');
-  await expect(vt).toContainText('1 Person bestätigt');
+  await expect(vt).toContainText(/\d+ Person(en)? bestätigt/); // ab 09.12.2026 auch Einträge aus der Pool-Einwilligung anderer Tests
   await vt.getByLabel('Betreff').fill('Nikolausturnier');
   await vt.getByLabel('Text').fill('Am 6. Dezember in der Halle Nord.');
   await layoutPruefen(page, vt);
@@ -327,7 +330,7 @@ test('Gruppenanmeldung mit Mannschaft, Übernahme, Mannschafts-Check-in, Auslosu
   await bild(page, '18-14-kasse-checkin');
   await reiterOeffnen(page, 'Konkurrenzen');
   // Einzel: beide sind über die Mannschaft eingecheckt
-  const karte = page.getByTestId('konkurrenz').filter({ hasText: 'Einzel' }).first();
+  const karte = (await konkurrenzKarte(page, 'Einzel')).first();
   await expect(karte.getByTestId('auslosen')).toBeDisabled();
   await expect(karte.getByTestId('checkin-konkurrenz')).toContainText('2 von 2 da');
   await layoutPruefen(page, karte);
@@ -364,7 +367,7 @@ test('Gruppenanmeldung mit Mannschaft, Übernahme, Mannschafts-Check-in, Auslosu
   await page.getByTestId('anmeldung-uebernehmen').click();
   await expect(page.getByText(/Änderung\(en\) übernommen/)).toBeVisible();
   await reiterOeffnen(page, 'Konkurrenzen');
-  const teamsKarte = page.getByTestId('konkurrenz').filter({ hasText: 'Teams' });
+  const teamsKarte = await konkurrenzKarte(page, 'Teams');
   await expect(teamsKarte.getByTestId('mannschaften')).toContainText('Max Mittel');
   await expect(teamsKarte.getByTestId('mannschaften')).not.toContainText('Tom Block');
 });

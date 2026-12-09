@@ -542,7 +542,7 @@ final class Anmeldung
         if ($email !== '' && ($r['verteiler'] ?? false) === true) {
             $d['verteiler'] = true;
         }
-        // Ab 09.12.2026: Einwilligung „in den Spielerpool des Veranstalters“ (mit Mail für Einladungen); schließt den Verteiler ein
+        // Ab 09.12.2026: Einwilligung „in den Spielerpool des Veranstalters“ – Zweck sind Einladungen per Mail (Verteiler der Sparte); der Text nennt das ausdrücklich
         if ($email !== '' && ($r['pool'] ?? false) === true) {
             $d['pool'] = ['fassung' => self::POOL_EINWILLIGUNG_FASSUNG, 'beantragt' => $this->api->jetzt()];
             $d['verteiler'] = true;
@@ -1759,7 +1759,9 @@ final class Anmeldung
         $einw = ['fassung' => self::POOL_EINWILLIGUNG_FASSUNG, 'zeit' => $this->api->jetzt(), 'turnier' => (string)$t['id']];
         foreach ($this->db->alle('SELECT id, daten FROM gpt_spieler_pool WHERE sparte_id = ?', [$sparte]) as $p) {
             $d = json_decode((string)$p['daten'], true);
-            if (is_array($d) && mb_strtolower(($d['vorname'] ?? '') . '|' . ($d['nachname'] ?? '') . '|' . ($d['verein'] ?? '')) === mb_strtolower("$vn|$nn|$verein")) {
+            // Sicherheitsprüfung 09.12. (N3): einen Eintrag mit fremder Adresse nicht überschreiben (sonst kaperbar)
+            if (is_array($d) && mb_strtolower(($d['vorname'] ?? '') . '|' . ($d['nachname'] ?? '') . '|' . ($d['verein'] ?? '')) === mb_strtolower("$vn|$nn|$verein")
+                && (!isset($d['email']) || mb_strtolower((string)$d['email']) === mb_strtolower((string)$z['email']))) {
                 $d['email'] = (string)$z['email'];
                 $d['einwilligung'] = $einw;
                 $this->db->ausfuehren('UPDATE gpt_spieler_pool SET daten = ?, geaendert = ? WHERE sparte_id = ? AND id = ?', [json_encode($d, JSON_UNESCAPED_UNICODE), $this->api->jetzt(), $sparte, $p['id']]);
@@ -1824,6 +1826,14 @@ final class Anmeldung
         $uebersprungen = [];
         foreach ($anm as $aid => $spielerIds) {
             $neu = null;
+            // Sicherheitsprüfung 09.12. (M2): Grenzen vor jeder Änderung prüfen
+            try {
+                $this->api->begrenzen('infomail|' . $t['id'], self::INFOMAIL_JE_TURNIER, 86400, 'tag');
+                $this->api->begrenzen('infomail-anm|' . $t['id'] . '|' . $aid, self::INFOMAIL_JE_ANMELDUNG, 86400, 'tag');
+            } catch (\Throwable) {
+                array_push($uebersprungen, ...$spielerIds);
+                continue;
+            }
             $this->gesperrt((string)$t['id'], function () use ($t, $aid, $kid, $art, $spielerIds, &$neu): void {
                 $z = $this->db->eine('SELECT * FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $aid]);
                 if ($z === null || $z['bestaetigt'] === null || (string)$z['email'] === '') return;
@@ -1837,24 +1847,20 @@ final class Anmeldung
                 foreach ($z['d']['konkurrenzen'] as $i => $k) {
                     if (($k['id'] ?? '') !== $kid) continue;
                     if ($art === 'nicht_beruecksichtigt' && ($k['status'] ?? '') !== 'warteliste') continue;
+                    // Sicherheitsprüfung 09.12. (M1): Abgemeldete nicht zurückholen
+                    if ($art === 'zugeteilt' && ($k['status'] ?? '') === 'abgemeldet') continue;
                     $treffer = true;
                     if ($art === 'zugeteilt' && ($k['status'] ?? '') !== 'platz') {
                         $z['d']['konkurrenzen'][$i]['status'] = 'platz';
                         $z['d']['konkurrenzen'][$i]['seit'] = $this->api->jetzt();
                     }
                 }
-                if (!$treffer && $art === 'nicht_beruecksichtigt') return;
-                if ($treffer) $this->speichern($z);
+                // Sicherheitsprüfung 09.12. (M2): ohne passende Meldung in dieser Konkurrenz keine Mail
+                if (!$treffer) return;
+                $this->speichern($z);
                 $neu = $z;
             });
             if ($neu === null) {
-                array_push($uebersprungen, ...$spielerIds);
-                continue;
-            }
-            try {
-                $this->api->begrenzen('infomail|' . $t['id'], self::INFOMAIL_JE_TURNIER, 86400, 'tag');
-                $this->api->begrenzen('infomail-anm|' . $t['id'] . '|' . $aid, self::INFOMAIL_JE_ANMELDUNG, 86400, 'tag');
-            } catch (\Throwable) {
                 array_push($uebersprungen, ...$spielerIds);
                 continue;
             }
@@ -2084,6 +2090,10 @@ final class Anmeldung
                     if ($anmeldungFaellig || (int)$z['angelegt'] < $ersatz) {
                         $this->db->ausfuehren('DELETE FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$z['turnier_id'], $z['id']]);
                     }
+                }
+                // Ab 09.12.2026: Hinweise auf Anmeldungen im Eingang der Leitung nicht länger als die Anmeldungen
+                if ($anmeldungFaellig) {
+                    $this->db->ausfuehren("DELETE FROM gpt_nachrichten WHERE turnier_id = ? AND rolle = 'eingang' AND art = 'anmeldung'", [$t['id']]);
                 }
             });
         }
