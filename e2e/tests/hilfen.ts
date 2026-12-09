@@ -31,6 +31,8 @@ export async function reiterOeffnen(page: Page, name: string | RegExp) {
     await page.evaluate(() => { location.hash = location.hash.replace(/^(#\/t\/[^/]+).*$/, '$1/kasse'); });
     await expect(page.getByTestId('turnier-raster')).toHaveAttribute('data-bereich', 'kasse');
     await page.evaluate(() => scrollTo(0, 0));
+    // offene ⓘ-Blasen schließen (ein Klick ins Menü hätte sie geschlossen)
+    await page.keyboard.press('Escape');
     return;
   }
   const link = await reiterSichtbarMachen(page, name);

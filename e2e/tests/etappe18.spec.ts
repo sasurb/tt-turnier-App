@@ -149,6 +149,8 @@ test('Posteingang, Nachricht an Teilnehmer, Ergebnisse verschicken, Verteiler', 
   page.once('dialog', (d) => void d.accept());
   await ev.getByTestId('ergebnis-senden').click();
   await expect(ev.getByText(/Verschickt: 2 in den Posteingang/)).toBeVisible();
+  // ab 09.12.2026: Ida steht noch im Bereich „Nachrichten“ (der markiert beim Laden als gelesen) – erst zurück zu „Meine Spiele“
+  await ida.goto(ida.url().replace(/\/nachrichten.*$/, '/meine'));
   await ida.reload();
   await expect(ida.getByTestId('postfach-zahl')).toHaveText('1');
   await ida.getByTestId('postfach-knopf').click();
