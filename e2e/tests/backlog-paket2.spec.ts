@@ -46,9 +46,11 @@ test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten
   await expect(blau).not.toBeChecked();
   await blau.check();
   await expect(blau).toBeChecked();
+  await expect(blau).toBeEnabled(); // erst nach dem Speichern ist die nächste Freigabe möglich
   await konkurrenzKarte(page, 'Einzel Rot');
   await expect(rot).toBeChecked();
   await rot.uncheck();
+  await expect(rot).toBeEnabled();
   await reiterOeffnen(page, 'Zugänge');
   await page.getByTestId('anmeldungsfreigaben').locator('summary').click();
   await expect(blau).toBeChecked();
