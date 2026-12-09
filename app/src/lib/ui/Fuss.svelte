@@ -14,6 +14,8 @@
   {#if SPENDENWEGE.length}<a href={linkZu('spenden')} data-testid="fuss-spenden">{T.spenden.fuss}</a>{/if}
   <!-- Urheberhinweis: nach AGPL-3.0 § 7 b in veränderten Fassungen beizubehalten -->
   <a href={linkZu('ueber')} class="urheber" data-testid="fuss-ueber">{T.fuss.urheber}</a>
+  <!-- Ab 09.12.2026: Versionsangabe im Fuß (ohne Zusatz zur Entwicklungslinie) -->
+  <span class="version" data-testid="fuss-version">{T.ueber.version(__APP_VERSION__)}</span>
 </footer>
 
 <style>
@@ -30,4 +32,5 @@
   footer a { color: var(--leise); min-height: 44px; display: inline-flex; align-items: center; }
   @media (max-width: 600px) { footer { gap: 2px 14px; padding-inline: 12px; } }
   footer .urheber { flex-basis: 100%; justify-content: center; font-size: 0.85rem; }
+  footer .version { flex-basis: 100%; text-align: center; font-size: 0.8rem; color: var(--leise); }
 </style>
