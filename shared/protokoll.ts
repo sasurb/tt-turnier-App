@@ -513,6 +513,8 @@ export type StationMeldung = { id: string; seq: number } & (
   | { ende: true; codeA: string }
   | (StationsSpiel & { codeA: string; codeB?: string; spielerA?: string; spielerB?: string; ergebnis: StationsErgebnis })
   | (StationsSpiel & { satz: [number, number]; nummer: number })
+  /** Ab 09.12.2026: Spielstart an der Spielfeld-Station mit einer Kennung */
+  | (StationsSpiel & { start: true; codeA: string })
 );
 export interface StationPruefenAntwort {
   rolle: 'leitung' | 'helfer' | 'spieler';
@@ -629,6 +631,24 @@ export interface CodeEintrag {
   helfer?: boolean;
   /** Nur bei Helferkennungen (ab 0.11): Aufgaben; Standard HELFER_STANDARD */
   aufgaben?: Aufgabe[];
+  /** Ab 09.12.2026: gespeicherte Mail-Adresse (nur Leitung; gelöscht 30 Tage nach dem letzten Turniertag) */
+  email?: string;
+}
+/** Ab 09.12.2026: POST code.mail_alle – Antwort */
+export interface CodeMailAlleAntwort {
+  gesendet: number;
+  /** Namen ohne bekannte Adresse (bzw. über einer Tagesgrenze) */
+  ohneAdresse: string[];
+  grenze: string | null;
+}
+/** Ab 09.12.2026: GET codes.gruppe – Kennungen der Spieler einer Gruppenanmeldung für deren Mannschaftsleitung */
+export interface CodesGruppeAntwort {
+  spieler: { bezug: string; name: string; code: string }[];
+}
+/** Ab 09.12.2026: POST anmeldung.infomail – Antwort (zusätzlich zur Liste der Anmeldungen) */
+export interface InfomailAntwort {
+  gesendet: number;
+  uebersprungen: string[];
 }
 /** GET codes&turnier=… – nur Leitung */
 export interface CodesAntwort {
@@ -769,6 +789,9 @@ export const MAX_KLASSEN = 40;
 export interface PoolSpieler {
   /** Vom Gerät vergebene ID */
   id: string;
+  /** Ab 09.12.2026: nur vom Server (Einwilligung bei der Online-Anmeldung) – Adresse für Einladungen */
+  email?: string;
+  einwilligung?: { fassung: string; zeit: number; turnier: string };
   vorname: string;
   nachname: string;
   verein: string;
@@ -911,6 +934,8 @@ export const ART = {
   stationPause: 'station.pause',
   /** Ab 08.12.2026: Spieler beendet am Pausenkiosk seine Pause vorzeitig */
   stationPauseEnde: 'station.pause_ende',
+  /** Ab 09.12.2026: aufgerufenes Spiel an der Spielfeld-Station starten (Kennung eines Beteiligten, Helfer oder Leitung) */
+  stationStart: 'station.start',
   spielBestaetigt: 'spiel.bestaetigt',
   spielAngefochten: 'spiel.angefochten',
   /** Leitung entscheidet einen Konflikt / eine Anfechtung zugunsten eines Eintrags */
@@ -1340,7 +1365,7 @@ export interface OnlineTurnier extends TurnierInfo {
  */
 export const NACHRICHT_MAX_TITEL = 150;
 export const NACHRICHT_MAX_TEXT = 5000;
-export type NachrichtArt = 'rundmail' | 'ergebnis' | 'hinweis';
+export type NachrichtArt = 'rundmail' | 'ergebnis' | 'hinweis' | 'anmeldung';
 export interface Nachricht {
   id: number;
   art: NachrichtArt;
@@ -1359,6 +1384,10 @@ export interface PostfachAntwort {
   gesendet: boolean;
   /** Mails dieses Turniers in der Warteschlange (nur „Gesendet“) */
   wartend: number;
+  /** Ab 09.12.2026: abgefragter Ordner (nur mit ordner=…) */
+  ordner?: 'eingang' | 'gesendet';
+  /** Ab 09.12.2026: Sitzung hat einen Ordner „Gesendet“ (Turnierleitung) */
+  mitGesendet?: boolean;
 }
 /** POST rundmail (nur Leitung) */
 export interface RundmailAnfrage {

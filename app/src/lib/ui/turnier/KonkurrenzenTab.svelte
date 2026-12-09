@@ -1,7 +1,7 @@
 <script lang="ts">
   import TtrGrenzenWahl from './TtrGrenzenWahl.svelte';
   import { vorlageErkennen } from '../../engine/stufen';
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import { ART } from '@shared/protokoll';
   import { T } from '../../texte';
   import { kurzId } from '../../engine/ids';
@@ -12,6 +12,8 @@
   import Hilfe from '../Hilfe.svelte';
   import KonkurrenzDetail from './KonkurrenzDetail.svelte';
   import KonkurrenzForm from './KonkurrenzForm.svelte';
+  import KonkurrenzReiter, { gemerkterReiter, merkeReiter } from './KonkurrenzReiter.svelte';
+  import { istRundenModus } from '../../engine/runden';
   import TurnierAngaben from './TurnierAngaben.svelte';
   import { alsEineAktion } from '../../aktion';
   import { linkZu } from '../../router.svelte';
@@ -33,6 +35,10 @@
   let grenzen = $state(z.klassenVorgabe?.nach === 'ttr' && z.klassenVorgabe.grenzen.length ? z.klassenVorgabe.grenzen.join(', ') : '1200, 1500');
   /** Ab 08.12.2026: Die erste Konkurrenz folgt der Auswahl des Startassistenten, jede weitere bietet alle Spielsysteme an */
   const auswahl = $derived(z.konkurrenzReihe.length ? mitAllenModi(angeboten(z)) : angeboten(z));
+  /** Ab 09.12.2026: gewählter Karteireiter (Sprungziel aus der Adresse hat Vorrang, sonst zuletzt gewählter) */
+  // svelte-ignore state_referenced_locally
+  let gewaehltWahl = $state<string | null>(ziel && z.konkurrenzen[ziel] ? merkeReiter(turnierId, 'konkurrenzen', ziel) : gemerkterReiter(turnierId, 'konkurrenzen'));
+  const gewaehlt = $derived(gewaehltWahl && z.konkurrenzen[gewaehltWahl] ? gewaehltWahl : (z.konkurrenzReihe[0] ?? null));
   let vorlage = $state<KonkurrenzEinstellungen>(standardEinstellungen());
   let vorlageOffen = $state(false);
   let laeuft = $state(false);
@@ -40,6 +46,13 @@
   onMount(() => {
     void poolLaden();
     void klassenLaden();
+  });
+  // Neu angelegte Konkurrenz gleich als Karteireiter wählen
+  let bekannteAnzahl = untrack(() => z.konkurrenzReihe.length);
+  $effect(() => {
+    const n = z.konkurrenzReihe.length;
+    if (n > bekannteAnzahl) gewaehltWahl = merkeReiter(turnierId, 'konkurrenzen', z.konkurrenzReihe[n - 1]!);
+    bekannteAnzahl = n;
   });
 
   /* ---------- Konkurrenzen zusammenlegen (vor dem Start) ---------- */
@@ -302,9 +315,19 @@
 </div>
 
 <div class="liste-konk" data-testid="konkurrenz-liste">
-{#each z.konkurrenzReihe as id (id)}
-  <KonkurrenzDetail {z} k={z.konkurrenzen[id]!} poolListe={pool.liste} {eintragen} ziel={ziel === id} {onlineFreigabe} ersatz={ziel === id ? ersatz : null} />
-{/each}
+{#if z.konkurrenzReihe.length > 1}
+  <!-- Ab 09.12.2026: bei mehreren Konkurrenzen je Konkurrenz ein Karteireiter mit Status darunter -->
+  <KonkurrenzReiter {z} gewaehlt={gewaehlt} waehlen={(kid) => (gewaehltWahl = merkeReiter(turnierId, 'konkurrenzen', kid))} unterzeile={(k) => T.konk.status[istRundenModus(k.einst.modus) && k.status === 'gruppen' ? 'runden' : k.status] ?? ''} testid="konk-reiter" />
+  {#key gewaehlt}
+    {#if gewaehlt && z.konkurrenzen[gewaehlt]}
+      <KonkurrenzDetail {z} k={z.konkurrenzen[gewaehlt]!} poolListe={pool.liste} {eintragen} ziel={ziel === gewaehlt} {onlineFreigabe} ersatz={ziel === gewaehlt ? ersatz : null} alsReiter />
+    {/if}
+  {/key}
+{:else}
+  {#each z.konkurrenzReihe as id (id)}
+    <KonkurrenzDetail {z} k={z.konkurrenzen[id]!} poolListe={pool.liste} {eintragen} ziel={ziel === id} {onlineFreigabe} ersatz={ziel === id ? ersatz : null} />
+  {/each}
+{/if}
 </div>
 </div>
 

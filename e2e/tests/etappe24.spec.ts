@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { ADMIN } from './einrichten';
-import { angabenSetzen, reiterOeffnen } from './hilfen';
+import { angabenSetzen, konkurrenzKarte, reiterOeffnen } from './hilfen';
 
 /**
  * 0.24: Zweier-System mit gekreuzten Einzeln, Klassen nach Team-Wertung, Auslosung bei Änderungen (verwerfen bzw.
@@ -127,14 +127,15 @@ test('0.24: 2er-Teams in Klassen, Auslosung anpassen, Zur Auslosung, Namen einde
   await bild(page, 'teamklassen', tk);
   page.once('dialog', (d) => void d.accept());
   await tk.getByTestId('teamklassen-anlegen').click();
-  await expect(page.getByTestId('konkurrenz')).toHaveCount(3);
-  await expect(page.getByTestId('konkurrenz').filter({ hasText: '2er-Teams – A' })).toContainText('2 Mannschaften');
+  await expect(page.getByTestId('konk-reiter').getByRole('tab')).toHaveCount(3);
+  await expect(await konkurrenzKarte(page, '2er-Teams – A')).toContainText('2 Mannschaften');
 
   // Einzel: auslosen, dann fehlt jemand → „Nur anpassen“
   await page.getByRole('button', { name: '+ Neue Konkurrenz' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Offene Klasse');
   await page.getByLabel(/Gruppen, dann K\.-o\./).first().check();
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
+  await konkurrenzKarte(page, 'Offene Klasse');
   const ein = page.getByTestId('konkurrenz').filter({ has: page.locator('summary', { hasText: 'Offene Klasse' }) });
   await ein.getByRole('button', { name: 'Alle melden' }).click();
   await expect(ein.getByRole('heading', { name: /Meldungen \(10\)/ })).toBeVisible();
@@ -150,7 +151,7 @@ test('0.24: 2er-Teams in Klassen, Auslosung anpassen, Zur Auslosung, Namen einde
   await expect(ein.getByTestId('starten')).toBeVisible();
   await bild(page, 'auslosung-angepasst', ein);
   // Geänderte Einstellungen (Modus) verwerfen die Auslosung
-  await ein.getByRole('button', { name: 'Bearbeiten' }).click();
+  await ein.getByTestId('konkurrenz-bearbeiten').click();
   await ein.getByLabel(/Jeder gegen jeden/).check();
   await ein.getByRole('button', { name: 'Speichern' }).click();
   await expect(ein.getByTestId('auslosung-verworfen')).toBeVisible();

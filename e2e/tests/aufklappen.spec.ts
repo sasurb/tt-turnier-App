@@ -58,28 +58,19 @@ test('Konkurrenz bleibt zugeklappt, Zusammenlegen mit Hilfe', async ({ page }, i
   await page.keyboard.press('Escape');
   await expect(blase).toBeHidden();
 
-  // Zuklappen: bleibt zu, auch wenn sich der Turnierzustand ändert (neue Konkurrenz) und nach Reiterwechsel
-  const a = page.getByTestId('konkurrenz').filter({ hasText: 'Herren A' });
-  await expect(a).toHaveAttribute('open', '');
-  await a.locator('summary').click();
-  await expect(a).not.toHaveAttribute('open');
-  await page.waitForTimeout(2500);
-  await expect(a).not.toHaveAttribute('open');
+  // Ab 09.12.2026: mehrere Konkurrenzen als Karteireiter – die Karte ist immer offen, die Wahl bleibt beim Reiterwechsel
+  const reiter = page.getByTestId('konk-reiter');
+  await expect(reiter.getByRole('tab')).toHaveCount(2);
+  await reiter.getByRole('tab').filter({ hasText: 'Herren A' }).click();
+  await expect(page.getByTestId('konkurrenz')).toHaveCount(1);
+  await expect(page.getByTestId('konkurrenz')).toContainText('Herren A');
   await konkurrenzAnlegen(page, 'Herren C');
-  await expect(a).not.toHaveAttribute('open');
-  await expect(page.getByTestId('konkurrenz').filter({ hasText: 'Herren B' })).toHaveAttribute('open', '');
-
+  await expect(reiter.getByRole('tab').filter({ hasText: 'Herren C' })).toHaveAttribute('aria-selected', 'true');
+  await reiter.getByRole('tab').filter({ hasText: 'Herren B' }).click();
   await reiterOeffnen(page, /^Teilnehmer/);
   await reiterOeffnen(page, 'Konkurrenzen');
-  await expect(page.getByTestId('konkurrenz').filter({ hasText: 'Herren A' })).not.toHaveAttribute('open');
-
-  // Wieder aufklappen geht
-  await page.getByTestId('konkurrenz').filter({ hasText: 'Herren A' }).locator('summary').click();
-  await expect(page.getByTestId('konkurrenz').filter({ hasText: 'Herren A' })).toHaveAttribute('open', '');
-  await page.waitForTimeout(1000);
-  await expect(page.getByTestId('konkurrenz').filter({ hasText: 'Herren A' })).toHaveAttribute('open', '');
-  await page.getByTestId('konkurrenz').filter({ hasText: 'Herren A' }).locator('summary').click();
-  await bild(page, 'konkurrenz-zugeklappt');
+  await expect(reiter.getByRole('tab').filter({ hasText: 'Herren B' })).toHaveAttribute('aria-selected', 'true');
+  await bild(page, 'konkurrenz-reiter');
 
   const ueber = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
   expect(ueber, 'waagerechter Scrollbalken').toBeLessThanOrEqual(1);

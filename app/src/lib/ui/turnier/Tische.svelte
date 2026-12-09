@@ -3,7 +3,7 @@
   import { ART } from '@shared/protokoll';
   import { spielNummer } from '../../engine/abfragen';
   import { T } from '../../texte';
-  import { anstehendeSpiele, beschaeftigt, fehlendeCheckins, freierTisch, name, rundeVon, tischeNachPlan, tische, verliererAmTisch } from '../../engine/abfragen';
+  import { anstehendeSpiele, beschaeftigt, fehlendeCheckins, freierTisch, nameLang, rundeVon, tischeNachPlan, tische, verliererAmTisch } from '../../engine/abfragen';
   import { autoNochAmTisch, autoSchreiben, geraetAendern, geraetVon } from '../../automatik.svelte';
   import { spielerName, uhrzeitText, type Spiel } from '../../engine/modell';
   import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
@@ -83,7 +83,7 @@
     auswahl = null;
   }
   function tischLabel(a: TischAnzeige): string {
-    if (a.spiel) return T.tische.tischLabel(a.nr, name(z, a.spiel.a), name(z, a.spiel.b));
+    if (a.spiel) return T.tische.tischLabel(a.nr, nameLang(z, a.spiel.a), nameLang(z, a.spiel.b));
     if (a.zustand === 'gesperrt') return T.tische.tischGesperrtLabel(a.nr);
     if (a.zuletzt && !darfAufrufen) return `${T.tische.tischFreiLabel(a.nr)} · ${T.tische.letztesAnsehen}`;
     return T.tische.tischFreiLabel(a.nr);
@@ -361,7 +361,7 @@
         {#if s && a.teilspiel}<div class="klein">{T.tische.teilspiel(a.teilspiel.nr, a.teilspiel.art === 'doppel')}</div>{/if}
         {#if a.andererTisch}<div class="leise klein">{T.tische.mitTisch(a.andererTisch)}</div>{/if}
         {#if s && mitSchiri && s.schiri}<div class="leise klein">{T.spiele.schiri(s.schiri.name)}</div>{/if}
-        {#if g}<div class="leise klein geplant">{T.tische.alsNaechstes(a.nr)}: {name(z, g.a)} – {name(z, g.b)}</div>{/if}
+        {#if g}<div class="leise klein geplant">{T.tische.alsNaechstes(a.nr)}: {nameLang(z, g.a)} – {nameLang(z, g.b)}</div>{/if}
         {#if darfAufrufen && ziehen && a.zustand !== 'gesperrt'}<div class="ablage">{T.tische.hierAblegen}</div>{/if}
       </li>
     {/each}
@@ -383,7 +383,7 @@
 {#if aufruf}
   <form class="karte aufruf" onsubmit={aufrufen} data-testid="aufruf">
     <h2>{T.tische.aufrufTitel}</h2>
-    <p><strong>{name(z, aufruf.spiel.a)} – {name(z, aufruf.spiel.b)}</strong><br /><span class="leise">{ort(aufruf.spiel)}</span></p>
+    <p><strong>{nameLang(z, aufruf.spiel.a)} – {nameLang(z, aufruf.spiel.b)}</strong><br /><span class="leise">{ort(aufruf.spiel)}</span></p>
     <label for="at">{T.tische.tischWahl}</label>
     <select id="at" bind:value={aufruf.tisch}>
       {#each liste.filter((t) => !t.spiel && !t.gesperrt) as t (t.nr)}<option value={t.nr}>{T.tische.tisch(t.nr)}</option>{/each}
@@ -427,7 +427,7 @@
 {#if planen}
   <form class="karte aufruf" onsubmit={planSpeichern} data-testid="planen-form">
     <h2>{T.tische.planenTitel}</h2>
-    <p><strong>{name(z, planen.spiel.a)} – {name(z, planen.spiel.b)}</strong><br /><span class="leise">{ort(planen.spiel)}</span></p>
+    <p><strong>{nameLang(z, planen.spiel.a)} – {nameLang(z, planen.spiel.b)}</strong><br /><span class="leise">{ort(planen.spiel)}</span></p>
     <p class="leise">{T.tische.planenText}</p>
     <div class="raster">
       <div>
@@ -463,7 +463,7 @@
           {#if darfAufrufen}
             <button
               class="griff zweit"
-              aria-label={T.tische.griff(`${name(z, a.spiel.a)} – ${name(z, a.spiel.b)}`)}
+              aria-label={T.tische.griff(`${nameLang(z, a.spiel.a)} – ${nameLang(z, a.spiel.b)}`)}
               title={T.tische.ziehenHilfe}
               onpointerdown={(e) => griffRunter(e, a.spiel)}
 
@@ -471,7 +471,7 @@
             >
           {/if}
           <div class="wachsen">
-            <strong>{name(z, a.spiel.a)} – {name(z, a.spiel.b)}</strong>
+            <strong>{nameLang(z, a.spiel.a)} – {nameLang(z, a.spiel.b)}</strong>
             <div class="leise klein">
               {ort(a.spiel)}{darfAufrufen && fehlendeCheckins(z, a.spiel).length ? ` · Ohne Check-in: ${namen(fehlendeCheckins(z, a.spiel))}` : ''}{a.wartetAuf.length ? ` · ${T.tische.wartetAuf(namen(a.wartetAuf))}` : ''}{a.inPause.length ? ` · ${T.tische.inPause(namen(a.inPause))}` : ''}{a.ab ? ` · ${T.tische.ab(a.ab)}` : ''}
               {#if a.spiel.plan?.tisch} · <span class="geplant">{T.spiele.tisch(a.spiel.plan.tisch)}</span>{/if}
@@ -535,7 +535,7 @@
     <div class="dkopf">
       <div>
         <div class="leise klein">{a.ort ?? T.tische.funktionen}</div>
-        <h2 id="tisch-auswahl-titel">{T.tische.tisch(a.nr)}{#if s}: {name(z, s.a)} – {name(z, s.b)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}{/if}</h2>
+        <h2 id="tisch-auswahl-titel">{T.tische.tisch(a.nr)}{#if s}: {nameLang(z, s.a)} – {nameLang(z, s.b)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}{/if}</h2>
         {#if s && mitSchiri && s.schiri}<div class="leise klein">{T.spiele.schiri(s.schiri.name)}</div>{/if}
       </div>
       <button class="zweit klein neutral" onclick={schliessen} aria-label={T.app.schliessen}>✕</button>
@@ -560,7 +560,7 @@
       {:else}
         {#if a.zustand === 'frei' && naechste.length}
           {@const n = naechste[0]!.spiel}
-          <button onclick={() => { const sp = n, nr = a.nr; schliessen(); vorbereiten(sp, nr); }} data-testid="tisch-belegen">{T.tische.naechstesAufrufen(`${name(z, n.a)} – ${name(z, n.b)}`)}</button>
+          <button onclick={() => { const sp = n, nr = a.nr; schliessen(); vorbereiten(sp, nr); }} data-testid="tisch-belegen">{T.tische.naechstesAufrufen(`${nameLang(z, n.a)} – ${nameLang(z, n.b)}`)}</button>
         {/if}
         {#if a.zuletzt}
           {@const l = a.zuletzt}
@@ -580,7 +580,7 @@
 
 
 {#if ziehen}
-  <div class="geist" style="left:{ziehen.x}px; top:{ziehen.y}px" aria-hidden="true">{name(z, ziehen.spiel.a)} – {name(z, ziehen.spiel.b)}</div>
+  <div class="geist" style="left:{ziehen.x}px; top:{ziehen.y}px" aria-hidden="true">{nameLang(z, ziehen.spiel.a)} – {nameLang(z, ziehen.spiel.b)}</div>
 {/if}
 
 {#if startDialogSpiel}

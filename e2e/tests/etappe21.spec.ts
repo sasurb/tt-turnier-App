@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { angabenSetzen, reiterOeffnen, namensform, tischeOeffnen } from './hilfen';
+import { angabenSetzen, reiterOeffnen, namensform, tischeOeffnen, teilnehmerKonkurrenz } from './hilfen';
 
 /**
  * 0.21 Wünsche zur Desktopansicht: Leitstand mit Schaltern im dunklen Kopf (Spielerliste, Farberklärung, Zahnrad
@@ -243,8 +243,8 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   // Je Konkurrenz: Spieler ersetzen (Krankheit, Gegner einverstanden)
   await reiterOeffnen(page, /^Teilnehmer/);
   await tabs.getByRole('link', { name: 'Teilnehmer je Konkurrenz' }).click();
-  const absch = page.getByTestId('abschnitt-konkurrenz').filter({ hasText: 'Herren' });
-  if ((await absch.getAttribute('open')) === null) await absch.locator('summary').click();
+  const absch = await teilnehmerKonkurrenz(page, 'Herren');
+  if (await absch.evaluate((e) => e.tagName === 'DETAILS' && !(e as HTMLDetailsElement).open)) await absch.locator('summary').click();
   const ers = absch.getByTestId('ersetzen');
   // Dirk steht noch an Tisch 1: erst Aufruf zurücknehmen
   await ers.getByLabel('Wer fällt aus?').selectOption({ label: 'Dirk Dahl' });

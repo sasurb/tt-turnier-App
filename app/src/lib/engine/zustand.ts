@@ -1043,7 +1043,7 @@ export function nachTurnierende(enddatum: string | null, zeit: string): boolean 
 }
 
 export function fristgebundeneAktion(art: string): boolean {
-  return art === ART.spielErgebnis || art === ART.spielFortgesetzt || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationPause || art === ART.stationPauseEnde || art === ART.spielAufgerufen || art === ART.phaseGestartet;
+  return art === ART.spielErgebnis || art === ART.spielFortgesetzt || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationStart || art === ART.stationPause || art === ART.stationPauseEnde || art === ART.spielAufgerufen || art === ART.phaseGestartet;
 }
 
 /* ---------------- Ereignisse anwenden ---------------- */
@@ -1816,6 +1816,26 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       s.tisch = tisch;
       s.tisch2 = null;
       statusAktualisieren(k);
+      break;
+    }
+    case ART.stationStart: {
+      // Ab 09.12.2026: Start an der Spielfeld-Station. Der Server hat die Kennung geprüft; d.spieler ist gesetzt,
+      // wenn eine Spielerkennung (ohne Helferrecht) startete – sie muss zu diesem Spiel gehören.
+      const k = konkurrenz();
+      if (!k) break;
+      const s = typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
+      if (e.autor?.rolle !== 'helfer' || !aufgaben.includes('ergebnisse') || z.abgeschlossen || !s
+          || s.status !== 'offen' || s.tisch === null || s.gestartet || s.eintrag || s.a !== d.a || s.b !== d.b) {
+        warnen('Das Spiel ist nicht mehr aufgerufen oder läuft schon.'); break;
+      }
+      if (typeof d.spieler === 'string' && !seiteVon(k, s, d.spieler) && fuehrungVon(k, s, d.spieler).length === 0) {
+        warnen('Diese Spielerkennung gehört nicht zu diesem Spiel.'); break;
+      }
+      if (zukunftsZeit(e) || !ISO_UTC.test(e.zeit)) { warnen('Die Zeit des Eintrags ist ungültig oder liegt in der Zukunft.'); break; }
+      s.gestartet = e.zeit;
+      for (const id of [...spielerVon(k, s.a), ...spielerVon(k, s.b)]) {
+        if (z.spieler[id] && z.checkin[id] !== true) z.checkin[id] = true;
+      }
       break;
     }
     case ART.spielGestartet:

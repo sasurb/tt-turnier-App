@@ -11,14 +11,16 @@
   import Hilfe from '../Hilfe.svelte';
   import { appBasis } from '../../zentrale.svelte';
   import KontoZugaenge from './KontoZugaenge.svelte';
+  import { gptLocalStorage } from '../../gptSpeicher';
 
   /**
    * Zugänge eines Online-Turniers: je Person eine sechsstellige Kennung.
    * Drei aufklappbare Abschnitte: Turnierleitung, Helfer, Spieler. Ein Spieler kann zusätzlich
    * Helfer sein („Aus Spielern wählen“) – er behält seine eine Kennung.
-   * Ab 0.23 steht neben jedem Namen ein E-Mail-Feld: „Zugang per Mail versenden“ schickt Link und Kennung. Die
-   * Adresse wird nur für den Versand benutzt und nirgends gespeichert (Entscheidung 1A vom 30.11.2026); bei
-   * Jugendturnieren ist es die Adresse der Erziehungsberechtigten (2A).
+   * Ab 0.23 steht neben jedem Namen ein E-Mail-Feld: „Zugang per Mail versenden“ schickt Link und Kennung. Bei
+   * Jugendturnieren ist es die Adresse der Erziehungsberechtigten (2A). Ab 09.12.2026 (Wunsch Sascha, ersetzt 1A):
+   * Die Adresse wird am Zugang gespeichert (Löschung 30 Tage nach dem letzten Turniertag), und jeder Abschnitt
+   * beginnt mit „Zugänge an alle per Mail“ mit einem bearbeitbaren Text.
    */
   let { z, id, token, turnierName, onAenderung }: { z: TurnierZustand; id: string; token: string; turnierName: string; onAenderung: () => Promise<void> } = $props();
 
@@ -51,6 +53,38 @@
   const ADRESSE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
   const adresseOk = (x: string | undefined) => !!x && x.trim().length <= 254 && ADRESSE.test(x.trim());
   const schluessel = (c: { rolle: string; bezug: string }) => `${c.rolle}|${c.bezug}`;
+  /* ---------- Zugänge an alle per Mail (ab 09.12.2026) ---------- */
+  type AlleRolle = 'leitung' | 'helfer' | 'spieler';
+  const TEXT_SCHLUESSEL = 'tt.zugang-text.';
+  function textLesen(r: AlleRolle): string {
+    try { return gptLocalStorage.getItem(TEXT_SCHLUESSEL + r) ?? T.codes.alleStandard(r); } catch { return T.codes.alleStandard(r); }
+  }
+  let alleText = $state<Record<AlleRolle, string>>({ leitung: textLesen('leitung'), helfer: textLesen('helfer'), spieler: textLesen('spieler') });
+  let alleStand = $state<Record<string, { ok: boolean; text: string; ohne?: string[] } | 'laeuft'>>({});
+  function textMerken(r: AlleRolle, wert: string) {
+    alleText = { ...alleText, [r]: wert };
+    try { gptLocalStorage.setItem(TEXT_SCHLUESSEL + r, wert); } catch { /* ohne Speicher nur für diese Seite */ }
+  }
+  async function anAlle(r: AlleRolle, anzahl: number) {
+    if (!confirm(T.codes.alleFrage(T.codes[r], anzahl))) return;
+    alleStand = { ...alleStand, [r]: 'laeuft' };
+    try {
+      const a = await api.codeMailAlle(token, id, r, alleText[r].trim());
+      alleStand = { ...alleStand, [r]: { ok: a.gesendet > 0, text: T.codes.alleErgebnis(a.gesendet) + (a.grenze ? ' ' + a.grenze : ''), ohne: a.ohneAdresse } };
+    } catch (x) {
+      alleStand = { ...alleStand, [r]: { ok: false, text: x instanceof Error ? x.message : String(x) } };
+    }
+  }
+  async function adresseLoeschen(c: CodeEintrag) {
+    const k = schluessel(c);
+    try {
+      await ersetzen((await api.codeEmail(token, id, c.rolle, c.bezug, '')).code);
+      adressen = { ...adressen, [k]: '' };
+      versand = { ...versand, [k]: { ok: true, text: T.codes.adresseEntfernt } };
+    } catch (x) {
+      versand = { ...versand, [k]: { ok: false, text: x instanceof Error ? x.message : String(x) } };
+    }
+  }
   async function perMail(c: CodeEintrag, adresse: string) {
     const k = schluessel(c);
     const an = adresse.trim();
@@ -60,9 +94,11 @@
     }
     versand = { ...versand, [k]: 'laeuft' };
     try {
-      await api.codeMail(token, id, c.rolle, c.bezug, an);
+      const r = await api.codeMail(token, id, c.rolle, c.bezug, an);
+      if (r.code) codes = codes.map((x) => (x.rolle === c.rolle && x.bezug === c.bezug ? r.code! : x));
       versand = { ...versand, [k]: { ok: true, text: T.codes.mailGesendet(an) } };
-      adressen = { ...adressen, [k]: '' };
+      const { [k]: _weg, ...rest } = adressen;
+      adressen = rest;
     } catch (x) {
       versand = { ...versand, [k]: { ok: false, text: x instanceof Error ? x.message : String(x) } };
     }
@@ -241,14 +277,18 @@
           <input
             type="email"
             class="wachsen"
-            value={adressen[k] ?? ''}
+            value={adressen[k] ?? c.email ?? ''}
             oninput={(e) => (adressen = { ...adressen, [k]: e.currentTarget.value })}
             placeholder={z.jugend && c.rolle === 'spieler' ? T.codes.mailEltern : T.codes.mailPlatzhalter}
             aria-label="{z.jugend && c.rolle === 'spieler' ? T.codes.mailEltern : T.codes.mailFeld}: {titel}"
             autocomplete="off"
             maxlength="254"
           />
-          <button type="submit" class="zweit klein" disabled={!adresseOk(adressen[k]) || v === 'laeuft'}>{v === 'laeuft' ? T.codes.mailLaeuft : T.codes.mailSenden}</button>
+          <button type="submit" class="zweit klein" disabled={!adresseOk(adressen[k] ?? c.email) || v === 'laeuft'}>{v === 'laeuft' ? T.codes.mailLaeuft : T.codes.mailSenden}</button>
+          {#if c.email}
+            <span class="gespeichert leise" title={T.codes.adresseGespeichertHilfe} data-testid="zugang-mail-gespeichert">✓ {T.codes.adresseGespeichert}</span>
+            <button type="button" class="zweit klein neutral" aria-label="{T.codes.adresseEntfernen}: {titel}" onclick={() => adresseLoeschen(c)}>✕</button>
+          {/if}
         </form>
       {/if}
     </div>
@@ -284,6 +324,23 @@
   </li>
 {/snippet}
 
+{#snippet anAlleBlock(r: AlleRolle, anzahl: number)}
+  {#if mailMoeglich && anzahl > 0}
+    {@const st = alleStand[r]}
+    <div class="an-alle" data-testid="zugaenge-an-alle-{r}">
+      <div class="label-zeile"><label for="alle-text-{r}">{T.codes.alleTitel}</label><Hilfe text={T.codes.alleHilfe(r)} /></div>
+      <textarea id="alle-text-{r}" rows="4" maxlength="1000" value={alleText[r]} oninput={(e) => textMerken(r, e.currentTarget.value)} data-testid="zugaenge-alle-text-{r}"></textarea>
+      <div class="reihe">
+        <button class="ok" disabled={st === 'laeuft'} onclick={() => anAlle(r, anzahl)} data-testid="zugaenge-alle-senden-{r}">{st === 'laeuft' ? T.codes.mailLaeuft : T.codes.alleSenden}</button>
+        <button class="zweit klein neutral" onclick={() => textMerken(r, T.codes.alleStandard(r))}>{T.codes.alleTextZuruecksetzen}</button>
+      </div>
+      {#if st && st !== 'laeuft'}
+        <p class="mail-stand" class:ok={st.ok} class:fehler={!st.ok} role="status" data-testid="zugaenge-alle-stand-{r}">{st.text}{#if st.ohne?.length} {T.codes.alleOhne(st.ohne)}{/if}</p>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 {#if mailMoeglich && z.jugend}<p class="meldung info" data-testid="zugang-jugend">{T.codes.mailJugend}</p>{/if}
 {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
 {#if laedt}
@@ -291,6 +348,7 @@
 {:else}
   <details class="karte" bind:open={offen.leitung} data-testid="zugaenge-leitung">
     <summary>{T.codes.leitung} <span class="leise">({T.codes.anzahl(leitungen.length)})</span></summary>
+    {@render anAlleBlock('leitung', leitungen.filter((c) => !c.gesperrt).length)}
     <p class="leise">{T.codes.leitungText}</p>
     {#if letzteLeitung}<p class="leise">{T.codes.leitungLetzte}</p>{/if}
     <ul class="liste">
@@ -309,6 +367,7 @@
 
   <details class="karte" bind:open={offen.helfer} data-testid="zugaenge-helfer">
     <summary>{T.codes.helfer} <span class="leise">({T.codes.anzahl(helfer.length + spielerHelfer.length)})</span></summary>
+    {@render anAlleBlock('helfer', helfer.filter((c) => !c.gesperrt).length)}
     <p class="leise">{T.codes.helferText} <Hilfe text={T.aufgaben.hilfe} /></p>
     {#if aufgabenHinweis}<p class="meldung ok" role="status">{aufgabenHinweis}</p>{/if}
     {#if helfer.length || spielerHelfer.length}
@@ -351,6 +410,7 @@
 
   <details class="karte" bind:open={offen.spieler} data-testid="zugaenge-spieler">
     <summary>{T.codes.spieler} <span class="leise">({T.codes.anzahl(z.spielerReihe.length)})</span></summary>
+    {@render anAlleBlock('spieler', spielerCodes.filter((x) => x.c && !x.c.gesperrt).length)}
     <p class="leise">{T.codes.spielerText}</p>
     {#if z.spielerReihe.length === 0}
       <p class="leise">{T.codes.leer}</p>
@@ -397,6 +457,9 @@
   .mail-zeile { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; flex: 1 1 22rem; min-width: 0; }
   .mail-zeile input { min-width: 10rem; flex: 1 1 12rem; }
   .mail-stand { margin: 4px 0 0; font-size: 0.9rem; font-weight: 600; }
+  .gespeichert { font-size: 0.85rem; white-space: nowrap; }
+  .an-alle { border: 1px solid var(--linie); border-radius: var(--radius); padding: 10px 12px; margin: 8px 0 12px; background: var(--grund); }
+  .an-alle textarea { width: 100%; resize: vertical; }
   .mail-stand.ok { color: var(--t-ok); }
   .mail-stand.fehler { color: var(--rot); }
   .neu-form input[type='email'] { min-width: 12rem; }

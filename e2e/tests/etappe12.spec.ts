@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { reiterOeffnen, teilnehmerTab } from './hilfen';
+import { konkurrenzKarte, reiterOeffnen, teilnehmerKonkurrenz, teilnehmerTab } from './hilfen';
 import { mkdirSync } from 'node:fs';
 import { ADMIN } from './einrichten';
 
@@ -72,8 +72,9 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
     await mehr.press('Enter');
     await expect(mehr).toHaveAttribute('aria-expanded', 'true');
     await expect(nav(page).getByRole('link')).toHaveText([
-      'Spiele', 'Eingabestationen', 'Teilnehmer', 'Check-in', 'Konkurrenzen',
-      'Zugänge', 'Drucken', 'Spielerpool', 'Einstellungen',
+      // ab 09.12.2026: „Check-in“ erst im Turnierbetrieb, „Nachrichten“ unter Verwaltung
+      'Spiele', 'Eingabestationen', 'Teilnehmer', 'Konkurrenzen',
+      'Zugänge', 'Nachrichten', 'Drucken', 'Spielerpool', 'Einstellungen',
     ]);
     await mehr.press('Space');
     await expect(mehr).toHaveAttribute('aria-expanded', 'false');
@@ -130,27 +131,27 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
 
   // Je Konkurrenz ein eigener Abschnitt mit den Gemeldeten (ab 0.21 im Karteireiter)
   await teilnehmerTab(page, 'Teilnehmer je Konkurrenz');
-  const abschnitt = (name: string) => page.getByTestId('abschnitt-konkurrenz').filter({ has: page.getByRole('heading', { name, exact: true }) });
-  await expect(page.getByTestId('abschnitt-konkurrenz')).toHaveCount(3);
-  await expect(abschnitt('Herren').locator('summary')).toContainText('3 Teilnehmer');
-  await expect(abschnitt('Damen').locator('summary')).toContainText('2 Teilnehmer');
-  await expect(abschnitt('Doppel').locator('summary')).toContainText('0 Paare');
+  // ab 09.12.2026: bei mehreren Konkurrenzen Karteireiter mit „x gemeldet“
+  const reiterTn = page.getByTestId('tn-reiter');
+  await expect(reiterTn.getByRole('tab')).toHaveCount(3);
+  await expect(reiterTn.getByRole('tab').filter({ hasText: 'Herren' })).toContainText('3 gemeldet');
+  await expect(reiterTn.getByRole('tab').filter({ hasText: 'Damen' })).toContainText('2 gemeldet');
+  await expect(reiterTn.getByRole('tab').filter({ hasText: 'Doppel' })).toContainText('0 gemeldet');
 
   // Herren: Carl abmelden, Doris dazu
-  const herren = abschnitt('Herren');
-  await herren.locator('summary').click();
+  const herren = await teilnehmerKonkurrenz(page, 'Herren');
+  await expect(herren.locator('.kopf')).toContainText('3 Teilnehmer');
   await herren.getByRole('checkbox', { name: /Carl Cord/ }).uncheck();
   await herren.getByRole('checkbox', { name: /Doris Dorn/ }).check();
-  await expect(herren.locator('summary')).toContainText('3 Teilnehmer');
+  await expect(herren.locator('.kopf')).toContainText('3 Teilnehmer');
   await expect(herren.getByRole('checkbox', { name: /Carl Cord/ })).not.toBeChecked();
-
+  const kid = await herren.getAttribute('data-konkurrenz');
   // Doppel: Paar bilden
-  const doppel = abschnitt('Doppel');
-  await doppel.locator('summary').click();
+  const doppel = await teilnehmerKonkurrenz(page, 'Doppel');
   await doppel.getByLabel('Spieler 1').selectOption({ label: 'Anton Arm' });
   await doppel.getByLabel('Spieler 2').selectOption({ label: 'Bernd Bach' });
   await doppel.getByTestId('paar-melden').click();
-  await expect(doppel.locator('summary')).toContainText('1 Paar');
+  await expect(doppel.locator('.kopf')).toContainText('1 Paar');
   await expect(doppel.getByText('Anton Arm / Bernd Bach')).toBeVisible();
   // Gesamtliste zeigt, wer wo mitspielt
   await teilnehmerTab(page, /Alle Teilnehmer/);
@@ -163,7 +164,7 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
 
   // Unter „Konkurrenzen“ steht derselbe Stand
   await reiterOeffnen(page, 'Konkurrenzen');
-  const herrenKarte = page.getByTestId('konkurrenz').filter({ hasText: 'Herren' }).first();
+  const herrenKarte = (await konkurrenzKarte(page, 'Herren')).first();
   await expect(herrenKarte.getByRole('heading', { name: 'Meldungen (3)' })).toBeVisible();
   await herrenKarte.getByRole('button', { name: 'Auslosen' }).click();
   page.once('dialog', (d) => void d.accept());
@@ -173,9 +174,8 @@ test('Teilnehmer je Konkurrenz und Reiter Spielerpool', async ({ page }, info) =
   // Laufende Konkurrenz: Liste der Teilnehmer, Nachmelden im Abschnitt
   await reiterOeffnen(page, /^Teilnehmer/);
   await teilnehmerTab(page, 'Teilnehmer je Konkurrenz');
-  const kid = await herren.getAttribute('data-konkurrenz');
   await page.goto(`./#/t/${tid}/teilnehmer/${kid}`);
-  await expect(herren).toHaveAttribute('open', '');
+  await expect(herren).toBeVisible();
   await expect(herren.getByTestId('teilnehmerliste').locator('li')).toHaveCount(3);
   await herren.getByLabel('Wer?').selectOption({ label: 'Carl Cord' });
   await herren.getByTestId('nachmelden-knopf').click();

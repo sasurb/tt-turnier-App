@@ -735,8 +735,11 @@ export const T = {
     meine: 'Meine Spiele',
     tabellen: 'Tabellen',
     teilnehmer: 'Teilnehmer',
+    /** ab 09.12.2026: kleiner Zusatz unter „Teilnehmer“ im Menü (dort liegen die Online-Anmeldungen) */
+    teilnehmerZusatz: 'Online-Anmeldungen',
     konkurrenzen: 'Konkurrenzen',
     zugaenge: 'Zugänge',
+    nachrichten: 'Nachrichten',
     stationen: 'Eingabestationen',
     einstellungen: 'Einstellungen',
     protokoll: 'Protokoll',
@@ -774,6 +777,8 @@ export const T = {
     kennungUngueltig: 'Deine Kennung gilt nicht mehr (gesperrt oder neu ausgegeben). Bitte bei der Turnierleitung nach der neuen Kennung fragen.',
   },
   tspieler: {
+    /** Ab 09.12.2026: Karteireiter „x von y“ gemeldet */
+    belegt: (n: number, max: number | null) => (max ? `${n} von ${max}` : n === 1 ? '1 gemeldet' : `${n} gemeldet`),
     begleitung: 'Begleitperson (spielt nicht)',
     begleitungHilfe: 'Z. B. eine Mannschaftsleitung, die nicht selbst spielt: Sie kann eine Mannschaft führen (Aufstellung, Ergebnisse) und eine Kennung bekommen, wird aber in keine Konkurrenz gemeldet und zahlt kein Startgeld.',
     begleitungMarke: 'Begleitperson',
@@ -1098,6 +1103,13 @@ export const T = {
     entfernen: 'Konkurrenz löschen',
     entfernenFrage: 'Konkurrenz löschen? Meldungen und Auslosung gehen verloren.',
     festNachStart: 'Spielsystem, Sätze, Eingabe und Setzung sind nach dem Start fest.',
+    /** Ab 09.12.2026: Karteireiter je Konkurrenz und Knopf „„Name“ bearbeiten“ */
+    reiterLabel: 'Konkurrenzen',
+    bearbeitenName: (name: string) => `„${name}“ bearbeiten`,
+    infomailZuteilungFrage: (namen: string, konk: string) => `${namen} ${namen.includes(',') ? 'haben' : 'hat'} sich online angemeldet. Jetzt eine Infomail senden, dass ${namen.includes(',') ? 'sie' : 'die Person'} in „${konk}“ eingeteilt ${namen.includes(',') ? 'sind' : 'ist'}? (Platz in der Online-Anmeldung wird dabei vergeben.)`,
+    infomailWarteFrage: (namen: string[], konk: string) => `${namen.length === 1 ? `${namen[0]} steht` : `${namen.length} Personen stehen`} in „${konk}“ noch auf der Warteliste. Jetzt eine Mail senden, dass ${namen.length === 1 ? 'sie' : 'sie'} nicht berücksichtigt werden ${namen.length === 1 ? 'konnte' : 'konnten'} – mit dem Stand der übrigen Meldungen?`,
+    infomailGesendet: (n: number) => (n === 1 ? 'Infomail gesendet.' : n === 0 ? 'Keine Infomail gesendet (keine passende Adresse).' : `${n} Infomails gesendet.`),
+    freigabeHilfe: 'Die Online-Anmeldung selbst (Meldeschluss, abgefragte Angaben, Hinweistext, Bankverbindung) richtest du im Menüpunkt „Teilnehmer“ → „Online-Anmeldungen“ ein und bearbeitest sie dort. Mit diesem Haken entscheidest du nur, ob man sich für diese Konkurrenz online anmelden kann.',
     status: {
       meldung: 'Meldung',
       gruppen: 'Gruppenphase',
@@ -1612,6 +1624,27 @@ export const T = {
     kaiser: 'Kaiser',
   },
   codes: {
+    /** Ab 09.12.2026: Zugänge an alle per Mail, gespeicherte Adressen */
+    alleTitel: 'Zugänge an alle per Mail senden',
+    alleHilfe: (r: 'leitung' | 'helfer' | 'spieler') =>
+      r === 'spieler'
+        ? 'Geht an alle Spieler mit bekannter Adresse: am Zugang gespeichert, aus der Online-Anmeldung oder – bei Mannschafts-/Gruppenanmeldungen – an die Mannschaftsleitung (eine Mail mit allen Kennungen ihrer Spieler). Die App fügt Name, persönliche Kennung und den Link selbst an. Wer keine Adresse hat, wird danach genannt.'
+        : 'Geht an alle in diesem Abschnitt mit gespeicherter Adresse. Die App fügt Name, persönliche Kennung und den Link selbst an. Wer keine Adresse hat, wird danach genannt.',
+    alleStandard: (r: 'leitung' | 'helfer' | 'spieler') =>
+      r === 'spieler'
+        ? 'hier ist dein persönlicher Zugang zum Turnier. Damit siehst du deine Spiele, trägst Ergebnisse ein und bekommst Nachrichten der Turnierleitung.\n\nBitte beachte: Das ist eine persönliche Kennung. Gib sie nicht weiter – wer sie kennt, kann unter deinem Namen Ergebnisse eintragen.'
+        : r === 'helfer'
+          ? 'hier ist dein persönlicher Helferzugang zum Turnier. Damit erledigst du die Aufgaben, die dir die Turnierleitung freigegeben hat.\n\nBitte beachte: Das ist eine persönliche Kennung. Gib sie nicht weiter – wer sie kennt, kann in deinem Namen eintragen.'
+          : 'hier ist dein persönlicher Zugang als Turnierleitung. Damit kannst du das ganze Turnier verwalten.\n\nBitte beachte: Das ist eine persönliche Kennung. Gib sie nicht weiter – wer sie kennt, hat alle Rechte der Turnierleitung.',
+    alleSenden: 'An alle senden',
+    alleTextZuruecksetzen: 'Standardtext',
+    alleFrage: (wer: string, n: number) => `Zugänge an alle (${wer}, ${n}) mit bekannter Adresse senden?`,
+    alleErgebnis: (n: number) => (n === 1 ? '1 Mail gesendet.' : `${n} Mails gesendet.`),
+    alleOhne: (namen: string[]) => `Ohne Adresse: ${namen.slice(0, 20).join(', ')}${namen.length > 20 ? ` und ${namen.length - 20} weitere` : ''}.`,
+    adresseGespeichert: 'gespeichert',
+    adresseGespeichertHilfe: 'Die Adresse ist am Zugang gespeichert und wird 30 Tage nach dem letzten Turniertag gelöscht.',
+    adresseEntfernen: 'Gespeicherte Adresse entfernen',
+    adresseEntfernt: 'Adresse entfernt.',
     titel: 'Zugänge',
     text: 'Jede Person bekommt eine eigene Kennung aus sechs Ziffern. Sie wird in zwei Dreierblöcken angezeigt. Damit meldet sie sich im Turnier an; im Protokoll steht, wer was eingetragen hat. Kennungen lassen sich einzeln sperren oder neu ausgeben – am einfachsten verteilt man sie als Zettel mit QR-Code.',
     leer: 'Lege zuerst unter „Teilnehmer“ die Teilnehmer an.',
@@ -1664,9 +1697,9 @@ export const T = {
     anlegenUndMail: 'Hinzufügen und per Mail senden',
     mailGesendet: (an: string) => `Zugang an ${an} gesendet.`,
     mailUngueltig: 'Bitte eine gültige E-Mail-Adresse eingeben.',
-    mailHinweis: 'Neben jedem Namen kannst du eine E-Mail-Adresse eintippen und den Zugang direkt verschicken.',
+    mailHinweis: 'Neben jedem Namen kannst du eine E-Mail-Adresse eintippen und den Zugang direkt verschicken; die Adresse wird dabei am Zugang gespeichert. In jedem Abschnitt kannst du die Zugänge auch an alle auf einmal senden.',
     mailHilfe:
-      'Die Mail enthält den persönlichen Link, die Turnierkennung und die Kennung der Person. Die Adresse wird nur für diesen Versand benutzt und nicht gespeichert – für eine weitere Mail tippst du sie erneut ein. Je Adresse höchstens 5 Zugänge am Tag.',
+      'Die Mail enthält den persönlichen Link, die Turnierkennung und die Kennung der Person. Die Adresse wird am Zugang gespeichert (für weitere Mails, z. B. bei einer Absage) und 30 Tage nach dem letzten Turniertag gelöscht. Je Adresse höchstens 5 Zugänge am Tag.',
     mailJugend: 'Jugendturnier: Bei Spielern bitte die Adresse der Erziehungsberechtigten eintragen, nicht die des Kindes.',
     mailAus: 'Zugänge per Mail gibt es nur online, wenn der Server Mails versenden kann.',
     mailZentrale: 'Auf der Zentrale werden keine Mails versendet – Zugänge per QR-Code oder Zettel verteilen.',
@@ -2169,7 +2202,14 @@ export const T = {
     nachname: 'Nachname',
     verein: 'Verein (freiwillig)',
     email: 'E-Mail-Adresse',
-    emailHilfe: 'Mit E-Mail bekommst du den Bestätigungslink per Mail. Ohne E-Mail bestätigst du direkt im Browser und speicherst den persönlichen Link selbst.',
+    emailHilfe: 'An diese Adresse kommen der Bestätigungslink, die Bestätigung mit deinen Konkurrenzen und Nachrichten der Turnierleitung zu diesem Turnier – zum Beispiel, wenn das Turnier abgesagt wird oder du von der Warteliste nachrückst.',
+    /** Ab 09.12.2026: E-Mail ist Pflicht (mit Datenschutzhinweis); Aufnahme in den Spielerpool */
+    gruppeEmailHilfe: 'Als Mannschaftsleitung bekommst du Bestätigung, Nachrichten der Turnierleitung (z. B. Absage) und auf Wunsch der Turnierleitung die Zugänge deiner Spieler. Die Spieler selbst brauchen keine eigene Adresse.',
+    gruppeEmailZweck: 'Pflichtangabe für die Bestätigung und Nachrichten zum Turnier. Gelöscht 30 Tage nach dem letzten Turniertag.',
+    emailPflicht: 'E-Mail-Adresse (Pflicht)',
+    emailZweck: 'Wir brauchen die Adresse für die Bestätigung und für Nachrichten zu diesem Turnier (z. B. bei einer Absage). Sie wird 30 Tage nach dem letzten Turniertag gelöscht – außer du stimmst unten der Aufnahme in den Spielerpool zu.',
+    pool: (veranstalter: string) => `Ja, nehmt mich in den Spielerpool ${veranstalter ? `von „${veranstalter}“` : 'des Veranstalters'} auf (Name, Verein, E-Mail) und ladet mich per E-Mail zu weiteren Turnieren ein. Den Pool sehen die Spartenleitung und die Turnierleitungen des Veranstalters. Freiwillig, jederzeit widerrufbar.`,
+    poolHilfe: 'Ohne Häkchen wird deine E-Mail-Adresse 30 Tage nach dem letzten Turniertag gelöscht. Mit Häkchen speichert der Veranstalter Name, Verein, deine freiwilligen Angaben (z. B. TTR) und die E-Mail-Adresse in seinem Spielerpool und darf dich zu weiteren Turnieren einladen. Widerruf jederzeit über den Abbestell-Link in jeder Einladung oder per Mail an die Turnierleitung – dann werden Adresse und Einwilligung entfernt.',
     ttr: 'TTR-Wert',
     klasse: 'Leistungsklasse',
     geschlecht: 'Geschlecht',
@@ -2548,26 +2588,45 @@ export const T = {
     kopiert: 'Kopiert.',
   },
   postfach: {
-    knopf: 'Posteingang',
-    knopfZahl: (n: number) => (n === 1 ? 'Posteingang: 1 neue Nachricht' : `Posteingang: ${n} neue Nachrichten`),
+    knopf: 'Nachrichten',
+    knopfZahl: (n: number) => (n === 1 ? 'Nachrichten: 1 neue Nachricht' : `Nachrichten: ${n} neue Nachrichten`),
     titel: 'Posteingang',
     gesendet: 'Gesendete Nachrichten',
     leer: 'Noch keine Nachrichten.',
     leerGesendet: 'Noch nichts verschickt.',
     hilfe:
-      'Hier landen Nachrichten der Turnierleitung an deine Kennung – z. B. Hinweise zum Ablauf und am Ende deine Platzierung. Die Glocke zeigt, wie viele neu sind. Wer sich online angemeldet hat, bekommt Rundmails und Ergebnisse zusätzlich per E-Mail.',
+      'Hier landen Nachrichten der Turnierleitung an deine Kennung – z. B. Hinweise zum Ablauf und am Ende deine Platzierung. Der Briefumschlag oben zeigt, wie viele neu sind. Wer sich online angemeldet hat, bekommt Rundmails und Ergebnisse zusätzlich per E-Mail.',
     hilfeGesendet:
       'Mit deinem Konto siehst du hier, was die Turnierleitung verschickt hat. Nachrichten an dich selbst bekommst du nur mit einer Kennung.',
     wartend: (n: number) => (n === 1 ? 'Noch 1 E-Mail in der Warteschlange – sie geht in Kürze raus.' : `Noch ${n} E-Mails in der Warteschlange – sie gehen nach und nach raus (gedrosselt, damit sie zuverlässig ankommen).`),
     schliessen: 'Schließen',
     neuHinweis: (n: number) => (n === 1 ? 'Neue Nachricht der Turnierleitung.' : `${n} neue Nachrichten der Turnierleitung.`),
     oeffnen: 'Lesen',
-    arten: { rundmail: 'Nachricht', ergebnis: 'Ergebnis', hinweis: 'Hinweis' } as Record<string, string>,
+    arten: { rundmail: 'Nachricht', ergebnis: 'Ergebnis', hinweis: 'Hinweis', anmeldung: 'Anmeldung' } as Record<string, string>,
+  },
+  /** Ab 09.12.2026: Kennungen der eigenen Spieler für die Mannschaftsleitung */
+  mannschaftKennungen: {
+    titel: 'Kennungen deiner Spieler',
+    text: 'Du bist als Mannschaftsleitung gemeldet. Gib jede Kennung nur an die jeweilige Person weiter.',
+    hilfe: 'Spieler aus deiner Mannschafts- bzw. Gruppenanmeldung haben keine eigene Mail-Adresse. Mit ihrer persönlichen Kennung sehen sie ihre Spiele und tragen Ergebnisse ein. Gib die Kennungen nicht an andere weiter – wer sie kennt, kann unter diesem Namen eintragen.',
+    link: 'Link öffnen',
+  },
+  /** Ab 09.12.2026: Bereich „Nachrichten“ (Postfach) */
+  nachrichten: {
+    ordner: 'Ordner der Nachrichten',
+    eingang: 'Eingang',
+    gesendet: 'Gesendet',
+    neu: 'Neue Nachricht',
+    neuMarke: 'neu',
+    aktualisieren: 'Aktualisieren',
+    laedt: 'Nachrichten werden geladen …',
+    hilfeLeitung:
+      'Hier landen Hinweise an die Turnierleitung (z. B. neue Online-Anmeldungen) und Nachrichten an deine Kennung. Unter „Gesendet“ steht, was verschickt wurde, unter „Neue Nachricht“ schreibst du an Teilnehmer, Helfer oder die Turnierleitung.',
   },
   rundmail: {
     titel: 'Nachricht an Teilnehmer',
     hilfe:
-      'Schickt eine Nachricht in den Posteingang der gewählten Personen (Glocke in der App, sobald sie mit ihrer Kennung angemeldet sind). Wer sich online angemeldet hat, bekommt sie auf Wunsch auch per E-Mail – bei Gruppenanmeldungen die Mannschaftsleitung. Höchstens 10 Nachrichten am Tag je Turnier.',
+      'Schickt eine Nachricht in den Eingang der gewählten Personen (Bereich „Nachrichten“, Briefumschlag oben, sobald sie mit ihrer Kennung angemeldet sind). Wer sich online angemeldet hat, bekommt sie auf Wunsch auch per E-Mail – bei Gruppenanmeldungen die Mannschaftsleitung. Höchstens 10 Nachrichten am Tag je Turnier.',
     an: 'An',
     alle: 'Alle Teilnehmer',
     konkurrenz: 'Teilnehmer einer Konkurrenz',
@@ -2755,6 +2814,8 @@ export const T = {
     anpassen: 'Stufen und Grenzen anpassen',
   },
   leitstand: {
+    bevorzugtGruppe: (name: string) => `Bevorzugt: ${name}`,
+    weitereSpiele: 'Weitere Spiele',
     fortschritt: 'Turnierfortschritt',
     teilnehmerZahl: 'Teilnehmer',
     spieleOffen: 'Offene Spiele',

@@ -67,6 +67,7 @@ test('Zentrale: Beitritt, Turnier anlegen, Spielerin trägt über das WLAN ein',
 
   // Zugänge: Turnierkennung 8 Ziffern, Links zeigen auf die Adresse im WLAN, nicht auf 127.0.0.1
   await reiterOeffnen(page, 'Zugänge');
+  await page.getByTestId('abschnitt-teilen').locator('summary').click(); // ab 09.12.2026 eingeklappt
   expect((await page.getByTestId('turnierkennung').innerText()).replace(/\s/g, '')).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
   const link = await page.getByLabel('Link').inputValue();
   expect(link.startsWith(lan)).toBe(true);

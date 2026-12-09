@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import { infomailSenden, wartende } from '../../anmeldeInfo.svelte';
   import { onMount, tick, type Snippet } from 'svelte';
   import Stufenwechsel from './Stufenwechsel.svelte';
   import KonkurrenzMeldungen from './KonkurrenzMeldungen.svelte';
@@ -44,7 +45,8 @@
     ziel = false,
     onlineFreigabe,
     ersatz = null,
-  }: { z: TurnierZustand; k: KonkurrenzZustand; poolListe: PoolSpieler[]; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: boolean; onlineFreigabe?: Snippet<[string]>; ersatz?: string | null } = $props();
+    alsReiter = false,
+  }: { z: TurnierZustand; k: KonkurrenzZustand; poolListe: PoolSpieler[]; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: boolean; onlineFreigabe?: Snippet<[string]>; ersatz?: string | null; alsReiter?: boolean } = $props();
 
   /* Ab 0.24: Sprung aus „Spiele“ → „Zur Auslosung“: Karte aufklappen und zur Auslosung scrollen */
   let karte = $state<HTMLDetailsElement | null>(null);
@@ -115,6 +117,18 @@
   async function auslosen() {
     anpassHinweis = '';
     await los(ART.auslosung, auslosungErstellen(z, k, neuerZufallswert(), gZahl));
+    if (!fehler) void warteVorschlagen();
+  }
+  /** Ab 09.12.2026: Nach der Auslosung den Wartenden der Online-Anmeldung eine Mail vorschlagen */
+  let infoHinweis = $state('');
+  async function warteVorschlagen() {
+    const w = await wartende(k.id);
+    if (!w.ids.length || !confirm(T.konk.infomailWarteFrage(w.namen, k.einst.name))) return;
+    try {
+      infoHinweis = T.konk.infomailGesendet(await infomailSenden(k.id, 'nicht_beruecksichtigt', w.ids));
+    } catch (x) {
+      fehler = x instanceof Error ? x.message : String(x);
+    }
   }
 
   /* Ab 0.24: Auslosung an geänderte Meldungen anpassen (Fehlende raus, Neue einlosen, Rest bleibt) */
@@ -215,22 +229,24 @@
   }
 </script>
 
-<details class="karte konk" bind:this={karte} open={auf ?? standardOffen} ontoggle={umgeschaltet} data-testid="konkurrenz">
+<details class="karte konk" class:reiter-karte={alsReiter} bind:this={karte} open={alsReiter || (auf ?? standardOffen)} ontoggle={alsReiter ? undefined : umgeschaltet} data-testid="konkurrenz">
   <summary>
     <span>{k.einst.name} <span class="leise">· {doppel || mannschaft ? T.konk.arten[k.einst.art] + ' · ' : ''}{T.konk.modi[k.einst.modus]} · {mannschaft ? T.mannschaft.anzahl(n) : doppel ? T.konk.paare(n) : T.konk.teilnehmer(n)}</span></span>
     <span class="marke">{T.konk.status[istRundenModus(k.einst.modus) && k.status === 'gruppen' ? 'runden' : k.status]}</span>
   </summary>
 
-  {#if onlineFreigabe}{@render onlineFreigabe(k.id)}{/if}
+  <!-- 09.12.2026: „„Name“ bearbeiten“ über der Online-Anmeldung, damit der Knopf nicht wie deren Einstellung wirkt -->
   {#if bearbeiten}
     <KonkurrenzForm datum={z.datum} start={k.einst} {gestartet} endrundeGestartet={k.gestartet.ko} mitMeldungen={n > 0} auswahl={mitAllenModi(angeboten(z))} knopf={T.konk.speichern} {speichern} abbrechen={() => (bearbeiten = false)} />
   {:else}
     <div class="reihe">
-      <button class="zweit klein" onclick={() => (bearbeiten = true)}>{T.tspieler.bearbeiten}</button>
+      <button class="zweit klein" onclick={() => (bearbeiten = true)} data-testid="konkurrenz-bearbeiten">{T.konk.bearbeitenName(k.einst.name)}</button>
       {#if !hatErgebnisse}<button class="gefahr klein" onclick={loeschen}>{T.konk.entfernen}</button>{/if}
     </div>
   {/if}
+  {#if onlineFreigabe && !bearbeiten}{@render onlineFreigabe(k.id)}{/if}
   {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
+  {#if infoHinweis}<p class="meldung ok" role="status" data-testid="infomail-warte-hinweis">{infoHinweis}</p>{/if}
 
   {#if !gestartet}
     <KonkurrenzMeldungen {z} {k} {poolListe} {eintragen} {ersatz} />
@@ -322,6 +338,9 @@
 
 <style>
   .konk summary { font-size: 1.05rem; }
+  /* Ab 09.12.2026: als Inhalt eines Karteireiters immer offen, Kopfzeile ohne Aufklapp-Pfeil */
+  .reiter-karte > summary { pointer-events: none; list-style: none; }
+  .reiter-karte > summary::-webkit-details-marker { display: none; }
   .konk summary > span:first-child { overflow-wrap: anywhere; }
   h3 { margin-top: 18px; display: flex; align-items: center; gap: 6px; }
   .setzliste { list-style: none; padding: 0; margin: 0; }

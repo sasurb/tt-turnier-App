@@ -14,11 +14,16 @@
     info,
     waehlen,
     aktiv = null,
+    knoepfe = true,
+    ohneTitel = false,
   }: {
     info: AnmeldungInfo;
     waehlen: (weg: Meldeweg, konkurrenz: string) => void;
     /** Gerade gewählter Meldeweg (hebt die passenden Knöpfe hervor) */
     aktiv?: Meldeweg | null;
+    /** Ab 09.12.2026: ohne Knöpfe (Übersicht über dem Formular der Sammelmeldung) */
+    knoepfe?: boolean;
+    ohneTitel?: boolean;
   } = $props();
 
   const datum = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
@@ -44,8 +49,8 @@
   const SYMBOL = { einzel: 'person', doppel: 'paar', mixed: 'paar', mannschaft: 'mannschaft' } as const;
 </script>
 
-<section class="karten-bereich" aria-labelledby="mk-titel">
-  <h2 id="mk-titel" class="mk-titel">{T.meldung.karten.titel} <span class="leise">({info.einstellungen.konkurrenzen.length})</span><Hilfe text={T.meldung.karten.hilfe} /></h2>
+<section class="karten-bereich" aria-labelledby={ohneTitel ? undefined : 'mk-titel'} aria-label={ohneTitel ? T.meldung.karten.titel : undefined}>
+  {#if !ohneTitel}<h2 id="mk-titel" class="mk-titel">{T.meldung.karten.titel} <span class="leise">({info.einstellungen.konkurrenzen.length})</span><Hilfe text={T.meldung.karten.hilfe} /></h2>{/if}
   <ul class="melde-karten">
     {#each info.einstellungen.konkurrenzen as k (k.id)}
       {@const p = plaetze(k)}
@@ -82,7 +87,7 @@
         </dl>
         {#if !info.moeglich}
           <p class="mk-zu leise">{T.meldung.karten.geschlossen}</p>
-        {:else}
+        {:else if knoepfe}
           <div class="mk-knoepfe">
             {#if wege.allein}
               <button type="button" class:zweit={aktiv !== 'allein'} class="ok" onclick={() => waehlen('allein', k.id)} data-testid="mk-allein">

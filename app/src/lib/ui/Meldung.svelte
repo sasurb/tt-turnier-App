@@ -1,7 +1,7 @@
 <script lang="ts">
   import Einstufung from './Einstufung.svelte';
   import { onMount } from 'svelte';
-  import type { AnmeldungInfo, AnmeldungStand } from '@shared/protokoll';
+  import type { AnmeldungInfo, AnmeldungKonkurrenz, AnmeldungStand } from '@shared/protokoll';
   import { T } from '../texte';
   import { api, serverPruefen } from '../dienste';
   import { fehlerText } from '../app.svelte';
@@ -42,8 +42,8 @@
   let volljaehrig = $state(false);
   let datenschutz = $state(false);
   /** Ab 0.18: Ankündigungen künftiger Turniere (Verteiler der Sparte) */
-  let verteiler = $state(false);
-  let emailEinwilligung = $state(false);
+  /** Ab 09.12.2026: Aufnahme in den Spielerpool des Veranstalters (ersetzt „Verteiler“ und „E-Mail länger behalten“) */
+  let pool = $state(false);
   let emailGeloescht = $state(false);
   let website = $state(''); // Fangfeld für Bots
   /** Ab 08.12.2026: Meldeweg – allein, als Doppel oder als Mannschaftsführer/in (Sammelmeldung) */
@@ -66,7 +66,7 @@
   const vollstaendig = $derived(
     !!f.vorname.trim() &&
       !!f.nachname.trim() &&
-      (weg === 'doppel' ? emailGut(f.email) : !f.email.trim() || emailGut(f.email)) &&
+      (info?.mail === false ? !f.email.trim() || emailGut(f.email) : emailGut(f.email)) &&
       gewaehlt.length > 0 &&
       datenschutz &&
       volljaehrig &&
@@ -104,14 +104,33 @@
     }
   });
 
-  /** Meldeweg wählen (Kachel oben oder Knopf auf einer Karte) und zum Formular springen */
+  /**
+   * Meldeweg wählen (Kachel oben oder Knopf auf einer Karte). Ab 09.12.2026 ohne Sprung: Das Formular erscheint
+   * direkt unter den Kacheln an der Stelle der Karten. Nur wenn es dabei oberhalb des sichtbaren Bereichs landet
+   * (Knopf auf einer weiter unten liegenden Karte), rollt die Seite ohne Animation an seinen Anfang.
+   */
   async function wegWaehlen(w: Meldeweg, konkurrenz: string | null = null) {
     weg = w;
     fehler = '';
     if (konkurrenz && w !== 'mannschaft' && wahl[konkurrenz]) wahl[konkurrenz]!.an = true;
     vorwahl = konkurrenz;
     await tick();
-    document.getElementById('meldeformular')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const ziel = document.getElementById('meldeformular');
+    if (konkurrenz && ziel && ziel.getBoundingClientRect().top < 0) ziel.scrollIntoView({ block: 'start' });
+  }
+  /** Ab 09.12.2026: Kurzbeschreibung einer Konkurrenz im Formular (Termin, Spielsystem, Zulassung) */
+  function beschreibung(k: AnmeldungKonkurrenz): string {
+    const teile: string[] = [];
+    if (k.beginn) teile.push(T.meldung.karten.ab(k.beginn));
+    if (k.modus && Object.hasOwn(T.konk.modi, k.modus)) teile.push(T.konk.modi[k.modus]!);
+    const z = k.zulassung;
+    if (z) {
+      if (z.ttrMin !== null || z.ttrMax !== null) teile.push(T.meldung.karten.ttr(z.ttrMin, z.ttrMax));
+      if (z.jahrgangVon !== null || z.jahrgangBis !== null) teile.push(T.meldung.karten.jahrgang(z.jahrgangVon, z.jahrgangBis));
+      if (z.geschlecht.length) teile.push(T.meldung.karten.nur(z.geschlecht.map((g: string) => T.meldung.karten.geschlecht[g] ?? g).join(', ')));
+      if (z.nurHobby) teile.push(T.meldung.karten.hobby);
+    }
+    return teile.join(' · ');
   }
   /** Konkurrenz, von deren Karte aus die Sammelmeldung geöffnet wurde (dort vorausgewählt) */
   let vorwahl = $state<string | null>(null);
@@ -148,8 +167,7 @@
         konkurrenzen: gewaehlt.map(([id]) => ({ id, ...(weg === 'doppel' ? { partner: partner.name.trim(), partnerEmail: partner.email.trim() } : {}) })),
         volljaehrig,
         datenschutz,
-        ...(f.email.trim() && emailEinwilligung ? { emailEinwilligung: true } : {}),
-        ...(f.email.trim() && verteiler ? { verteiler: true } : {}),
+        ...(f.email.trim() && pool ? { pool: true } : {}),
         website,
       });
       if (antwort.schluessel) { gehe(`meldung/${turnier}/${antwort.schluessel}`); return; }
@@ -287,7 +305,7 @@
       {#if emailGeloescht}
         <p role="status">Die E-Mail-Adresse wurde entfernt. Deine Anmeldung bleibt bestehen.</p>
       {:else}
-        <p>{stand.emailEinwilligung ? 'Deine Einwilligung für weitere Nachrichten zu diesem Turnier ist aktiv.' : 'Deine Adresse wird vier Wochen nach Turnierende entfernt.'}</p>
+        <p>{stand.emailEinwilligung ? 'Deine Einwilligung für weitere Nachrichten zu diesem Turnier ist aktiv.' : 'Deine Adresse wird 30 Tage nach dem letzten Turniertag entfernt.'}</p>
         <button type="button" class="zweit" disabled={sendet} onclick={emailLoeschen}>{stand.emailEinwilligung ? 'Widerrufen und E-Mail löschen' : 'E-Mail löschen'}</button>
         <p class="leise">Alternativ erreichst du die Turnierleitung per Antwort auf die Bestätigungs-E-Mail. Den Betreiber erreichst du über <a href={linkZu('kontakt')}>Kontakt</a>.</p>
       {/if}
@@ -337,15 +355,23 @@
       </fieldset>
     {/if}
 
-    <MeldeKarten {info} aktiv={weg} waehlen={(w, k) => wegWaehlen(w, k)} />
+    {#if !info.moeglich || weg === null}
+      {#if info.moeglich}<p class="leise waehlen">{T.meldung.wege.waehlen}</p>{/if}
+      <MeldeKarten {info} aktiv={weg} waehlen={(w, k) => wegWaehlen(w, k)} />
+    {/if}
 
     {#if info.moeglich}
     <div id="meldeformular" class="formular-anker">
     {#if weg === null}
-      <p class="leise waehlen">{T.meldung.wege.waehlen}</p>
+      <!-- Formular erscheint nach der Wahl der Meldeart an dieser Stelle -->
     {:else if sammel}
       <h2>{weg === 'doppel' ? T.meldung.karten.knopfDoppel : T.meldung.karten.knopfMannschaft}</h2>
       {#if weg === 'doppel'}<p class="meldung info" data-testid="meldung-doppel-sammel">{T.meldung.doppel.ohneMail}</p>{/if}
+      <!-- Ab 09.12.2026: Beschreibungen der Konkurrenzen auch bei der Mannschafts-/Sammelmeldung -->
+      <details class="karte uebersicht" open data-testid="meldung-uebersicht">
+        <summary>{T.meldung.karten.titel}</summary>
+        <MeldeKarten {info} aktiv={weg} waehlen={(w, k) => wegWaehlen(w, k)} knoepfe={false} ohneTitel />
+      </details>
       {#key `${weg}|${vorwahl ?? ''}`}
         <GruppenMeldung {info} {turnier} vorlage={weg === 'doppel' ? 'doppel' : null} {vorwahl} gesendet={() => { gesendet = true; scrollTo(0, 0); }} />
       {/key}
@@ -359,19 +385,10 @@
       <label>{T.meldung.verein}<input bind:value={f.verein} autocomplete="organization" maxlength="120" list="meldung-vereine" data-testid="meldung-verein" /></label>
       <datalist id="meldung-vereine">{#each vereinsVorschlaege() as v (v)}<option value={v}></option>{/each}</datalist>
       {#if info.mail !== false}
-      <div class="label-zeile"><label for="m-email">{T.meldung.email}</label><Hilfe text={T.meldung.emailHilfe} /></div>
-      <input id="m-email" type="email" bind:value={f.email} autocomplete="email" maxlength="190" aria-describedby="m-email-hinweis" required={weg === 'doppel'} />
-      {#if weg === 'doppel'}
-        <p class="leise" id="m-email-hinweis">{T.meldung.doppel.emailPflicht}</p>
-      {:else}
-        <p class="leise" id="m-email-hinweis">Die Angabe deiner E-Mail-Adresse ist freiwillig. Ohne zusätzliche Einwilligung löschen wir sie automatisch vier Wochen (28 Tage) nach Turnierende.</p>
-      {/if}
-      {#if f.email.trim()}
-        <label class="haken">
-          <input type="checkbox" bind:checked={emailEinwilligung} data-testid="meldung-email-einwilligung" />
-          <span>Ich bin einverstanden, dass meine E-Mail-Adresse über das Turnierende hinaus gespeichert und für spätere Spielaufrufe, Turnieraufrufe und Nachrichten zu diesem Turnier verwendet wird. Ich kann die Einwilligung auf meiner Anmeldeseite widerrufen oder der Turnierleitung per E-Mail schreiben.</span>
-        </label>
-      {/if}
+      <div class="label-zeile"><label for="m-email">{T.meldung.emailPflicht}</label><Hilfe text={T.meldung.emailHilfe} /></div>
+      <input id="m-email" type="email" bind:value={f.email} autocomplete="email" maxlength="190" aria-describedby="m-email-hinweis" required data-testid="meldung-email" />
+      <!-- Ab 09.12.2026: Pflichtangabe mit Datenschutzhinweis (Zweck, Löschfrist) -->
+      <p class="leise" id="m-email-hinweis">{weg === 'doppel' ? T.meldung.doppel.emailPflicht + ' ' : ''}{T.meldung.emailZweck}</p>
       {:else}<p class="leise">Du bestätigst die Anmeldung direkt im Browser.</p>{/if}
       {#if pflicht.has('ttr')}
         <fieldset class="ttr-frage">
@@ -411,7 +428,7 @@
         {#each angeboten as k (k.id)}
           <label class="haken">
             <input type="checkbox" bind:checked={wahl[k.id]!.an} data-testid="meldung-konkurrenz" />
-            <span>{k.name} <span class="leise">· {frei(k.id)}{k.startgeld ? ` · ${T.meldung.startgeld(startgeldText(k))}` : ''}{weg === 'allein' && k.art !== 'einzel' && k.art !== 'mannschaft' ? ` · ${T.meldung.karten.alleinDoppel}` : ''}</span></span>
+            <span>{k.name} <span class="leise">· {frei(k.id)}{k.startgeld ? ` · ${T.meldung.startgeld(startgeldText(k))}` : ''}{weg === 'allein' && k.art !== 'einzel' && k.art !== 'mannschaft' ? ` · ${T.meldung.karten.alleinDoppel}` : ''}</span>{#if beschreibung(k)}<small class="beschreibung" data-testid="meldung-beschreibung">{beschreibung(k)}</small>{/if}</span>
           </label>
         {/each}
       </fieldset>
@@ -424,9 +441,9 @@
       {#if zuJung}<div class="meldung info">{T.meldung.zuJung}</div>{/if}
       <p class="leise textbaustein">{T.textbaustein.text(info.turnier.veranstalter)}</p>
       <label class="haken"><input type="checkbox" bind:checked={datenschutz} data-testid="meldung-datenschutz" /> <span>{T.meldung.datenschutz} <a href={linkZu('datenschutz')} target="_blank" rel="noopener">{T.meldung.datenschutzLink}</a></span></label>
-      {#if f.email.trim()}<div class="label-zeile">
-        <label class="haken"><input type="checkbox" bind:checked={verteiler} data-testid="meldung-verteiler" /> {T.verteiler.ausAnmeldung}</label>
-        <Hilfe text={T.verteiler.hilfe} />
+      {#if info.mail !== false}<div class="label-zeile">
+        <label class="haken"><input type="checkbox" bind:checked={pool} data-testid="meldung-pool" /> <span>{T.meldung.pool(info.turnier.veranstalter)}</span></label>
+        <Hilfe text={T.meldung.poolHilfe} />
       </div>{/if}
       <div class="fang" aria-hidden="true"><label for="mw">Website</label><input id="mw" bind:value={website} tabindex="-1" autocomplete="off" /></div>
       {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
@@ -463,7 +480,9 @@
   .weg-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .weg-text span { color: var(--leise); font-size: 0.92rem; }
   .formular-anker { scroll-margin-top: 12px; margin-top: 20px; }
-  .waehlen { padding: 12px 0; }
+  .waehlen { padding: 12px 0 0; }
+  .beschreibung { display: block; color: var(--leise); font-size: 0.88rem; }
+  .uebersicht > summary { font-weight: 700; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .raster2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0 12px; align-items: end; }
   .partner { border: 1px solid var(--linie); border-radius: 10px; padding: 8px 12px; }
   .partner legend { padding: 0 4px; }

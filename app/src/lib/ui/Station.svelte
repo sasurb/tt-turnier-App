@@ -8,7 +8,7 @@
   import { ApiFehler } from '../engine/api';
   import { serverLaden } from '../app.svelte';
   import { zentraleGeheimnisVergessen } from '../geheimnis';
-  import { berechnen, alleOffenenAufgerufenen, spielerVon, inPause } from '../engine/zustand';
+  import { berechnen, alleOffenenAufgerufenen, spielerVon, inPause, seiteVon, fuehrungVon } from '../engine/zustand';
   import { ausServer, type LokalesEreignis } from '../engine/typen';
   import { anstehendeSpiele, nameLang, rundeVon, spielNummer } from '../engine/abfragen';
   import { kurzName } from '../spielerliste';
@@ -31,6 +31,8 @@
   let z = $derived(berechnen(ereignisse));
   let seq = $state(0), filter = '', ladevorgang: Promise<void> | null = null;
   let auswahl = $state<{k:string;s:string}|null>(null);
+  /* ---------- Spielfeld (ab 09.12.2026): aufgerufene Spiele mit einer Kennung starten ---------- */
+  let startWahl = $state<{k:string;s:string}|null>(null), startCode = $state('');
   let k = $derived(auswahl ? z.konkurrenzen[auswahl.k] : undefined);
   let s = $derived(k && auswahl ? k.spiele[auswahl.s] : undefined);
   let spiele = $derived(alleOffenenAufgerufenen(z).filter(x=>!!x.gestartet && !x.eintrag && !!x.a && !!x.b && !istMannschaft(z.konkurrenzen[x.konkurrenz]!)).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
@@ -357,6 +359,28 @@
     }catch(e){fehler=text(e);}
     finally{code='';code2='';beschaeftigt=false;}
   }
+  function startWaehlen(kk:string, ss:string) { fehler=''; meldung=''; startCode=''; startWahl={k:kk,s:ss}; }
+  function startAbbrechen() { startWahl=null; startCode=''; }
+  async function starten(e:SubmitEvent){
+    e.preventDefault(); if(!aktiv||beschaeftigt||!bereit||!startWahl)return; beschaeftigt=true; fehler=''; meldung='';
+    const akt=aktiv, ziel=startWahl;
+    try{
+      await neuLaden();
+      const kk=z.konkurrenzen[ziel.k], sp=kk?.spiele[ziel.s];
+      if(!kk||!sp||!sp.a||!sp.b||sp.gestartet||sp.tisch===null) throw new Error('Dieses Spiel ist nicht mehr aufgerufen.');
+      const auth=await api.stationPruefen(akt.token,startCode,'start');
+      if(auth.rolle==='spieler'&&!auth.darfErgebnis&&!seiteVon(kk,sp,auth.spieler)&&fuehrungVon(kk,sp,auth.spieler).length===0)
+        throw new Error('Diese Spielerkennung gehört nicht zu diesem Spiel.');
+      const antwort=await api.stationMelden(akt.token,{id:neueId(),seq,konkurrenz:ziel.k,spiel:ziel.s,a:sp.a,b:sp.b,start:true,codeA:startCode});
+      await neuLaden(true);
+      const warnung=z.warnungen.find(w=>w.ereignis===antwort.id);
+      if(warnung) throw new Error(warnung.text);
+      if(!z.konkurrenzen[ziel.k]?.spiele[ziel.s]?.gestartet) throw new Error('Start noch nicht bestätigt. Bitte Turnierleitung informieren.');
+      meldung=`Spiel an Tisch ${sp.tisch} gestartet. Viel Erfolg!`;
+      startAbbrechen();
+    }catch(x){fehler=text(x);}
+    finally{startCode='';beschaeftigt=false;}
+  }
   async function endeAnzeigen() {
     freigabe = '';
     endeFehler = '';
@@ -446,7 +470,35 @@
       <p role="status">Turnierstand wird geladen. Ohne Serververbindung sind keine Meldungen möglich.</p>
       <button class="zweit" onclick={aktualisieren}>Erneut laden</button>
     {:else if typ==='spielfeld'}
-      {#if !auswahl}
+      {#if !auswahl && startWahl}
+        {@const sk = z.konkurrenzen[startWahl.k]}
+        {@const ss = sk?.spiele[startWahl.s]}
+        {#if sk && ss && !ss.gestartet && ss.tisch !== null}
+          <form class="karte" onsubmit={starten} data-testid="station-start-form">
+            <h2>Tisch {ss.tisch} · Spiel starten</h2>
+            <p><strong>{seite(sk, ss.a)}</strong> gegen <strong>{seite(sk, ss.b)}</strong><br><small>{ortText(ss)}</small></p>
+            <div>
+              <label for="station-start-code">Kennung eines Spielers dieses Spiels, eines Helfers oder der Turnierleitung</label>
+              <PasswortFeld id="station-start-code" kennung bind:wert={startCode} disabled={beschaeftigt} />
+            </div>
+            <div class="paar">
+              <button disabled={beschaeftigt||!/^\d{3} ?\d{3}$/.test(startCode)} data-testid="station-start-senden">Spiel starten</button>
+              <button type="button" class="zweit" disabled={beschaeftigt} onclick={startAbbrechen}>Abbrechen</button>
+            </div>
+          </form>
+        {:else}<p>Dieses Spiel ist nicht mehr aufgerufen.</p><button onclick={startAbbrechen}>Zur Übersicht</button>{/if}
+      {:else if !auswahl}
+        <h2>Aufgerufene Spiele</h2>
+        {#if !aufgerufen.length}<p>Derzeit sind keine Spiele aufgerufen.</p>{/if}
+        <div class="spiele" data-testid="station-aufgerufen">
+          {#each aufgerufen as x (x.konkurrenz+'|'+x.id)}
+            <button type="button" class="spiel aufruf" onclick={()=>startWaehlen(x.konkurrenz,x.id)} data-testid="station-start-{x.id}">
+              <strong>Tisch {x.tisch}</strong>{#if x.nummer}<small>Spiel {spielNummer(x)}</small>{/if}<small>{z.konkurrenzen[x.konkurrenz]?.einst.name}</small>
+              <span>{seite(z.konkurrenzen[x.konkurrenz]!, x.a)}</span><span>gegen</span><span>{seite(z.konkurrenzen[x.konkurrenz]!, x.b)}</span>
+              <b class="start-knopf">Spiel starten ▶</b>
+            </button>
+          {/each}
+        </div>
         <h2>Laufende Spiele</h2>
         {#if !spiele.length}<p>Derzeit keine laufenden Einzel- oder Doppelspiele.</p>{/if}
         <div class="spiele">
@@ -619,6 +671,8 @@
   .zeiten button{min-height:60px;font-size:1.25rem;}
   .rueckkehr{margin:0;font-variant-numeric:tabular-nums;}
   .spiel small{font-weight:normal;}
+  .spiel.aufruf{border:2px solid #176a45;}
+  .start-knopf{display:block;margin-top:.2rem;padding:.55rem;border-radius:.4rem;background:#176a45;color:#fff;min-height:44px;}
   .gewinner{background:#176a45!important;color:#fff!important;border-color:#176a45!important;}
   .pause-start{display:grid;gap:.75rem;margin:1rem 0;}
   .pause-start .gross{min-height:6rem;font-size:clamp(1.6rem,4vw,2.4rem);font-weight:800;}

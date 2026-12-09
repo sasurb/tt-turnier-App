@@ -3,6 +3,9 @@ import { utf8ToBytes } from '@noble/hashes/utils.js';
 import type { UmfrageAuswertungAntwort, UmfrageInfo, UmfrageKontakt, UmfrageKontaktAnfrage, UmfrageTeil, UmfrageTexte, UmfrageWahl } from '@shared/umfrage';
 import type {
   CodeMailAnfrage,
+  CodeMailAlleAntwort,
+  CodesGruppeAntwort,
+  InfomailAntwort,
   Aufgabe,
   AnmeldeStatus,
   AnmeldungEinstellungen,
@@ -427,9 +430,25 @@ export class Api {
       rumpf: { turnier, bezug, aufgaben },
     });
   }
-  /** Ab 0.23: Link und Kennung per Mail schicken (Adresse wird nicht gespeichert) */
+  /** Ab 09.12.2026: Zugänge einer Rolle an alle mit bekannter Adresse */
+  codeMailAlle(token: string, turnier: string, rolle: CodeRolle, text: string) {
+    return this.rufe<CodeMailAlleAntwort>('POST', 'code.mail_alle', { token, rumpf: { turnier, rolle, text } });
+  }
+  /** Ab 09.12.2026: Mail-Adresse eines Zugangs speichern (leer = löschen) */
+  codeEmail(token: string, turnier: string, rolle: CodeRolle, bezug: string, email: string) {
+    return this.rufe<{ code: CodeEintrag }>('POST', 'code.email', { token, rumpf: { turnier, rolle, bezug, email } });
+  }
+  /** Ab 09.12.2026: Kennungen der Spieler einer Gruppenanmeldung (nur deren Mannschaftsleitung) */
+  codesGruppe(token: string, turnier: string) {
+    return this.rufe<CodesGruppeAntwort>('GET', 'codes.gruppe', { token, query: { turnier } });
+  }
+  /** Ab 09.12.2026: Infomail an Online-Angemeldete (Zuteilung bzw. nach der Auslosung nicht berücksichtigt) */
+  anmeldungInfomail(token: string, turnier: string, konkurrenz: string, art: 'zugeteilt' | 'nicht_beruecksichtigt', ids: string[]) {
+    return this.rufe<AnmeldungenAntwort & InfomailAntwort>('POST', 'anmeldung.infomail', { token, rumpf: { turnier, konkurrenz, art, ids } });
+  }
+  /** Ab 0.23: Link und Kennung per Mail schicken (ab 09.12.2026 wird die Adresse am Zugang gespeichert) */
   codeMail(token: string, turnier: string, rolle: CodeRolle, bezug: string, email: string) {
-    return this.rufe<{ ok: true }>('POST', 'code.mail', {
+    return this.rufe<{ ok: true; code?: CodeEintrag }>('POST', 'code.mail', {
       token,
       rumpf: { turnier, rolle, bezug, email } satisfies CodeMailAnfrage,
     });
@@ -489,11 +508,11 @@ export class Api {
     return this.rufe<{ favoriten: { name: string; einst: Record<string, unknown> }[] }>('POST', 'sparte.favoriten', { token, rumpf: { sparte, favoriten } });
   }
   /* ---------- Nachrichten (ab 0.18) ---------- */
-  postfach(token: string, turnier: string) {
-    return this.rufe<PostfachAntwort>('GET', 'nachrichten', { token, query: { turnier } });
+  postfach(token: string, turnier: string, ordner?: 'eingang' | 'gesendet') {
+    return this.rufe<PostfachAntwort>('GET', 'nachrichten', { token, query: { turnier, ...(ordner ? { ordner } : {}) } });
   }
-  postfachGelesen(token: string, turnier: string, bis: number) {
-    return this.rufe<{ ok: true }>('POST', 'nachrichten.gelesen', { token, rumpf: { turnier, bis } });
+  postfachGelesen(token: string, turnier: string, bis: number, ordner?: 'eingang') {
+    return this.rufe<{ ok: true }>('POST', 'nachrichten.gelesen', { token, rumpf: { turnier, bis, ...(ordner ? { ordner } : {}) } });
   }
   rundmail(token: string, a: RundmailAnfrage) {
     return this.rufe<RundmailAntwort>('POST', 'rundmail', { token, rumpf: a });
@@ -622,8 +641,8 @@ export class Api {
     return this.rufe<AbholenAntwort>('GET','station.ereignisse',{token,query:{turnier,ab:String(ab)}});
   }
   stationPruefen(token: string, code: string): Promise<{spieler:string} & Partial<StationPausenAntwort>>;
-  stationPruefen(token: string, code: string, zweck: 'ergebnis'): Promise<StationPruefenAntwort>;
-  stationPruefen(token: string, code: string, zweck?: 'ergebnis') {
+  stationPruefen(token: string, code: string, zweck: 'ergebnis' | 'start'): Promise<StationPruefenAntwort>;
+  stationPruefen(token: string, code: string, zweck?: 'ergebnis' | 'start') {
     return this.rufe<StationPruefenAntwort|{spieler:string}>('POST','station.pruefen',{token,rumpf:{code,...(zweck?{zweck}:{})}});
   }
   stationMelden(token: string, rumpf: StationMeldung) {

@@ -1160,6 +1160,29 @@ public final class KernTest {
         pruefe(a.s == 400 && a.t("meldung").contains("aufgebraucht"), "Pausenkiosk: Kontingent aufgebraucht");
         a = rufe(z, "POST", "station.beenden", Json.obj("turnier", tid, "code", leitung), st);
         pruefe(a.s == 200, "Pausenkiosk: Station beendet");
+        // Ab 09.12.2026: Spielstart an der Spielfeld-Station
+        a = rufe(z, "POST", "station.oeffnen", Json.obj("turnier", tid, "code", leitung, "modus", "spielfeld"), null);
+        String feld = a.t("token");
+        long[] m2 = {0};
+        java.util.function.Function<Map<String, Object>, A> starten = r -> {
+            A s = rufe(z, "GET", "station.ereignisse", null, feld, q("turnier", tid, "ab", "0"), false);
+            Map<String, Object> m = new LinkedHashMap<>(Json.obj("konkurrenz", "k1", "spiel", "g1-sp1-sp2", "a", "sp1", "b", "sp2"));
+            m.putAll(r);
+            m2[0]++;
+            m.put("id", "st-" + String.format("%32s", Long.toHexString(m2[0])).replace(' ', 'c'));
+            m.put("seq", s.g("hoechsteSeq"));
+            return rufe(z, "POST", "station.melden", m, feld);
+        };
+        a = rufe(z, "POST", "station.pruefen", Json.obj("code", sp1, "zweck", "start"), feld);
+        pruefe(a.s == 200 && "spieler".equals(a.t("rolle")) && Boolean.FALSE.equals(a.g("darfErgebnis")), "Spielstart: Spielerkennung geprüft");
+        a = starten.apply(Json.obj("start", true, "codeA", sp1, "codeB", sp1));
+        pruefe(a.s == 400, "Spielstart: nur eine Kennung");
+        a = starten.apply(Json.obj("start", true, "codeA", sp1));
+        pruefe(a.s == 200 && "sp1".equals(a.t("spieler")), "Spielstart: Spieler startet");
+        a = starten.apply(Json.obj("start", true, "codeA", leitung));
+        pruefe(a.s == 200 && "".equals(a.t("spieler")), "Spielstart: Leitung startet ohne Spieler-ID");
+        a = rufe(z, "POST", "station.beenden", Json.obj("turnier", tid, "code", leitung), feld);
+        pruefe(a.s == 200, "Spielstart: Station beendet");
         uhr = vorher;
     }
 }

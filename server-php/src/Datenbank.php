@@ -12,7 +12,7 @@ use PDO;
  */
 final class Datenbank
 {
-    public const SCHEMA_VERSION = 14;
+    public const SCHEMA_VERSION = 15;
 
     public readonly PDO $pdo;
     public readonly string $treiber;
@@ -273,6 +273,17 @@ final class Datenbank
                 }
             }
             $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['14', 'schema']);
+        }
+        if ($version < 15) {
+            // Ab 09.12.2026: gespeicherte Mail-Adresse je Zugang (Versand „an alle“), gelöscht 30 Tage nach dem letzten Turniertag
+            try {
+                $this->pdo->exec("ALTER TABLE gpt_codes ADD COLUMN email VARCHAR(190) NOT NULL DEFAULT ''");
+            } catch (\PDOException $e) {
+                if (!preg_match('/duplicate|already exists|exists/i', $e->getMessage())) {
+                    throw $e;
+                }
+            }
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['15', 'schema']);
         }
     }
 

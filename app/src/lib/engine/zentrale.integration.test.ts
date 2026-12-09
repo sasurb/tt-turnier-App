@@ -26,7 +26,7 @@ describe.skipIf(!basis)('Integration mit der Zentrale', () => {
     const konto = await api.zentraleAnmelden();
     const t = await api.turnierAnlegen(konto.token, {
       name: 'Hallenturnier',
-      datum: '2026-12-01',
+      datum: new Date().toISOString().slice(0, 10), // heute: Zuschauerfenster offen (festes Datum lief nach 7 Tagen ab)
     });
     expect(t.turnier.id).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
     const leitungB = await api.codesAnlegen(t.token, t.turnier.id, [{ rolle: 'leitung', bezug: 'l-b', name: 'Helferin B' }]);

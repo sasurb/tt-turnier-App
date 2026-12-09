@@ -16,6 +16,7 @@
   import Hilfe from '../Hilfe.svelte';
   import { istRundenModus } from '../../engine/runden';
   import { alsEineAktion } from '../../aktion';
+  import { infomailSenden, mitAdresse } from '../../anmeldeInfo.svelte';
 
   let {
     z,
@@ -81,6 +82,21 @@
 
   async function melden(id: string, an: boolean) {
     await los(an ? ART.teilnehmerGemeldet : ART.teilnehmerAbgemeldet, { konkurrenz: k.id, id });
+    if (an && !fehler) void infomailVorschlagen([id]);
+  }
+  /** Ab 09.12.2026: Nach einer Zuteilung durch die Leitung eine Infomail an Online-Angemeldete vorschlagen */
+  let infoHinweis = $state('');
+  async function infomailVorschlagen(ids: string[]) {
+    const mit = await mitAdresse(ids);
+    if (!mit.length) return;
+    const namen = mit.map((x) => spielerName(z.spieler[x])).join(', ');
+    if (!confirm(T.konk.infomailZuteilungFrage(namen, k.einst.name))) return;
+    try {
+      const n = await infomailSenden(k.id, 'zugeteilt', mit);
+      infoHinweis = T.konk.infomailGesendet(n);
+    } catch (x) {
+      fehler = x instanceof Error ? x.message : String(x);
+    }
   }
   async function alleMelden() {
     await alsEineAktion(async () => {
@@ -98,6 +114,7 @@
       }
     }
     await los(ART.paarGemeldet, { konkurrenz: k.id, id: 'p-' + kurzId(), spieler: [a, b] });
+    if (!fehler) void infomailVorschlagen([a, b]);
     paar1 = '';
     paar2 = '';
   }
@@ -148,6 +165,7 @@
       if (!nachWer) return;
       await los(ART.teilnehmerGemeldet, { konkurrenz: k.id, id: nachWer, ...ort });
       nachHinweis = T.konk.nachmeldenFertig(spielerName(z.spieler[nachWer]));
+      if (!fehler) void infomailVorschlagen([nachWer]);
     }
     nachWer = '';
     nachWer2 = '';
@@ -189,6 +207,7 @@
 </script>
 
 {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
+{#if infoHinweis}<p class="meldung ok" role="status" data-testid="infomail-hinweis">{infoHinweis}</p>{/if}
 
 {#if !gestartet}
   <h3>{T.konk.meldungen} <span class="leise">({n})</span></h3>
