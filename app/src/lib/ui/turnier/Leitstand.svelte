@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { farbeVonKonkurrenz } from '../../engine/konkurrenzfarbe';
   import { gptLocalStorage } from '../../gptSpeicher';
   import type { Snippet } from 'svelte';
   import { ART, PAUSE_KONTINGENT_WAHL, PAUSE_MAX_SPIELER, PAUSE_SPERRE_WAHL, PAUSE_WAHL } from '@shared/protokoll';
@@ -15,6 +16,7 @@
     ergebnisFehlt,
     fehlendeCheckins,
     name,
+    nameLang,
     rundeVon,
     tischKonkurrenzVon,
     tischAnordnung,
@@ -412,10 +414,8 @@
   /** Ab 08.12.2026: Läuft nur eine Konkurrenz, entfallen Konkurrenzwahl und -anzeige am Tisch */
   const mehrereKonkurrenzen = $derived(z.konkurrenzReihe.length > 1);
   /** Ab 08.12.2026: Farbe je Konkurrenz (Rahmen um Tischkachel und offene Spiele, nur bei mehreren Konkurrenzen) */
-  const KONKURRENZ_FARBEN = ['#2563eb', '#9333ea', '#0f766e', '#c2410c', '#db2777', '#4338ca', '#0e7490', '#78350f'];
   function konkurrenzFarbe(kid: string): string {
-    const i = z.konkurrenzReihe.indexOf(kid);
-    return KONKURRENZ_FARBEN[(i < 0 ? 0 : i) % KONKURRENZ_FARBEN.length]!;
+    return farbeVonKonkurrenz(z.konkurrenzReihe, kid);
   }
   /** Kurzangabe der am Tisch gespielten Konkurrenz (Kürzel, Gruppe) – oben im Band */
   function ortKurz(s: Spiel): string {
@@ -617,6 +617,16 @@
   const manuelleAuswahl = $derived(anstehend.filter(a => a.bereit && !gesperrtFuerAufruf(a)));
   function spieleFuerTisch(nr: number): Anstehend[] {
     return manuelleAuswahl.filter(a => !a.spiel.plan?.tisch || a.spiel.plan.tisch === nr);
+  }
+  /** Ab 09.12.2026: Auswahl am freien Tisch – zuerst die Spiele der bevorzugten Konkurrenz des Tisches */
+  function spielwahlGruppen(nr: number, liste: Anstehend[]): { titel: string | null; spiele: Anstehend[] }[] {
+    const eigen = tischKonkurrenzVon(z, nr);
+    if (!eigen || !z.konkurrenzen[eigen]) return [{ titel: null, spiele: liste }];
+    const passend = liste.filter(a => a.spiel.konkurrenz === eigen), andere = liste.filter(a => a.spiel.konkurrenz !== eigen);
+    return [
+      { titel: T.leitstand.bevorzugtGruppe(z.konkurrenzen[eigen]!.einst.name), spiele: passend },
+      { titel: T.leitstand.weitereSpiele, spiele: andere },
+    ].filter(g => g.spiele.length);
   }
   function spielwahlText(s: Spiel): string {
     const k = z.konkurrenzen[s.konkurrenz]!;
@@ -1170,8 +1180,14 @@
                       if (a) void zuweisen(a.spiel, t.nr);
                     }}>
                     <option value="">Spiel wählen</option>
-                    {#each zurWahl as a (a.spiel.konkurrenz + '/' + a.spiel.id)}
-                      <option value={a.spiel.konkurrenz + '/' + a.spiel.id}>{spielwahlText(a.spiel)}</option>
+                    {#each spielwahlGruppen(t.nr, zurWahl) as g, gi (gi)}
+                      {#if g.titel}
+                        <optgroup label={g.titel}>
+                          {#each g.spiele as a (a.spiel.konkurrenz + '/' + a.spiel.id)}<option value={a.spiel.konkurrenz + '/' + a.spiel.id}>{spielwahlText(a.spiel)}</option>{/each}
+                        </optgroup>
+                      {:else}
+                        {#each g.spiele as a (a.spiel.konkurrenz + '/' + a.spiel.id)}<option value={a.spiel.konkurrenz + '/' + a.spiel.id}>{spielwahlText(a.spiel)}</option>{/each}
+                      {/if}
                     {/each}
                   </select>
                 {:else if leitung}
@@ -1284,7 +1300,7 @@
               </li>
             {/each}
             {#each beendet.slice(0, MAX_BEENDETE) as s (s.konkurrenz + s.id)}
-              {@const teile = s.ergebnis ? ergebnisTeile(s.ergebnis, s.ergebnis.gewinner ? name(z, s[s.ergebnis.gewinner]) : undefined) : null}
+              {@const teile = s.ergebnis ? ergebnisTeile(s.ergebnis, s.ergebnis.gewinner ? nameLang(z, s[s.ergebnis.gewinner]) : undefined) : null}
               <!-- Ab 08.12.2026 feste Spalten: Spiel/Spieler · Sätze (groß) · Satzpunkte (klein) · Knopf – unabhängig von der Satzzahl -->
               <li class="erg" data-testid="ls-beendet">
                 <div class="erg-info">

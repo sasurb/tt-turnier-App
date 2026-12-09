@@ -366,7 +366,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Aufbau',
         text: [
-          'Im dunklen Balken oben: Turniername mit „Spielerliste“ (ein-/ausblenden) direkt rechts daneben, die „Beleg-Automatik“ (Schalter mit ⓘ im gemeinsamen Rahmen), das Zahnrad und die Uhr. Postfach (Glocke) und Verbindungsstand stehen ganz oben im App-Balken neben „tt-turnier-App“. Die Farben der Tische (grün = frei, gelb = aufgerufen, rot = Spiel läuft, grau = gesperrt, rot gestrichelt = Spieler in Pause) erklärt das ⓘ neben „Tische“. Über das Zahnrad stellst du die Tischreihen (1–4), die Namensform der Spielerliste (Vor- oder Nachname zuerst), die Seite der Spielerliste und – als Turnierleitung – die Anzahl der Tische und den Hallenplan ein.',
+          'Im dunklen Balken oben: Turniername mit „Spielerliste“ (ein-/ausblenden) direkt rechts daneben, die „Beleg-Automatik“ (Schalter mit ⓘ im gemeinsamen Rahmen), das Zahnrad und die Uhr. Der Briefumschlag (Bereich „Nachrichten“) und der Verbindungsstand stehen ganz oben im App-Balken neben „tt-turnier-App“. Die Farben der Tische (grün = frei, gelb = aufgerufen, rot = Spiel läuft, grau = gesperrt, rot gestrichelt = Spieler in Pause) erklärt das ⓘ neben „Tische“. Über das Zahnrad stellst du die Tischreihen (1–4), die Namensform der Spielerliste (Vor- oder Nachname zuerst), die Seite der Spielerliste und – als Turnierleitung – die Anzahl der Tische und den Hallenplan ein.',
           'Hallenplan (Turnierleitung): Zahnrad → „Tische anordnen …“. Einen Tisch antippen, dann den Platz, an den er soll – die beiden tauschen. Leere Felder sind Lücken (z. B. Gang oder Säule), „Lücke davor“ schiebt den gewählten Tisch eins weiter. „Tische je Reihe“ legt die Breite fest. Der Plan gilt auf allen Geräten, auch im Reiter „Tische“ und in der Live-Anzeige; „Ohne Plan“ stellt die Reihenfolge 1, 2, 3 … wieder her.',
           'Jede Tischkachel zeigt oben die Konkurrenz des Spiels, das dort gerade läuft (Kürzel und Gruppe), und direkt darunter den Status (Frei, Aufgerufen, Läuft). Läuft im Turnier nur eine Konkurrenz, steht oben nur die Gruppe. Bei mehreren Konkurrenzen hat jede eine eigene Farbe: Sie rahmt die Tischkachel und die offenen Spiele dieser Konkurrenz ein (Erklärung im ⓘ neben „Tische“). Die Kachel zeigt, seit wann aufgerufen ist bzw. gespielt wird, wann das Spiel voraussichtlich endet („Ende ca. 14:35“) und die Namen kurz als „Vorname N.“. „Start“, „Zurück“ und „Spielende“ stehen auf breiten Kacheln neben den Namen, auf schmalen darunter.',
           'Der Knopf ⋯ rechts im Band öffnet die Funktionen des Tisches: Ergebnis eintragen, Spiel auf einen anderen Tisch verlegen, bei Mannschaften den zweiten Tisch ändern, Ansage wiederholen, das letzte Spiel ansehen und (nur Turnierleitung) den Tisch sperren oder freigeben. Unter den Tischen steht der Zeitplan (aufklappen): voraussichtliches Ende, Belegung je Tisch, Beginn und Minuten je Satz.',
@@ -530,12 +530,12 @@ export const HANDBUCH: HandbuchKapitel[] = [
     titel: 'Nachrichten, Posteingang und Verteiler',
     fuer: ['leitung', 'helfer', 'spieler'],
     einleitung:
-      'Die Turnierleitung erreicht alle Beteiligten direkt in der App: Jede Kennung hat einen Posteingang (Glocke oben im Turnier). Wer sich online angemeldet hat, bekommt Nachrichten zusätzlich per E-Mail.',
+      'Die Turnierleitung erreicht alle Beteiligten direkt in der App: Jede Kennung hat einen Eingang im Bereich „Nachrichten“ (Briefumschlag oben im Turnier). Wer sich online angemeldet hat, bekommt Nachrichten zusätzlich per E-Mail.',
     abschnitte: [
       {
         titel: 'Posteingang',
         text: [
-          'Mit deiner Kennung angemeldet, zeigt die Glocke 🔔 neben dem Turniernamen, wie viele Nachrichten neu sind. Antippen öffnet den Posteingang; dabei gelten die Nachrichten als gelesen.',
+          'Mit deiner Kennung angemeldet, zeigt der Briefumschlag ✉ neben dem Turniernamen, wie viele Nachrichten neu sind. Antippen öffnet den Bereich „Nachrichten“ (auch im Menü unter „Verwaltung“) mit den Ordnern „Eingang“, „Gesendet“ und „Neue Nachricht“ (die beiden letzten nur für die Turnierleitung); neue Nachrichten sind markiert und gelten danach als gelesen.',
           'Kommt eine neue Nachricht, während das Turnier offen ist, erscheint oben ein Hinweis. Die App fragt alle zwei Minuten nach.',
           'Mit einem Konto (ohne Kennung) siehst du statt des Posteingangs ✉ die gesendeten Nachrichten des Turniers und wie viele E-Mails noch in der Warteschlange sind.',
         ],

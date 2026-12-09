@@ -40,6 +40,7 @@
   --b-kasse: #8a5300;
   --b-konkurrenzen: #a8326e;
   --b-zugaenge: #6b4e2e;
+  --b-nachrichten: #1f5f8b;
   --b-drucken: #475569;
   --b-pool: #56651a;
   --b-einstellungen: #374151;
@@ -94,6 +95,7 @@
   --b-kasse: #f0b45a;
   --b-konkurrenzen: #f08cc0;
   --b-zugaenge: #d9b089;
+  --b-nachrichten: #8cc4ea;
   --b-drucken: #aebbcc;
   --b-pool: #bccf6e;
   --b-einstellungen: #c3ccd8;
@@ -296,6 +298,7 @@ label.haken input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; f
 [data-bereich='kasse'] { --bereich: var(--b-kasse); }
 [data-bereich='konkurrenzen'] { --bereich: var(--b-konkurrenzen); }
 [data-bereich='zugaenge'] { --bereich: var(--b-zugaenge); }
+[data-bereich='nachrichten'] { --bereich: var(--b-nachrichten); }
 [data-bereich='drucken'] { --bereich: var(--b-drucken); }
 [data-bereich='pool'] { --bereich: var(--b-pool); }
 [data-bereich='einstellungen'] { --bereich: var(--b-einstellungen); }

@@ -141,3 +141,29 @@ describe('Beleg-Automatik an allen Tischen (ab 08.12.2026)', () => {
     expect(t.z.tischAutomatikAus).toEqual([]);
   });
 });
+
+describe('Spielstart an der Spielfeld-Station (ab 09.12.2026)', () => {
+  it('startet nur aufgerufene Spiele, Spielerkennung muss zum Spiel gehören, nur einmal', () => {
+    const {t,s} = vorbereitung();
+    const spiel = () => t.z.konkurrenzen.k!.spiele[s.id]!;
+    const basis = {konkurrenz:'k',spiel:s.id,a:s.a,b:s.b};
+    t.e(ART.stationStart,{...basis,spieler:'c'},ST);
+    expect(spiel().gestartet ?? null).toBeNull();
+    t.e(ART.stationStart,{...basis,spieler:s.a},PA);
+    expect(spiel().gestartet ?? null).toBeNull();
+    t.e(ART.stationStart,{...basis,a:s.b,b:s.a},ST);
+    expect(spiel().gestartet ?? null).toBeNull();
+    t.e(ART.stationStart,{...basis,spieler:s.b},ST);
+    const erster = spiel().gestartet;
+    expect(erster).not.toBeNull();
+    expect(t.z.checkin[s.a!]).toBe(true);
+    t.e(ART.stationStart,basis,ST);
+    expect(spiel().gestartet).toBe(erster);
+    expect(t.z.warnungen.at(-1)?.text).toContain('läuft schon');
+  });
+  it('Helfer-/Leitungsstart ohne Spieler-ID', () => {
+    const {t,s} = vorbereitung();
+    t.e(ART.stationStart,{konkurrenz:'k',spiel:s.id,a:s.a,b:s.b},ST);
+    expect(t.z.konkurrenzen.k!.spiele[s.id]!.gestartet).not.toBeNull();
+  });
+});

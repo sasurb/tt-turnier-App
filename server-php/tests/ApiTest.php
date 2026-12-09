@@ -836,6 +836,45 @@ $zeit = $zeitVorPause;
 [$s] = rufe($api, 'POST', 'station.beenden', ['turnier' => $tid, 'code' => $leitKennung], $stationPause);
 pruefe($s === 200, 'Pausenkiosk: Station beendet');
 
+// Ab 09.12.2026: Spielstart an der Spielfeld-Station
+[, $d] = rufe($api, 'POST', 'station.oeffnen', ['turnier' => $tid, 'code' => $codes['h1'], 'modus' => 'spielfeld']);
+$stationFeld = $d['token'] ?? '';
+$standFeld = function () use ($api, $stationFeld, $tid): int {
+    [, $d] = rufe($api, 'GET', 'station.ereignisse', null, $stationFeld, ['turnier' => $tid, 'ab' => '0']);
+    return (int)($d['hoechsteSeq'] ?? 0);
+};
+$startMelden = function (array $r) use ($api, $stationFeld, $standFeld): array {
+    static $n = 0;
+    $n++;
+    return rufe($api, 'POST', 'station.melden', ['id' => 'st-' . str_pad(dechex($n), 32, 'b', STR_PAD_LEFT), 'seq' => $standFeld(),
+        'konkurrenz' => 'k1', 'spiel' => 'g1-sp1-sp2', 'a' => 'sp1', 'b' => 'sp2'] + $r, $stationFeld);
+};
+[$s, $d] = rufe($api, 'POST', 'station.pruefen', ['code' => $sp1, 'zweck' => 'start'], $stationFeld);
+pruefe($s === 200 && $d['rolle'] === 'spieler' && $d['spieler'] === 'sp1' && $d['darfErgebnis'] === false, 'Spielstart: Spielerkennung geprüft');
+[$s, $d] = rufe($api, 'POST', 'station.pruefen', ['code' => $codes['h1'], 'zweck' => 'start'], $stationFeld);
+pruefe($s === 200 && $d['rolle'] === 'helfer' && $d['darfErgebnis'] === true, 'Spielstart: Helferkennung geprüft');
+[$s] = $startMelden(['start' => true, 'codeA' => $sp1, 'codeB' => $sp1]);
+pruefe($s === 400, 'Spielstart: nur eine Kennung');
+[$s] = $startMelden(['start' => 1, 'codeA' => $sp1]);
+pruefe($s === 400, 'Spielstart: start nur als true');
+[$s] = $startMelden(['start' => true, 'codeA' => '000000']);
+pruefe($s === 401, 'Spielstart: falsche Kennung');
+[$s, $d] = $startMelden(['start' => true, 'codeA' => $sp1]);
+pruefe($s === 200 && $d['spieler'] === 'sp1', 'Spielstart: Spieler startet');
+$letzterStart = function () use ($api, $leit, $tid): ?array {
+    [, $d] = rufe($api, 'GET', 'events', null, $leit, ['turnier' => $tid, 'ab' => '0']);
+    $starts = array_values(array_filter($d['ereignisse'] ?? [], static fn(array $e): bool => $e['art'] === 'station.start'));
+    return $starts === [] ? null : json_decode(json_encode(end($starts)), true);
+};
+$e = $letzterStart();
+pruefe(($e['daten']['spieler'] ?? null) === 'sp1' && ($e['autor']['rolle'] ?? null) === 'helfer' && !isset($e['daten']['codeA']), 'Spielstart: Spieler-ID vom Server, keine Kennung gespeichert');
+[$s, $d] = $startMelden(['start' => true, 'codeA' => $codes['h1']]);
+$e = $letzterStart();
+pruefe($s === 200 && is_array($e) && !array_key_exists('spieler', $e['daten']), 'Spielstart: Helfer startet ohne Spieler-ID');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('fremd-start', 'station.start', ['konkurrenz' => 'k1', 'spiel' => 'x', 'a' => 'sp1', 'b' => 'sp2'])]], $tokH, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d) || in_array('fremd-start', array_column($d['abgelehnt'] ?? [], 'id'), true), 'Spielstart: nicht über die normale Schreibroute');
+rufe($api, 'POST', 'station.beenden', ['turnier' => $tid, 'code' => $codes['h1']], $stationFeld);
+
 [$s, $d] = rufe($api, 'POST', 'code.neu', ['turnier' => $tid, 'rolle' => 'spieler', 'bezug' => 'sp1'], $leit);
 pruefe($s === 200 && $d['code']['code'] !== $codes['sp1'], 'neuer Code ausgegeben');
 [$s] = rufe($api, 'POST', 'events', ['ereignisse' => [$ev('e3-000005', 'spiel.ergebnis')]], $tokSp, ['turnier' => $tid]);
@@ -2318,6 +2357,30 @@ $melden = function (string $vn, string $mail, bool $verteiler) use ($api, $nt, $
 };
 $melden('Ole', 'ole@example.org', true);
 $melden('Pia', 'pia@example.org', false);
+// Ab 09.12.2026: Aufnahme in den Spielerpool des Veranstalters mit der Bestätigung (eigenes Turnier, damit die Zählungen unten stimmen)
+[, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Pool-Cup', 'datum' => gmdate('Y-m-d', $zeit + 20 * 86400)], $adm);
+$poolT = $d['turnier']['id'];
+rufe($api, 'POST', 'anmeldung.einstellungen', ['turnier' => $poolT, 'offen' => true, 'schluss' => null, 'hinweis' => '', 'angaben' => [], 'ort' => '',
+    'konkurrenzen' => [['id' => 'herren', 'name' => 'Herren', 'art' => 'einzel', 'max' => null, 'startgeld' => null]], 'bank' => null], $adm);
+rufe($api, 'POST', 'anmeldung.senden', ['turnier' => $poolT, 'vorname' => 'Paul', 'nachname' => 'Pool', 'verein' => 'TV', 'email' => 'paul@example.org',
+    'konkurrenzen' => [['id' => 'herren']], 'volljaehrig' => true, 'datenschutz' => true, 'pool' => true], null, [], '10.18.0.77');
+preg_match('~#/meldung/' . $poolT . '/([a-f0-9]{64})~', mailAn($mailer18, 'paul@example.org')?->text ?? '', $px);
+[, $d] = rufe($api, 'GET', 'pool', null, $adm);
+pruefe(!in_array('paul@example.org', array_column($d['spieler'], 'email'), true), 'Spielerpool: vor der Bestätigung keine Aufnahme');
+rufe($api, 'POST', 'anmeldung.bestaetigen', ['turnier' => $poolT, 'schluessel' => $px[1] ?? '']);
+[, $d] = rufe($api, 'GET', 'pool', null, $adm);
+$paul = array_values(array_filter($d['spieler'], fn($x) => ($x['email'] ?? '') === 'paul@example.org'))[0] ?? null;
+pruefe($paul !== null && $paul['nachname'] === 'Pool' && isset($paul['einwilligung']['zeit']) && str_contains(mailAn($mailer18, 'paul@example.org')->text, 'Spielerpool des Veranstalters: aufgenommen'),
+    'Spielerpool: nach Bestätigung mit Adresse und Einwilligung aufgenommen');
+rufe($api, 'POST', 'pool.speichern', ['spieler' => [['id' => $paul['id'], 'vorname' => 'Paul', 'nachname' => 'Pool', 'verein' => 'TV Neu']]], $adm);
+[, $d] = rufe($api, 'GET', 'pool', null, $adm);
+$paul2 = array_values(array_filter($d['spieler'], fn($x) => $x['id'] === $paul['id']))[0];
+pruefe($paul2['verein'] === 'TV Neu' && ($paul2['email'] ?? '') === 'paul@example.org', 'Spielerpool: Bearbeiten in der App behält Adresse und Einwilligung');
+preg_match('~#/verteiler/ab/([a-z2-9]{12}-[a-f0-9]{24})~', mailAn($mailer18, 'paul@example.org')->text, $ab);
+rufe($api, 'POST', 'verteiler.abmelden', ['kennung' => $ab[1] ?? '']);
+[, $d] = rufe($api, 'GET', 'pool', null, $adm);
+$paul3 = array_values(array_filter($d['spieler'], fn($x) => $x['id'] === $paul['id']))[0];
+pruefe(!isset($paul3['email']) && !isset($paul3['einwilligung']), 'Spielerpool: Abbestellen entfernt Adresse und Einwilligung');
 $bestaetigt = mailAn($mailer18, 'ole@example.org');
 pruefe(str_contains($bestaetigt->text, 'Ankündigungen künftiger Turniere: eingetragen') && str_contains($bestaetigt->text, '#/verteiler/ab/'), 'Anmeldung mit Häkchen „Verteiler“: Eintrag mit Abmeldelink');
 pruefe(!str_contains(mailAn($mailer18, 'pia@example.org')->text, 'verteiler/ab'), 'ohne Häkchen kein Verteiler-Eintrag');
@@ -2362,13 +2425,33 @@ pruefe($d['ungelesen'] === 1, 'Helferin bekommt die Nachricht');
 pruefe($s === 200 && $d['ungelesen'] === 0, 'gelesen markieren (nur eigene)');
 [, $d2] = rufe($api, 'GET', 'nachrichten', null, $xTok, ['turnier' => $nt]);
 pruefe($d2['ungelesen'] === 1, 'andere Kennung bleibt ungelesen');
+// Ab 09.12.2026: Bereich „Nachrichten“ mit Ordnern; Eingang der Leitung bekommt Hinweise auf neue Anmeldungen
+[$s, $d] = rufe($api, 'GET', 'nachrichten', null, $adm, ['turnier' => $nt, 'ordner' => 'eingang']);
+pruefe($s === 200 && $d['mitGesendet'] === true && $d['ungelesen'] === 2 && $d['nachrichten'][0]['art'] === 'anmeldung' && str_contains($d['nachrichten'][0]['titel'], 'Pia Test'),
+    'Nachrichten: Eingang der Leitung mit Hinweisen auf neue Anmeldungen');
+$bisLeitung = $d['nachrichten'][0]['id'];
+[$s, $d] = rufe($api, 'GET', 'nachrichten', null, $adm, ['turnier' => $nt, 'ordner' => 'gesendet']);
+pruefe($s === 200 && $d['gesendet'] === true && $d['nachrichten'][0]['titel'] === 'Beginn 10 Uhr' && $d['ungelesen'] === 0, 'Nachrichten: Ordner „Gesendet“ der Leitung');
+[$s] = rufe($api, 'GET', 'nachrichten', null, $oleTok, ['turnier' => $nt, 'ordner' => 'gesendet']);
+pruefe($s === 403, 'Nachrichten: Spieler haben keinen Ordner „Gesendet“');
+[$s, $d] = rufe($api, 'GET', 'nachrichten', null, $xTok, ['turnier' => $nt, 'ordner' => 'eingang']);
+pruefe($s === 200 && $d['mitGesendet'] === false && count($d['nachrichten']) === 1 && $d['nachrichten'][0]['art'] === 'rundmail', 'Nachrichten: Spieler sieht nur eigenen Eingang, nicht den der Leitung');
+[$s] = rufe($api, 'POST', 'nachrichten.gelesen', ['turnier' => $nt, 'bis' => $bisLeitung, 'ordner' => 'eingang'], $xTok);
+[, $d] = rufe($api, 'GET', 'nachrichten', null, $adm, ['turnier' => $nt, 'ordner' => 'eingang']);
+pruefe($s === 200 && $d['ungelesen'] === 2, 'Nachrichten: Spieler kann den Eingang der Leitung nicht als gelesen markieren');
+rufe($api, 'POST', 'nachrichten.gelesen', ['turnier' => $nt, 'bis' => $bisLeitung, 'ordner' => 'eingang'], $adm);
+[, $d] = rufe($api, 'GET', 'nachrichten', null, $adm, ['turnier' => $nt, 'ordner' => 'eingang']);
+pruefe($d['ungelesen'] === 0, 'Nachrichten: Leitung markiert ihren Eingang als gelesen');
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $nt, 'code' => $kennung['l-lea']]);
+[$s, $d] = rufe($api, 'GET', 'nachrichten', null, $d['token'], ['turnier' => $nt, 'ordner' => 'eingang']);
+pruefe($s === 200 && $d['mitGesendet'] === true && count($d['nachrichten']) === 2, 'Nachrichten: Leitungskennung liest den Eingang der Leitung mit');
 // 0.23: Zugang per Mail (Adresse nur für den Versand, nicht gespeichert)
 $vorherMails = count($mailer18->mails);
 $wartendVorher = $api->nachrichten->wartend(null);
 [$s, $d] = rufe($api, 'POST', 'code.mail', ['turnier' => $nt, 'rolle' => 'spieler', 'bezug' => $oleId, 'email' => 'ole.eltern@example.org'], $adm);
 $zm = mailAn($mailer18, 'ole.eltern@example.org');
 pruefe($s === 200 && $zm !== null && count($mailer18->mails) === $vorherMails + 1 && str_contains($zm->text, 'https://example.org/tt/#/c/' . $nt . '/' . $kennung[$oleId])
-    && str_contains($zm->text, substr($kennung[$oleId], 0, 3) . ' ' . substr($kennung[$oleId], 3)) && str_contains($zm->text, 'Ole Test') && str_contains($zm->text, 'nicht gespeichert')
+    && str_contains($zm->text, substr($kennung[$oleId], 0, 3) . ' ' . substr($kennung[$oleId], 3)) && str_contains($zm->text, 'Ole Test') && str_contains($zm->text, 'persönliche Kennung') && str_contains($zm->text, '30 Tage nach dem letzten Turniertag')
     && str_contains($zm->betreff, 'Dein Zugang'), 'Zugang per Mail: Link, Turnierkennung und sechsstellige Kennung');
 pruefe($api->nachrichten->wartend(null) === $wartendVorher, 'Zugangsmail geht direkt, nichts in der Warteschlange');
 $dbX = (fn() => $this->db)->call($api);
@@ -2376,7 +2459,39 @@ $gespeichert = 0;
 foreach (['versuche' => 'schluessel', 'mail_warteschlange' => 'an', 'nachrichten' => 'text', 'codes' => 'name', 'ereignisse' => 'daten'] as $tab => $sp) {
     $gespeichert += (int)($dbX->eine("SELECT COUNT(*) AS n FROM gpt_$tab WHERE $sp LIKE ?", ['%ole.eltern%'])['n'] ?? 0);
 }
-pruefe($gespeichert === 0, 'Zugang per Mail: Adresse nirgends gespeichert (auch nicht in der Drosselung)');
+pruefe($gespeichert === 0, 'Zugang per Mail: Adresse nicht in Drosselung, Warteschlange, Nachrichten oder Ereignissen');
+pruefe(($dbX->eine("SELECT email FROM gpt_codes WHERE turnier_id = ? AND bezug = ?", [$nt, $oleId])['email'] ?? '') === 'ole.eltern@example.org', 'Ab 09.12.2026: Adresse am Zugang gespeichert');
+// Ab 09.12.2026: Adresse setzen/löschen, Zugänge an alle, Mannschaftsleitung, Infomails
+[$s, $d] = rufe($api, 'POST', 'code.email', ['turnier' => $nt, 'rolle' => 'helfer', 'bezug' => 'h-eva', 'email' => 'kein@'], $adm);
+pruefe($s === 400, 'Zugangsadresse: ungültige Adresse abgewiesen');
+[$s, $d] = rufe($api, 'POST', 'code.email', ['turnier' => $nt, 'rolle' => 'helfer', 'bezug' => 'h-eva', 'email' => 'eva@example.org'], $adm);
+pruefe($s === 200 && $d['code']['email'] === 'eva@example.org', 'Zugangsadresse gespeichert');
+[$s] = rufe($api, 'POST', 'code.email', ['turnier' => $nt, 'rolle' => 'helfer', 'bezug' => 'h-eva', 'email' => 'x@example.org'], $evaTok);
+pruefe($s === 403, 'Zugangsadresse nur Turnierleitung');
+[$s, $d] = rufe($api, 'GET', 'codes', null, $adm, ['turnier' => $nt]);
+pruefe($s === 200 && in_array('eva@example.org', array_column($d['codes'], 'email'), true), 'Kennungsliste der Leitung zeigt gespeicherte Adressen');
+$vorherMails = count($mailer18->mails);
+[$s, $d] = rufe($api, 'POST', 'code.mail_alle', ['turnier' => $nt, 'rolle' => 'helfer', 'text' => 'Bitte um 9 Uhr da sein.'], $adm);
+$zm = mailAn($mailer18, 'eva@example.org');
+pruefe($s === 200 && $d['gesendet'] === 1 && $d['ohneAdresse'] === [] && count($mailer18->mails) === $vorherMails + 1 && str_contains($zm->text, 'Bitte um 9 Uhr da sein.')
+    && str_contains($zm->text, substr($kennung['h-eva'], 0, 3) . ' ' . substr($kennung['h-eva'], 3)) && str_contains($zm->text, 'persönliche Kennung'), 'Zugänge an alle Helfer: Text, Kennung, Hinweis');
+[$s, $d] = rufe($api, 'POST', 'code.mail_alle', ['turnier' => $nt, 'rolle' => 'spieler', 'text' => ''], $adm);
+pruefe($s === 200 && $d['gesendet'] === 1 && in_array('Xaver', $d['ohneAdresse'], true), 'Zugänge an alle Spieler: ohne Adresse übersprungen und genannt');
+[$s] = rufe($api, 'POST', 'code.mail_alle', ['turnier' => $nt, 'rolle' => 'spieler', 'text' => 'Siehe https://boese.example'], $adm);
+pruefe($s === 400, 'Zugänge an alle: Link im Text abgewiesen');
+[$s] = rufe($api, 'POST', 'code.mail_alle', ['turnier' => $nt, 'rolle' => 'spieler', 'text' => 'x'], $oleTok);
+pruefe($s === 403, 'Zugänge an alle: nur Turnierleitung');
+[$s, $d] = rufe($api, 'GET', 'codes.gruppe', null, $oleTok, ['turnier' => $nt]);
+pruefe($s === 200 && $d['spieler'] === [], 'Mannschaftsleitung: Einzelanmeldung sieht keine fremden Kennungen');
+[$s] = rufe($api, 'GET', 'codes.gruppe', null, $adm, ['turnier' => $nt]);
+pruefe($s === 403, 'Mannschaftsleitung: nur mit Spielerkennung');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.infomail', ['turnier' => $nt, 'konkurrenz' => 'herren', 'art' => 'zugeteilt', 'ids' => [$oleId, 'spx']], $adm);
+$im = mailAn($mailer18, 'ole@example.org');
+pruefe($s === 200 && $d['gesendet'] === 1 && $d['uebersprungen'] === ['spx'] && str_contains($im->betreff, 'Eingeteilt: Herren') && str_contains($im->text, 'eingeteilt'), 'Infomail Zuteilung an Online-Angemeldete');
+[$s] = rufe($api, 'POST', 'anmeldung.infomail', ['turnier' => $nt, 'konkurrenz' => 'herren', 'art' => 'zugeteilt', 'ids' => [$oleId]], $oleTok);
+pruefe($s === 403 || $s === 401, 'Infomail nur Turnierleitung');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.infomail', ['turnier' => $nt, 'konkurrenz' => 'herren', 'art' => 'nicht_beruecksichtigt', 'ids' => [$oleId]], $adm);
+pruefe($s === 200 && $d['gesendet'] === 0, 'Infomail „nicht berücksichtigt“ nur an Wartende');
 [$s] = rufe($api, 'POST', 'code.mail', ['turnier' => $nt, 'rolle' => 'spieler', 'bezug' => $oleId, 'email' => 'x@example.org'], $oleTok);
 pruefe($s === 403, 'Zugang per Mail nur Turnierleitung');
 [$s] = rufe($api, 'POST', 'code.mail', ['turnier' => $nt, 'rolle' => 'spieler', 'bezug' => $oleId, 'email' => 'x@example.org'], $evaTok);
@@ -2603,7 +2718,11 @@ pruefe($stand['hatMail'], 'Verlängertes Ende verschiebt die 28-Tage-Frist');
 $zeit = strtotime('2027-02-11T12:00:00Z');
 rufe($kontaktApi, 'GET', 'info');
 [, $stand] = rufe($kontaktApi, 'POST', 'anmeldung.stand', $standSchluessel['bea']);
-pruefe(!$stand['hatMail'] && $stand['konkurrenzen'][0]['status'] === 'platz', 'Nach 28 Tagen nur E-Mail ohne Einwilligung entfernt');
+pruefe($stand['hatMail'], 'Ab 09.12.2026: nach 29 Tagen ist die Adresse noch da (Frist 30 Tage)');
+$zeit = strtotime('2027-02-13T12:00:00Z');
+rufe($kontaktApi, 'GET', 'info');
+[$s, $stand] = rufe($kontaktApi, 'POST', 'anmeldung.stand', $standSchluessel['bea']);
+pruefe($s >= 400, 'Nach 30 Tagen: Anmeldung samt E-Mail ohne Einwilligung gelöscht');
 $zeit = strtotime('2027-02-14T12:00:00Z');
 rufe($kontaktApi, 'GET', 'info');
 [, $stand] = rufe($kontaktApi, 'POST', 'anmeldung.stand', $standSchluessel['eva']);
@@ -2677,6 +2796,19 @@ pruefe($d['konkurrenzen'][0]['status'] === 'warteliste', 'Mannschaften zählen f
 $mona = array_values(array_filter($d['anmeldungen'], fn($x) => $x['vorname'] === 'Mona'))[0];
 pruefe($mona['typ'] === 'gruppe' && count($mona['personen']) === 3 && $mona['personen'][0]['jahrgang'] === 2013 && $mona['konkurrenzen'][3]['mannschaft']['fuehrer'] === 'leitung'
     && $mona['konkurrenzen'][3]['mannschaft']['wechsler'] === ['p3'] && $mona['konkurrenzen'][2]['wer'] === ['p1', 'p2'], 'Liste der Leitung: Personen, Paare, Mannschaft mit Führung und Wechselspielern');
+// Ab 09.12.2026: Mannschaftsleitung sieht mit ihrer Kennung die Kennungen ihrer Spieler; ohne Mail keine Anmeldung
+[, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $jt, 'eintraege' => [
+    ['rolle' => 'spieler', 'bezug' => $mona['id'] . 'l', 'name' => 'Mona Leiterin'], ['rolle' => 'spieler', 'bezug' => $mona['id'] . 'p1', 'name' => 'Tim A'],
+    ['rolle' => 'spieler', 'bezug' => $mona['id'] . 'p2', 'name' => 'Tom B'], ['rolle' => 'spieler', 'bezug' => 'fremd01', 'name' => 'Fremd']]], $adm);
+$gk2 = array_column($d['codes'], 'code', 'bezug');
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $jt, 'code' => $gk2[$mona['id'] . 'l']]);
+[$s, $d] = rufe($api, 'GET', 'codes.gruppe', null, $d['token'], ['turnier' => $jt]);
+pruefe($s === 200 && array_column($d['spieler'], 'bezug') === [$mona['id'] . 'p1', $mona['id'] . 'p2'] && $d['spieler'][0]['code'] === $gk2[$mona['id'] . 'p1'], 'Mannschaftsleitung sieht die Kennungen ihrer Spieler (keine fremden)');
+[, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $jt, 'code' => $gk2[$mona['id'] . 'p1']]);
+[$s, $d] = rufe($api, 'GET', 'codes.gruppe', null, $d['token'], ['turnier' => $jt]);
+pruefe($s === 200 && $d['spieler'] === [], 'Spieler der Gruppe (nicht Führung) sieht keine fremden Kennungen');
+[$s, $d] = rufe($api, 'POST', 'anmeldung.senden', $gruppe(['email' => '']), null, [], '10.18.2.9');
+pruefe($s === 400 && str_contains($d['meldung'], 'E-Mail-Adresse'), 'Mit Mailversand ist die E-Mail bei der Anmeldung Pflicht');
 [$s, $d] = rufe($api, 'POST', 'anmeldung.aendern', ['turnier' => $jt, 'id' => $mona['id'], 'konkurrenz' => 'je', 'eintrag' => 1, 'status' => 'abgemeldet'], $adm);
 $monaNeu = array_values(array_filter($d['anmeldungen'], fn($x) => $x['vorname'] === 'Mona'))[0];
 pruefe($monaNeu['konkurrenzen'][0]['status'] === 'platz' && $monaNeu['konkurrenzen'][1]['status'] === 'abgemeldet', 'Leitung ändert einen einzelnen Eintrag der Gruppe');

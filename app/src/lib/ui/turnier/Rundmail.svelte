@@ -11,7 +11,7 @@
   import { spielerVon, type TurnierZustand } from '../../engine/zustand';
   import Hilfe from '../Hilfe.svelte';
 
-  let { z, turnierId, token, gesendet }: { z: TurnierZustand; turnierId: string; token: string; gesendet?: () => void } = $props();
+  let { z, turnierId, token, gesendet, eingebettet = false }: { z: TurnierZustand; turnierId: string; token: string; gesendet?: () => void; eingebettet?: boolean } = $props();
 
   const zentrale = $derived(app.server.art === 'bereit' && !!app.server.info.zentrale);
   const mailMoeglich = $derived(app.server.art === 'bereit' && !!app.server.info.mail && !!app.server.info.anmeldung && !zentrale);
@@ -101,8 +101,19 @@
   }
 </script>
 
+{#if eingebettet}
+  <section class="karte" data-testid="abschnitt-rundmail">
+    <h2 class="titel">{T.rundmail.titel}</h2>
+    {@render formular()}
+  </section>
+{:else}
 <details class="karte abschnitt" bind:open={offen} data-testid="abschnitt-rundmail">
   <summary><h2 class="titel">✉ {T.rundmail.titel}</h2></summary>
+  {@render formular()}
+</details>
+{/if}
+
+{#snippet formular()}
   <p class="leise">{T.rundmail.hilfe}</p>
   {#if zentrale}<p class="meldung info">{T.rundmail.zentrale}</p>{/if}
   <fieldset>
@@ -131,7 +142,7 @@
   <p class="leise zaehler">{text.length} / {NACHRICHT_MAX_TEXT}</p>
   {#if meldung}<div class="meldung" class:ok={meldung.ok} class:fehler={!meldung.ok} role="status">{meldung.text}</div>{/if}
   <button class="breit ok" onclick={senden} disabled={laeuft || betreff.trim().length < 2 || text.trim().length < 2} data-testid="rm-senden">{T.rundmail.senden}</button>
-</details>
+{/snippet}
 
 <style>
   .abschnitt > summary .titel { font-size: 1.2rem; margin: 0; }

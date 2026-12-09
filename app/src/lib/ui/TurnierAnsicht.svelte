@@ -44,6 +44,8 @@
   import OeffentlicheAnmeldung from './turnier/OeffentlicheAnmeldung.svelte';
   import Eingabestationen from './turnier/Eingabestationen.svelte';
   import { anmeldeKonkurrenzen } from '../engine/anmeldung';
+  import { anmeldungAbgleichen } from '../anmeldungAbgleich';
+  import { infomailAnmelden } from '../anmeldeInfo.svelte';
   import ErgebnisDialog from './turnier/ErgebnisDialog.svelte';
   import BegegnungDialog from './turnier/BegegnungDialog.svelte';
   import QrCode from './turnier/QrCode.svelte';
@@ -56,7 +58,8 @@
   import { startgeldKassiert } from '../engine/kasse';
   import AnmeldungTab from './turnier/AnmeldungTab.svelte';
   import Postfach from './turnier/Postfach.svelte';
-  import Rundmail from './turnier/Rundmail.svelte';
+  import Nachrichten from './turnier/Nachrichten.svelte';
+  import MannschaftsKennungen from './turnier/MannschaftsKennungen.svelte';
   import MitteilungKarte from './turnier/MitteilungKarte.svelte';
   import { meinAufruf, name as tnName } from '../engine/abfragen';
   import { appHinweisAn, neueAnmeldungen } from '../anmeldeHinweis';
@@ -218,6 +221,31 @@
     return () => { aktuell = false; };
   });
 
+  /**
+   * Ab 09.12.2026: Ändert die Leitung eine Konkurrenz (Höchstzahl, Name, Startgeld, Beginn, Zulassung, Meldungen), zieht
+   * die App die Online-Anmeldung sofort nach – vorher erst beim Öffnen von „Online-Anmeldungen“. Der Server lässt dabei
+   * die Warteliste nachrücken, wenn die Höchstzahl steigt.
+   */
+  const anmeldeSignatur = $derived(zustand && leitung && anmeldungMoeglich ? JSON.stringify(anmeldeKonkurrenzen(zustand, zustand.konkurrenzReihe).map((k) => [k, zustand!.konkurrenzen[k.id]!.meldungen.length])) : '');
+  let letzteSignatur = '';
+  let abgleichTakt: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const sig = anmeldeSignatur, token = schreibToken, z = zustand;
+    if (!sig || !token || !z || laedt) return;
+    if (!letzteSignatur) { letzteSignatur = sig; return; }
+    if (sig === letzteSignatur) return;
+    letzteSignatur = sig;
+    clearTimeout(abgleichTakt);
+    abgleichTakt = setTimeout(() => {
+      void anmeldungAbgleichen(z, token, id).then((a) => { if (onlineFreigaben) onlineFreigaben = a.einstellungen; }).catch(() => undefined);
+    }, 800);
+  });
+
+  /** Ab 09.12.2026: Infomail-Vorschläge der Konkurrenz-Bereiche brauchen das Leitungs-Token (nur online, mit Mailversand) */
+  $effect(() => {
+    infomailAnmelden(id, leitung && anmeldungMoeglich && app.server.art === 'bereit' && app.server.info.mail && schreibToken ? schreibToken : null);
+  });
+
   async function konkurrenzFreigeben(kid: string, offen: boolean) {
     if (!zustand || !schreibToken || freigabeSpeichern) return false;
     const [konkurrenz] = anmeldeKonkurrenzen(zustand, [kid]);
@@ -235,6 +263,9 @@
     }
   }
 
+  function berlinHeute(): string {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  }
   /** Token, mit dem dieses Gerät sendet: Kennung vor Konto */
   const schreibToken = $derived(eintrag?.token ?? kontoToken);
   function identitaetFuer(token: string): string | null {
@@ -257,7 +288,7 @@
     lokal && zustand !== null && eintrag !== null && erinnerungFaellig(lokaleSicherung(id), zustand.anzahlEreignisse, ereignisse[0]?.zeit ?? eintrag.zuletzt, jetzt),
   );
 
-  type Reiter = 'meine' | 'spiele' | 'leitstand' | 'tische' | 'tabellen' | 'teilnehmer' | 'kasse' | 'konkurrenzen' | 'zugaenge' | 'stationen' | 'drucken' | 'pool' | 'einstellungen';
+  type Reiter = 'meine' | 'spiele' | 'leitstand' | 'tische' | 'tabellen' | 'teilnehmer' | 'kasse' | 'konkurrenzen' | 'zugaenge' | 'nachrichten' | 'stationen' | 'drucken' | 'pool' | 'einstellungen';
   const spielfeldStation = $derived(!lokal && (leitung || (rolle === 'helfer' && (darfAufgabe('ergebnisse') || darfAufgabe('oberschiri')))));
   const pausenStation = $derived(!lokal && leitung);
   /** „Tische“ erscheint, sobald eine Konkurrenz läuft */
@@ -270,6 +301,14 @@
    */
   const tischeVerdeckt = $derived(mitLeitstand && (leitung || darfAufgabe('tischaufruf')));
   const mitTischenImMenue = $derived(mitTischen && !tischeVerdeckt);
+  /**
+   * Ab 09.12.2026: „Check-in“/„Kasse & Check-in“ steht für die Leitung erst im Turnierbetrieb im Menü (ganz unten im
+   * Abschnitt): ab dem Turniertag, sobald eine Konkurrenz läuft oder schon jemand eingecheckt ist. Ohne Datum immer.
+   * Über die Adresse …/kasse bleibt der Bereich erreichbar.
+   */
+  const imBetrieb = $derived(!!zustand && (mitTischen || !zustand.datum || berlinHeute() >= zustand.datum || Object.values(zustand.checkin).some(Boolean)));
+  /** Ab 09.12.2026: Bereich „Nachrichten“ (Postfach) für alle mit Kennung oder Konto, wenn der Server Nachrichten kann */
+  const mitNachrichten = $derived(nachrichtenMoeglich && !!schreibToken);
   const reiterListe = $derived<Reiter[]>(
     leitung
       ? [
@@ -279,25 +318,26 @@
           'spiele',
           ...(mitTischenImMenue ? ['tische' as const] : []),
           ...(spielfeldStation || pausenStation ? ['stationen' as const] : []),
+          ...(imBetrieb ? ['kasse' as const] : []),
           'teilnehmer',
-          'kasse',
           'konkurrenzen',
           'zugaenge',
+          ...(mitNachrichten ? ['nachrichten' as const] : []),
           'drucken',
           'pool',
           'einstellungen',
         ]
       : rolle === 'spieler'
-        ? ['meine', ...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischenImMenue ? ['tische' as const] : []), ...(eintrag?.helfer ? ['drucken' as const] : [])]
+        ? ['meine', ...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischenImMenue ? ['tische' as const] : []), ...(mitNachrichten ? ['nachrichten' as const] : []), ...(eintrag?.helfer ? ['drucken' as const] : [])]
         : rolle === 'helfer'
-          ? [...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischenImMenue ? ['tische' as const] : []), ...(spielfeldStation ? ['stationen' as const] : []), ...((darfAufgabe('startgeld') || darfAufgabe('checkin')) ? ['kasse' as const] : []), 'drucken']
+          ? [...(mitLeitstand ? ['leitstand' as const] : []), ...(mitTischen ? ['tabellen' as const] : []), 'spiele', ...(mitTischenImMenue ? ['tische' as const] : []), ...(spielfeldStation ? ['stationen' as const] : []), ...((darfAufgabe('startgeld') || darfAufgabe('checkin')) ? ['kasse' as const] : []), ...(mitNachrichten ? ['nachrichten' as const] : []), 'drucken']
           : ['tabellen', 'spiele', ...(mitTischenImMenue ? ['tische' as const] : [])],
   );
   /** Reiterleiste am Handy: aktiven Reiter in die Mitte rollen (Schatten an den Rändern zeigen „hier geht es weiter“) */
   let mehrOffen = $state(false);
   const hauptReiter = new Set(['meine', 'leitstand', 'spiele', 'tische', 'tabellen']);
   function navGruppe(r: Reiter): string {
-    return hauptReiter.has(r) || r === 'stationen' ? 'Turnierbetrieb' : ['teilnehmer', 'kasse', 'konkurrenzen'].includes(r) ? 'Organisation' : 'Verwaltung';
+    return hauptReiter.has(r) || r === 'stationen' || r === 'kasse' ? 'Turnierbetrieb' : ['teilnehmer', 'konkurrenzen'].includes(r) ? 'Organisation' : 'Verwaltung';
   }
   let reiterNav = $state<HTMLElement | null>(null);
   $effect(() => {
@@ -344,7 +384,7 @@
   const spielLink = $derived(reiter === 'spiel' && weitere.length === 2 ? { k: weitere[0]!, s: weitere[1]! } : null);
   /** Frühere Adressen …/anmeldung (bis 0.12) und …/spieler (bis 0.13): heute Reiter „Teilnehmer“ */
   const reiterNeu = $derived(reiter === 'anmeldung' || reiter === 'spieler' ? 'teilnehmer' : reiter);
-  const aktiv = $derived<Reiter>(spielLink ? (rolle === 'spieler' ? 'meine' : 'spiele') : reiterNeu && (reiterListe.includes(reiterNeu as Reiter) || (reiterNeu === 'tische' && mitTischen)) ? (reiterNeu as Reiter) : standardReiter);
+  const aktiv = $derived<Reiter>(spielLink ? (rolle === 'spieler' ? 'meine' : 'spiele') : reiterNeu && (reiterListe.includes(reiterNeu as Reiter) || (reiterNeu === 'tische' && mitTischen) || (reiterNeu === 'kasse' && leitung)) ? (reiterNeu as Reiter) : standardReiter);
   /** Seitenleiste am PC (ab 0.20): eingeklappt nur Symbole; ohne eigene Wahl im Leitstand eingeklappt */
   let leiste = $state<LeisteWahl>(leisteLesen());
   const leisteSchmal = $derived(leiste === 'schmal' || (leiste === 'auto' && aktiv === 'leitstand'));
@@ -922,6 +962,7 @@
       }}
       data-testid="freigabe-{kid}" />
     <span>Online-Anmeldung für {zustand?.konkurrenzen[kid]?.einst.name}</span>
+    <Hilfe text={T.konk.freigabeHilfe} />
   </label>
 {/snippet}
 
@@ -999,7 +1040,7 @@
         <span class="nav-gruppe nur-pc" aria-hidden="true">{navGruppe(r)}</span>
       {/if}
       <a href={linkZu(`t/${id}/${r}`)} data-bereich={r} class:nebenbereich={!hauptReiter.has(r)} class:aktiv={aktiv === r} onclick={() => (mehrOffen = false)} aria-current={aktiv === r ? 'page' : undefined} title={leisteSchmal ? reiterText(r) : undefined}
-        ><span class="sym"><Symbol name={r} /></span><span class="text">{reiterText(r)}</span>{#if r === 'teilnehmer' && anmeldungNeu > 0}<span class="zaehler" data-testid="reiter-neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>{anmeldungNeu}</span>{/if}</a
+        ><span class="sym"><Symbol name={r} /></span><span class="text">{reiterText(r)}{#if r === 'teilnehmer' && leitung && anmeldungMoeglich}<small class="unter" data-testid="reiter-teilnehmer-zusatz">{T.reiter.teilnehmerZusatz}</small>{/if}</span>{#if r === 'teilnehmer' && anmeldungNeu > 0}<span class="zaehler" data-testid="reiter-neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>{anmeldungNeu}</span>{/if}</a
       >
     {/each}
     {#if rolle === 'zuschauer'}<a href={linkZu(`live/${id}`)} data-bereich="live" title={leisteSchmal ? 'Live' : undefined}><span class="sym"><Symbol name="live" /></span><span class="text">Live</span></a>{/if}
@@ -1103,6 +1144,7 @@
         <div class="meldung info" role="status">{T.spiele.duPfeifst(aufrufIch.pfeift.tisch!, `${tnName(zustand, aufrufIch.pfeift.a)} – ${tnName(zustand, aufrufIch.pfeift.b)}`)}</div>
       {/if}
       <MitteilungKarte z={zustand} turnierId={id} {ich} bind:einstellung={mitteilung} />
+      {#if !lokal && eintrag?.token && app.server.art === 'bereit' && !app.server.info.zentrale}<MannschaftsKennungen turnierId={id} token={eintrag.token} />{/if}
       <SpieleListe z={zustand} leitung={false} {ich} nurMeine mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
     {:else if aktiv === 'leitstand'}
       <Leitstand z={zustand} turnierId={id} {leitung} {schiriHelfer} darfAufrufen={leitung || darfAufgabe('tischaufruf')} darfPause={leitung || darfAufgabe('pause')} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
@@ -1148,19 +1190,17 @@
     {:else if aktiv === 'teilnehmer'}
       {@const mitAnmeldungen = anmeldungMoeglich && !!schreibToken && leitung}
       {@const tTab = weitere[0] === 'abgleich' && leitung ? 'abgleich' : (reiter === 'anmeldung' || weitere[0] === 'anmeldungen') && mitAnmeldungen ? 'anmeldungen' : weitere[0] === 'konkurrenzen' || (!!weitere[0] && !!zustand.konkurrenzen[weitere[0]]) ? 'konkurrenzen' : 'alle'}
-      {#if nachrichtenMoeglich && schreibToken && leitung}
-        <Rundmail z={zustand} turnierId={id} token={schreibToken} gesendet={() => void postfach?.neuLaden()} />
-      {/if}
       <!-- ab 0.21: Karteireiter statt Abschnitten nebeneinander -->
       <nav class="karteireiter" aria-label={T.tspieler.bereiche}>
         <a href={linkZu(`t/${id}/teilnehmer`)} aria-current={tTab === 'alle' ? 'page' : undefined} data-testid="tab-alle">{T.tspieler.titel} <span class="zahl">({zustand.spielerReihe.length})</span></a>
       <!-- 07.12.2026: „Teilnehmer je Konkurrenz“ vor „Online-Anmeldungen“ -->
         <a href={linkZu(`t/${id}/teilnehmer/konkurrenzen`)} aria-current={tTab === 'konkurrenzen' ? 'page' : undefined} data-testid="tab-konkurrenzen">{T.tspieler.jeKonkurrenz}</a>
-        {#if mitAnmeldungen}
-          <a href={linkZu(`t/${id}/teilnehmer/anmeldungen`)} aria-current={tTab === 'anmeldungen' ? 'page' : undefined} data-testid="tab-anmeldungen">{T.anm.abschnitt}{#if anmeldungNeu > 0} <span class="zahl neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>({anmeldungNeu})</span>{/if}</a>
-        {/if}
+        <!-- 09.12.2026: „Wertung abgleichen“ vor „Online-Anmeldungen“ (Plätze getauscht) -->
         {#if leitung && zustand.angaben.includes('ttr')}
           <a href={linkZu(`t/${id}/teilnehmer/abgleich`)} aria-current={tTab === 'abgleich' ? 'page' : undefined} data-testid="tab-abgleich">{T.livepz.titel}{#if abgleichOffen > 0}{" "}<span class="zahl neu" aria-label={T.livepz.offen(abgleichOffen)}>({abgleichOffen})</span>{/if}</a>
+        {/if}
+        {#if mitAnmeldungen}
+          <a href={linkZu(`t/${id}/teilnehmer/anmeldungen`)} aria-current={tTab === 'anmeldungen' ? 'page' : undefined} data-testid="tab-anmeldungen">{T.anm.abschnitt}{#if anmeldungNeu > 0} <span class="zahl neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>({anmeldungNeu})</span>{/if}</a>
         {/if}
       </nav>
       {#if tTab === 'alle'}
@@ -1173,6 +1213,8 @@
       {:else}
         <TeilnehmerJeKonkurrenz z={zustand} turnierId={id} offen={weitere[0] && weitere[0] !== 'konkurrenzen' ? weitere[0] : null} {eintragen} />
       {/if}
+    {:else if aktiv === 'nachrichten' && schreibToken}
+      <Nachrichten z={zustand} turnierId={id} token={schreibToken} {leitung} ordner={weitere[0] ?? 'eingang'} />
     {:else if aktiv === 'pool'}
       <h2>{T.pool.titel}</h2>
       <p class="leise">{T.pool.textTurnier}</p>
@@ -1199,8 +1241,9 @@
         {/if}
       </details>
       {#if !lokal}
-        <section class="karte">
-          <h2>{T.turnier.teilen}</h2>
+        <!-- 09.12.2026: „Turnier teilen“ und „Online-Anmeldung je Konkurrenz“ standardmäßig eingeklappt -->
+        <details class="karte abschnitt-zu" data-testid="abschnitt-teilen">
+          <summary><h2>{T.turnier.teilen}</h2></summary>
           <div class="code-zeile">
             <span>{T.turnier.kennung}<Hilfe text={T.turnier.kennungHilfe} /></span>
             <strong class="code-gross" data-testid="turnierkennung">{codeAnzeige(id)}</strong>
@@ -1221,17 +1264,17 @@
           {/snippet}
           {@render teilziel('Turnier ansehen', link, 'link')}
           {#if anmeldungMoeglich}{@render teilziel('Zum Turnier anmelden', anmeldelink, 'anmeldung')}{/if}
-        </section>
+        </details>
         {#if schreibToken}
           {#if anmeldungMoeglich && zustand.konkurrenzReihe.length}
-            <section class="karte" data-testid="anmeldungsfreigaben">
-              <h2>Online-Anmeldung je Konkurrenz</h2>
+            <details class="karte abschnitt-zu" data-testid="anmeldungsfreigaben">
+              <summary><h2>Online-Anmeldung je Konkurrenz</h2></summary>
               {#if onlineFreigaben && !onlineFreigaben.offen}
                 <p class="leise">Die Online-Anmeldung des Turniers ist geschlossen. <a href={linkZu(`t/${id}/teilnehmer/anmeldungen`)}>Online-Anmeldung einrichten</a></p>
               {/if}
               {#if freigabeFehler}<p role="alert" class="meldung fehler">{freigabeFehler}</p>{/if}
               {#each zustand.konkurrenzReihe as kid (kid)}{@render freigabe(kid)}{/each}
-            </section>
+            </details>
           {/if}
           <Zugaenge z={zustand} {id} token={schreibToken} turnierName={name} onAenderung={infoLaden} />
         {/if}
@@ -1363,6 +1406,9 @@
     line-height: 1.25;
   }
   .reiter a .text { min-width: 0; overflow-wrap: anywhere; }
+  .abschnitt-zu > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+  .abschnitt-zu > summary h2 { margin: 0; font-size: 1.15rem; }
+  .reiter a .text .unter { display: block; font-size: 0.72rem; font-weight: 500; line-height: 1.1; opacity: 0.85; }
   .reiter a .sym { color: var(--gpt-nav-icon); display: inline-flex; flex: none; }
   .reiter a:hover { background: var(--gpt-nav-hover); color: #fff; }
   .reiter a.aktiv { background: var(--gpt-nav-active); border-color: var(--gpt-nav-active); color: #fff; font-weight: 700; }

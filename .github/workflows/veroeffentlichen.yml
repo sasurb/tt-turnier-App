@@ -29,7 +29,7 @@ jobs:
       DB_USER: ${{ secrets.DB_USER }}
       DB_PASSWORT: ${{ secrets.DB_PASSWORT }}
       SETUP_CODE: ${{ secrets.SETUP_CODE }}
-      # Nur für den Fragebogen (Benachrichtigung, Bestätigungsmail); die übrige App bleibt ohne Mailversand
+      # Ab 09.12.2026: SMTP für alle App-Mails (Anmeldung, Zugänge, Nachrichten) und den Fragebogen
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
       SMTP_PORT: ${{ secrets.SMTP_PORT }}
       SMTP_USER: ${{ secrets.SMTP_USER }}
@@ -70,7 +70,7 @@ jobs:
       - name: GPT-App bauen
         working-directory: app
         run: npm ci && npm run build
-      - name: GPT-Paket erzeugen (Mailversand nur für den Fragebogen)
+      - name: GPT-Paket erzeugen (Mailversand für App und Fragebogen)
         run: |
           set -euo pipefail
           ./scripts/paket-bauen.sh paket
@@ -94,6 +94,13 @@ jobs:
                 "smtp" => ["host" => getenv("SMTP_HOST"), "port" => $port, "user" => getenv("SMTP_USER"), "pass" => getenv("SMTP_PASSWORT"), "sicherheit" => $port === 587 ? "starttls" : "ssl"],
               ];
               echo "Fragebogen: Mailversand eingerichtet\n";
+              // Ab 09.12.2026 (Entscheidung Sascha): derselbe Zugang für alle App-Mails; Antworten an den Betreiber
+              $c["mail"] = [
+                "absender" => getenv("SMTP_USER"),
+                "admin" => getenv("UMFRAGE_ADMIN_MAIL") ?: (getenv("VITE_BETREIBER_MAIL") ?: ""),
+                "smtp" => ["host" => getenv("SMTP_HOST"), "port" => $port, "user" => getenv("SMTP_USER"), "pass" => getenv("SMTP_PASSWORT"), "sicherheit" => $port === 587 ? "starttls" : "ssl"],
+              ];
+              echo "App: Mailversand eingerichtet\n";
             } else {
               echo "Fragebogen: ohne SMTP-Secrets keine Kontaktwünsche und keine Benachrichtigungen\n";
             }

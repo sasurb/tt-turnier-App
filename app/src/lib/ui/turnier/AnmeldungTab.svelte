@@ -11,6 +11,7 @@
   import { alsEineAktion } from '../../aktion';
   import { anmeldeKonkurrenzen, standardForm, uebernahmePlanen } from '../../engine/anmeldung';
   import { startgeldKassiert } from '../../engine/kasse';
+  import { abgleichNoetig } from '../../anmeldungAbgleich';
   import { startgeldText } from '../../engine/startgeld';
   import { euro } from '../../engine/modell';
   import type { TurnierZustand } from '../../engine/zustand';
@@ -201,16 +202,11 @@
       // Zu den Anmeldungen wechseln, wenn es etwas zu tun gibt (neue Anmeldungen oder Übernahme ins Turnier)
       if (tab === null && (frisch.length || uebernahmePlanen(z, a.anmeldungen).schritte.length)) tab = 'liste';
       fehler = '';
-      // Konkurrenzen (Namen, Höchstzahl, Startgeld, von Hand Gemeldete) still nachziehen
-      const neu = konkurrenzenFuer(a.einstellungen.konkurrenzen.map(k => k.id)).map(k => a.einstellungen.konkurrenzen.find(alt => alt.id === k.id)?.freigegeben === false ? { ...k, freigegeben: false } : k);
-      // Bei leerem oder noch unvollständigem Gerätespeicher darf die Serverbelegung nicht überschrieben werden.
-      const vollstaendig = neu.length > 0 && neu.length === a.einstellungen.konkurrenzen.length;
-      const konkAnders = vollstaendig && JSON.stringify(neu) !== JSON.stringify(a.einstellungen.konkurrenzen);
-      // Ab 0.25: wird kein Startgeld (mehr) kassiert, verschwindet die Bankverbindung auch auf der Anmeldeseite
-      const bankWeg = vollstaendig && a.einstellungen.bank !== null && !startgeldKassiert(z);
-      if ((konkAnders || bankWeg) && (z.datum || !a.einstellungen.offen)) {
+      // Konkurrenzen (Namen, Höchstzahl, Startgeld, von Hand Gemeldete) still nachziehen (ab 09.12.2026 gemeinsam mit TurnierAnsicht)
+      const neu = abgleichNoetig(z, a.einstellungen, a.anmeldungen);
+      if (neu) {
         void api
-          .anmeldungEinstellungen(token, turnierId, { ...a.einstellungen, ...(konkAnders ? { konkurrenzen: neu } : {}), ...(bankWeg ? { bank: null } : {}) })
+          .anmeldungEinstellungen(token, turnierId, neu)
           .then((r) => ((einst = r.einstellungen), (liste = r.anmeldungen)))
           .catch(() => undefined);
       }

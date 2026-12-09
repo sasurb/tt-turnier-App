@@ -297,6 +297,10 @@ final class Api
                 'POST code.helfer' => $this->codeHelfer($a),
                 'POST code.aufgaben' => $this->codeAufgaben($a),
                 'POST code.mail' => $this->codeMail($a),
+                'POST code.email' => $this->codeEmailSetzen($a),
+                'POST code.mail_alle' => $this->codeMailAlle($a),
+                'GET codes.gruppe' => $this->codesGruppe($a),
+                'POST anmeldung.infomail' => $this->anmeldung->infomail($a),
                 'GET anmeldung' => $this->anmeldung->info($a),
                 'POST anmeldung.senden' => $this->anmeldung->senden($a),
                 'POST anmeldung.bestaetigen' => $this->anmeldung->bestaetigen($a),
@@ -1188,6 +1192,18 @@ final class Api
                         $pruefung = ['rolle' => $rolle, 'darfErgebnis' => $darfErgebnis];
                         if ($rolle === 'spieler') $pruefung['spieler'] = (string)$c['bezug'];
                         if ($helfer) $pruefung['helfer'] = true;
+                    } elseif ($station === 'start-pruefen') {
+                        // Ab 09.12.2026: Spielstart an der Spielfeld-Station
+                        if ($this->stationSitzung($a)['rolle'] !== 'station_spielfeld') {
+                            throw new ApiFehler('keine_berechtigung', 'An dieser Station können keine Spiele gestartet werden.');
+                        }
+                        $aufgaben = $rolle === 'helfer' ? self::aufgabenLesen($c['aufgaben'] ?? null) : [];
+                        if ($rolle === 'helfer' && !array_intersect(self::START_AUFGABEN, $aufgaben)) {
+                            throw new ApiFehler('keine_berechtigung', 'Diese Helferkennung darf keine Spiele starten.');
+                        }
+                        $pruefung = ['rolle' => $rolle, 'darfErgebnis' => $rolle !== 'spieler' || $helfer];
+                        if ($rolle === 'spieler') $pruefung['spieler'] = (string)$c['bezug'];
+                        if ($helfer) $pruefung['helfer'] = true;
                     } elseif ($station !== null) {
                         $aufgaben = $rolle === 'helfer' ? self::aufgabenLesen($c['aufgaben'] ?? null) : [];
                         $spielfeld = $modus === 'spielfeld' && (in_array('ergebnisse', $aufgaben, true) || in_array('oberschiri', $aufgaben, true));
@@ -1225,7 +1241,7 @@ final class Api
         // Ein korrekter Kennungs-Aufruf darf die Fehlversuchs-Bremse nicht zurücksetzen:
         // sonst könnte ein Angreifer mit einer einzigen bekannten Kennung fortwährend raten.
         if ($station === 'spieler') return ['spieler' => (string)$c['bezug']];
-        if ($station === 'ergebnis-pruefen') return $pruefung ?? throw new ApiFehler('serverfehler', 'Kennungs-Prüfung fehlgeschlagen.');
+        if ($station === 'ergebnis-pruefen' || $station === 'start-pruefen') return $pruefung ?? throw new ApiFehler('serverfehler', 'Kennungs-Prüfung fehlgeschlagen.');
         if ($station === 'beenden') return ['ok' => true];
         if ($station === 'oeffnen') return ['token' => $token, 'turnier' => $t['id'], 'modus' => $modus,
             'maxPause' => $maxPause];
@@ -1258,10 +1274,21 @@ final class Api
         return $this->turnierZugang(new Anfrage('POST', 'station.pruefen', [], ['turnier' => $s['turnier_id'], 'code' => $code], $a->token, $a->ip), 'spieler');
     }
 
+    /** Ab 09.12.2026: Helferaufgaben, mit denen ein Spiel an der Spielfeld-Station gestartet werden darf */
+    private const START_AUFGABEN = ['aufruf', 'ergebnisse', 'oberschiri'];
+
+    /** Prüft eine Kennung für den Spielstart an der Spielfeld-Station (ab 09.12.2026). */
+    private function stationStartPIN(Anfrage $a, string $code): array
+    {
+        $s = $this->stationSitzung($a);
+        return $this->turnierZugang(new Anfrage('POST', 'station.pruefen', [], ['turnier' => $s['turnier_id'], 'code' => $code], $a->token, $a->ip), 'start-pruefen');
+    }
+
     private function stationPruefen(Anfrage $a): array
     {
         $code = (string)($a->rumpf['code'] ?? '');
         if (($a->rumpf['zweck'] ?? null) === 'ergebnis') return $this->stationErgebnisPIN($a, $code);
+        if (($a->rumpf['zweck'] ?? null) === 'start') return $this->stationStartPIN($a, $code);
         $antwort = $this->stationSpieler($a, $code);
         $s = $this->stationSitzung($a);
         if ($s['rolle'] === 'station_pausenraum') {
@@ -1375,6 +1402,9 @@ final class Api
         $codeA = is_string($r['codeA'] ?? null) ? preg_replace('/\s+/', '', $r['codeA']) : '';
         $codeB = is_string($r['codeB'] ?? null) ? preg_replace('/\s+/', '', $r['codeB']) : '';
         $pause = $s['rolle'] === 'station_pausenraum';
+        $start = array_key_exists('start', $r);
+        if ($start && ($pause || $r['start'] !== true || array_key_exists('satz', $r) || array_key_exists('ergebnis', $r) || array_key_exists('ende', $r) || $codeB !== ''))
+            throw new ApiFehler('ungueltig', 'Ungültiger Spielstart.');
         $einzelSatz = array_key_exists('satz', $r);
         $pauseEnde = $pause && ($r['ende'] ?? null) === true;
         // Ab 08.12.2026: Meldungen je Station begrenzen (schützt vor massenhaftem Pausenende/-anmelden)
@@ -1385,7 +1415,12 @@ final class Api
         $kennungen = [];
         $aId = '';
         $bId = '';
-        if (!$einzelSatz) {
+        if ($start) {
+            // Ab 09.12.2026: eine Kennung – Spieler (Zugehörigkeit prüft die Engine), Helfer mit Aufgabe oder Leitung
+            $auth = $this->stationStartPIN($a, $codeA);
+            $kennungen[] = [$codeA, $auth['rolle'], (string)($auth['spieler'] ?? ''), $auth['darfErgebnis'] ? '1' : '0', 'start'];
+            if ($auth['rolle'] === 'spieler' && !$auth['darfErgebnis']) $aId = (string)$auth['spieler'];
+        } elseif (!$einzelSatz) {
             if ($pause) {
                 // Ab 08.12.2026: Pausenende mit einer Kennung; Anmeldung schickt dieselbe Kennung zweimal (eine Eingabe)
                 if ($pauseEnde && $codeB === '') $codeB = $codeA;
@@ -1424,7 +1459,7 @@ final class Api
             }
         }
         $jetzt = $this->jetzt();
-        $art = $pauseEnde ? 'station.pause_ende' : ($pause ? 'station.pause' : ($einzelSatz ? 'station.satz' : 'station.ergebnis'));
+        $art = $start ? 'station.start' : ($pauseEnde ? 'station.pause_ende' : ($pause ? 'station.pause' : ($einzelSatz ? 'station.satz' : 'station.ergebnis')));
         if ($pauseEnde) {
             $daten = ['spieler' => [$aId]];
         } elseif ($pause) {
@@ -1436,7 +1471,9 @@ final class Api
                 if (!is_string($r[$f] ?? null) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $r[$f])) throw new ApiFehler('ungueltig', 'Ungültige Spielkennung.');
             }
             $daten = ['konkurrenz' => $r['konkurrenz'], 'spiel' => $r['spiel'], 'a' => $r['a'], 'b' => $r['b']];
-            if ($einzelSatz) {
+            if ($start) {
+                if ($aId !== '') $daten['spieler'] = $aId;
+            } elseif ($einzelSatz) {
                 $daten['satz'] = self::stationPunkte(['stand' => $r['satz']])['stand'];
                 $daten['nummer'] = $r['nummer'];
             } else {
@@ -1460,7 +1497,7 @@ final class Api
                 if ($c === null || $c['rolle'] !== $rolle || ($rolle === 'spieler' && $c['bezug'] !== $bezug)) {
                     throw new ApiFehler('keine_berechtigung', 'Kennung nicht mehr gültig.');
                 }
-                if ($rolle === 'helfer' && !array_intersect(['ergebnisse', 'oberschiri'], self::aufgabenLesen($c['aufgaben'] ?? null))) {
+                if ($rolle === 'helfer' && !array_intersect(($kennung[4] ?? '') === 'start' ? self::START_AUFGABEN : ['ergebnisse', 'oberschiri'], self::aufgabenLesen($c['aufgaben'] ?? null))) {
                     throw new ApiFehler('keine_berechtigung', 'Diese Helferkennung darf keine Ergebnisse bestätigen.');
                 }
                 if ($rolle === 'spieler' && ($kennung[3] ?? '0') === '1' && (int)$c['helfer'] !== 1) {
@@ -3531,6 +3568,8 @@ final class Api
             'name' => (string)$z['name'],
             'code' => (string)$z['code'],
             'gesperrt' => (int)$z['gesperrt'] === 1,
+            // Ab 09.12.2026: gespeicherte Mail-Adresse (nur die Turnierleitung bekommt Kennungslisten)
+            'email' => (string)($z['email'] ?? ''),
         ];
         if ($z['rolle'] === 'spieler') {
             $aus['helfer'] = (int)($z['helfer'] ?? 0) === 1;
@@ -3843,8 +3882,8 @@ final class Api
         $text = "Hallo,\n\nfür „{$name}“ ist ein persönlicher Zugang zum Turnier „{$tname}“{$datum} eingerichtet ({$rollenText}).\n\n"
             . "Direkt öffnen: " . $this->appUrl() . "#/c/{$tid}/{$code}\n\n"
             . "Oder in der App „Turnier beitreten“ wählen und eingeben:\nTurnierkennung: {$tidText}\nPersönliche Kennung: {$codeText}\n\n"
-            . "Bitte gib Link und Kennung nicht weiter – wer sie hat, kann unter diesem Namen eintragen. "
-            . "Diese Mail-Adresse hat die App nur für den Versand benutzt und nicht gespeichert. "
+            . "Das ist eine persönliche Kennung: Bitte gib Link und Kennung nicht weiter – wer sie hat, kann unter diesem Namen eintragen. "
+            . "Die Turnierleitung speichert diese Mail-Adresse für Nachrichten zum Turnier (z. B. bei einer Absage); sie wird 30 Tage nach dem letzten Turniertag gelöscht. "
             . "Datenschutzhinweis: " . $this->appUrl() . "#/datenschutz";
         $antwort = $this->nachrichten->antwortAdresse($a, $t);
         $ok = $this->mailer->senden(new Mail($an, mb_substr("Dein Zugang: {$tname}", 0, 200), $text . $this->mailFuss($antwort !== null), $antwort));
@@ -3852,7 +3891,188 @@ final class Api
             error_log('tt-turnier: Zugangsmail konnte nicht gesendet werden (Turnier ' . $tid . ')');
             throw new ApiFehler('serverfehler', 'Die Mail konnte gerade nicht gesendet werden. Bitte später noch einmal versuchen.');
         }
-        return ['ok' => true];
+        // Ab 09.12.2026: Adresse am Zugang speichern (Versand „an alle“, Absage); Löschung 30 Tage nach dem letzten Turniertag
+        if (strlen($an) <= 190) {
+            $this->db->ausfuehren('UPDATE gpt_codes SET email = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$an, $t['id'], $rolle, $bezug]);
+        }
+        return ['ok' => true, 'code' => self::codeAusgabe($this->codeLaden($t, $rolle, $bezug))];
+    }
+
+    /** Ab 09.12.2026: Mail-Adresse eines Zugangs speichern oder löschen (leer), ohne zu senden */
+    private function codeEmailSetzen(Anfrage $a): array
+    {
+        $t = $this->turnierLaden((string)($a->rumpf['turnier'] ?? ''));
+        $this->leitungPruefen($a, $t);
+        self::nichtAufZentrale($t);
+        [$rolle, $bezug] = $this->codeZiel($a);
+        $this->codeLaden($t, $rolle, $bezug);
+        $roh = $a->rumpf['email'] ?? null;
+        $an = is_string($roh) ? trim($roh) : '';
+        if ($an !== '' && (strlen($an) > 190 || !preg_match(self::EINFACHE_ADRESSE, $an) || filter_var($an, FILTER_VALIDATE_EMAIL) === false)) {
+            throw new ApiFehler('ungueltig', 'Bitte eine gültige E-Mail-Adresse eingeben.');
+        }
+        $this->db->ausfuehren('UPDATE gpt_codes SET email = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ?', [$an, $t['id'], $rolle, $bezug]);
+        return ['code' => self::codeAusgabe($this->codeLaden($t, $rolle, $bezug))];
+    }
+
+    /** Ab 09.12.2026: Höchstlänge des frei formulierten Textes einer Zugangsmail an alle */
+    private const ZUGANG_TEXT_MAX = 2000;
+
+    /**
+     * Ab 09.12.2026: Mail-Adressen der Zugänge einer Rolle. Reihenfolge: am Zugang gespeichert → eigene Online-Anmeldung
+     * (Einzel/Doppel) → Mannschaftsleitung der Gruppenanmeldung (Spieler „<Anmeldung>p<n>“ bzw. Begleitperson „…l“).
+     * @return list<array{code: array, an: string, gruppe: ?string}>
+     */
+    private function zugangsAdressen(array $t, string $rolle): array
+    {
+        $codes = $this->db->alle('SELECT * FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND gesperrt = 0 ORDER BY name', [$t['id'], $rolle]);
+        $anm = [];
+        foreach ($this->db->alle('SELECT id, email, daten, bestaetigt FROM gpt_anmeldungen WHERE turnier_id = ? AND bestaetigt IS NOT NULL', [$t['id']]) as $z) {
+            $d = json_decode((string)$z['daten'], true);
+            $anm[(string)$z['id']] = ['email' => (string)$z['email'], 'gruppe' => is_array($d) && ($d['typ'] ?? '') === 'gruppe'];
+        }
+        $aus = [];
+        foreach ($codes as $c) {
+            $bezug = (string)$c['bezug'];
+            $an = (string)($c['email'] ?? '');
+            $gruppe = null;
+            if ($an === '' && $rolle === 'spieler') {
+                if (isset($anm[$bezug]) && !$anm[$bezug]['gruppe']) {
+                    $an = $anm[$bezug]['email'];
+                } elseif (preg_match('/^([a-z0-9]{10})(p\d+|l)$/D', $bezug, $m) && isset($anm[$m[1]]) && $anm[$m[1]]['gruppe']) {
+                    $an = $anm[$m[1]]['email'];
+                    $gruppe = $m[1];
+                }
+            }
+            $aus[] = ['code' => $c, 'an' => $an, 'gruppe' => $gruppe];
+        }
+        return $aus;
+    }
+
+    /**
+     * Ab 09.12.2026: POST code.mail_alle { turnier, rolle, text } – Zugänge einer Rolle an alle mit bekannter Adresse.
+     * Spieler einer Mannschafts-/Gruppenanmeldung ohne eigene Adresse: eine Mail mit allen Kennungen an die Mannschaftsleitung.
+     */
+    private function codeMailAlle(Anfrage $a): array
+    {
+        $t = $this->turnierLaden((string)($a->rumpf['turnier'] ?? ''));
+        $this->leitungPruefen($a, $t);
+        self::nichtAufZentrale($t);
+        $rolle = $a->rumpf['rolle'] ?? null;
+        if (!in_array($rolle, ['leitung', 'helfer', 'spieler'], true)) {
+            throw new ApiFehler('ungueltig', 'Rolle ungültig.');
+        }
+        if (!$this->mailBereit()) {
+            throw new ApiFehler('nicht_eingerichtet', 'Auf diesem Server ist der Mailversand nicht eingerichtet.');
+        }
+        if (!$this->anmeldungFreigabe($t)['erlaubt']) {
+            throw new ApiFehler('keine_berechtigung', 'Zugänge per Mail sind erst möglich, wenn eure Sparte freigegeben ist (neue Sparten nach 7 Tagen oder durch den Administrator).');
+        }
+        $roh = $a->rumpf['text'] ?? '';
+        if (!is_string($roh)) {
+            throw new ApiFehler('ungueltig', 'Feld „text“ muss Text sein.');
+        }
+        $frei = trim((string)preg_replace("/\n{4,}/", "\n\n\n", self::mailText($roh, true)));
+        if (mb_strlen($frei) > self::ZUGANG_TEXT_MAX) {
+            throw new ApiFehler('ungueltig', 'Der Text darf höchstens ' . self::ZUGANG_TEXT_MAX . ' Zeichen lang sein.');
+        }
+        if (self::wieLink($frei)) {
+            throw new ApiFehler('ungueltig', 'Der Text enthält einen Link oder eine Adresse – den persönlichen Link fügt die App selbst an.');
+        }
+        $einzeilig = static fn(string $x): string => trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $x));
+        $tname = $einzeilig((string)$t['name']);
+        if (self::wieLink($tname)) {
+            throw new ApiFehler('ungueltig', 'Der Turniername sieht wie ein Link oder eine Adresse aus – so verschickt die App keine Mail.');
+        }
+        $tid = (string)$t['id'];
+        $tidText = strlen($tid) === 8 ? substr($tid, 0, 4) . ' ' . substr($tid, 4) : $tid;
+        $datum = $t['datum'] !== null ? ' am ' . gmdate('d.m.Y', (int)strtotime((string)$t['datum'] . 'T12:00:00Z')) : '';
+        // Empfänger bündeln: je Adresse eine Mail (Mannschaftsleitung bekommt alle Kennungen ihrer Spieler)
+        $je = [];
+        $ohne = [];
+        foreach ($this->zugangsAdressen($t, $rolle) as $x) {
+            $name = $einzeilig((string)$x['code']['name']);
+            if ($x['an'] === '' || self::wieLink($name)) {
+                $ohne[] = $name;
+                continue;
+            }
+            $je[mb_strtolower($x['an'])] ??= ['an' => $x['an'], 'eintraege' => [], 'gruppe' => $x['gruppe'] !== null];
+            $je[mb_strtolower($x['an'])]['eintraege'][] = ['name' => $name, 'code' => (string)$x['code']['code']];
+        }
+        $antwort = $this->nachrichten->antwortAdresse($a, $t);
+        $grenze = null;
+        $gesendet = 0;
+        $fehler = 0;
+        foreach ($je as $empf) {
+            [$lokal, $domain] = explode('@', strtolower($empf['an']), 2);
+            $adressSchluessel = $this->logKennung(explode('+', $lokal, 2)[0] . '@' . $domain);
+            try {
+                $this->begrenzen('zugang-mail|' . $t['id'], self::ZUGANG_MAILS_JE_TURNIER, self::TAG, 'tag');
+                $this->begrenzen('zugang-mail-sparte|' . (int)$t['sparte_id'], self::ZUGANG_MAILS_JE_SPARTE, self::TAG, 'tag');
+                $this->begrenzen('zugang-mail-server', self::ZUGANG_MAILS_JE_SERVER, self::TAG, 'tag');
+                $this->begrenzen('zugang-mail-an|' . $adressSchluessel, self::ZUGANG_MAILS_JE_ADRESSE, self::TAG, 'tag');
+            } catch (ApiFehler) {
+                $grenze = 'Heute wurden schon viele Zugänge verschickt. Die übrigen bitte morgen oder per QR-Code/Druckbogen.';
+                foreach ($empf['eintraege'] as $e) $ohne[] = $e['name'];
+                continue;
+            }
+            $bloecke = array_map(fn(array $e): string => "• {$e['name']}: Kennung " . substr($e['code'], 0, 3) . ' ' . substr($e['code'], 3)
+                . "\n  Direkt öffnen: " . $this->appUrl() . "#/c/{$tid}/{$e['code']}", $empf['eintraege']);
+            $mehrere = count($empf['eintraege']) > 1;
+            $text = "Hallo,\n\n" . ($frei !== '' ? $frei . "\n\n" : '')
+                . ($mehrere ? "Persönliche Zugänge zum Turnier „{$tname}“{$datum}:\n" : "Dein persönlicher Zugang zum Turnier „{$tname}“{$datum}:\n")
+                . implode("\n", $bloecke) . "\n\n"
+                . "Oder in der App „Turnier beitreten“ wählen: Turnierkennung {$tidText} und die persönliche Kennung eingeben.\n\n"
+                . ($empf['gruppe'] ? "Du bekommst diese Mail als Mannschaftsleitung. Bitte gib jede Kennung nur an die jeweilige Person weiter – mit deiner eigenen Kennung siehst du die Kennungen deiner Spieler auch in der App.\n\n" : '')
+                . "Das ist eine persönliche Kennung: Bitte nicht weitergeben – wer sie hat, kann unter diesem Namen eintragen.\n"
+                . "Datenschutzhinweis: " . $this->appUrl() . "#/datenschutz";
+            if ($this->mailer->senden(new Mail($empf['an'], mb_substr(($mehrere ? 'Zugänge: ' : 'Dein Zugang: ') . $tname, 0, 200), $text . $this->mailFuss($antwort !== null), $antwort))) {
+                $gesendet++;
+            } else {
+                $fehler++;
+                foreach ($empf['eintraege'] as $e) $ohne[] = $e['name'];
+            }
+        }
+        if ($fehler > 0) error_log('tt-turnier: ' . $fehler . ' Zugangsmails an alle konnten nicht gesendet werden (Turnier ' . $tid . ')');
+        return ['gesendet' => $gesendet, 'ohneAdresse' => array_values(array_unique($ohne)), 'grenze' => $grenze];
+    }
+
+    /**
+     * Ab 09.12.2026: GET codes.gruppe&turnier= – die Mannschaftsleitung einer Gruppenanmeldung (eigene Spielerkennung)
+     * sieht die Kennungen der Spieler ihrer Gruppenanmeldung. Nur Spieler „<Anmeldung>p<n>“ und Begleitperson „…l“.
+     */
+    private function codesGruppe(Anfrage $a): array
+    {
+        $t = $this->turnierLaden((string)($a->query['turnier'] ?? ''));
+        $s = $this->sitzung($a);
+        if ($s === null || $s['turnier_id'] !== $t['id'] || $s['rolle'] !== 'spieler' || $s['konto_id'] !== null || !is_string($s['bezug'] ?? null)) {
+            throw new ApiFehler('keine_berechtigung', 'Nur mit der eigenen Spielerkennung.');
+        }
+        $bezug = (string)$s['bezug'];
+        // Gesperrte oder neu ausgegebene Kennungen beenden die Sitzung bereits (codeSitzungenBeenden)
+        if (!preg_match('/^([a-z0-9]{10})(p\d+|l)$/D', $bezug, $m)) {
+            return ['spieler' => []];
+        }
+        $z = $this->db->eine('SELECT daten FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ? AND bestaetigt IS NOT NULL', [$t['id'], $m[1]]);
+        $d = $z === null ? null : json_decode((string)$z['daten'], true);
+        if (!is_array($d) || ($d['typ'] ?? '') !== 'gruppe') {
+            return ['spieler' => []];
+        }
+        $fuehrer = false;
+        foreach ($d['konkurrenzen'] ?? [] as $k) {
+            $f = $k['mannschaft']['fuehrer'] ?? null;
+            if (is_string($f) && $m[1] . ($f === 'leitung' ? 'l' : $f) === $bezug) $fuehrer = true;
+        }
+        if (!$fuehrer) {
+            return ['spieler' => []];
+        }
+        $aus = [];
+        foreach ($this->db->alle("SELECT bezug, name, code FROM gpt_codes WHERE turnier_id = ? AND rolle = 'spieler' AND gesperrt = 0 ORDER BY name", [$t['id']]) as $c) {
+            if ((string)$c['bezug'] !== $bezug && preg_match('/^' . $m[1] . '(p\d+|l)$/D', (string)$c['bezug'])) {
+                $aus[] = ['bezug' => (string)$c['bezug'], 'name' => (string)$c['name'], 'code' => (string)$c['code']];
+            }
+        }
+        return ['spieler' => $aus];
     }
 
     /** Spielerkennung zusätzlich Helfer-Recht geben oder nehmen. Laufende Anmeldungen enden (neu anmelden). */
@@ -4221,6 +4441,13 @@ final class Api
         $this->db->anfangen();
         try {
             foreach ($eintraege as [$id, $d]) {
+                // Ab 09.12.2026: Mail-Adresse und Einwilligung (aus der Online-Anmeldung) verwaltet nur der Server
+                $alt = $this->db->eine('SELECT daten FROM gpt_spieler_pool WHERE sparte_id = ? AND id = ?', [$sp, $id]);
+                $altD = $alt === null ? null : json_decode((string)$alt['daten'], true);
+                if (is_array($altD) && isset($altD['email'], $altD['einwilligung'])) {
+                    $d['email'] = $altD['email'];
+                    $d['einwilligung'] = $altD['einwilligung'];
+                }
                 $json = json_encode($d, JSON_UNESCAPED_UNICODE);
                 $n = $this->db->ausfuehren('UPDATE gpt_spieler_pool SET daten = ?, geaendert = ? WHERE sparte_id = ? AND id = ?', [$json, $this->jetzt(), $sp, $id]);
                 if ($n === 0 && $this->db->eine('SELECT id FROM gpt_spieler_pool WHERE sparte_id = ? AND id = ?', [$sp, $id]) === null) {
@@ -4335,6 +4562,18 @@ final class Api
         }
     }
 
+    /** Ab 09.12.2026: gespeicherte Adressen der Zugänge 30 Tage nach dem letzten Turniertag löschen */
+    private function zugangsAdressenLoeschen(): void
+    {
+        $jetzt = $this->jetzt();
+        foreach ($this->db->alle("SELECT DISTINCT t.id, t.datum FROM gpt_turniere t JOIN gpt_codes c ON c.turnier_id = t.id WHERE c.email <> ''") as $t) {
+            $ende = $this->turnierEndeFuerAnmeldung($t);
+            if ($ende !== null && $ende + 30 * self::TAG <= $jetzt) {
+                $this->db->ausfuehren("UPDATE gpt_codes SET email = '' WHERE turnier_id = ?", [$t['id']]);
+            }
+        }
+    }
+
     private function wartung(): void
     {
         try {
@@ -4362,6 +4601,7 @@ final class Api
             $this->db->ausfuehren('DELETE FROM gpt_registrierlinks WHERE gesendet < ?', [$jetzt - 30 * self::TAG]);
             $this->db->ausfuehren('DELETE FROM gpt_versuche WHERE zeit < ?', [$jetzt - self::TAG]);
             $this->anmeldung->aufraeumen();
+            $this->zugangsAdressenLoeschen();
             $this->sparten->aufraeumen();
             $this->nachrichten->aufraeumen();
             $this->umfrage->aufraeumen();

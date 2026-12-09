@@ -202,7 +202,7 @@
       : !!leitung.vorname.trim() &&
       !!leitung.nachname.trim() &&
       leitung.verein.trim().length >= 2 &&
-      (!leitung.email.trim() || /.+@.+\..+/.test(leitung.email.trim())) &&
+      (info.mail === false ? !leitung.email.trim() || /.+@.+\..+/.test(leitung.email.trim()) : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(leitung.email.trim())) &&
       personen.length > 0 &&
       personen.every(personOk) &&
       meldungen.length > 0 &&
@@ -285,9 +285,10 @@
   <label>{T.meldung.gruppe.verein}<input bind:value={leitung.verein} autocomplete="organization" maxlength="120" list="gruppe-vereine" /></label>
   <datalist id="gruppe-vereine">{#each vereinsVorschlaege() as v (v)}<option value={v}></option>{/each}</datalist>
   {#if info.mail !== false}
-  <div class="label-zeile"><label for="g-email">{T.meldung.email}</label><Hilfe text={T.meldung.emailHilfe} /></div>
-  <input id="g-email" type="email" bind:value={leitung.email} autocomplete="email" maxlength="190" aria-describedby="g-email-hinweis" />
-  <p class="leise" id="g-email-hinweis">Die Angabe ist freiwillig. Ohne E-Mail bestätigst du die Anmeldung direkt im Browser.</p>
+  <!-- Ab 09.12.2026: Pflicht für die Mannschaftsleitung (die Spieler brauchen keine eigene Adresse) -->
+  <div class="label-zeile"><label for="g-email">{T.meldung.emailPflicht}</label><Hilfe text={T.meldung.gruppeEmailHilfe} /></div>
+  <input id="g-email" type="email" bind:value={leitung.email} autocomplete="email" maxlength="190" aria-describedby="g-email-hinweis" required data-testid="g-email" />
+  <p class="leise" id="g-email-hinweis">{T.meldung.gruppeEmailZweck}</p>
   {:else}<p class="leise">Du bestätigst die Gruppenanmeldung direkt im Browser.</p>{/if}
   {/if}
 

@@ -13,6 +13,7 @@ export const BEREICHE = [
   'kasse',
   'konkurrenzen',
   'zugaenge',
+  'nachrichten',
   'drucken',
   'pool',
   'einstellungen',
@@ -35,6 +36,8 @@ export const SYMBOLE: Record<Bereich | 'stationen' | 'einklappen' | 'ausklappen'
   // ab 0.21: zwei gekreuzte Schläger mit Ball (Wettkampf/Duell) statt Turnierklammer
   konkurrenzen: [{ c: [7.5, 8, 4.5] }, { c: [16.5, 8, 4.5] }, { d: 'M10.6 11.4l5.4 5.6M13.4 11.4L8 17' }, { c: [12, 20.5, 1.5] }],
   stationen: [{ d: 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h2m2 0h2' }],
+  // ab 09.12.2026: Briefumschlag für den Bereich „Nachrichten“
+  nachrichten: [{ d: 'M3 6h18v12H3z' }, { d: 'M3 6l9 7 9-7' }],
   zugaenge: [{ c: [8, 15, 4] }, { d: 'M11 12l9-9M17 6l3 3M14.5 8.5l2 2' }],
   drucken: [{ d: 'M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2' }, { d: 'M7 14h10v7H7z' }],
   pool: [{ e: [12, 5, 8, 3] }, { d: 'M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' }],

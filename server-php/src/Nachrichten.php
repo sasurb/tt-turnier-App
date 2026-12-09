@@ -162,10 +162,64 @@ final class Nachrichten
         throw new ApiFehler('keine_berechtigung', 'Kein Posteingang für dieses Turnier.');
     }
 
-    /** GET nachrichten&turnier= – Posteingang der eigenen Kennung (Leitung mit Konto: gesendete Rundmails) */
+    /**
+     * Ab 09.12.2026: Ordner „eingang“/„gesendet“ des Bereichs „Nachrichten“. Liefert die [rolle, bezug]-Paare, die der
+     * Ordner umfasst, und ob die Sitzung einen Ordner „Gesendet“ hat (Leitung). Leitung (Konto oder Leitungskennung)
+     * liest zusätzlich den gemeinsamen Eingang der Turnierleitung (rolle „eingang“).
+     * @return array{0: list<array{0:string,1:string}>, 1: bool}
+     */
+    private function ordnerDerSitzung(Anfrage $a, array $t, string $ordner): array
+    {
+        $s = $this->api->sitzung($a);
+        if ($s === null) {
+            throw new ApiFehler('nicht_angemeldet', 'Bitte melde dich mit deiner persönlichen Kennung an, um den Posteingang zu öffnen.');
+        }
+        $leitung = $this->api->leitungsRecht($s, $t);
+        $kennung = $s['konto_id'] === null && $s['turnier_id'] === $t['id'] && in_array($s['rolle'], ['spieler', 'helfer', 'leitung'], true) && $s['bezug'] !== null;
+        if (!$leitung && !$kennung) {
+            throw new ApiFehler('keine_berechtigung', 'Kein Posteingang für dieses Turnier.');
+        }
+        if ($ordner === 'gesendet') {
+            if (!$leitung) throw new ApiFehler('keine_berechtigung', 'Nur die Turnierleitung hat gesendete Nachrichten.');
+            return [[['gesendet', '']], true];
+        }
+        $paare = [];
+        if ($kennung) $paare[] = [(string)$s['rolle'], (string)$s['bezug']];
+        if ($leitung) $paare[] = ['eingang', ''];
+        return [$paare, $leitung];
+    }
+
+    /** Ab 09.12.2026: Nachricht in den gemeinsamen Eingang der Turnierleitung (z. B. neue Online-Anmeldung) */
+    public function anLeitung(string $turnier, string $art, string $titel, string $text): void
+    {
+        $this->zustellen($turnier, 'eingang', '', $art, $titel, $text, 'tt-turnier-App');
+    }
+
+    /** GET nachrichten&turnier=[&ordner=eingang|gesendet] – Posteingang der eigenen Kennung (ohne Ordner: Leitung mit Konto sieht „Gesendet“) */
     public function postfach(Anfrage $a): array
     {
         $t = $this->api->turnierLaden((string)($a->query['turnier'] ?? ''));
+        $ordner = $a->query['ordner'] ?? null;
+        if ($ordner === 'eingang' || $ordner === 'gesendet') {
+            [$paare, $mitGesendet] = $this->ordnerDerSitzung($a, $t, $ordner);
+            $bedingung = implode(' OR ', array_fill(0, count($paare), '(rolle = ? AND bezug = ?)'));
+            $zeilen = $this->db->alle(
+                'SELECT * FROM gpt_nachrichten WHERE turnier_id = ? AND (' . $bedingung . ') ORDER BY id DESC LIMIT ' . self::MAX_POSTFACH,
+                array_merge([$t['id']], ...$paare)
+            );
+            $liste = array_map(static fn(array $z): array => [
+                'id' => (int)$z['id'], 'art' => (string)$z['art'], 'titel' => (string)$z['titel'], 'text' => (string)$z['text'],
+                'von' => (string)$z['von'], 'zeit' => Api::iso((int)$z['zeit']), 'gelesen' => $ordner === 'gesendet' || $z['gelesen'] !== null,
+            ], $zeilen);
+            return [
+                'nachrichten' => $liste,
+                'ungelesen' => count(array_filter($liste, static fn(array $n): bool => !$n['gelesen'])),
+                'gesendet' => $ordner === 'gesendet',
+                'wartend' => $ordner === 'gesendet' ? $this->wartend((string)$t['id']) : 0,
+                'ordner' => $ordner,
+                'mitGesendet' => $mitGesendet,
+            ];
+        }
         [$rolle, $bezug] = $this->empfaengerDerSitzung($a, $t);
         $zeilen = $this->db->alle(
             'SELECT * FROM gpt_nachrichten WHERE turnier_id = ? AND rolle = ? AND bezug = ? ORDER BY id DESC LIMIT ' . self::MAX_POSTFACH,
@@ -187,11 +241,21 @@ final class Nachrichten
     public function gelesen(Anfrage $a): array
     {
         $t = $this->api->turnierLaden((string)($a->rumpf['turnier'] ?? ''));
-        [$rolle, $bezug] = $this->empfaengerDerSitzung($a, $t);
         $bis = $a->rumpf['bis'] ?? null;
         if (!is_int($bis) || $bis < 1) {
             throw new ApiFehler('ungueltig', 'Feld „bis“ fehlt.');
         }
+        if (($a->rumpf['ordner'] ?? null) === 'eingang') {
+            // Ab 09.12.2026: alle Paare des Eingangs (eigene Kennung und gemeinsamer Eingang der Leitung)
+            foreach ($this->ordnerDerSitzung($a, $t, 'eingang')[0] as [$r, $b]) {
+                $this->db->ausfuehren(
+                    'UPDATE gpt_nachrichten SET gelesen = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ? AND id <= ? AND gelesen IS NULL',
+                    [$this->api->jetzt(), $t['id'], $r, $b, $bis]
+                );
+            }
+            return ['ok' => true];
+        }
+        [$rolle, $bezug] = $this->empfaengerDerSitzung($a, $t);
         $this->db->ausfuehren(
             'UPDATE gpt_nachrichten SET gelesen = ? WHERE turnier_id = ? AND rolle = ? AND bezug = ? AND id <= ? AND gelesen IS NULL',
             [$this->api->jetzt(), $t['id'], $rolle, $bezug, $bis]
@@ -595,7 +659,18 @@ final class Nachrichten
             $this->api->fehlversuch($bremse);
             throw new ApiFehler('abgelaufen', 'Der Link ist ungültig.');
         }
+        $v = $this->db->eine('SELECT sparte_id, email FROM gpt_verteiler WHERE id = ?', [$m[1]]);
         $this->db->ausfuehren('DELETE FROM gpt_verteiler WHERE id = ?', [$m[1]]);
+        // Ab 09.12.2026: Abbestellen widerruft auch die Aufnahme in den Spielerpool (Adresse und Einwilligung entfernen)
+        if ($v !== null) {
+            foreach ($this->db->alle('SELECT id, daten FROM gpt_spieler_pool WHERE sparte_id = ?', [(int)$v['sparte_id']]) as $p) {
+                $d = json_decode((string)$p['daten'], true);
+                if (is_array($d) && isset($d['email']) && mb_strtolower((string)$d['email']) === mb_strtolower((string)$v['email'])) {
+                    unset($d['email'], $d['einwilligung']);
+                    $this->db->ausfuehren('UPDATE gpt_spieler_pool SET daten = ?, geaendert = ? WHERE sparte_id = ? AND id = ?', [json_encode($d, JSON_UNESCAPED_UNICODE), $this->api->jetzt(), (int)$v['sparte_id'], $p['id']]);
+                }
+            }
+        }
         return ['ok' => true];
     }
 

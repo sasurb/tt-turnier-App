@@ -16,7 +16,9 @@ namespace TtTurnier;
 final class Anmeldung
 {
     private const BESTAETIGEN_DAUER = 86400;
-    private const EMAIL_TAGE = 28;
+    /** Ab 09.12.2026: Fassung des Textes zur Aufnahme in den Spielerpool */
+    private const POOL_EINWILLIGUNG_FASSUNG = '2026-12-09';
+    private const EMAIL_TAGE = 30;   // ab 09.12.2026: 30 Tage nach dem letzten Turniertag (vorher 28)
     private const EMAIL_EINWILLIGUNG_FASSUNG = 'turnierkontakt-1';
     private const LOESCHEN_NACH_TAGEN = 30;          // shared/protokoll.ts ANMELDUNG_LOESCHEN_NACH_TAGEN
     private const MAX_KONKURRENZEN = 30;
@@ -364,21 +366,24 @@ final class Anmeldung
      */
     private function leitungHinweisen(array $t, array $e, array $z, array $zeilen, bool $geaendert = false): void
     {
-        if (!$this->api->mailBereit() || ($e['hinweisMail'] ?? true) === false) {
-            return;
-        }
-        $an = $this->leitungMail($t);
         $schluessel = 'anmeldung-hinweis|' . $t['id'];
-        if ($an === null || $this->api->anzahlVersuche($schluessel, 86400) >= self::HINWEISE_JE_TAG) {
+        if ($this->api->anzahlVersuche($schluessel, 86400) >= self::HINWEISE_JE_TAG) {
             return;
         }
         $this->api->fehlversuch($schluessel);
+        $an = $this->api->mailBereit() && ($e['hinweisMail'] ?? true) !== false ? $this->leitungMail($t) : null;
         $teile = [];
         foreach ($z['d']['konkurrenzen'] as $k) {
             $kk = self::konkurrenzVon($e, (string)$k['id']);
             $teile[] = '• ' . ($kk['name'] ?? $k['id']) . (isset($k['mannschaft']) ? ' (Mannschaft)' : '') . (($k['status'] ?? '') === 'warteliste' ? ' (Warteliste)' : (($k['status'] ?? '') === 'abgemeldet' ? ' (abgemeldet)' : ''));
         }
         $bestaetigt = count(array_filter($zeilen, static fn(array $x): bool => $x['bestaetigt'] !== null));
+        // Ab 09.12.2026: immer auch in den Eingang der Turnierleitung (Bereich „Nachrichten“), mit Namen – die Leitung sieht sie ohnehin
+        $this->api->nachrichten->anLeitung((string)$t['id'], 'anmeldung', ($geaendert ? 'Anmeldung geändert: ' : 'Neue Anmeldung: ') . self::name($z),
+            implode("\n", $teile) . "\n\nBestätigte Anmeldungen insgesamt: {$bestaetigt}");
+        if ($an === null) {
+            return;
+        }
         $this->api->mail($an, ($geaendert ? 'Anmeldung geändert: ' : 'Neue Anmeldung: ') . $t['name'], "Hallo,\n\n"
             . "für „{$t['name']}“ (" . self::datumText($t) . ") ist " . ($geaendert ? 'eine Gruppenanmeldung geändert worden. Neuer Stand' : 'eine neue Anmeldung bestätigt worden') . ":\n"
             . implode("\n", $teile) . "\n\n"
@@ -447,6 +452,11 @@ final class Anmeldung
     {
         $roh = $a->rumpf['email'] ?? '';
         if (is_string($roh) && trim($roh) === '') {
+            // Ab 09.12.2026: Mit Mailversand ist die Adresse Pflicht – sie wird für Bestätigung und Nachrichten
+            // (z. B. Turnierabsage) gebraucht. Ohne Mailversand (lokale Tests) bleibt die Anmeldung ohne Adresse möglich.
+            if ($this->api->mailBereit()) {
+                throw new ApiFehler('ungueltig', 'Bitte eine E-Mail-Adresse angeben – darüber bestätigst du die Anmeldung und bekommst Nachrichten zum Turnier (z. B. bei einer Absage).');
+            }
             return '';
         }
         if (!$this->api->mailBereit()) {
@@ -530,6 +540,11 @@ final class Anmeldung
 
         // Ab 0.18: Einwilligung in Ankündigungen der Sparte (Verteiler); bestätigt mit dem Link der Anmeldung
         if ($email !== '' && ($r['verteiler'] ?? false) === true) {
+            $d['verteiler'] = true;
+        }
+        // Ab 09.12.2026: Einwilligung „in den Spielerpool des Veranstalters“ (mit Mail für Einladungen); schließt den Verteiler ein
+        if ($email !== '' && ($r['pool'] ?? false) === true) {
+            $d['pool'] = ['fassung' => self::POOL_EINWILLIGUNG_FASSUNG, 'beantragt' => $this->api->jetzt()];
             $d['verteiler'] = true;
         }
         $wahl = $r['konkurrenzen'] ?? null;
@@ -1028,6 +1043,9 @@ final class Anmeldung
                 if ($z['email'] !== '' && isset($z['d']['emailEinwilligung'])) {
                     $z['d']['emailEinwilligung']['bestaetigt'] = $jetzt;
                 }
+                if ($z['email'] !== '' && isset($z['d']['pool'])) {
+                    $z['d']['pool']['bestaetigt'] = $jetzt;
+                }
                 $this->speichern($z);
             });
         }
@@ -1041,12 +1059,17 @@ final class Anmeldung
             $ab = $this->api->nachrichten->abmeldeLinkFuer($t, (string)$z['email']);
             $verteiler = $ab === null ? '' : "\nAnkündigungen künftiger Turniere: eingetragen. Abbestellen: {$ab}\n";
         }
+        $poolText = '';
+        if ($neu && isset($z['d']['pool']) && (string)$z['email'] !== '') {
+            $this->poolAufnehmen($t, $z);
+            $poolText = "\nSpielerpool des Veranstalters: aufgenommen (für Einladungen zu weiteren Turnieren). Widerruf jederzeit über den Abbestell-Link oder per Mail an die Turnierleitung.\n";
+        }
         if ($neu) {
             $this->mailen($t, (string)$z['email'], "Anmeldung bestätigt: {$t['name']}", "Hallo {$z['d']['vorname']},\n\n"
                 . "deine Anmeldung zu „{$t['name']}“ (" . self::datumText($t) . ") ist bestätigt.\n\n"
                 . $this->standText($t, $e, $z, $zeilen)
                 . "\nStand ansehen oder abmelden: " . $this->link($t, (string)$a->rumpf['schluessel']) . "\n"
-                . "Bitte hebe diese Mail auf. Rückst du von der Warteliste nach, bekommst du eine Mail.\n" . $verteiler);
+                . "Bitte hebe diese Mail auf. Rückst du von der Warteliste nach, bekommst du eine Mail.\n" . $verteiler . $poolText);
             $this->leitungHinweisen($t, $e, $z, $zeilen);
             $this->partnerEinladen($t, $e, $z);
         }
@@ -1720,6 +1743,145 @@ final class Anmeldung
             $this->nachruecken($t, $e, $kid);
         }
         return $this->listeAusgabe($t);
+    }
+
+    /**
+     * Ab 09.12.2026: Bestätigte Einwilligung → Eintrag im Spielerpool der Sparte des Turniers, mit Mail-Adresse und
+     * Einwilligungsvermerk (Name, Verein, freiwillig angegebene Wertung). Ein vorhandener Eintrag mit gleichem Namen und
+     * Verein wird ergänzt statt doppelt angelegt.
+     */
+    private function poolAufnehmen(array $t, array $z): void
+    {
+        $sparte = (int)$t['sparte_id'];
+        $vn = (string)$z['d']['vorname'];
+        $nn = (string)$z['d']['nachname'];
+        $verein = (string)($z['d']['verein'] ?? '');
+        $einw = ['fassung' => self::POOL_EINWILLIGUNG_FASSUNG, 'zeit' => $this->api->jetzt(), 'turnier' => (string)$t['id']];
+        foreach ($this->db->alle('SELECT id, daten FROM gpt_spieler_pool WHERE sparte_id = ?', [$sparte]) as $p) {
+            $d = json_decode((string)$p['daten'], true);
+            if (is_array($d) && mb_strtolower(($d['vorname'] ?? '') . '|' . ($d['nachname'] ?? '') . '|' . ($d['verein'] ?? '')) === mb_strtolower("$vn|$nn|$verein")) {
+                $d['email'] = (string)$z['email'];
+                $d['einwilligung'] = $einw;
+                $this->db->ausfuehren('UPDATE gpt_spieler_pool SET daten = ?, geaendert = ? WHERE sparte_id = ? AND id = ?', [json_encode($d, JSON_UNESCAPED_UNICODE), $this->api->jetzt(), $sparte, $p['id']]);
+                return;
+            }
+        }
+        if ((int)($this->db->eine('SELECT COUNT(*) AS n FROM gpt_spieler_pool WHERE sparte_id = ?', [$sparte])['n'] ?? 0) >= 3000) {
+            error_log('tt-turnier: Spielerpool voll – Aufnahme aus Anmeldung übersprungen (Sparte ' . $sparte . ')');
+            return;
+        }
+        $d = ['vorname' => $vn, 'nachname' => $nn, 'verein' => $verein,
+            'ttr' => $z['d']['ttr'] ?? null, 'klasse' => $z['d']['klasse'] ?? null, 'geschlecht' => $z['d']['geschlecht'] ?? null, 'jahrgang' => $z['d']['jahrgang'] ?? null,
+            'email' => (string)$z['email'], 'einwilligung' => $einw];
+        if (!empty($z['d']['ttrGeschaetzt'])) $d['ttrGeschaetzt'] = true;
+        $this->db->ausfuehren('INSERT INTO gpt_spieler_pool (sparte_id, id, daten, geaendert) VALUES (?, ?, ?, ?)',
+            [$sparte, 'anm-' . bin2hex(random_bytes(8)), json_encode($d, JSON_UNESCAPED_UNICODE), $this->api->jetzt()]);
+    }
+
+    /** Ab 09.12.2026: Höchstzahlen für Infomails (Zuteilung / nicht berücksichtigt) */
+    private const INFOMAIL_JE_TURNIER = 300;
+    private const INFOMAIL_JE_ANMELDUNG = 5;
+
+    /**
+     * Ab 09.12.2026: POST anmeldung.infomail { turnier, konkurrenz, art: 'zugeteilt'|'nicht_beruecksichtigt', ids }
+     * – die App schlägt die Mail vor, die Leitung bestätigt. ids sind Spieler-IDs im Turnier: eigene Anmeldung
+     * (ID = Anmelde-ID) oder Gruppenspieler „<Anmeldung>p<n>“ (Mail an die Mannschaftsleitung, eine je Anmeldung).
+     * „zugeteilt“ vergibt in der Online-Anmeldung zugleich den Platz; „nicht berücksichtigt“ nur an Wartende.
+     */
+    public function infomail(Anfrage $a): array
+    {
+        $t = $this->leitung($a, true);
+        if (!$this->api->mailBereit()) {
+            throw new ApiFehler('nicht_eingerichtet', 'Auf diesem Server ist der Mailversand nicht eingerichtet.');
+        }
+        if (!$this->api->anmeldungFreigabe($t)['erlaubt']) {
+            throw new ApiFehler('keine_berechtigung', 'Mails an Angemeldete sind erst möglich, wenn eure Sparte freigegeben ist.');
+        }
+        $art = $a->rumpf['art'] ?? null;
+        if (!in_array($art, ['zugeteilt', 'nicht_beruecksichtigt'], true)) {
+            throw new ApiFehler('ungueltig', 'Art ungültig.');
+        }
+        $kid = (string)($a->rumpf['konkurrenz'] ?? '');
+        $e = self::einst($t) ?? self::leer();
+        $kk = self::konkurrenzVon($e, $kid);
+        if ($kk === null) {
+            throw new ApiFehler('nicht_gefunden', 'Diese Konkurrenz hat keine Online-Anmeldung.');
+        }
+        $ids = $a->rumpf['ids'] ?? null;
+        if (!is_array($ids) || !array_is_list($ids) || $ids === [] || count($ids) > self::UEBERNAHME_MAX_IDS) {
+            throw new ApiFehler('ungueltig', 'Feld „ids“ muss eine Liste mit 1 bis ' . self::UEBERNAHME_MAX_IDS . ' Einträgen sein.');
+        }
+        $tname = trim(Api::mailText((string)$t['name'], false));
+        if (Api::wieLink($tname) || Api::wieLink((string)$kk['name'])) {
+            throw new ApiFehler('ungueltig', 'Turnier- oder Konkurrenzname sieht wie ein Link oder eine Adresse aus – so verschickt die App keine Mail.');
+        }
+        // Spieler-IDs → Anmeldungen (je Anmeldung höchstens eine Mail)
+        $anm = [];
+        foreach (array_unique(array_filter($ids, 'is_string')) as $id) {
+            if (preg_match('/^([a-z0-9]{10})(p\d+)?$/D', $id, $m)) $anm[$m[1]][] = $id;
+        }
+        $gesendet = 0;
+        $uebersprungen = [];
+        foreach ($anm as $aid => $spielerIds) {
+            $neu = null;
+            $this->gesperrt((string)$t['id'], function () use ($t, $aid, $kid, $art, $spielerIds, &$neu): void {
+                $z = $this->db->eine('SELECT * FROM gpt_anmeldungen WHERE turnier_id = ? AND id = ?', [$t['id'], $aid]);
+                if ($z === null || $z['bestaetigt'] === null || (string)$z['email'] === '') return;
+                $d = json_decode((string)$z['daten'], true);
+                if (!is_array($d)) return;
+                $z['d'] = $d;
+                $gruppe = self::istGruppe($z);
+                // Einzelanmeldung nur mit der eigenen ID, Gruppen nur mit „…p<n>“ ihrer Personen
+                if ($gruppe ? array_filter($spielerIds, static fn(string $x): bool => $x === $aid) : array_filter($spielerIds, static fn(string $x): bool => $x !== $aid)) return;
+                $treffer = false;
+                foreach ($z['d']['konkurrenzen'] as $i => $k) {
+                    if (($k['id'] ?? '') !== $kid) continue;
+                    if ($art === 'nicht_beruecksichtigt' && ($k['status'] ?? '') !== 'warteliste') continue;
+                    $treffer = true;
+                    if ($art === 'zugeteilt' && ($k['status'] ?? '') !== 'platz') {
+                        $z['d']['konkurrenzen'][$i]['status'] = 'platz';
+                        $z['d']['konkurrenzen'][$i]['seit'] = $this->api->jetzt();
+                    }
+                }
+                if (!$treffer && $art === 'nicht_beruecksichtigt') return;
+                if ($treffer) $this->speichern($z);
+                $neu = $z;
+            });
+            if ($neu === null) {
+                array_push($uebersprungen, ...$spielerIds);
+                continue;
+            }
+            try {
+                $this->api->begrenzen('infomail|' . $t['id'], self::INFOMAIL_JE_TURNIER, 86400, 'tag');
+                $this->api->begrenzen('infomail-anm|' . $t['id'] . '|' . $aid, self::INFOMAIL_JE_ANMELDUNG, 86400, 'tag');
+            } catch (\Throwable) {
+                array_push($uebersprungen, ...$spielerIds);
+                continue;
+            }
+            $kname = trim(Api::mailText((string)$kk['name'], false));
+            $vorname = trim(Api::mailText((string)($neu['d']['vorname'] ?? ''), false));
+            $einleitung = $art === 'zugeteilt'
+                ? (self::istGruppe($neu) ? "die Turnierleitung hat für eure Gruppenanmeldung in „{$kname}“ einen Platz vergeben – die Meldung ist im Turnier eingeteilt." : "die Turnierleitung hat dich in „{$kname}“ eingeteilt – du spielst dort mit.")
+                : (self::istGruppe($neu) ? "die Auslosung für „{$kname}“ ist erfolgt. Leider konnten die Meldungen eurer Gruppe auf der Warteliste dort nicht mehr berücksichtigt werden." : "die Auslosung für „{$kname}“ ist erfolgt. Leider konntest du von der Warteliste aus dort nicht mehr berücksichtigt werden.");
+            $andere = '';
+            if ($art === 'nicht_beruecksichtigt') {
+                $zeilenText = [];
+                foreach ($neu['d']['konkurrenzen'] as $k) {
+                    if (($k['id'] ?? '') === $kid || ($k['status'] ?? '') === 'abgemeldet') continue;
+                    $k2 = self::konkurrenzVon($e, (string)$k['id']);
+                    $zeilenText[] = '• ' . trim(Api::mailText((string)($k2['name'] ?? $k['id']), false)) . ': ' . (($k['status'] ?? '') === 'platz' ? 'Platz sicher' : 'Warteliste');
+                }
+                if ($zeilenText) $andere = "Deine weiteren Meldungen bleiben bestehen:\n" . implode("\n", $zeilenText) . "\n\n";
+            }
+            $this->mailen($t, (string)$neu['email'], mb_substr(($art === 'zugeteilt' ? 'Eingeteilt: ' : 'Nicht berücksichtigt: ') . "{$kname} – {$tname}", 0, 200),
+                "Hallo {$vorname},\n\n{$einleitung}\n\n{$andere}Turnier: „{$tname}“ (" . self::datumText($t) . ")\n"
+                . ($this->abmeldbar($t) ? self::LINK_HINWEIS . "\n\n" : "\n") . 'Datenschutzhinweis: ' . $this->api->appUrl() . '#/datenschutz');
+            $gesendet++;
+        }
+        foreach (array_filter($ids, static fn($x): bool => !is_string($x) || !preg_match('/^[a-z0-9]{10}(p\d+)?$/D', $x)) as $x) {
+            if (is_string($x)) $uebersprungen[] = $x;
+        }
+        return $this->listeAusgabe($t) + ['gesendet' => $gesendet, 'uebersprungen' => array_values(array_unique($uebersprungen))];
     }
 
     public function uebernommen(Anfrage $a): array

@@ -43,7 +43,8 @@ export function name(z: TurnierZustand, id: string | null, k?: KonkurrenzZustand
 
 export function spielErgebnisText(z: TurnierZustand, s: Pick<Spiel, 'a' | 'b'>, e: Ergebnis): string {
   const id = e.gewinner ? s[e.gewinner] : null;
-  return ergebnisText(e, 'a', e.art === 'aufgabe' && id ? name(z, id) : undefined);
+  // Ab 09.12.2026: Doppel mit Vornamen (nameLang)
+  return ergebnisText(e, 'a', e.art === 'aufgabe' && id ? nameLang(z, id) : undefined);
 }
 
 /** Langer Name eines Teilnehmers (Paar mit Vornamen) */
