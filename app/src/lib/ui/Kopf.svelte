@@ -1,223 +1,247 @@
 <script lang="ts">
-  import { app, abmelden } from '../app.svelte';
-  import { linkZu, route } from '../router.svelte';
-  import { T } from '../texte';
-  import { amGeraetDerZentrale, istZentrale } from '../zentrale.svelte';
-  import { meineSparten, spartenMoeglich } from '../sparte.svelte';
-  import { kopfAblage } from '../kopfAblage.svelte';
-  import Symbol from './Symbol.svelte';
+	import { seite } from '$lib/navigieren';
+	import type { KopfAktion, KopfStatus } from '$lib/types';
+	import { ausloggen, konto, laden } from '$lib/konto.svelte';
+	import { kopfAblage } from '$lib/ui/kopf-ablage.svelte';
+	import Hilfe from './Hilfe.svelte';
+	import ThemeToggle from './ThemeToggle.svelte';
 
-  /** Ab 0.23 vorerst ausgeblendet (Wunsch 30.11.); die Seite bleibt über #/sparte und Einladungen erreichbar */
-  const SPARTE_IM_MENUE = false;
+	let {
+		titel,
+		status,
+		aktionen = [],
+	}: { titel?: string; status?: KopfStatus; aktionen?: KopfAktion[] } = $props();
+	let abmeldenOffen = $state(false);
+	let kontoOffen = $state(false);
+	let kontoForm = $state({ name: '', passwort: '' });
+	let kontoFehler = $state('');
+	let kontoLaeuft = $state(false);
 
-  let offen = $state(false);
-  let wurzel: HTMLDivElement | undefined = $state();
+	$effect(() => {
+		if (!konto.token) kontoOffen = false;
+	});
 
-  const name = $derived(app.sitzung?.konto.name ?? '');
-  const initial = $derived(name.trim().charAt(0).toUpperCase() || '?');
-
-  function aussen(e: PointerEvent) {
-    if (offen && wurzel && !wurzel.contains(e.target as Node)) offen = false;
-  }
-  $effect(() => {
-    void route.seite; // bei Seitenwechsel schließen
-    offen = false;
-  });
+	async function absenden(e: SubmitEvent) {
+		e.preventDefault();
+		kontoFehler = '';
+		kontoLaeuft = true;
+		try {
+			await laden(kontoForm.name.trim(), kontoForm.passwort);
+			kontoForm = { name: '', passwort: '' };
+		} catch (err) {
+			kontoFehler = err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.';
+		} finally {
+			kontoLaeuft = false;
+		}
+	}
 </script>
 
-<svelte:window onpointerdown={aussen} onkeydown={(e) => e.key === 'Escape' && (offen = false)} />
-
 <header>
-  <a class="marke-app" href={linkZu('')}>
-    <img src="./favicon.svg" alt="" width="28" height="28" />
-    <span class="lang">{T.app.titel}</span>
-    <span class="kurz">{T.app.kurz}</span>
-  </a>
-  {#if kopfAblage.inhalt}
-    <!-- Postfach und Verbindungsstand des geöffneten Turniers (Leitstand), gleich neben dem Namen der App -->
-    <div class="ablage" data-testid="kopf-ablage">{@render kopfAblage.inhalt()}</div>
-  {/if}
-
-  {#if app.sitzung}
-    <!-- Schnellzugriff am PC (ab 0.20); am Handy stehen dieselben Punkte im Konto-Menü -->
-    <nav class="schnell nur-pc" aria-label={T.kopf.schnellzugriff}>
-      {#if !spartenMoeglich() || meineSparten().length}
-        <a href={linkZu('turniere')} aria-current={route.seite === 'turniere' ? 'page' : undefined}><Symbol name="turniere" />{T.kopf.turniere}</a>
-        <a href={linkZu('pool')} aria-current={route.seite === 'pool' ? 'page' : undefined}><Symbol name="pool" />{T.pool.titel}</a>
-      {/if}
-      {#if SPARTE_IM_MENUE && spartenMoeglich() && meineSparten().length}
-        <a href={linkZu('sparte')} aria-current={route.seite === 'sparte' ? 'page' : undefined}><Symbol name="sparte" />{T.sparte.titel}</a>
-      {/if}
-    </nav>
-    <div class="konto" bind:this={wurzel}>
-      <button
-        class="konto-knopf"
-        aria-haspopup="menu"
-        aria-expanded={offen}
-        aria-label={T.kopf.menue}
-        title={`${T.kopf.angemeldetAls} ${name}`}
-        onclick={() => (offen = !offen)}
-      >
-        <span class="kreis" aria-hidden="true">{initial}</span>
-        <span class="name">{name}</span>
-        <span aria-hidden="true">▾</span>
-      </button>
-      {#if offen}
-        <div class="menue" role="menu">
-          <div class="leise wer">{T.kopf.angemeldetAls}<br /><strong>{name}</strong><br />{app.sitzung.konto.email}</div>
-          {#if amGeraetDerZentrale()}
-            <a role="menuitem" href={linkZu('zentrale')}>{T.zentrale.menue}</a>
-          {:else}
-            <a role="menuitem" href={linkZu('konto')}>{T.kopf.konto}</a>
-          {/if}
-          {#if !spartenMoeglich() || meineSparten().length}
-            <a role="menuitem" href={linkZu('turniere')}>{T.kopf.turniere}</a>
-            <a role="menuitem" href={linkZu('pool')}>{T.pool.titel}</a>
-          {/if}
-          {#if SPARTE_IM_MENUE && spartenMoeglich() && meineSparten().length}
-            <a role="menuitem" href={linkZu('sparte')} data-testid="menue-sparte">{T.sparte.titel}</a>
-          {/if}
-          {#if spartenMoeglich()}
-            {#each app.sitzung.konto.ausschuesse ?? [] as a (a.id)}
-              <a role="menuitem" href={linkZu(`ausschuss/${a.id}`)}>{T.ausschuss.titel}: {a.name}</a>
-            {/each}
-          {/if}
-          {#if app.sitzung.konto.rolle === 'admin'}
-            <a role="menuitem" href={linkZu('verwaltung')}>{T.kopf.verwaltung}</a>
-          {/if}
-          {#if !istZentrale()}
-            <button role="menuitem" class="abmelden" onclick={abmelden}>{T.kopf.abmelden}</button>
-          {/if}
-        </div>
-      {/if}
-    </div>
-  {:else if app.server.art === 'bereit' && !app.server.info.zentrale && route.seite !== 'anmelden'}
-    <a class="anmelden" href={linkZu('anmelden')}>{T.kopf.anmelden}</a>
-  {/if}
+	<a class="marke" href={seite('#start')}>Tischtennis<br /><small>Turnierleitung</small></a>
+	{#if titel}<h1>{titel}</h1>{/if}
+	<div class="ablage" data-testid="kopf-ablage">{@render kopfAblage.snippet?.()}</div>
+	<div class="konto">
+		{#if status}
+			<span class="status {status.art}">{status.text}</span>
+		{/if}
+		<nav>
+			{#each aktionen as a}
+				{#if a.art === 'hilfe'}
+					<Hilfe thema={a.thema} label={a.text} />
+				{:else}
+					<button class="knopf-klein" onclick={a.tun}>{a.text}</button>
+				{/if}
+			{/each}
+			<ThemeToggle />
+			{#if konto.token}
+				<button
+					class="knopf-klein konto-knopf"
+					title="Abmelden"
+					onclick={() => (abmeldenOffen = true)}
+				>
+					<span class="name">{konto.name}</span><span aria-hidden="true"> ⏻</span>
+				</button>
+			{:else}
+				<button class="knopf-klein" onclick={() => (kontoOffen = !kontoOffen)}>
+					{kontoOffen ? 'Schließen' : 'Anmelden'}
+				</button>
+			{/if}
+		</nav>
+	</div>
 </header>
 
+{#if kontoOffen}
+	<form class="konto-anmeldung karte" onsubmit={absenden}>
+		<div class="zeile">
+			<strong>Anmelden</strong>
+			<span class="leise klein">Nur zum Erstellen und Bearbeiten nötig. Zuschauen geht ohne Konto.</span>
+		</div>
+		<div class="zeile">
+			<label>Benutzername <input bind:value={kontoForm.name} required autocomplete="username" /></label>
+			<label>Passwort <input type="password" bind:value={kontoForm.passwort} required autocomplete="current-password" /></label>
+			<button class="knopf" type="submit" disabled={kontoLaeuft}>
+				{kontoLaeuft ? 'Prüfe …' : 'Anmelden'}
+			</button>
+		</div>
+		{#if kontoFehler}<p class="fehler" role="alert">{kontoFehler}</p>{/if}
+	</form>
+{/if}
+
+{#if abmeldenOffen}
+	<div class="dialog-hintergrund" role="presentation" onclick={() => (abmeldenOffen = false)}>
+		<div
+			class="dialog karte"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="abmelden-titel"
+			onclick={(e) => e.stopPropagation()}
+			onkeydown={(e) => e.key === 'Escape' && (abmeldenOffen = false)}
+			tabindex="-1"
+		>
+			<h2 id="abmelden-titel">Abmelden?</h2>
+			<p class="leise">
+				Offene Einträge dieses Geräts bleiben bestehen. Du kannst dich danach mit einem anderen Konto anmelden.
+			</p>
+			<div class="dialog-knoepfe">
+				<button class="knopf-klein" onclick={() => (abmeldenOffen = false)}>Angemeldet bleiben</button>
+				<button class="knopf" onclick={() => { ausloggen(); abmeldenOffen = false; }}>Abmelden</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
 <style>
-  header {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    background: var(--kopf);
-    color: #fff;
-    padding: calc(env(safe-area-inset-top) + 8px) 12px 8px 16px;
-  }
-  .marke-app {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    color: #fff;
-    text-decoration: none;
-    font-weight: 700;
-    font-size: 1.1rem;
-    min-height: 44px;
-  }
-  .marke-app img { border-radius: 7px; background: #fff2; }
-  .ablage { display: flex; align-items: center; gap: 4px 14px; min-width: 0; flex: 1 1 auto; overflow: hidden; margin-right: auto; color: #fff; }
-  .ablage :global(.status) { color: #e2e8f0; flex-wrap: nowrap; white-space: nowrap; }
-  .ablage :global(.status .marke) { background: #fff; color: #0f172a; }
-  .ablage :global(.glocke) { background: #ffffff1a; color: #fff; border-color: #fff6; }
-  .ablage :global(.glocke:hover) { background: #ffffff33; }
-  .kurz { display: none; }
-  @media (max-width: 420px) {
-    .lang { display: none; }
-    .kurz { display: inline; }
-  }
-  .konto { position: relative; }
-  .schnell { display: flex; gap: 4px; margin-left: auto; }
-  .schnell a {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 14px;
-    border-radius: 999px;
-    color: #fff;
-    text-decoration: none;
-    font-weight: 600;
-  }
-  .schnell a:hover { background: #ffffff1f; }
-  .schnell a[aria-current='page'] { background: #ffffff2e; box-shadow: inset 0 -3px 0 #fff; }
-  .konto-knopf, .anmelden {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 4px 12px 4px 4px;
-    border-radius: 999px;
-    border: 1px solid #fff6;
-    background: #ffffff1a;
-    color: #fff;
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .anmelden { padding: 4px 16px; }
-  .konto-knopf:hover, .anmelden:hover { background: #ffffff33; }
-  .kreis {
-    display: inline-grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    background: #fff;
-    color: var(--kopf);
-    font-weight: 700;
-  }
-  .name { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  @media (max-width: 420px) {
-    .name { max-width: 6.5rem; }
-  }
-  .menue {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 8px);
-    min-width: 15rem;
-    background: var(--flaeche);
-    color: var(--text);
-    border: 1px solid var(--linie);
-    border-radius: var(--radius);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
-    padding: 6px;
-    display: flex;
-    flex-direction: column;
-  }
-  .wer { padding: 8px 12px 10px; border-bottom: 1px solid var(--linie); margin-bottom: 4px; overflow-wrap: anywhere; }
-  .menue a, .menue button {
-    display: flex;
-    align-items: center;
-    min-height: 48px;
-    padding: 0 12px;
-    border-radius: 8px;
-    color: var(--text);
-    text-decoration: none;
-    font-weight: 600;
-    background: transparent;
-    border: 0;
-    justify-content: flex-start;
-    width: 100%;
-  }
-  .menue a:hover, .menue button:hover { background: var(--grund); }
-  .menue .abmelden { color: var(--rot); }
-  @media (max-width: 600px) {
-    header { position: relative; }
-    .marke-app { min-width: 0; gap: 8px; }
-    .marke-app img { flex: none; }
-    .konto { min-width: 0; }
-    .konto-knopf { max-width: 100%; min-width: 0; }
-    .konto-knopf .kreis { flex: 0 0 34px; }
-    .konto-knopf .name { min-width: 0; }
-    .marke-app .kurz { overflow-wrap: anywhere; }
-  }
-  @media (max-width: 360px) {
-    header { gap: 8px; padding-inline: 10px; }
-    .konto-knopf .name { display: none; }
-    .menue { min-width: min(15rem, calc(100vw - 20px)); }
-  }
+	header {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		padding: 10px 20px;
+		background: var(--kartenfarbe);
+		border-bottom: 1px solid var(--rahmen);
+		position: sticky;
+		top: 0;
+		z-index: 40;
+	}
+	.marke {
+		font-weight: 800;
+		line-height: 1.05;
+		color: var(--akzent);
+		letter-spacing: 0.01em;
+		flex: none;
+	}
+	.marke small {
+		font-weight: 500;
+		color: var(--text-leise);
+		font-size: 0.72rem;
+	}
+	header h1 {
+		margin: 0;
+		font-size: 1.1rem;
+		font-weight: 600;
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.ablage {
+		flex: 1 1 auto;
+		min-width: 0;
+		max-width: 100%;
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
+		overflow: hidden;
+	}
+	.ablage:empty { display: none; }
+	.ablage :global(.status) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 12px;
+		flex-wrap: nowrap;
+		white-space: nowrap;
+		color: var(--text-leise);
+		font-size: 0.88rem;
+	}
+	.ablage :global(.status) :global(a) { color: inherit; }
+	.konto {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		flex: none;
+	}
+	.konto .status {
+		font-size: 0.85rem;
+		color: var(--text-leise);
+		white-space: nowrap;
+	}
+	.konto .status.ok::before,
+	.konto .status.fehler::before {
+		content: '';
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--ok);
+		margin-right: 5px;
+	}
+	.konto .status.fehler::before { background: var(--fehler); }
+	nav {
+		display: flex;
+		gap: 6px;
+		align-items: center;
+	}
+	.konto-knopf {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		max-width: 200px;
+	}
+	.konto-knopf .name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.konto-anmeldung { margin-bottom: 16px; }
+	.konto-anmeldung .zeile { align-items: flex-end; }
+	.konto-anmeldung label { flex: 1; }
+	.dialog-hintergrund {
+		position: fixed;
+		inset: 0;
+		background: rgb(0 0 0 / 45%);
+		z-index: 70;
+		display: grid;
+		place-items: center;
+		padding: 20px;
+	}
+	.dialog {
+		width: min(440px, 100%);
+		margin: 0;
+	}
+	.dialog h2 { margin-top: 0; }
+	.dialog-knoepfe {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+		flex-wrap: wrap;
+		margin-top: 16px;
+	}
+
+	@media (max-width: 600px) {
+		header { position: relative; flex-wrap: wrap; }
+		.konto { min-width: 0; margin-left: auto; }
+		.konto-knopf .name { display: none; }
+		.ablage {
+			order: 3;
+			flex: 1 0 100%;
+			margin-right: 0;
+			overflow: visible;
+		}
+		.ablage :global(.status) {
+			flex-wrap: wrap;
+			white-space: normal;
+		}
+		.konto .status { display: none; }
+	}
 </style>
