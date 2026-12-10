@@ -384,98 +384,127 @@
   const spielLink = $derived(reiter === 'spiel' && weitere.length === 2 ? { k: weitere[0]!, s: weitere[1]! } : null);
   /** Frühere Adressen …/anmeldung (bis 0.12) und …/spieler (bis 0.13): heute Reiter „Teilnehmer“ */
   const reiterNeu = $derived(reiter === 'anmeldung' || reiter === 'spieler' ? 'teilnehmer' : reiter);
-  const aktiv = $derived<Reiter>(spielLink ? (rolle === 'spieler' ? 'meine' : 'spiele') : reiterNeu && (reiterListe.includes(reiterNeu as Reiter) || (reiterNeu === 'tische' && mitTischen) || reiterNeu === 'kasse') ? reiterNeu as Reiter : standardReiter);
-  let reiterVorher = $state('');
-  $effect(() => {
-    if (reiterVorher && aktiv !== reiterVorher) {
-      mehrOffen = false;
-      offen = null;
-    }
-    reiterVorher = aktiv;
-  });
-  $effect(() => {
-    if (aktiv !== 'teilnehmer') {
-      anmeldungNeu = 0;
-      anmeldungBekannt = 0;
-    }
-  });
-
-  const leiste = $derived<LeisteWahl>(leisteLesen(id, aktiv));
-  function leisteAendern(w: LeisteWahl) {
-    leisteSchreiben(id, aktiv, w);
-    ersetze(linkZu(id, aktiv, w));
+  const aktiv = $derived<Reiter>(spielLink ? (rolle === 'spieler' ? 'meine' : 'spiele') : reiterNeu && (reiterListe.includes(reiterNeu as Reiter) || (reiterNeu === 'tische' && mitTischen) || (reiterNeu === 'kasse' && leitung)) ? (reiterNeu as Reiter) : standardReiter);
+  /** Seitenleiste am PC (ab 0.20): eingeklappt nur Symbole; ohne eigene Wahl im Leitstand eingeklappt */
+  let leiste = $state<LeisteWahl>(leisteLesen());
+  const leisteSchmal = $derived(leiste === 'schmal' || (leiste === 'auto' && aktiv === 'leitstand'));
+  function leisteUmschalten() {
+    leiste = leisteSchmal ? 'breit' : 'schmal';
+    leisteSchreiben(leiste);
   }
-  const reiterLink = (r: Reiter) => `#${linkZu(id, r, leisteLesen(id, r))}`;
+  $effect(() => {
+    const l = spielLink;
+    if (!l || laedt || wechsel || !zustand?.konkurrenzen[l.k]?.spiele[l.s]) return;
+    offen = { k: l.k, s: l.s };
+    // Erst nach dem Öffnen auf den Reiter wechseln, auch wenn das Spiel erst beim Abgleich kommt.
+    ersetze(`t/${id}/${rolle === 'spieler' ? 'meine' : 'spiele'}`);
+  });
 
-  const teilnehmer = $derived(zustand?.spielerReihe ?? []);
-  const aufstellung = $derived((zustand && einst?.aufstellung) || []);
-
+  /** Online-Turniere ohne „turnier.angelegt“: Name und Datum vom Server (gemerkt am Gerät) */
   function mitKopf(z: TurnierZustand): TurnierZustand {
-    const g = gemerktesTurnier(id);
-    return { ...z, name: z.name || g?.name || '', datum: z.datum || g?.datum || null };
+    if (!z.name && eintrag?.name) z.name = eintrag.name;
+    if (z.datum === null && eintrag?.datum) z.datum = eintrag.datum;
+    return z;
   }
-  function autor() {
-    const s = kontoSitzung();
-    return eintrag?.token
-      ? { typ: 'kennung' as const, rolle: eintrag.rolle, name: eintrag.name || T.rollen[eintrag.rolle], spieler: eintrag.spieler }
-      : s
-        ? { typ: 'konto' as const, rolle: leitung ? ('leitung' as const) : ('helfer' as const), name: anzeigeName(s), konto: s.konto.id }
-        : null;
-  }
-
   async function aktualisieren() {
-    if (!sitzung) return;
-    ereignisse = await sitzung.ereignisse();
+    if (!sitzung || wechsel) return;
+    const liste = await sitzung.ereignisse();
+    if (wechsel) return;
+    ereignisse = liste;
     zustand = mitKopf(berechnen(ereignisse));
-    status = sitzung.abgleich?.status ?? null;
-    eintrag = gemerktesTurnier(id) ?? eintrag;
-    // Veraltete Formulare beim Wechsel der Identität nicht offen liegen lassen
-    if (!darfSchreiben) { offen = null; qrOffen = false; }
-  }
-  async function einstellungenLaden() {
-    if (!schreibToken || lokal) { einst = null; return; }
-    try { einst = await api.einstellungen(schreibToken, id); } catch { /* Einstellungen nur für Leitung */ }
+    status = sitzung.status ? { ...sitzung.status } : null;
   }
 
-  const uhr = setInterval(() => (jetzt = Date.now()), 15_000);
-  let uebersichtTimer: ReturnType<typeof setTimeout> | undefined;
-  let letzteUebersicht = '';
+  async function einstellungenLaden() {
+    const token = schreibToken;
+    if (lokal || !token || !leitung) return;
+    try {
+      einst = await api.einstellungen(token, id);
+    } catch (x) {
+      if (x instanceof ApiFehler && !x.istNetzwerk) einst = null;
+    }
+  }
 
   function beiSichtbarkeit() {
-    if (document.visibilityState === 'visible') {
-      jetzt = Date.now();
-      void aktualisieren();
-      void sitzung?.abgleich?.anstossen();
-      void infoLaden();
-      void einstellungenLaden();
-      if (postfachHinweis) void postfach?.neuLaden();
+    if (identitaetGewechselt()) return;
+    if (document.visibilityState === 'visible') void sitzung?.abgleich?.anstossen();
+  }
+  function identitaetGewechselt() {
+    if (!lokal && !laedt && ((gemerktesTurnier(id)?.token ?? null) !== (eintrag?.token ?? null) ||
+        (kontoSitzung()?.token ?? null) !== (app.sitzung?.token ?? null))) {
+      wechsel = true;
+      sitzung?.stop();
+      offen = null;
+      zustand = null;
+      ereignisse = [];
+      fehler = 'Die Anmeldung wurde in einem anderen Fenster geändert. Bitte lade diese Ansicht neu.';
     }
+    return wechsel;
   }
   function beiOnline() {
-    jetzt = Date.now();
+    if (identitaetGewechselt()) return;
     void sitzung?.abgleich?.anstossen();
-    void infoLaden();
-    void einstellungenLaden();
+  }
+  const uhr = setInterval(() => (jetzt = Date.now()), 60_000);
+
+  function autor() {
+    const g = eintrag;
+    if (lokal) return { rolle: 'leitung' as Rolle, name: g?.wer || anzeigeName() || 'Leitung' };
+    if (g?.token) {
+      return {
+        rolle: g.rolle,
+        name: g.wer || anzeigeName() || 'Leitung',
+        ...(g.spieler ? { spieler: g.spieler } : {}),
+        ...(g.helfer ? { helfer: true } : {}),
+        ...(g.rolle === 'helfer' ? { aufgaben: [...(g.aufgaben ?? HELFER_STANDARD)] } : {}),
+      };
+    }
+    return { rolle: (kontoRechte ?? 'zuschauer') as Rolle, name: app.sitzung?.konto.name || anzeigeName() || 'Leitung' };
   }
 
-  async function codeVerwenden(c: string) {
+  async function mitCodeAnmelden(c: string) {
+    zugangFehler = '';
     try {
-      const r = await api.code(c);
-      const g = gemerktesTurnier(id);
-      if (g && r.turnier === id) {
-        const alt = eintrag?.token;
-        if (alt && alt !== r.kennung.token) await api.logout(alt).catch(() => undefined);
-        turnierMerken({ ...g, rolle: r.kennung.rolle, token: r.kennung.token, spieler: r.kennung.spieler, helfer: r.kennung.helfer, aufgaben: r.kennung.aufgaben, kennungIdentitaet: r.kennung.identitaet ? { bezug: r.kennung.identitaet, tokenHash: sitzungsbindung(r.kennung.token)! } : null });
-        eintrag = gemerktesTurnier(id);
-        await new SitzungsSpeicher(speicher, identitaetsbindung(r.kennung.identitaet ?? `kennung:${r.kennung.token}`)).bestaetigteVerwerfen(id);
-        await aktualisieren();
-        void sitzung?.abgleich?.anstossen();
+      const a = await api.turnierZugang(id, c);
+      turnierMerken({ ...eintrag!, rolle: a.rolle, token: a.token, spieler: a.spieler ?? null, helfer: a.helfer ?? false, aufgaben: a.aufgaben ?? null, wer: a.name ?? null,
+        kennungIdentitaet: a.identitaet ? { bezug: a.identitaet, tokenHash: sitzungsbindung(a.token)! } : null });
+      // Helferrechte können seit dem letzten Login eingeschränkt worden sein.
+      if (a.rolle === 'helfer' && a.identitaet) {
+        await new SitzungsSpeicher(speicher, identitaetsbindung(a.identitaet)).bestaetigteVerwerfen(id);
       }
-    } catch { /* ungültig/abgelaufen: als Zuschauer weiter */ }
-    ersetze(`t/${id}/${standardReiter}`);
+      eintrag = gemerktesTurnier(id) ?? null;
+      ereignisse = [];
+      zustand = null;
+      await aktualisieren();
+      const n = a.name ?? '';
+      hinweis = a.rolle === 'spieler' && !a.helfer ? T.zugang.willkommen(n) : a.rolle === 'leitung' ? T.zugang.willkommenLeitung(n) : T.zugang.willkommenHelfer(n);
+      void sitzung?.abgleich?.anstossen();
+      void einstellungenLaden();
+      ersetze(`t/${id}/${standardReiter}`);
+    } catch (x) {
+      zugangFehler = fehlerText(x, T.app.fehlerAllgemein);
+      throw x;
+    }
   }
 
-  async function turnierAbmeldenUndGehen() {
+  /** Persönlicher Link …/#/c/<turnier>/<kennung>: gleich anmelden */
+  let verwendet = '';
+  async function codeVerwenden(c: string) {
+    if (verwendet === c) return;
+    verwendet = c;
+    try {
+      await mitCodeAnmelden(c);
+    } catch {
+      zugangFehler = T.zugang.linkFehler;
+      ersetze(`t/${id}/${standardReiter}`);
+    }
+  }
+  $effect(() => {
+    const c = code;
+    if (c && !laedt && !lokal && sitzung) void untrack(() => codeVerwenden(c));
+  });
+
+  function codeAbmelden() {
     if (!confirm(T.zugang.abmeldenFrage)) return;
     if (identitaetGewechselt()) return;
     const alt = eintrag?.token;
@@ -674,6 +703,8 @@
   });
 
   /* Lesbaren Stand für die Sicherungsmail hochladen (nur Leitung, online, höchstens alle 20 s) */
+  let uebersichtTimer: ReturnType<typeof setTimeout> | undefined;
+  let letzteUebersicht = '';
   $effect(() => {
     const z = zustand;
     const token = schreibToken;
@@ -972,28 +1003,56 @@
     const versuch = ++messVersuch;
     void tick().then(() => {
       if (versuch !== messVersuch) return;
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
+      messRahmen = requestAnimationFrame(() => {
+        messRahmen = requestAnimationFrame(() => {
           if (versuch === messVersuch) messen();
         });
       });
     });
   }
 
-  function obenBeobachten(el: HTMLDivElement) {
-    if (beobachtet === el) return;
+  function obenBeobachten() {
+    const el = obenElement;
+    if (!el || beobachtet === el) return;
     beobachtungLoesen();
     beobachtet = el;
     groessenBeobachter = new ResizeObserver(messungPlanen);
-    inhaltsBeobachter = new MutationObserver(messungPlanen);
-    const ablage = el.closest('[data-testid="kopf-ablage"]');
-    groessenBeobachter.observe(el);
+    const ablage = el.closest<HTMLElement>('[data-testid="kopf-ablage"]');
     if (ablage) groessenBeobachter.observe(ablage);
-    for (const kind of el.querySelectorAll('h1, .status, .status > span, a, button')) groessenBeobachter!.observe(kind);
-    inhaltsBeobachter.observe(el, { childList: true, characterData: true, subtree: true });
-    messungPlanen();
+    groessenBeobachter.observe(el);
+    for (const x of el.querySelectorAll<HTMLElement>('h1, .status, .status > span, a, button')) groessenBeobachter.observe(x);
+    inhaltsBeobachter = new MutationObserver(() => {
+      // Auch bei gleichbleibender Elementgröße kann ein neuer Text die nötige Breite verändern.
+      beobachtet = null;
+      messungPlanen();
+      void tick().then(obenBeobachten);
+    });
+    inhaltsBeobachter.observe(el, { subtree: true, childList: true, characterData: true });
   }
 
+  function kopfPlatzPruefen() {
+    if (typeof window === 'undefined') return;
+    if (window.innerWidth < 1100 || name.length > 80 || !zustand || !id) {
+      ++messVersuch;
+      cancelAnimationFrame(messRahmen);
+      nameOben = false;
+      beobachtungLoesen();
+      return;
+    }
+    nameOben = true;
+    void tick().then(obenBeobachten);
+    messungPlanen();
+  }
+  onMount(() => {
+    kopfPlatzPruefen();
+    window.addEventListener('resize', kopfPlatzPruefen);
+    return () => {
+      window.removeEventListener('resize', kopfPlatzPruefen);
+      ++messVersuch;
+      cancelAnimationFrame(messRahmen);
+      beobachtungLoesen();
+    };
+  });
   $effect(() => {
     name;
     aktiv;
@@ -1002,260 +1061,627 @@
     status?.ausstehend;
     nachrichtenMoeglich;
     schreibToken;
-    nameOben = true;
-    obenElement = undefined;
-    messungPlanen();
+    if (!id) return;
+    untrack(kopfPlatzPruefen);
   });
-  $effect(() => {
-    if (obenAktiv && obenElement) obenBeobachten(obenElement);
-  });
-  onDestroy(beobachtungLoesen);
-
-  /** Identitätswechsel durch Sperren, erneute Ausgabe oder Abmeldung im anderen Fenster */
-  function identitaetGewechselt(): boolean {
-    const alt = eintrag?.token ?? null;
-    const neu = gemerktesTurnier(id)?.token ?? null;
-    if (alt === neu) return false;
-    eintrag = gemerktesTurnier(id) ?? null;
-    fehler = T.zugang.identitaetGewechselt;
-    zugangFehler = '';
-    offen = null;
-    qrOffen = false;
-    void aktualisieren();
-    void sitzung?.abgleich?.anstossen();
-    return true;
-  }
-
-  async function kontoAbmelden() {
-    wechsel = true;
-    await sitzung?.abgleich?.senden();
-    const s = app.sitzung;
-    if (s) await api.logout(s.token).catch(() => undefined);
-    app.sitzung = null;
-    eintrag = gemerktesTurnier(id) ?? null;
-    offen = null;
-    qrOffen = false;
-    await aktualisieren();
-    wechsel = false;
-    ersetze(`t/${id}/${standardReiter}`);
-  }
 </script>
 
-{#snippet turnierOben()}
-  <div class="turnier-oben" bind:this={obenElement}>
-    <h1 data-testid="turniername-oben">{name}</h1>
-    {@render postfachUndStatus()}
-  </div>
+{#snippet freigabe(kid: string)}
+  {@const eintrag = onlineFreigaben?.konkurrenzen.find(k => k.id === kid)}
+  {@const frei = !!eintrag && eintrag.freigegeben !== false}
+  <label class="freigabe">
+    <input type="checkbox" checked={frei} disabled={freigabeLaden || freigabeSpeichern || !onlineFreigaben}
+      onchange={async (e) => {
+        const feld = e.currentTarget;
+        if (!(await konkurrenzFreigeben(kid, feld.checked))) feld.checked = frei;
+      }}
+      data-testid="freigabe-{kid}" />
+    <span>Online-Anmeldung für {zustand?.konkurrenzen[kid]?.einst.name}</span>
+    <Hilfe text={T.konk.freigabeHilfe} />
+  </label>
 {/snippet}
 
+{#if laedt}
+  <p class="leise">{T.app.laden}</p>
+{:else if fehler}
+  <div class="meldung fehler" role="alert">{fehler}</div>
+  {#if wechsel}<button onclick={() => location.reload()}>Neu laden</button>{/if}
+  <a class="knopf zweit" href={linkZu('')}>{T.app.zurueck}</a>
+{:else if rolle === 'zuschauer' && !lokal && zustand}
+  <!-- ab 0.24: Zuschauer ohne eigene Kennung sehen nur die Live-Anzeige, solange das Turnier läuft -->
+  {@const fenster = zuschauerFenster({ ...zustand, datum: zustand.datum ?? eintrag?.datum ?? null }, jetzt)}
+  <section class="karte zuschauer" data-testid="zuschauer-ansicht" data-fenster={fenster}>
+    <div class="titelzeile"><h1>{name}</h1><StatusAnzeige {status} {lokal} /></div>
+    {#if !darfSchreiben && eintrag?.konto && !app.sitzung}
+      <div class="meldung info" role="status">{T.zugang.kontoAbgemeldet} <a href={linkZu('anmelden')}>{T.kopf.anmelden}</a></div>
+    {/if}
+    {#if fenster === 'vor'}
+      <p class="meldung info" data-testid="zuschauer-vor">{T.zuschauer.vor(zustand.datum ?? eintrag?.datum ?? null)}</p>
+    {:else if fenster === 'nach'}
+      <p class="meldung info" data-testid="zuschauer-nach">{T.zuschauer.nach(turnierEnde(zustand))}</p>
+    {:else}
+      <p>{T.zuschauer.laeuft}</p>
+      <a class="knopf ok breit" href={linkZu(`live/${id}`)} data-testid="zuschauer-live">{T.zuschauer.liveOeffnen}</a>
+    {/if}
+  </section>
+  {#if anmeldungMoeglich}<OeffentlicheAnmeldung {id} />{/if}
+  <details class="karte mitmachen" open={!!zugangFehler}>
+    <summary>{T.zugang.titel}</summary>
+    <p class="leise kennungsrollen">Spieler nutzen ihre persönliche Kennung. Helfer übernehmen je nach Freigabe Check-in, Kasse, Spielaufruf, Ergebnisse oder Pausen. Die Turnierleitung verwaltet das Turnier.</p>
+    <Mitmachen anmelden={mitCodeAnmelden} fehler={zugangFehler} />
+  </details>
+{:else}
 {#snippet postfachUndStatus()}
-  <div class="status">
-    {#if nachrichtenMoeglich && schreibToken}<button class="postfach-oben" onclick={() => ersetze(`t/${id}/nachrichten`)}>{T.postfach.titel}{#if postfachHinweis}<span class="postfach-neu">{postfachHinweis}</span>{/if}</button>{/if}
-    <StatusAnzeige {status} {lokal} {zuschauerFenster} {turnierEnde} onoffen={() => (qrOffen = true)} />
-  </div>
+  {#if nachrichtenMoeglich && schreibToken}
+    {#key schreibToken}<Postfach bind:this={postfach} turnierId={id} token={schreibToken} onNeu={(n) => (postfachHinweis = T.postfach.neuHinweis(n))} />{/key}
+  {/if}
+  <StatusAnzeige {status} {lokal} />
 {/snippet}
-
-{#if obenAktiv}
-  <KopfAblegen inhalt={turnierOben} />
-{:else if aktiv === 'leitstand' && zustand}
-  <KopfAblegen inhalt={postfachUndStatus} />
-{/if}
-
-<main>
-  {#if laedt}
-    <section class="karte"><p>Lade Turnier …</p></section>
-  {:else if fehler}
-    <section class="karte"><p class="fehler">{fehler}</p></section>
-  {:else if zugangFehler}
-    <section class="karte"><p class="fehler">{zugangFehler}</p></section>
-  {:else if zustand}
-    {#if !(aktiv === 'leitstand' && zustand) && (!obenAktiv || kopfMeta)}
-      <section class="kopf" class:nur-meta={obenAktiv}>
-        {#if !obenAktiv}<h1>{name}</h1>{/if}
-        {#if zustand.abgeschlossen}<p class="abschluss">Turnier abgeschlossen.</p>{/if}
-        {#if !lokal && eintrag?.token}
-          <p class="eigene-kennung">{T.zugang.eigeneKennung(eintrag.rolle, eintrag.spieler ? tnName(zustand, eintrag.spieler) : null)}</p>
-        {/if}
-      </section>
+{#snippet turnierOben()}
+  {#if id}
+    <div class="turnier-oben" bind:this={obenElement} data-testid="turniername-oben">
+      <h1>{name}</h1>
+      {@render postfachUndStatus()}
+    </div>
+  {/if}
+{/snippet}
+{#snippet titelInhalt(imLeitstand: boolean)}
+  {#if !obenAktiv}<h1>{name}</h1>{/if}
+  <!-- Im Leitstand stehen Postfach und Verbindungsstand ganz oben im App-Balken neben „tt-turnier-App“ -->
+  {#if !imLeitstand}{@render postfachUndStatus()}{/if}
+  {#if imLeitstand}
+    {#if zustand?.abgeschlossen}<span class="marke">{T.turnier.abgeschlossen}</span>{/if}
+    {#if !lokal && eintrag?.token}
+      <span class="leise" data-testid="angemeldet-als">{T.zugang.angemeldet(eintrag.wer ?? '', rolle === 'spieler' && eintrag.helfer ? T.zugang.spielerHelfer : T.rollen[rolle])}</span>
     {/if}
-
-    {#if sperre?.zentrale}
-      <section class="karte hinweis-box">
-        Dieses Turnier liegt auf der Zentrale <strong>{sperre.zentrale}</strong>. Dieses Gerät kann nur lesen; Einträge erfolgen dort.
-      </section>
-    {:else if sperre?.abgegeben}
-      <section class="karte hinweis-box">
-        Dieses Turnier wurde an die Zentrale zurückgegeben. Dieses Gerät kann nur lesen.
-      </section>
-    {/if}
-
-    {#if eintrag && !eintrag.token && !lokal && rolle === 'zuschauer'}
-      <section class="karte zugriff-karte">
-        <p>Du siehst dieses Turnier als Zuschauer.</p>
-        <div class="zeile">
-          {#if einst?.codes}<button class="knopf-klein" onclick={() => (qrOffen = true)}>Code eingeben</button>{/if}
-          <button class="knopf-klein" onclick={() => ersetze(`meldung/${id}`)}>Zur Anmeldung</button>
-        </div>
-      </section>
-    {/if}
-
-    <nav class="reiter" bind:this={reiterNav} aria-label="Turnierbereiche">
-      {#each reiterListe as r (r)}
-        <a class:aktiv={aktiv === r} href={reiterLink(r)} aria-current={aktiv === r ? 'page' : undefined}>
-          {reiterText(r)}
-          {#if r === 'teilnehmer' && anmeldungNeu > 0}<span class="neu">{anmeldungNeu}</span>{/if}
-          {#if r === 'teilnehmer' && abgleichOffen > 0}<span class="abgleich-zaehler">{abgleichOffen}</span>{/if}
-        </a>
-      {/each}
-      {#if mehrOffen}<button class="reiter-mehr" onclick={() => (mehrOffen = false)}>Weniger</button>{/if}
-    </nav>
-    {#if reiterListe.length > 5}
-      <div class="gruppen">
-        <span>{navGruppe(aktiv)}</span>
-        <button class="knopf-klein" onclick={() => (mehrOffen = !mehrOffen)}>{mehrOffen ? 'Weniger' : 'Alle Bereiche'}</button>
-      </div>
-    {/if}
-
-    {#if erinnerung}
-      <section class="karte sicherung-hinweis">
-        <div><strong>Sicherung fällig.</strong> Sichere den Turnierstand regelmäßig als Datei.</div>
-        <button class="knopf-klein" onclick={erinnerungSichern}>Jetzt sichern</button>
-      </section>
-    {/if}
-
-    {#if abgelehnt.length}
-      <section class="karte warn-box">
-        <strong>{abgelehnt.length} Einträge wurden vom Server abgelehnt.</strong>
-        <p>Bitte prüfe die Berechtigung und den aktuellen Turnierstand.</p>
-        <button class="knopf-klein" onclick={abgelehnteVerwerfen}>Abgelehnte Einträge verwerfen</button>
-      </section>
-    {/if}
-
-    {#if fremde.length}
-      <section class="karte warn-box">
-        <strong>{fremde.length} fremde Einträge warten auf Übernahme.</strong>
-        <p>{fremdeAutoren.join(', ')}</p>
-        <div class="zeile">
-          <button class="knopf-klein" onclick={fremdeSichern}>Als Datei sichern</button>
-          <button class="knopf-klein" onclick={fremdeVerwerfen}>Verwerfen</button>
-        </div>
-      </section>
-    {/if}
-
-    {#if aktiv === 'meine' && ich}
-      <section class="karte meine-karte">
-        <h2>{T.meine.titel}</h2>
-        <p>{tnName(zustand, ich)}</p>
-        {#if aufrufIch?.spielt}<p class="aufruf">Du spielst jetzt an Tisch {aufrufIch.spielt.tisch}.</p>{/if}
-        {#if aufrufIch?.pfeift}<p class="aufruf">Du pfeifst an Tisch {aufrufIch.pfeift.tisch}.</p>{/if}
-        {#if aufrufIch?.naechstes}<p>Nächstes Spiel: {gegnerVon(aufrufIch.naechstes)}</p>{/if}
-        {#if aufrufHinweis}<p class="hinweis">{aufrufHinweis.text}</p>{/if}
-        <label><input type="checkbox" bind:checked={mitteilung.wach} /> Bildschirm wach halten</label>
-      </section>
-    {:else if aktiv === 'spiele'}
-      <SpieleListe {id} {zustand} {darfSchreiben} {helferRecht} {leitung} {eintragen} {offen} {oeffnen} />
-    {:else if aktiv === 'leitstand'}
-      <Leitstand {id} {zustand} {leitung} {darfSchreiben} {darfAufgabe} {eintragen} {aktualisieren} {einst} {name} />
-    {:else if aktiv === 'tische'}
-      <Tische {id} {zustand} {darfSchreiben} {leitung} {eintragen} {aktualisieren} />
-    {:else if aktiv === 'tabellen'}
-      <Tabellen {zustand} {leiste} {leisteAendern} {oeffnen} />
-    {:else if aktiv === 'teilnehmer'}
-      <SpielerTab {id} {zustand} {eintrag} {lokal} {darfSchreiben} {leitung} {eintragen} {aktualisieren} />
-      <TeilnehmerJeKonkurrenz {zustand} />
-      {#if zustand.wertung.quelle !== 'eigen'}
-        <AppWertung {id} {zustand} {leitung} {eintragen} />
-        <WertungAbgleich {id} {zustand} {leitung} {eintragen} />
+  {/if}
+{/snippet}
+{#snippet leitstandTitel()}{@render titelInhalt(true)}{/snippet}
+{#if obenAktiv}<KopfAblegen inhalt={turnierOben} />{:else if aktiv === 'leitstand' && zustand}<KopfAblegen inhalt={postfachUndStatus} />{/if}
+<div class="turnier" class:schmal={leisteSchmal} class:im-leitstand={aktiv === 'leitstand' && !!zustand} data-bereich={aktiv} data-testid="turnier-raster">
+  <!-- ab 0.23: im Leitstand stehen Name, Postfach und Verbindung im dunklen Balken des Leitstands (eine Zeile weniger) -->
+  {#if !(aktiv === 'leitstand' && zustand) && (!obenAktiv || kopfMeta)}
+  <section class="kopf" class:nur-meta={obenAktiv}>
+    {#if !obenAktiv}<div class="titelzeile">
+      {@render titelInhalt(false)}
+    </div>{/if}
+    <div class="reihe">
+      {#if zustand?.abgeschlossen}<span class="marke">{T.turnier.abgeschlossen}</span>{/if}
+      {#if !lokal && eintrag?.token}
+        <span class="leise" data-testid="angemeldet-als">{T.zugang.angemeldet(eintrag.wer ?? '', rolle === 'spieler' && eintrag.helfer ? T.zugang.spielerHelfer : T.rollen[rolle])}</span>
+        <button class="zweit klein" onclick={codeAbmelden}>{T.zugang.abmelden}</button>
       {/if}
-    {:else if aktiv === 'kasse'}
-      <KasseTab {id} {zustand} {eintrag} {lokal} {darfSchreiben} {leitung} {darfAufgabe} {eintragen} {aktualisieren} />
-    {:else if aktiv === 'konkurrenzen'}
-      <KonkurrenzenTab {id} {zustand} {eintrag} {lokal} {darfSchreiben} {leitung} {eintragen} {aktualisieren} {onlineFreigaben} {freigabeLaden} {freigabeFehler} {konkurrenzFreigeben} />
-    {:else if aktiv === 'zugaenge'}
-      <Zugaenge {id} {zustand} {eintrag} {lokal} {leitung} {darfSchreiben} {eintragen} {aktualisieren} {link} {anmeldelink} {kopieren} {kopiert} />
-      {#if leitung}
-        <Eingabestationen {id} {zustand} {eintrag} {lokal} {eintragen} {aktualisieren} />
-        <Mitmachen {id} {zustand} {leitung} {eintragen} />
-        <OeffentlicheAnmeldung {id} {zustand} {eintrag} {lokal} {leitung} {onlineFreigaben} {freigabeLaden} {freigabeFehler} {konkurrenzFreigeben} />
+    </div>
+  </section>
+  {/if}
+  <nav class="reiter" class:mehrOffen aria-label="Bereiche" bind:this={reiterNav}>
+    {#if reiterListe.some((r) => !hauptReiter.has(r))}
+      <button class="mehr" aria-expanded={mehrOffen} onclick={() => (mehrOffen = !mehrOffen)}>Mehr</button>
+    {/if}
+    {#each reiterListe as r, i (r)}
+      {#if !leisteSchmal && (i === 0 || navGruppe(reiterListe[i - 1]!) !== navGruppe(r))}
+        <span class="nav-gruppe nur-pc" aria-hidden="true">{navGruppe(r)}</span>
+      {/if}
+      <a href={linkZu(`t/${id}/${r}`)} data-bereich={r} class:nebenbereich={!hauptReiter.has(r)} class:aktiv={aktiv === r} onclick={() => (mehrOffen = false)} aria-current={aktiv === r ? 'page' : undefined} title={leisteSchmal ? reiterText(r) : undefined}
+        ><span class="sym"><Symbol name={r} /></span><span class="text">{reiterText(r)}{#if r === 'teilnehmer' && leitung && anmeldungMoeglich}<small class="unter" data-testid="reiter-teilnehmer-zusatz" data-zusatz={T.reiter.teilnehmerZusatz}></small>{/if}</span>{#if r === 'teilnehmer' && anmeldungNeu > 0}<span class="zaehler" data-testid="reiter-neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>{anmeldungNeu}</span>{/if}</a
+      >
+    {/each}
+    {#if rolle === 'zuschauer'}<a href={linkZu(`live/${id}`)} data-bereich="live" title={leisteSchmal ? 'Live' : undefined}><span class="sym"><Symbol name="live" /></span><span class="text">Live</span></a>{/if}
+    <button class="einklappen nur-pc" onclick={leisteUmschalten} aria-pressed={leisteSchmal} data-testid="leiste-umschalten" title={leisteSchmal ? T.leiste.ausklappen : T.leiste.einklappen}
+      ><Symbol name={leisteSchmal ? 'ausklappen' : 'einklappen'} /><span class="text">{leisteSchmal ? T.leiste.ausklappen : T.leiste.einklappen}</span></button
+    >
+  </nav>
+  <div class="hauptteil">
+  {#if rueckfragen.length}
+    <section class="rueckfragen" aria-label={T.automatik.rueckfragenTitel} data-testid="auto-rueckfragen">
+      {#each rueckfragen as r (r.schluessel)}
+        <div class="rueckfrage" role="alert" data-testid="auto-rueckfrage">
+          <div class="wachsen">
+            <strong>{rueckfrageText(r)}</strong>
+            <span>{T.automatik.nichtEingecheckt(r.fehlend.map((x) => spName(zustand!, x)).join(', '))}</span>
+          </div>
+          <Hilfe text={T.automatik.rueckfrageHilfe} />
+          <button class="ok" onclick={() => rueckfrageAufrufen(r.schluessel)} data-testid="auto-rueckfrage-ja">{T.automatik.aufrufen}</button>
+          <button class="zweit gefahr" onclick={() => automatik(id).ablehnen(r.schluessel)} data-testid="auto-rueckfrage-nein">{T.automatik.ablehnen}</button>
+        </div>
+      {/each}
+    </section>
+  {/if}
+  {#if hinweis}<div class="meldung ok" role="status">{hinweis}</div>{/if}
+  {#if sperre?.zentrale}<div class="meldung info" role="status" data-testid="sperre">{T.zentrale.gesperrtOnline(sperre.zentrale)}</div>{/if}
+  {#if sperre?.abgegeben}<div class="meldung info" role="status" data-testid="sperre">{T.zentrale.abgegebenHinweis}</div>{/if}
+  {#if schreibToken && fremde.length}
+    <section class="meldung info" role="status" data-testid="fremde-ausstehende">
+      <strong>{T.fremdeEintraege.titel(fremde.length)}</strong>
+      <Hilfe text={T.fremdeEintraege.hilfe} />
+      <p>{fremdeAutoren.join(', ')}</p>
+      <div class="reihe">
+        <button class="zweit" onclick={fremdeSichern}>{T.fremdeEintraege.sichern}</button>
+        <button class="gefahr" onclick={fremdeVerwerfen}>{T.fremdeEintraege.verwerfen}</button>
+      </div>
+      <details>
+        <summary>{T.fremdeEintraege.anmelden}</summary>
+        <Mitmachen anmelden={mitCodeAnmelden} fehler={zugangFehler} />
+        <a href={linkZu('anmelden')}>{T.kopf.anmelden}</a>
+      </details>
+    </section>
+  {/if}
+
+  {#if abgelehnt.length}
+    <div class="meldung fehler abgelehnt" role="alert" data-testid="abgelehnt">
+      <div class="wachsen">
+        <strong>{T.abgelehnt.titel(abgelehnt.length)}</strong>
+        <ul>{#each abgelehnt.slice(0, 3) as e (e.id)}<li>{T.protokollArten[e.art] ?? e.art}: {e.fehler}</li>{/each}</ul>
+        <span class="leise">{T.abgelehnt.text}</span>
+      </div>
+      <button class="klein gefahr" onclick={abgelehnteVerwerfen}>{T.abgelehnt.verwerfen}</button>
+    </div>
+  {/if}
+  {#if anmeldungNeu > 0 && aktiv !== 'teilnehmer'}
+    <div class="meldung info reihe" role="status" data-testid="anmeldung-hinweis">
+      <span class="wachsen">🔔 {T.anm.neuHinweis(anmeldungNeu)}</span>
+      <a class="knopf klein" href={linkZu(`t/${id}/teilnehmer`)}>{T.anm.ansehen}</a>
+    </div>
+  {/if}
+  {#if aufrufHinweis && aktiv !== 'meine'}
+    <div class="meldung aufruf reihe" role="alert" data-testid="aufruf-hinweis">
+      <span class="wachsen">🔔 {aufrufHinweis.text}</span>
+      <button class="zweit klein neutral" onclick={() => (aufrufHinweis = null)}>{T.mitteilung.schliessen}</button>
+    </div>
+  {/if}
+
+  {#if postfachHinweis}
+    <div class="meldung aufruf reihe" role="status" data-testid="postfach-hinweis">
+      <span class="wachsen">✉ {postfachHinweis}</span>
+      <button class="zweit klein neutral" onclick={() => (postfachHinweis = null)}>{T.mitteilung.schliessen}</button>
+    </div>
+  {/if}
+
+
+  {#if !lokal && !darfSchreiben && eintrag?.konto && !app.sitzung}
+    <div class="meldung info" role="status">{T.zugang.kontoAbgemeldet} <a href={linkZu('anmelden')}>{T.kopf.anmelden}</a></div>
+  {/if}
+
+  {#if erinnerung}
+    <div class="meldung info erinnerung" role="status">
+      <span>{T.turnier.erinnerung}</span>
+      <button class="klein" onclick={erinnerungSichern}>{T.turnier.erinnerungKnopf}</button>
+    </div>
+  {/if}
+
+  {#if !lokal && !darfSchreiben}
+    <details class="karte mitmachen" open={!!zugangFehler}>
+      <summary>{T.zugang.titel}</summary>
+      <Mitmachen anmelden={mitCodeAnmelden} fehler={zugangFehler} />
+    </details>
+  {/if}
+
+
+  {#if zustand}
+
+    {#if aktiv === 'meine'}
+      {#if aufrufIch?.spielt}
+        <div class="meldung aufruf" role="status" data-testid="mein-aufruf">{T.spiele.duSpielst(aufrufIch.spielt.tisch!, gegnerVon(aufrufIch.spielt))}</div>
+      {/if}
+      {#if aufrufIch?.pfeift}
+        <div class="meldung info" role="status">{T.spiele.duPfeifst(aufrufIch.pfeift.tisch!, `${tnName(zustand, aufrufIch.pfeift.a)} – ${tnName(zustand, aufrufIch.pfeift.b)}`)}</div>
+      {/if}
+      <MitteilungKarte z={zustand} turnierId={id} {ich} bind:einstellung={mitteilung} />
+      {#if !lokal && eintrag?.token && app.server.art === 'bereit' && !app.server.info.zentrale}<MannschaftsKennungen turnierId={id} token={eintrag.token} />{/if}
+      <SpieleListe z={zustand} leitung={false} {ich} nurMeine mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
+    {:else if aktiv === 'leitstand'}
+      <Leitstand z={zustand} turnierId={id} {leitung} {schiriHelfer} darfAufrufen={leitung || darfAufgabe('tischaufruf')} darfPause={leitung || darfAufgabe('pause')} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
+    {:else if aktiv === 'tische'}
+      <Tische z={zustand} turnierId={id} {leitung} {schiriHelfer} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} darfAufrufen={leitung || darfAufgabe('tischaufruf')} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
+    {:else if aktiv === 'spiele'}
+      {#if !leitung && rolle !== 'spieler' && zustand.spielerReihe.length}
+        <MitteilungKarte z={zustand} turnierId={id} ich={null} bind:einstellung={mitteilung} zugeklappt />
+      {/if}
+      {#if leitung && zustand.spaeteErgebnisse.length}
+        <section class="karte" aria-label="Verspätet synchronisierte Ergebnisse">
+          <h2>Verspätet synchronisierte Ergebnisse</h2>
+          {#each zustand.spaeteErgebnisse as meldung (meldung.id)}
+            {@const daten = meldung.daten as { konkurrenz?: string; spiel?: string; a?: string; b?: string; ergebnis?: { saetze?: number[][]; stand?: number[]; aufgabe?: string; laufend?: number[]; kampflos?: string } }}
+            {@const eingabe = daten.ergebnis}
+            <div class="meldung info">
+              <strong>{spName(zustand, daten.a ?? null, zustand.konkurrenzen[daten.konkurrenz ?? ''])} gegen {spName(zustand, daten.b ?? null, zustand.konkurrenzen[daten.konkurrenz ?? ''])}</strong>
+              <p>{zustand.konkurrenzen[daten.konkurrenz ?? '']?.einst.name} · {daten.spiel}</p>
+              <p>{(Array.isArray(eingabe?.saetze) ? eingabe.saetze.map(spaeteBallpunkte).join(', ') : spaeteBallpunkte(eingabe?.stand))}
+                {#if eingabe?.aufgabe} · Aufgabe, Seite {eingabe.aufgabe === 'a' ? 'A' : 'B'} {spaeteBallpunkte(eingabe.laufend)}{/if}
+                {#if eingabe?.kampflos} · Kampflos, Seite {eingabe.kampflos === 'a' ? 'A' : 'B'} verliert{/if}
+              </p>
+              <p>{meldung.autor?.name} · Erfasst {neueZeit(meldung.zeit)} · Eingegangen {neueZeit(meldung.empfangen)}</p>
+              {#each zustand.warnungen.filter((warnung) => warnung.ereignis === meldung.id).slice(-1) as warnung}
+                <p role="alert">{warnung.text}</p>
+              {/each}
+              <button class="ok" onclick={() => eintragen(ART.spielSpaetGeprueft, { ereignis: meldung.id, uebernehmen: true })}>Übernehmen</button>
+              <button class="gefahr" onclick={() => eintragen(ART.spielSpaetGeprueft, { ereignis: meldung.id, uebernehmen: false })}>Ablehnen</button>
+            </div>
+          {/each}
+        </section>
+      {/if}
+      <SpieleListe z={zustand} leitung={leitung || helferRecht} auslosungLink={leitung ? `t/${id}/konkurrenzen` : null} stufeEintragen={leitung ? eintragen : undefined} tischLink={mitTischen && (leitung || darfAufgabe('tischaufruf')) ? `t/${id}/tische` : null} {ich} mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
+    {:else if aktiv === 'tabellen'}
+      {#if leitung && verdeckt}
+        <div class="meldung info reihe" role="status">
+          <span class="wachsen">{T.tab.verdecktLeitung}</span>
+          <button class="klein ok" onclick={sichtbarMachen} data-testid="veroeffentlichen">{T.einstellungen.veroeffentlichen}</button>
+        </div>
+      {/if}
+      <Tabellen z={zustand} {leitung} {eintragen} {oeffnen} />
+      <p class="leise live-link"><a href={linkZu(`live/${id}`)} data-testid="live-link">{T.live.linkTabellen}</a></p>
+    {:else if aktiv === 'teilnehmer'}
+      {@const mitAnmeldungen = anmeldungMoeglich && !!schreibToken && leitung}
+      {@const tTab = weitere[0] === 'abgleich' && leitung ? 'abgleich' : (reiter === 'anmeldung' || weitere[0] === 'anmeldungen') && mitAnmeldungen ? 'anmeldungen' : weitere[0] === 'konkurrenzen' || (!!weitere[0] && !!zustand.konkurrenzen[weitere[0]]) ? 'konkurrenzen' : 'alle'}
+      <!-- ab 0.21: Karteireiter statt Abschnitten nebeneinander -->
+      <nav class="karteireiter" aria-label={T.tspieler.bereiche}>
+        <a href={linkZu(`t/${id}/teilnehmer`)} aria-current={tTab === 'alle' ? 'page' : undefined} data-testid="tab-alle">{T.tspieler.titel} <span class="zahl">({zustand.spielerReihe.length})</span></a>
+      <!-- 07.12.2026: „Teilnehmer je Konkurrenz“ vor „Online-Anmeldungen“ -->
+        <a href={linkZu(`t/${id}/teilnehmer/konkurrenzen`)} aria-current={tTab === 'konkurrenzen' ? 'page' : undefined} data-testid="tab-konkurrenzen">{T.tspieler.jeKonkurrenz}</a>
+        <!-- 09.12.2026: „Wertung abgleichen“ vor „Online-Anmeldungen“ (Plätze getauscht) -->
+        {#if leitung && zustand.angaben.includes('ttr')}
+          <a href={linkZu(`t/${id}/teilnehmer/abgleich`)} aria-current={tTab === 'abgleich' ? 'page' : undefined} data-testid="tab-abgleich">{T.livepz.titel}{#if abgleichOffen > 0}{" "}<span class="zahl neu" aria-label={T.livepz.offen(abgleichOffen)}>({abgleichOffen})</span>{/if}</a>
+        {/if}
+        {#if mitAnmeldungen}
+          <a href={linkZu(`t/${id}/teilnehmer/anmeldungen`)} aria-current={tTab === 'anmeldungen' ? 'page' : undefined} data-testid="tab-anmeldungen">{T.anm.abschnitt}{#if anmeldungNeu > 0} <span class="zahl neu" aria-label={T.anm.neuHinweis(anmeldungNeu)}>({anmeldungNeu})</span>{/if}</a>
+        {/if}
+      </nav>
+      {#if tTab === 'alle'}
+        <SpielerTab z={zustand} turnierId={id} {eintragen} />
+        <AppWertung z={zustand} {eintragen} />
+      {:else if tTab === 'abgleich'}
+        <WertungAbgleich z={zustand} turnierId={id} offen={true} {eintragen} />
+      {:else if tTab === 'anmeldungen' && schreibToken}
+        <AnmeldungTab z={zustand} turnierId={id} token={schreibToken} {eintragen} neuGesehen={() => (anmeldungNeu = 0)} />
+      {:else}
+        <TeilnehmerJeKonkurrenz z={zustand} turnierId={id} offen={weitere[0] && weitere[0] !== 'konkurrenzen' ? weitere[0] : null} {eintragen} />
       {/if}
     {:else if aktiv === 'nachrichten' && schreibToken}
-      <Postfach bind:this={postfach} {id} token={schreibToken} {nachrichtenMoeglich} onhinweis={(h) => (postfachHinweis = h)} />
-      <Nachrichten {id} {zustand} token={schreibToken} {leitung} />
-    {:else if aktiv === 'stationen'}
-      <Eingabestationen {id} {zustand} {eintrag} {lokal} {eintragen} {aktualisieren} />
-    {:else if aktiv === 'drucken'}
-      <DruckExport {id} {zustand} {eintrag} {lokal} {leitung} {link} {kopieren} {kopiert} />
+      <Nachrichten z={zustand} turnierId={id} token={schreibToken} {leitung} ordner={weitere[0] ?? 'eingang'} />
     {:else if aktiv === 'pool'}
-      <PoolVerwaltung {id} {zustand} {leitung} {eintragen} />
-    {:else if aktiv === 'einstellungen'}
-      <TurnierEinstellungen {id} {zustand} {eintrag} {lokal} {leitung} {darfSchreiben} {eintragen} {aktualisieren} {einst} {link} {kopieren} {kopiert} {linkTeilen} {sichtbarMachen} {sicherungBauen} {kontoAbmelden} {turnierAbmeldenUndGehen} />
-    {/if}
-
-    {#if rueckfragen.length}
-      <section class="karte warn-box">
-        <h2>Rückfragen der Beleg-Automatik</h2>
-        {#each rueckfragen as r (r.schluessel)}
-          <div class="zeile">
-            <span>{rueckfrageText(r)}</span>
-            <button class="knopf-klein" onclick={() => rueckfrageAufrufen(r.schluessel)}>Trotzdem aufrufen</button>
+      <h2>{T.pool.titel}</h2>
+      <p class="leise">{T.pool.textTurnier}</p>
+      <PoolVerwaltung imTurnier={poolImTurnier} />
+    {:else if aktiv === 'kasse'}
+      <KasseTab z={zustand} turnierId={id} {leitung} darfCheckin={leitung || darfAufgabe('checkin')} darfZahlung={leitung || darfAufgabe('startgeld')} pinToken={leitung && !lokal ? schreibToken : null} {eintragen} />
+    {:else if aktiv === 'konkurrenzen'}
+      {#if anmeldungMoeglich && freigabeFehler}<p role="alert" class="meldung fehler">{freigabeFehler}</p>{/if}
+      <KonkurrenzenTab z={zustand} turnierId={id} {eintragen} ziel={weitere[0] ?? null} ersatz={weitere[1] === 'ersetzen' ? weitere[2] ?? null : null} onlineFreigabe={anmeldungMoeglich ? freigabe : undefined} />
+    {:else if aktiv === 'drucken'}
+      <DruckExport z={zustand} {id} {leitung} {lokal} />
+    {:else if aktiv === 'stationen'}
+      <Eingabestationen {id} spielfeld={spielfeldStation} pausenraum={pausenStation} />
+    {:else if aktiv === 'zugaenge'}
+      <details class="karte">
+        <summary>Informationen zu Zugängen und Anmeldung</summary>
+        {#if lokal}
+          <p>Dieses Turnier ist lokal auf diesem Gerät gespeichert. Für öffentliche Ansichts- und Anmeldelinks muss es online geführt werden.</p>
+        {:else}
+          <p>{T.turnier.teilenHinweis}</p>
+          <p>{T.codes.text}</p>
+          <p>{app.server.art === 'bereit' && app.server.info.mail && anmeldungMoeglich ? T.codes.mailHinweis : app.server.art === 'bereit' && app.server.info.zentrale ? T.codes.mailZentrale : T.codes.mailAus}</p>
+          {#if !anmeldungMoeglich}<p>Öffentliche Anmeldungen stehen nur auf dem Online-Server zur Verfügung.</p>{/if}
+        {/if}
+      </details>
+      {#if !lokal}
+        <!-- 09.12.2026: „Turnier teilen“ und „Online-Anmeldung je Konkurrenz“ standardmäßig eingeklappt -->
+        <details class="karte abschnitt-zu" data-testid="abschnitt-teilen">
+          <summary><h2>{T.turnier.teilen}</h2></summary>
+          <div class="code-zeile">
+            <span>{T.turnier.kennung}<Hilfe text={T.turnier.kennungHilfe} /></span>
+            <strong class="code-gross" data-testid="turnierkennung">{codeAnzeige(id)}</strong>
+            <button class="zweit klein" onclick={() => kopieren('code', id)}>{kopiert === 'code' ? T.turnier.kopiert : T.turnier.kennungKopieren}</button>
+            <button class="zweit klein" aria-expanded={qrOffen} onclick={() => (qrOffen = !qrOffen)}>{T.turnier.qr}</button>
           </div>
-        {/each}
-      </section>
+          {#if qrOffen}<div class="qr-gross"><QrCode text={link} groesse={220} label="{name}: {codeAnzeige(id)}" /></div>{/if}
+          <p class="leise live-zeile"><a href={linkZu(`live/${id}`)}>{T.live.oeffnen}</a> · <a href={linkZu(`druck/${id}/aushang`)}>{T.druck.arten.aushang}</a></p>
+          {#snippet teilziel(titel: string, url: string, ziel: 'link' | 'anmeldung')}
+            <div class="teilziel" data-testid="teilen-{ziel}">
+              <h3><a href={url}>{titel}</a></h3>
+              <div class="reihe">
+                <input class="wachsen" readonly value={url} aria-label="{titel} – Link" onfocus={(e) => e.currentTarget.select()} />
+                {#if teilenNativ}<button onclick={() => linkTeilen(url)}>{T.turnier.linkTeilen}</button>{/if}
+                <button class="zweit" onclick={() => kopieren(ziel, url)}>{kopiert === ziel ? T.turnier.kopiert : T.turnier.linkKopieren}</button>
+              </div>
+            </div>
+          {/snippet}
+          {@render teilziel('Turnier ansehen', link, 'link')}
+          {#if anmeldungMoeglich}{@render teilziel('Zum Turnier anmelden', anmeldelink, 'anmeldung')}{/if}
+        </details>
+        {#if schreibToken}
+          {#if anmeldungMoeglich && zustand.konkurrenzReihe.length}
+            <details class="karte abschnitt-zu" data-testid="anmeldungsfreigaben">
+              <summary><h2>Online-Anmeldung je Konkurrenz</h2></summary>
+              {#if onlineFreigaben && !onlineFreigaben.offen}
+                <p class="leise">Die Online-Anmeldung des Turniers ist geschlossen. <a href={linkZu(`t/${id}/teilnehmer/anmeldungen`)}>Online-Anmeldung einrichten</a></p>
+              {/if}
+              {#if freigabeFehler}<p role="alert" class="meldung fehler">{freigabeFehler}</p>{/if}
+              {#each zustand.konkurrenzReihe as kid (kid)}{@render freigabe(kid)}{/each}
+            </details>
+          {/if}
+          <Zugaenge z={zustand} {id} token={schreibToken} turnierName={name} onAenderung={infoLaden} />
+        {/if}
+      {/if}
+    {:else if aktiv === 'einstellungen'}
+      <TurnierEinstellungen
+        {id}
+        {lokal}
+        abschnitt={weitere[0] ?? null}
+        token={schreibToken}
+        bind:einst
+        z={zustand}
+        abgeschlossen={zustand.abgeschlossen}
+        anzahl={zustand.anzahlEreignisse}
+        eintragen={(art, daten) => eintragen(art, daten ?? {})}
+        sicherung={sicherungBauen}
+      >
+        {#snippet protokoll()}
+          {#if zustand && zustand.warnungen.length}
+            <details class="warnungen">
+              <summary>{T.warn.titel} <span class="leise">({zustand.warnungen.length})</span></summary>
+              <p class="leise">{T.warn.text}</p>
+              <ul class="liste">
+                {#each [...zustand.warnungen].reverse() as w (w.ereignis)}
+                  <li><div>{w.text}</div><div class="leise">{zeit(w.zeit)} · {T.turnier.von} {w.von || '–'}</div></li>
+                {/each}
+              </ul>
+            </details>
+          {/if}
+          {#if ereignisse.length === 0}
+            <p class="leise">{T.turnier.leer}</p>
+          {:else}
+            {#if leitung}<p class="leise verlauf-hilfe">{T.verlauf.rueckgaengig} / {T.verlauf.wiederherstellen}<Hilfe text={T.verlauf.hilfe} /></p>{/if}
+            {#if verlaufFehler}<div class="meldung fehler" role="alert">{verlaufFehler}</div>{/if}
+            <ul class="liste" data-testid="protokoll">
+              {#each [...ereignisse].reverse() as e (e.id)}
+                {@const weg = zurueckgenommen.has(e.id)}
+                <li class="eintrag" class:wartet={e.status === 'ausstehend'} class:weg>
+                  <div class="eintrag-zeile">
+                    <div class="wachsen">
+                      <div class="text">{beschreibung(e)}{#if weg}<span class="marke">{T.verlauf.zurueckgenommen}</span>{/if}</div>
+                      <div class="leise">
+                        {#if e.seq !== null && e.status === 'bestaetigt'}#{e.seq} · {/if}
+                        {zeit(e.zeit)} · {T.turnier.von} {e.autor?.name ?? '–'}{e.autor && e.autor.rolle !== 'leitung' ? ` (${e.autor.rolle === 'spieler' && e.autor.helfer ? T.zugang.spielerHelfer : T.rollen[e.autor.rolle]})` : ''}
+                        <span class="marke">{T.abgleichStatus[e.status]}</span>
+                      </div>
+                    </div>
+                    {#if leitung && darfSchreiben && rueckgaengigBar(e)}
+                      <button class="zweit klein warn" onclick={() => rueckgaengig([e.id], !weg)} data-testid="verlauf-knopf">{weg ? T.verlauf.wiederherstellen : T.verlauf.rueckgaengig}</button>
+                    {/if}
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {/snippet}
+      </TurnierEinstellungen>
     {/if}
 
-    {#if hinweis}
-      <section class="karte hinweis-box">
-        <span>{hinweis}</span>
-        <button class="knopf-klein" onclick={() => (hinweis = null)}>Schließen</button>
-      </section>
+    {#if offenesSpiel}
+      {#if offenesSpiel.k.einst.art === 'mannschaft'}
+        <BegegnungDialog z={zustand} k={offenesSpiel.k} spiel={offenesSpiel.s} turnierId={id} {rolle} {ich} helfer={rolle === 'spieler' && !!eintrag?.helfer} {aufgaben} {eintragen} schliessen={() => (offen = null)} />
+      {:else}
+        <ErgebnisDialog z={zustand} k={offenesSpiel.k} spiel={offenesSpiel.s} {rolle} {ich} helfer={rolle === 'spieler' && !!eintrag?.helfer} {aufgaben} {eintragen} imLeitstand={aktiv === 'leitstand'} schliessen={() => (offen = null)} />
+      {/if}
     {/if}
-
-    {#if aktion}
-      <section class="karte aktion-box">
-        <span>{aktion.text}</span>
-        <button class="knopf-klein" onclick={aktionZuruecknehmen}>Rückgängig</button>
-        {#if verlaufFehler}<p class="fehler">{verlaufFehler}</p>{/if}
-      </section>
-    {/if}
-  {:else}
-    <section class="karte"><p>Turnier nicht gefunden.</p></section>
   {/if}
-</main>
-
-{#if offenesSpiel}
-  {#if offenesSpiel.k.einst.art === 'mannschaft'}
-    <BegegnungDialog {id} {zustand} k={offenesSpiel.k} s={offenesSpiel.s} {darfSchreiben} {helferRecht} {eintragen} onschliessen={() => (offen = null)} />
-  {:else}
-    <ErgebnisDialog {id} {zustand} k={offenesSpiel.k} s={offenesSpiel.s} {darfSchreiben} {helferRecht} {eintragen} onschliessen={() => (offen = null)} />
+  </div>
+</div>
+  {#if aktion || (verlaufFehler && aktiv !== 'einstellungen')}
+    <div class="aktion" role="status" aria-live="polite" data-testid="aktion">
+      <span class="wachsen">{verlaufFehler && aktiv !== 'einstellungen' ? verlaufFehler : aktion?.text}</span>
+      {#if aktion && !verlaufFehler}
+        <button class="klein warn" onclick={aktionZuruecknehmen} data-testid="rueckgaengig">↶ {T.verlauf.rueckgaengig}</button>
+      {/if}
+      <button class="zweit klein neutral" aria-label={T.verlauf.schliessen} onclick={() => ((aktion = null), (verlaufFehler = ''))}>✕</button>
+    </div>
   {/if}
-{/if}
-
-{#if qrOffen}
-  <QrCode {id} {name} {link} {anmeldelink} {einst} {kopieren} {kopiert} {linkTeilen} onschliessen={() => (qrOffen = false)} />
 {/if}
 
 <style>
-  main { width: min(1500px, 100%); margin: 0 auto; padding: 16px 20px 50px; }
-  .kopf { margin-bottom: 14px; }
-  .kopf h1 { margin: 0 0 4px; font-size: clamp(1.35rem, 2.5vw, 2rem); overflow-wrap: anywhere; }
-  .kopf .abschluss, .kopf .eigene-kennung { margin: 4px 0; color: var(--text-leise); }
-  .turnier-oben { display: flex; align-items: center; justify-content: flex-end; gap: 16px; min-width: 0; max-width: 100%; overflow: hidden; }
-  .turnier-oben h1 { margin: 0; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .status { display: inline-flex; align-items: center; gap: 12px; }
-  .postfach-oben { border: 0; background: transparent; color: inherit; padding: 6px; cursor: pointer; }
-  .postfach-neu { margin-left: 5px; color: var(--akzent); }
-  .reiter { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 10px; border-bottom: 1px solid var(--rahmen); }
-  .reiter a { flex: none; padding: 10px 12px; color: var(--text-leise); text-decoration: none; border-bottom: 3px solid transparent; }
-  .reiter a.aktiv { color: var(--akzent); border-bottom-color: var(--akzent); }
-  .neu, .abgleich-zaehler { display: inline-block; min-width: 18px; margin-left: 5px; padding: 1px 5px; border-radius: 10px; background: var(--akzent); color: white; text-align: center; font-size: 0.75rem; }
-  .abgleich-zaehler { background: var(--warnung); }
-  .gruppen, .zeile { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .gruppen { justify-content: space-between; margin-bottom: 12px; color: var(--text-leise); }
-  .hinweis-box, .warn-box, .sicherung-hinweis, .aktion-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .warn-box { border-color: var(--warnung); }
-  .sicherung-hinweis { justify-content: space-between; }
-  .aktion-box { position: sticky; bottom: 10px; z-index: 20; }
-  .aufruf { font-weight: 700; color: var(--akzent); }
-  .fehler { color: var(--fehler); }
-  @media (max-width: 600px) { main { padding: 12px 12px 40px; } }
+  .kopf { margin-bottom: 16px; padding: clamp(14px, 2vw, 22px); background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--radius); box-shadow: var(--schatten); }
+  .kopf h1 { margin: 0; overflow-wrap: anywhere; }
+  /* Karteireiter im Reiter „Teilnehmer“ (ab 0.21) */
+  .karteireiter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 6px; border: 1px solid var(--linie); background: var(--flaeche); border-radius: var(--radius); }
+  .karteireiter a { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; background: var(--grund); color: var(--text); font-weight: 700; text-decoration: none; }
+  .karteireiter a:hover { background: color-mix(in srgb, var(--bereich, var(--blau)) 10%, var(--flaeche)); }
+  .karteireiter a[aria-current='page'] { background: var(--bereich, var(--blau)); border-color: var(--bereich, var(--blau)); color: var(--auf-bereich, #fff); }
+  .karteireiter .zahl { font-weight: 600; }
+  .karteireiter .zahl.neu { font-weight: 800; }
+  @media (max-width: 560px) {
+    .karteireiter a { flex: 1 1 auto; justify-content: center; padding: 0 10px; font-size: 0.92rem; }
+  }
+  /* ab 0.21: Briefumschlag (Postfach) und Verbindungsstand direkt neben der Überschrift */
+  .titelzeile { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-bottom: 4px; }
+  .kopf .reihe:empty { display: none; }
+  .eintrag.wartet { opacity: 0.75; }
+  .erinnerung { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--text); border-color: var(--orange); }
+  .zuschauer .titelzeile { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .zuschauer h1 { margin: 0; overflow-wrap: anywhere; }
+  .mitmachen > :global(form) { border: 0; box-shadow: none; padding: 0; margin: 8px 0 0; }
+  /* GPT-Navigation: dieselbe visuelle Sprache auf allen Geräten. */
+  .reiter {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0 0 16px;
+    padding: 8px;
+    background: var(--gpt-nav);
+    color: var(--gpt-nav-text);
+    border: 1px solid var(--gpt-nav-border);
+    border-radius: var(--radius);
+  }
+  .reiter a {
+    position: relative;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 9px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    text-decoration: none;
+    font-weight: 600;
+    color: var(--gpt-nav-text);
+    line-height: 1.25;
+  }
+  .reiter a .text { min-width: 0; overflow-wrap: anywhere; }
+  .abschnitt-zu > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+  .abschnitt-zu > summary h2 { margin: 0; font-size: 1.15rem; }
+  .reiter a .text .unter { display: block; font-size: 0.72rem; font-weight: 500; line-height: 1.1; opacity: 0.85; }
+  /* Zusatz nur sichtbar (Pseudo-Inhalt mit leerem Alternativtext): Name des Links bleibt „Teilnehmer“ */
+  .reiter a .text .unter::after { content: attr(data-zusatz); content: attr(data-zusatz) / ''; }
+  .reiter a .sym { color: var(--gpt-nav-icon); display: inline-flex; flex: none; }
+  .reiter a:hover { background: var(--gpt-nav-hover); color: #fff; }
+  .reiter a.aktiv { background: var(--gpt-nav-active); border-color: var(--gpt-nav-active); color: #fff; font-weight: 700; }
+  .reiter a.aktiv .sym { color: #fff; }
+  @media (min-width: 601px) and (max-width: 899.98px) {
+    .reiter { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (min-width: 900px) and (max-width: 1099.98px) {
+    .reiter { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  .einklappen { display: none; }
+  /* Bereichsfarbe oben an den Karten: zeigt auch beim Rollen, wo man ist */
+  .hauptteil :global(.karte) { border-top: 1px solid var(--linie); }
+
+  @media (min-width: 1100px) {
+    .turnier {
+      display: grid;
+      grid-template-columns: 15rem minmax(0, 1fr);
+      grid-template-areas: 'leiste kopf' 'leiste haupt';
+      grid-template-rows: auto 1fr;
+      column-gap: 24px;
+      align-items: start;
+    }
+    .turnier.schmal { grid-template-columns: 4.25rem minmax(0, 1fr); }
+    .turnier.im-leitstand { grid-template-areas: 'leiste haupt'; grid-template-rows: 1fr; }
+    .kopf { grid-area: kopf; }
+    .hauptteil { grid-area: haupt; min-width: 0; }
+    .reiter {
+      grid-area: leiste;
+      position: sticky;
+      display: flex;
+      top: calc(env(safe-area-inset-top) + 76px);
+      flex-direction: column;
+      flex-wrap: nowrap;
+      overflow: hidden auto;
+      max-height: calc(100dvh - 92px);
+      margin: 0;
+      padding: 8px;
+      background: var(--gpt-nav);
+      border: 1px solid var(--gpt-nav-border);
+      border-radius: var(--radius);
+      box-shadow: none;
+    }
+    .reiter a { border-radius: 10px; border-color: transparent; background: transparent; min-height: 46px; padding: 0 12px; gap: 12px; }
+    .reiter a .sym { width: 30px; height: 30px; border-radius: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--bereich) 14%, var(--flaeche)); }
+    .reiter a.aktiv .sym { background: transparent; }
+    .einklappen {
+      display: flex;
+      justify-content: flex-start;
+      gap: 12px;
+      margin-top: 6px;
+      padding: 0 12px;
+      min-height: 44px;
+      background: transparent;
+      color: var(--leise);
+      border: 0;
+      border-top: 1px solid var(--linie);
+      border-radius: 0 0 8px 8px;
+      font-size: 0.9rem;
+    }
+    .schmal .reiter { padding: 8px 6px; }
+    .schmal .reiter a, .schmal .einklappen { justify-content: center; padding: 0; }
+    .schmal .reiter .text, .schmal .einklappen .text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .schmal .zaehler { position: absolute; top: 0; right: 0; margin: 0; }
+    .turnier[data-bereich='meine'] .hauptteil { max-width: 52rem; }
+    .turnier[data-bereich='pool'] .hauptteil { max-width: 72rem; }
+  }
+  .zaehler { margin-left: 6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--k-warn); color: var(--k-warn-text); font-size: 0.85rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .freigabe { display: flex; gap: 8px; align-items: center; min-height: 44px; margin: 0; }
+  .freigabe input { width: 22px; height: 22px; min-height: 0; }
+  .kennungsrollen { margin: 0 0 8px; }
+  .teilziel { margin-top: 16px; }
+  .teilziel .reihe { flex-wrap: wrap; }
+  .teilziel input { min-width: 10rem; }
+  .code-zeile {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    background: var(--grund);
+  }
+  .code-gross { font-family: ui-monospace, monospace; font-size: 1.8rem; letter-spacing: 0.12em; color: var(--blau); }
+  .qr-gross { margin: 6px 0 12px; }
+  .meldung.aufruf { background: color-mix(in srgb, var(--gruen) 14%, var(--flaeche)); border: 2px solid var(--gruen); font-weight: 700; font-size: 1.1rem; }
+  .warnungen { margin-bottom: 12px; }
+  .abgelehnt { display: flex; gap: 10px; align-items: flex-start; }
+  .abgelehnt ul { margin: 4px 0; padding-left: 18px; }
+  .abgelehnt button { flex: none; }
+  .eintrag-zeile { display: flex; gap: 10px; align-items: center; }
+  .eintrag-zeile button { flex: none; min-height: 44px; }
+  .eintrag.weg .text { text-decoration: line-through; color: var(--leise); }
+  .eintrag.weg .marke { margin-left: 6px; text-decoration: none; display: inline-block; }
+  .verlauf-hilfe { display: flex; align-items: center; gap: 4px; }
+  /* Ab 08.12.2026: Rückfragen der Beleg-Automatik – auffällig, in jedem Reiter oben */
+  .rueckfragen { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; position: sticky; top: 8px; z-index: 25; }
+  .rueckfrage { box-shadow: 0 6px 20px rgb(0 0 0 / 18%); }
+  .rueckfrage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 2px solid #c2410c; border-radius: 12px; background: #fff7ed; color: #1f2937; }
+  .rueckfrage .wachsen { display: flex; flex-direction: column; gap: 2px; flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+  .rueckfrage button { min-height: 44px; }
+  .aktion {
+    position: fixed;
+    left: 50%;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 30;
+    width: min(32rem, calc(100vw - 24px));
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 8px 10px 8px 14px;
+    border-radius: 12px;
+    background: var(--text);
+    color: var(--flaeche);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 30%);
+    font-weight: 600;
+  }
+  .aktion button { min-height: 44px; flex: none; }
+  .aktion .zweit { background: transparent; color: var(--flaeche); border-color: color-mix(in srgb, var(--flaeche) 50%, transparent); }
+  .live-link, .live-zeile { display: flex; gap: 6px; flex-wrap: wrap; }
+  .live-link a, .live-zeile a { display: inline-flex; align-items: center; min-height: 44px; }
+  .reiter .mehr { display: none; }
+  @media (max-width: 600px) {
+    .reiter { gap: 4px; padding: 6px; }
+    .reiter a { padding-inline: 7px; gap: 6px; font-size: .92rem; }
+    /* Mehr bleibt am Anfang, erreichbar und ohne überlagernde Sticky-Leiste. */
+    .reiter .mehr {
+      display: flex; grid-column: 1 / -1; width: 100%; min-width: 44px;
+      min-height: 44px; border-radius: 9px; color: var(--gpt-nav-text);
+      background: var(--gpt-nav-hover); border: 1px solid var(--gpt-nav-border);
+    }
+    .reiter .mehr[aria-expanded='true'] { background: var(--gpt-nav-active); color: #fff; }
+    .reiter:not(.mehrOffen) .nebenbereich:not(.aktiv) { display: none; }
+  }
+  @media (min-width: 1100px) {
+    .reiter { padding: 10px 8px; }
+    .reiter a { font-weight: 500; border-radius: 8px; }
+    .reiter a .sym { background: transparent; }
+    .reiter a.aktiv { font-weight: 700; }
+    .nav-gruppe { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; color: var(--gpt-nav-icon); padding: 12px 10px 3px; }
+    .einklappen { color: var(--gpt-nav-text); border-top-color: var(--gpt-nav-border); }
+    .einklappen:hover { background: var(--gpt-nav-hover); }
+  }
+
+  .turnier-oben { display: flex; align-items: center; gap: 8px 14px; min-width: 0; }
+  .turnier-oben h1 { margin: 0; font-size: 1.05rem; line-height: 1.25; white-space: nowrap; }
+  .kopf.nur-meta { padding-block: 4px; }
+  .kopf.nur-meta .reihe { margin-top: 0; }
 </style>
