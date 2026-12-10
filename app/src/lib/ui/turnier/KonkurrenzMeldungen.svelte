@@ -1,444 +1,488 @@
 <script lang="ts">
-	import { api, meldung } from '$lib/api';
-	import { meldeSortieren, type MeldeSortierung } from '$lib/meldungen';
-	import { findeTurnier } from '$lib/offline.svelte';
-	import { gptLocalStorage } from '$lib/speicher';
-	import type { Konkurrenz, KonkurrenzSpieler, Spieler } from '$lib/types';
-	import Hilfe from '../Hilfe.svelte';
-	import PersonForm from './PersonForm.svelte';
-	import SpielerListe from './SpielerListe.svelte';
-	import { wert } from './wert';
+  /**
+   * Teilnehmer einer Konkurrenz: Meldungen (Einzel, Paare, Mannschaften) vor dem Start,
+   * Nachmelden und Zurückziehen im laufenden Betrieb. Wird im Reiter „Teilnehmer“ (je Konkurrenz
+   * ein Abschnitt, mit Liste) und in der Konkurrenz-Karte unter „Konkurrenzen“ benutzt.
+   */
+  import MannschaftenMeldung from './MannschaftenMeldung.svelte';
+  import { systemVon } from '../../engine/mannschaft';
+  import { ART, type PoolSpieler } from '@shared/protokoll';
+  import { T } from '../../texte';
+  import { name, nameLang, teilnehmerDaten, zulassungsHinweise } from '../../engine/abfragen';
+  import { kurzId } from '../../engine/ids';
+  import { gruppenName, spielerName, uhrzeitText, type KonkurrenzZustand } from '../../engine/modell';
+  import { mischen, zufallAus, neuerZufallswert } from '../../engine/zufall';
+  import { begonnen, ersetzenPruefen, erstePhase, nachmeldePlaetzeKo, rueckzugZuruecknehmenPruefen, spielerVon, teilnehmerVon, zurueckgezogen, type TurnierZustand } from '../../engine/zustand';
+  import Hilfe from '../Hilfe.svelte';
+  import { istRundenModus } from '../../engine/runden';
+  import { alsEineAktion } from '../../aktion';
+  import { infomailSenden, mitAdresse } from '../../anmeldeInfo.svelte';
+  import { meldeSortieren, MELDE_SORTIERUNGEN, type MeldeSortierung } from '../../spielerliste';
+  import { gptLocalStorage } from '../../gptSpeicher';
 
-	let {
-		id,
-		z,
-		eintragToken = '',
-		kann = false,
-		onfrisch,
-		onlokal,
-	}: {
-		id: string;
-		z: Konkurrenz;
-		eintragToken?: string;
-		kann?: boolean;
-		onfrisch: () => Promise<void>;
-		onlokal?: () => void;
-	} = $props();
+  let {
+    z,
+    k,
+    poolListe,
+    eintragen,
+    liste = false,
+    ersatz = null,
+  }: {
+    z: TurnierZustand;
+    k: KonkurrenzZustand;
+    poolListe: PoolSpieler[];
+    eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>;
+    /** Im Reiter „Teilnehmer“: laufende Konkurrenzen zeigen auch die Liste der Teilnehmer */
+    liste?: boolean;
+    ersatz?: string | null;
+  } = $props();
 
-	let meldenOffen = $state(false);
-	let paarOffen = $state(false);
-	let fehler = $state('');
-	let auswahl = $state<Record<number, boolean>>({});
-	let spielerId1 = $state(0);
-	let spielerId2 = $state(0);
-	let paarPartnerOffen = $state(false);
-	let sortierung = $state<MeldeSortierung>(
-		(gptLocalStorage.getItem('tt-konkurrenz-meldungen-sortierung') as MeldeSortierung) || 'nachname',
-	);
-	let nurZugelassene = $state(false);
-	let vereinFilter = $state('');
-	let auswahlVorFilter: number[] = [];
-	let offenSpielerId = $state<number | null>(null);
-	let offenSpielerOffen = $state(false);
+  let fehler = $state('');
+  let suche = $state('');
+  let nurGemeldet = $state(false);
+  let nurZugelassen = $state(false);
+  let vereinFilter = $state('');
+  const SORT_SCHLUESSEL = 'tt-konkurrenz-meldungen-sortierung';
+  function gespeicherteSortierung(): MeldeSortierung {
+    try {
+      const x = JSON.parse(gptLocalStorage.getItem(SORT_SCHLUESSEL) ?? 'null');
+      return MELDE_SORTIERUNGEN.includes(x) ? x : 'nachname';
+    } catch {
+      return 'nachname';
+    }
+  }
+  // svelte-ignore state_referenced_locally
+  let sortierung = $state<MeldeSortierung>(gespeicherteSortierung());
+  const sortierungWirksam = $derived<MeldeSortierung>(
+    ((sortierung === 'ttr_ab' || sortierung === 'ttr_auf') && !z.angaben.includes('ttr')) ||
+    (sortierung === 'klasse' && !z.angaben.includes('klasse')) ? 'nachname' : sortierung,
+  );
+  $effect(() => {
+    gptLocalStorage.setItem(SORT_SCHLUESSEL, JSON.stringify(sortierung));
+  });
+  let rueckzugWer = $state('');
 
-	$effect(() => {
-		gptLocalStorage.setItem('tt-konkurrenz-meldungen-sortierung', sortierung);
-	});
+  const gestartet = $derived(begonnen(k));
+  const phase1 = $derived(erstePhase(k));
+  const n = $derived(k.meldungen.length);
+  const doppel = $derived(k.einst.art === 'doppel' || k.einst.art === 'mixed');
+  const mannschaft = $derived(k.einst.art === 'mannschaft');
+  /** Spieler, die in dieser Konkurrenz noch nicht mitspielen (auch in keinem Paar) */
+  const freieSpieler = $derived(z.spielerReihe.filter((id) => !teilnehmerVon(k, id)));
+  const raus = $derived(new Set(zurueckgezogen(k)));
+  const aktive = $derived(k.meldungen.filter((id) => !raus.has(id)));
+  const td = $derived(teilnehmerDaten(z, k));
+  let paar1 = $state('');
+  let paar2 = $state('');
 
-	// Werte im Formular beim Wechsel der Konkurrenz nicht mitnehmen.
-	$effect(() => {
-		z.id;
-		auswahl = {};
-		auswahlVorFilter = [];
-		nurZugelassene = false;
-		vereinFilter = '';
-		paarOffen = false;
-		meldenOffen = false;
-		offenSpielerOffen = false;
-		offenSpielerId = null;
-	});
+  /** Suche ab 9 Spielern, damit lange Listen bedienbar bleiben */
+  const mitSuche = $derived(z.spielerReihe.length > 8);
+  const vereine = $derived([...new Set(z.spielerReihe.map((id) => z.spieler[id]?.verein.trim()).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'de')));
+  const sortiert = $derived(meldeSortieren(z.spielerReihe, z.spieler, sortierungWirksam));
+  const freieSpielerSortiert = $derived(meldeSortieren(freieSpieler, z.spieler, sortierungWirksam));
+  const sichtbar = $derived(
+    sortiert.filter((id) => {
+      const gemeldet = k.meldungen.includes(id);
+      if (nurGemeldet && !gemeldet) return false;
+      if (vereinFilter && z.spieler[id]?.verein !== vereinFilter) return false;
+      // Bereits Gemeldete bleiben trotz Zulassungshinweis immer sichtbar.
+      if (nurZugelassen && !gemeldet && zulassungsHinweise(daten(id), k.einst.zulassung).length) return false;
+      const q = suche.trim().toLowerCase();
+      const s = z.spieler[id]!;
+      return !q || `${s.vorname} ${s.nachname} ${s.verein}`.toLowerCase().includes(q);
+    }),
+  );
+  const filterAktiv = $derived(!!suche.trim() || !!vereinFilter || nurGemeldet || nurZugelassen);
+  const neuSichtbar = $derived(sichtbar.filter((id) => !k.meldungen.includes(id)));
 
-	const vereine = $derived(
-		[...new Set(z.spieler.map((s) => s.verein).filter(Boolean))].sort((a, b) =>
-			a.localeCompare(b, 'de'),
-		),
-	);
-	const sortierungWirksam = $derived<MeldeSortierung>(
-		((sortierung === 'ttr_ab' || sortierung === 'ttr_auf') && !z.angaben.includes('ttr')) ||
-			(sortierung === 'klasse' && !z.angaben.includes('klasse'))
-			? 'nachname'
-			: sortierung,
-	);
-	const sortiert = $derived(meldeSortieren(z.spielerReihe, z.spieler, sortierungWirksam));
-	const sichtbar = $derived(
-		sortiert.filter(
-			(s) => (!nurZugelassene || auswahl[s.id]) && (!vereinFilter || s.verein === vereinFilter),
-		),
-	);
-	const gemeldet = $derived(z.spielerReihe.length);
-	const ausgewaehlt = $derived(z.spielerReihe.filter((sid) => auswahl[sid]).length);
-	const freieSpieler = $derived(
-		z.spieler.filter(
-			(s) =>
-				!z.paarReihe.some(
-					(p) => p.spieler1_id === s.id || p.spieler2_id === s.id,
-				),
-		),
-	);
-	const freieSpielerSortiert = $derived(meldeSortieren(freieSpieler, z.spieler, sortierungWirksam));
-	const paare = $derived(
-		z.paarReihe.map((p) => {
-			const s1 = z.spieler.find((s) => s.id === p.spieler1_id);
-			const s2 = z.spieler.find((s) => s.id === p.spieler2_id);
-			return { id: p.id, name: paarName(s1, s2), key: `${s1?.name ?? ''} ${s2?.name ?? ''}` };
-		}).sort((a, b) => a.key.localeCompare(b.key, 'de')),
-	);
-	const paareGewaehlt = $derived(z.paarReihe.filter((p) => auswahl[p.id]).length);
-	const paarSpieler = $derived(z.spieler.find((s) => s.id === offenSpielerId));
-	const filterAktiv = $derived(nurZugelassene || vereinFilter !== '');
+  async function los(art: string, d: Record<string, unknown>) {
+    fehler = '';
+    try {
+      await eintragen(art, d);
+    } catch (x) {
+      fehler = x instanceof Error ? x.message : String(x);
+    }
+  }
 
-	$effect(() => {
-		if (!filterAktiv) return;
-		// Ausgewählte Spieler bleiben trotz Filter sichtbar und abwählbar.
-		const sichtbarIds = new Set(sortiert.filter((s) => !vereinFilter || s.verein === vereinFilter).map((s) => s.id));
-		for (const s of sortiert) if (auswahl[s.id]) sichtbarIds.add(s.id);
-		const verborgen = z.spielerReihe.filter((sid) => !sichtbarIds.has(sid));
-		auswahlVorFilter = [...new Set([...auswahlVorFilter, ...verborgen])];
-		for (const sid of verborgen) delete auswahl[sid];
-	});
+  /** Spielerdaten aus Turnier und Pool (für Zulassungshinweise auch mit Angaben, die nicht im Turnier stehen) */
+  function daten(id: string) {
+    const s = z.spieler[id];
+    const p = s?.pool ? poolListe.find((x) => x.id === s.pool) : undefined;
+    return { ...(p ?? {}), ...Object.fromEntries(Object.entries(s ?? {}).filter(([, v]) => v !== null && v !== undefined)) };
+  }
 
-	function paarName(s1?: Spieler, s2?: Spieler): string {
-		return s1 && s2 ? `${s1.name} / ${s2.name}` : 'Paar';
-	}
+  async function melden(id: string, an: boolean) {
+    await los(an ? ART.teilnehmerGemeldet : ART.teilnehmerAbgemeldet, { konkurrenz: k.id, id });
+    if (an && !fehler) void infomailVorschlagen([id]);
+  }
+  /** Ab 09.12.2026: Nach einer Zuteilung durch die Leitung eine Infomail an Online-Angemeldete vorschlagen */
+  let infoHinweis = $state('');
+  async function infomailVorschlagen(ids: string[]) {
+    const mit = await mitAdresse(ids);
+    if (!mit.length) return;
+    const namen = mit.map((x) => spielerName(z.spieler[x])).join(', ');
+    if (!confirm(T.konk.infomailZuteilungFrage(namen, k.einst.name))) return;
+    try {
+      const n = await infomailSenden(k.id, 'zugeteilt', mit);
+      infoHinweis = T.konk.infomailGesendet(n);
+    } catch (x) {
+      fehler = x instanceof Error ? x.message : String(x);
+    }
+  }
+  async function angezeigteMelden() {
+    await alsEineAktion(async () => {
+      for (const id of neuSichtbar) await melden(id, true);
+    });
+  }
+  async function paarMelden(a: string, b: string) {
+    if (!a || !b || a === b) return;
+    if (k.einst.art === 'mixed') {
+      const ga = z.spieler[a]?.geschlecht;
+      const gb = z.spieler[b]?.geschlecht;
+      if (ga && gb && ga === gb && ga !== 'd') {
+        fehler = T.konk.mixedFalsch;
+        return;
+      }
+    }
+    await los(ART.paarGemeldet, { konkurrenz: k.id, id: 'p-' + kurzId(), spieler: [a, b] });
+    if (!fehler) void infomailVorschlagen([a, b]);
+    paar1 = '';
+    paar2 = '';
+  }
+  /** Übrige Spieler zufällig zu Paaren losen; Mixed: Frau + Mann, soweit bekannt */
+  function paareLosen() {
+    return alsEineAktion(async () => {
+      const zuf = zufallAus(neuerZufallswert());
+      let frei = mischen(freieSpieler, zuf);
+      if (k.einst.art === 'mixed') {
+        const w = frei.filter((id) => z.spieler[id]!.geschlecht === 'w');
+        const m = frei.filter((id) => z.spieler[id]!.geschlecht === 'm');
+        const rest = frei.filter((id) => !w.includes(id) && !m.includes(id));
+        const paare: [string, string][] = [];
+        while (w.length && m.length) paare.push([w.shift()!, m.shift()!]);
+        frei = [...w, ...m, ...rest];
+        for (const [a, b] of paare) await paarMelden(a, b);
+      }
+      for (let i = 0; i + 1 < frei.length; i += 2) await paarMelden(frei[i]!, frei[i + 1]!);
+    });
+  }
 
-	function sperren(): boolean {
-		return z.status !== 'entwurf';
-	}
+  /* ---------- Laufender Betrieb: Nachmelden und Zurückziehen ---------- */
+  const rundenModus = $derived(istRundenModus(k.einst.modus));
+  /** Nachmelden geht in Gruppen (bis zur Endrunde), im K.-o. auf Freilose, in Runden-Systemen immer */
+  const nachmeldenArt = $derived<'gruppe' | 'ko' | 'runde' | null>(
+    !gestartet || k.status === 'beendet' || mannschaft ? null : rundenModus ? 'runde' : k.gestartet.ko ? (phase1 === 'ko' ? 'ko' : null) : 'gruppe',
+  );
+  const koFrei = $derived(nachmeldenArt === 'ko' ? nachmeldePlaetzeKo(k) : []);
+  let nachWer = $state('');
+  let nachWer2 = $state('');
+  let nachGruppe = $state<number | null>(null);
+  let nachPlatz = $state<number | null>(null);
+  let nachHinweis = $state('');
+  const kleinsteGruppe = $derived(k.gruppen.length ? k.gruppen.reduce((m, g) => (g.mitglieder.length < k.gruppen[m]!.mitglieder.length ? g.nr : m), 0) : 0);
+  function gegnerVonPlatz(i: number) {
+    const p = k.auslosungKo?.plaetze ?? [];
+    const g = p[i % 2 ? i - 1 : i + 1];
+    return g ? name(z, g) : T.konk.freilos;
+  }
+  async function nachmelden() {
+    nachHinweis = '';
+    const ort = nachmeldenArt === 'gruppe' ? { gruppe: nachGruppe ?? kleinsteGruppe } : nachmeldenArt === 'ko' ? { platz: nachPlatz ?? koFrei[0] } : {};
+    if (doppel) {
+      if (!nachWer || !nachWer2 || nachWer === nachWer2) return;
+      await los(ART.paarGemeldet, { konkurrenz: k.id, id: 'p-' + kurzId(), spieler: [nachWer, nachWer2], ...ort });
+      nachHinweis = T.konk.nachmeldenFertig(`${spielerName(z.spieler[nachWer])} / ${spielerName(z.spieler[nachWer2])}`);
+    } else {
+      if (!nachWer) return;
+      await los(ART.teilnehmerGemeldet, { konkurrenz: k.id, id: nachWer, ...ort });
+      nachHinweis = T.konk.nachmeldenFertig(spielerName(z.spieler[nachWer]));
+      if (!fehler) void infomailVorschlagen([nachWer]);
+    }
+    nachWer = '';
+    nachWer2 = '';
+    nachPlatz = null;
+  }
+  /* ---------- Ersetzen (ab 0.21): Einzel, Doppel, Mixed ---------- */
+  const ersetzbar = $derived(gestartet && k.status !== 'beendet' && !mannschaft);
+  /** Spieler, die gerade für einen aktiven Startplatz spielen */
+  const ersAltListe = $derived(aktive.flatMap((tn) => spielerVon(k, tn)));
+  const ersNeuListe = $derived((doppel ? z.spielerReihe : freieSpieler).filter(id => id !== ersAlt && !z.spieler[id]?.begleitung));
+  // svelte-ignore state_referenced_locally
+  let ersAlt = $state(ersatz ?? '');
+  let ersNeu = $state('');
+  let ersHinweis = $state('');
+  const ersGrund = $derived(ersAlt && ersNeu ? ersetzenPruefen(z, k, { alt: ersAlt, neu: ersNeu }) : null);
+  async function ersetzen() {
+    ersHinweis = '';
+    if (!ersAlt || !ersNeu || typeof ersGrund === 'string') return;
+    const alt = spielerName(z.spieler[ersAlt]);
+    const neu = spielerName(z.spieler[ersNeu]);
+    if (!confirm(T.konk.ersetzenFrage(alt, neu, k.einst.name))) return;
+    await los(ART.spielerErsetzt, { konkurrenz: k.id, alt: ersAlt, neu: ersNeu });
+    if (!fehler) ersHinweis = T.konk.ersetzenFertig(alt, neu);
+    ersAlt = '';
+    ersNeu = '';
+  }
 
-	async function aktion(action: string, extra: Record<string, unknown> = {}) {
-		fehler = '';
-		try {
-			const body = { konkurrenz: z.id, ...extra };
-			if (kann) {
-				await api(`/turniere/${id}/meldungen`, {
-					method: 'POST',
-					body: JSON.stringify({ action, ...body }),
-				});
-			} else {
-				await meldung(action, eintragToken, body);
-				onlokal?.();
-			}
-			await onfrisch();
-		} catch (err) {
-			fehler = err instanceof Error ? err.message : 'Aktion fehlgeschlagen.';
-		}
-	}
-
-	function zulassen() {
-		const ids = Object.entries(auswahl)
-			.filter(([, ja]) => ja)
-			.map(([sid]) => Number(sid));
-		if (!ids.length) return;
-		auswahl = {};
-		auswahlVorFilter = [];
-		return aktion('zulassen', { spieler: ids });
-	}
-
-	async function paarAnlegen(e: SubmitEvent) {
-		e.preventDefault();
-		fehler = '';
-		if (!spielerId1 || !spielerId2 || spielerId1 === spielerId2) {
-			fehler = 'Bitte zwei verschiedene Spieler auswählen.';
-			return;
-		}
-		const s1 = z.spieler.find((s) => s.id === spielerId1);
-		const s2 = z.spieler.find((s) => s.id === spielerId2);
-		const name = `${s1?.name} / ${s2?.name}`;
-		const herren = z.geschlecht !== 'w';
-		const damen = z.geschlecht !== 'm';
-		const s1Ok = (s1?.geschlecht === 'm' && herren) || (s1?.geschlecht === 'w' && damen);
-		const s2Ok = (s2?.geschlecht === 'm' && herren) || (s2?.geschlecht === 'w' && damen);
-		if (!s1Ok || !s2Ok) {
-			fehler = 'Mindestens ein Spieler passt nicht zum Geschlecht dieser Konkurrenz.';
-			return;
-		}
-		try {
-			if (kann) {
-				await api(`/turniere/${id}/meldungen`, {
-					method: 'POST',
-					body: JSON.stringify({
-						action: 'anmelden', konkurrenz: z.id,
-						spieler: [{ name, geschlecht: 'd', verein: '', geburtsjahr: 0 }],
-						paare: [{ name, spieler1_id: spielerId1, spieler2_id: spielerId2 }],
-					}),
-				});
-			} else {
-				await meldung('anmelden', eintragToken, {
-					konkurrenz: z.id,
-					spieler: [{ name, geschlecht: 'd', verein: '', geburtsjahr: 0 }],
-					paare: [{ name, spieler1_id: spielerId1, spieler2_id: spielerId2 }],
-				});
-				const t = findeTurnier(id);
-				if (t && s1 && s2) {
-					const p = { id: 0, name, spieler1_id: spielerId1, spieler2_id: spielerId2 };
-					t.zustand.paarReihe.push(p);
-					const k = t.zustand.konkurrenzen.find((x) => x.id === z.id);
-					k?.paarReihe.push(p);
-					onlokal?.();
-				}
-			}
-			paarOffen = false;
-			paarPartnerOffen = false;
-			spielerId1 = 0;
-			spielerId2 = 0;
-			await onfrisch();
-		} catch (err) {
-			fehler = err instanceof Error ? err.message : 'Anlegen fehlgeschlagen.';
-		}
-	}
-
-	function person(sid: number): KonkurrenzSpieler | undefined {
-		return z.spieler.find((s) => s.id === sid);
-	}
-
-	async function personSpeichern(spielerId: number, form: Record<string, unknown>) {
-		fehler = '';
-		try {
-			if (kann) {
-				await api(`/turniere/${id}/meldungen`, {
-					method: 'POST',
-					body: JSON.stringify({ action: 'bearbeiten', konkurrenz: z.id, spieler_id: spielerId, spieler: [form] }),
-				});
-			} else {
-				await meldung('bearbeiten', eintragToken, { konkurrenz: z.id, spieler_id: spielerId, spieler: [form] });
-				const t = findeTurnier(id);
-				const s = t?.zustand.spieler.find((x) => x.id === spielerId);
-				if (s) {
-					const { angaben: formAngaben, ...stamm } = form;
-					Object.assign(s, stamm, (formAngaben ?? {}) as object);
-				}
-				onlokal?.();
-			}
-			offenSpielerId = null;
-			await onfrisch();
-		} catch (err) {
-			fehler = err instanceof Error ? err.message : 'Speichern fehlgeschlagen.';
-		}
-	}
-
-	function personOeffnen(s: Spieler) {
-		if (s.geschlecht === 'd') return;
-		offenSpielerId = offenSpielerId === s.id ? null : s.id;
-		offenSpielerOffen = true;
-	}
+  /** Ausdrücklich Zurückgezogene, deren Rückzug sich zurücknehmen lässt (mit Grund, falls nicht) */
+  const zurueckholbar = $derived(k.rueckzuege.map((r) => ({ id: r.teilnehmer, grund: rueckzugZuruecknehmenPruefen(k, r.teilnehmer) })));
+  async function wiederDabei(id: string) {
+    if (confirm(T.konk.rueckzugZurueckFrage(name(z, id)))) await los(ART.teilnehmerZurueck, { konkurrenz: k.id, id });
+  }
+  async function zurueckziehen() {
+    if (rueckzugWer && confirm(T.konk.rueckzugFrage(name(z, rueckzugWer)))) {
+      await los(ART.teilnehmerAbgemeldet, { konkurrenz: k.id, id: rueckzugWer });
+      rueckzugWer = '';
+    }
+  }
 </script>
 
-<div class="meldeliste">
-	<div class="kopfzeile">
-		<strong>Meldeliste</strong>
-		<span class="leise klein">{gemeldet} {z.art === 'einzel' ? 'Spieler' : 'Paare'}</span>
-	</div>
-	<div class="werkzeuge">
-		{#if z.art === 'einzel'}
-			<button class="knopf-klein" disabled={sperren() || !kann} title={sperren() ? 'Meldeliste ist geschlossen' : kann ? '' : 'Nur für Leitung und angemeldete Stationen'} onclick={() => (meldenOffen = !meldenOffen)}>
-				{meldenOffen ? 'Schließen' : 'Spieler anmelden'}
-			</button>
-		{:else}
-			<button class="knopf-klein" disabled={sperren()} onclick={() => (paarOffen = !paarOffen)}>
-				{paarOffen ? 'Schließen' : 'Paar anmelden'}
-			</button>
-		{/if}
-		{#if z.art === 'einzel'}
-			<span class="mit-hilfe">
-				<label class="klein-haken"><input type="checkbox" bind:checked={nurZugelassene} /> Nur zugelassene</label>
-				<Hilfe thema="turnier" label="Hilfe zur Meldeliste" />
-			</span>
-		{/if}
-		{#if vereine.length}
-			<label class="auswahl klein">Verein
-				<select bind:value={vereinFilter}>
-					<option value="">Alle Vereine</option>
-					{#each vereine as v}<option value={v}>{v}</option>{/each}
-				</select>
-			</label>
-		{/if}
-		<label class="auswahl klein">Sortierung
-			<select
-				value={sortierungWirksam}
-				onchange={(e) => (sortierung = e.currentTarget.value as MeldeSortierung)}
-				data-testid="meldeliste-sortierung"
-			>
-				<option value="nachname">Nachname A–Z</option>
-				<option value="ttr_ab">TTR absteigend</option>
-				<option value="ttr_auf">TTR aufsteigend</option>
-				<option value="klasse">Klasse</option>
-				<option value="verein">Verein</option>
-				<option value="anmeldung">Anmeldung</option>
-			</select>
-		</label>
-		<span class="leise klein">{z.art === 'einzel' ? `${ausgewaehlt} ausgewählt` : `${paareGewaehlt} ausgewählt`}</span>
-		{#if z.art === 'einzel'}
-			<button class="knopf-klein" disabled={sperren() || !ausgewaehlt} onclick={zulassen}>
-				Ausgewählte zulassen
-			</button>
-		{:else}
-			<button class="knopf-klein" disabled={sperren() || !paareGewaehlt} onclick={() => {
-				const ids = z.paarReihe.filter((p) => auswahl[p.id]).map((p) => p.id);
-				auswahl = {};
-				auswahlVorFilter = [];
-				return aktion('zulassen', { paare: ids });
-			}}>Ausgewählte Paare zulassen</button>
-		{/if}
-	</div>
-	{#if fehler}<p class="fehler" role="alert">{fehler}</p>{/if}
-	{#if meldenOffen && !sperren()}
-		<PersonForm angaben={z.angaben} onsenden={async (form) => {
-			fehler = '';
-			try {
-				if (kann) {
-					await api(`/turniere/${id}/meldungen`, {
-						method: 'POST',
-						body: JSON.stringify({ action: 'anmelden', konkurrenz: z.id, spieler: [form] }),
-					});
-				} else {
-					await meldung('anmelden', eintragToken, { konkurrenz: z.id, spieler: [form] });
-					const t = findeTurnier(id);
-					if (t) {
-						const s = { id: 0, status: 'vorgemeldet' as const, ...form };
-						t.zustand.spieler.push(s as unknown as Spieler);
-						z.spieler.push(s as unknown as Spieler);
-						z.spielerReihe.push(0);
-						onlokal?.();
-					}
-				}
-				meldenOffen = false;
-				await onfrisch();
-			} catch (err) {
-				fehler = err instanceof Error ? err.message : 'Anmelden fehlgeschlagen.';
-			}
-		}} onabbrechen={() => (meldenOffen = false)} />
-	{/if}
-	{#if paarOffen && z.art === 'doppel' && !sperren()}
-		<form class="paar-anmelden" onsubmit={paarAnlegen}>
-			<label>Spieler 1
-				<select bind:value={spielerId1} required>
-					<option value={0} disabled>Bitte wählen</option>
-					{#each freieSpielerSortiert as s}
-						<option value={s.id}>{s.name}{s.verein ? ` (${s.verein})` : ''}</option>
-					{/each}
-				</select>
-			</label>
-			{#if !paarPartnerOffen}
-				<button class="knopf-klein" type="button" onclick={() => (paarPartnerOffen = true)}>Zweiten Spieler auswählen</button>
-			{:else}
-				<label>Spieler 2
-					<select bind:value={spielerId2} required>
-						<option value={0} disabled>Bitte wählen</option>
-						{#each freieSpielerSortiert as s}
-							<option value={s.id}>{s.name}{s.verein ? ` (${s.verein})` : ''}</option>
-						{/each}
-					</select>
-				</label>
-			{/if}
-			<button class="knopf" type="submit">Paar anmelden</button>
-		</form>
-	{/if}
+{#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
+{#if infoHinweis}<p class="meldung ok" role="status" data-testid="infomail-hinweis">{infoHinweis}</p>{/if}
 
-	{#if z.art === 'einzel'}
-		<div class="spieler-tabelle" role="table" aria-label="Meldeliste">
-			<div class="spieler-kopf" role="row">
-				<span role="columnheader"></span>
-				<span role="columnheader">Name</span>
-				<span role="columnheader">Verein</span>
-				<span role="columnheader">Angaben</span>
-				<span role="columnheader">Status</span>
-			</div>
-			<SpielerListe
-				spieler={sichtbar}
-				auswahl={!sperren()}
-				auswahlIds={auswahl}
-				onzeile={personOeffnen}
-				onsortieren={(ids) => { sortierung = 'anmeldung'; return aktion('sortieren', { reihenfolge: ids }); }}
-			>
-				{#snippet status(s)}
-					<span class="status status-{s.status}">{s.status === 'vorgemeldet' ? 'Vorgemeldet' : s.status === 'ausgeschieden' ? 'Ausgeschieden' : 'Gemeldet'}</span>
-				{/snippet}
-			</SpielerListe>
-		</div>
-		{#if sichtbar.length === 0}
-			<p class="leise klein">{gemeldet ? 'Keine Spieler im aktuellen Filter.' : 'Noch keine Spieler gemeldet.'}</p>
-		{/if}
-	{:else}
-		<SpielerListe
-			spieler={paare}
-			auswahl={!sperren()}
-			auswahlIds={auswahl}
-			onsortieren={(ids) => aktion('sortieren', { reihenfolge: ids })}
-		/>
-		{#if paare.length === 0}<p class="leise klein">Noch keine Paare gemeldet.</p>{/if}
-	{/if}
-	{#if offenSpielerId !== null && offenSpielerOffen}
-		<div class="dialog-hintergrund" role="presentation" onclick={() => (offenSpielerOffen = false)}>
-			<div class="dialog karte" role="dialog" aria-modal="true" aria-labelledby="spieler-bearbeiten-titel" tabindex="-1"
-				onclick={(e) => e.stopPropagation()}
-				onkeydown={(e) => e.key === 'Escape' && (offenSpielerOffen = false)}>
-				<h3 id="spieler-bearbeiten-titel">Spieler bearbeiten</h3>
-				<PersonForm angaben={z.angaben} spieler={paarSpieler} kann={!sperren()}
-					bearbeiten
-					onsenden={(form) => personSpeichern(offenSpielerId!, form)}
-					onabbrechen={() => (offenSpielerOffen = false)} />
-			</div>
-		</div>
-	{/if}
-</div>
+{#if !gestartet}
+  <h3>{T.konk.meldungen} <span class="leise">({n})</span></h3>
+  {#if z.spielerReihe.length === 0}
+    <p class="leise">{T.konk.keineSpieler}</p>
+  {:else if mannschaft}
+    <p class="leise">{systemVon(k.einst).name}</p>
+    <MannschaftenMeldung {z} {k} {eintragen} />
+  {:else if doppel}
+    <p class="leise">{T.konk.paarHinweis}</p>
+    {#if k.meldungen.length}
+      <ul class="meldeliste">
+        {#each k.meldungen as pid (pid)}
+          <li class="reihe">
+            <span class="wachsen">{nameLang(z, pid, k)} <span class="leise">{td[pid]?.verein ?? ''}{td[pid]?.ttr ? ` · ${td[pid]!.ttr}` : ''}</span></span>
+            <button class="klein gefahr" aria-label="{nameLang(z, pid, k)}: {T.app.entfernen}" onclick={() => melden(pid, false)}>✕</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if freieSpieler.length >= 2}
+      <div class="paar-form">
+        <select bind:value={paar1} aria-label={T.konk.paarErster}>
+          <option value="">{T.konk.paarErster}</option>
+          {#each freieSpielerSortiert.filter((id) => id !== paar2) as id (id)}<option value={id}>{spielerName(z.spieler[id])}{z.spieler[id]!.geschlecht ? ` (${z.spieler[id]!.geschlecht})` : ''}</option>{/each}
+        </select>
+        <select bind:value={paar2} aria-label={T.konk.paarZweiter}>
+          <option value="">{T.konk.paarZweiter}</option>
+          {#each freieSpielerSortiert.filter((id) => id !== paar1) as id (id)}<option value={id}>{spielerName(z.spieler[id])}{z.spieler[id]!.geschlecht ? ` (${z.spieler[id]!.geschlecht})` : ''}</option>{/each}
+        </select>
+        <button class="zweit ok" disabled={!paar1 || !paar2} onclick={() => paarMelden(paar1, paar2)} data-testid="paar-melden">{T.konk.paarMelden}</button>
+      </div>
+      <div class="reihe"><button class="zweit klein" onclick={paareLosen}>{T.konk.paarZufall}</button><Hilfe text={T.konk.paarZufallHilfe} /></div>
+    {/if}
+  {:else}
+    <div class="werkzeuge" data-testid="meldeliste-werkzeuge">
+      <button class="zweit klein ok" onclick={angezeigteMelden} disabled={neuSichtbar.length === 0} data-testid="angezeigte-melden">{T.konk.angezeigteMelden(neuSichtbar.length)}</button>
+      {#if mitSuche}<input type="search" bind:value={suche} placeholder={T.tspieler.suchen} aria-label="{T.tspieler.suchen}: {k.einst.name}" />{/if}
+      <label class="auswahl"><span>{T.konk.sortieren}</span>
+        <select value={sortierungWirksam} onchange={(e) => (sortierung = e.currentTarget.value as MeldeSortierung)} data-testid="meldeliste-sortierung" aria-label="{T.konk.sortieren}: {k.einst.name}">
+          <option value="nachname">{T.konk.sortNachname}</option>
+          <option value="vorname">{T.konk.sortVorname}</option>
+          {#if z.angaben.includes('ttr')}<option value="ttr_ab">{T.konk.sortTtrAb}</option><option value="ttr_auf">{T.konk.sortTtrAuf}</option>{/if}
+          <option value="verein">{T.konk.sortVerein}</option>
+          {#if z.angaben.includes('klasse')}<option value="klasse">{T.konk.sortKlasse}</option>{/if}
+        </select>
+      </label>
+      {#if vereine.length}
+        <label class="auswahl"><span>{T.konk.vereinFilter}</span>
+          <select bind:value={vereinFilter} data-testid="meldeliste-verein" aria-label="{T.konk.vereinFilter}: {k.einst.name}">
+            <option value="">{T.konk.alleVereine}</option>
+            {#each vereine as v (v)}<option value={v}>{v}</option>{/each}
+          </select>
+        </label>
+      {/if}
+      <label class="haken klein-haken"><input type="checkbox" bind:checked={nurGemeldet} />{T.konk.nurGemeldet}</label>
+      <span class="mit-hilfe">
+        <label class="haken klein-haken"><input type="checkbox" bind:checked={nurZugelassen} data-testid="nur-zugelassene" />{T.konk.nurZugelassen}</label>
+        <Hilfe text={T.konk.nurZugelassenHilfe} />
+      </span>
+      {#if filterAktiv}<span class="leise angezeigt" role="status">{T.konk.angezeigt(sichtbar.length, z.spielerReihe.length)}</span>{/if}
+    </div>
+    <ul class="meldeliste" data-testid="meldeliste">
+      {#each sichtbar as id (id)}
+        {@const h = zulassungsHinweise(daten(id), k.einst.zulassung)}
+        <li>
+          <label class="haken">
+            <input type="checkbox" checked={k.meldungen.includes(id)} onchange={(e) => melden(id, e.currentTarget.checked)} />
+            <span>
+              {spielerName(z.spieler[id])} <span class="leise">{z.spieler[id]!.verein}{z.spieler[id]!.ttr ? ` · ${z.spieler[id]!.ttr}` : ''}</span>
+              {#if h.length}<span class="marke warn" title={h.join(', ')}>⚠ {h.join(', ')}</span>{/if}
+            </span>
+          </label>
+        </li>
+      {:else}
+        <li class="leise leer">{T.konk.keineTreffer}</li>
+      {/each}
+    </ul>
+  {/if}
+{:else}
+  {#if liste}
+    <h3>{mannschaft ? T.mannschaft.anzahl(n) : doppel ? T.konk.paare(n) : T.konk.teilnehmer(n)}</h3>
+    <ol class="meldeliste nummeriert" data-testid="teilnehmerliste">
+      {#each k.meldungen as id (id)}
+        <li class:raus={raus.has(id)}>
+          <span class="wachsen">{nameLang(z, id, k)} <span class="leise">{td[id]?.verein ?? ''}{td[id]?.ttr ? ` · ${td[id]!.ttr}` : ''}</span></span>
+          {#if raus.has(id)}<span class="marke">{T.konk.zurueckgezogen}</span>{/if}
+        </li>
+      {/each}
+    </ol>
+  {/if}
+
+  {#if mannschaft}
+    <details class="aendern">
+      <summary>{T.mannschaft.bearbeitenTitel} ({T.mannschaft.anzahl(n)})</summary>
+      <MannschaftenMeldung {z} {k} {eintragen} />
+    </details>
+  {/if}
+
+  {#if nachmeldenArt}
+    <h3>{T.konk.nachmelden}<Hilfe text={T.konk.nachmeldenHilfe} /></h3>
+    {#if freieSpieler.length === 0 || (doppel && freieSpieler.length < 2)}
+      <p class="leise">{T.konk.nachmeldenKeine}</p>
+    {:else if nachmeldenArt === 'ko' && koFrei.length === 0}
+      <p class="leise">{T.konk.nachmeldenKeinPlatz}</p>
+    {:else}
+      <div class="nach-form" data-testid="nachmelden">
+        <div>
+          <label for="nw-{k.id}{liste ? '-t' : ''}">{doppel ? T.konk.paarErster : T.konk.nachmeldenWer}</label>
+          <select id="nw-{k.id}{liste ? '-t' : ''}" bind:value={nachWer}>
+            <option value="">–</option>
+            {#each freieSpielerSortiert.filter((id) => id !== nachWer2) as id (id)}<option value={id}>{spielerName(z.spieler[id])}</option>{/each}
+          </select>
+        </div>
+        {#if doppel}
+          <div>
+            <label for="nw2-{k.id}{liste ? '-t' : ''}">{T.konk.paarZweiter}</label>
+            <select id="nw2-{k.id}{liste ? '-t' : ''}" bind:value={nachWer2}>
+              <option value="">–</option>
+              {#each freieSpielerSortiert.filter((id) => id !== nachWer) as id (id)}<option value={id}>{spielerName(z.spieler[id])}</option>{/each}
+            </select>
+          </div>
+        {/if}
+        {#if nachmeldenArt === 'gruppe'}
+          <div>
+            <label for="ng-{k.id}{liste ? '-t' : ''}">{T.konk.nachmeldenGruppe}</label>
+            <select id="ng-{k.id}{liste ? '-t' : ''}" value={nachGruppe ?? kleinsteGruppe} onchange={(e) => (nachGruppe = Number(e.currentTarget.value))}>
+              {#each k.gruppen as g (g.nr)}<option value={g.nr}>{T.konk.gruppe(gruppenName(g.nr))} ({g.mitglieder.length})</option>{/each}
+            </select>
+          </div>
+        {:else if nachmeldenArt === 'ko'}
+          <div>
+            <label for="np-{k.id}{liste ? '-t' : ''}">{T.konk.nachmeldenPlatz}</label>
+            <select id="np-{k.id}{liste ? '-t' : ''}" value={nachPlatz ?? koFrei[0]} onchange={(e) => (nachPlatz = Number(e.currentTarget.value))}>
+              {#each koFrei as i (i)}<option value={i}>{T.konk.nachmeldenPlatzGegen(i, gegnerVonPlatz(i))}</option>{/each}
+            </select>
+          </div>
+        {/if}
+        <button class="zweit ok" disabled={!nachWer || (doppel && !nachWer2)} onclick={nachmelden} data-testid="nachmelden-knopf">{T.konk.nachmeldenKnopf}</button>
+      </div>
+      {#if nachmeldenArt === 'runde'}<p class="leise">{T.konk.nachmeldenRunde}</p>{/if}
+    {/if}
+    {#if nachHinweis}<p class="meldung ok" role="status">{nachHinweis}</p>{/if}
+  {/if}
+
+  {#if ersetzbar}
+    <h3>{T.konk.ersetzenTitel}<Hilfe text={T.konk.ersetzenHilfe} /></h3>
+    {#if !ersNeuListe.length || !ersAltListe.length}
+      <p class="leise">{T.konk.ersetzenKeine}</p>
+    {:else}
+      <div class="nach-form" data-testid="ersetzen">
+        <div>
+          <label for="ea-{k.id}{liste ? '-t' : ''}">{T.konk.ersetzenAlt}</label>
+          <select id="ea-{k.id}{liste ? '-t' : ''}" bind:value={ersAlt}>
+            <option value="">–</option>
+            {#each ersAltListe as id (id)}<option value={id}>{spielerName(z.spieler[id])}</option>{/each}
+          </select>
+        </div>
+        <div>
+          <label for="en-{k.id}{liste ? '-t' : ''}">{T.konk.ersetzenNeu}</label>
+          <select id="en-{k.id}{liste ? '-t' : ''}" bind:value={ersNeu}>
+            <option value="">–</option>
+            {#each ersNeuListe as id (id)}<option value={id}>{spielerName(z.spieler[id])}</option>{/each}
+          </select>
+        </div>
+        <button class="warn" disabled={!ersAlt || !ersNeu || typeof ersGrund === 'string'} onclick={ersetzen} data-testid="ersetzen-knopf">{T.konk.ersetzenKnopf}</button>
+      </div>
+      {#if typeof ersGrund === 'string'}<p class="meldung info" role="status">{ersGrund}</p>{/if}
+    {/if}
+    {#if ersHinweis}<p class="meldung ok" role="status">{ersHinweis}</p>{/if}
+  {/if}
+  {#if k.ersetzungen?.length}
+    <h3>{T.konk.ersetztTitel}</h3>
+    <ul class="liste" data-testid="ersetzungen">
+      {#each k.ersetzungen as e, i (i)}<li>{T.konk.ersetztEintrag(z.spieler[e.alt] ? spielerName(z.spieler[e.alt]) : T.konk.entfernterSpieler, z.spieler[e.neu] ? spielerName(z.spieler[e.neu]) : T.konk.entfernterSpieler, uhrzeitText(Date.parse(e.zeit)))}</li>{/each}
+    </ul>
+  {/if}
+
+  {#if k.status !== 'beendet' && aktive.length}
+    <h3>{T.konk.rueckzugTitel}<Hilfe text={T.konk.rueckzugText} /></h3>
+    <div class="reihe">
+      <select class="wachsen" bind:value={rueckzugWer} aria-label={T.konk.rueckzugTitel}>
+        <option value="">–</option>
+        {#each aktive as id (id)}<option value={id}>{name(z, id)}</option>{/each}
+      </select>
+      <button class="gefahr" disabled={!rueckzugWer} onclick={zurueckziehen}>{T.konk.rueckzugKnopf}</button>
+    </div>
+  {/if}
+  {#if zurueckholbar.length}
+    <ul class="liste zurueckholen" data-testid="rueckzug-zurueck">
+      {#each zurueckholbar as r (r.id)}
+        <li>
+          <span class="wachsen">{name(z, r.id)} <span class="marke">{T.konk.zurueckgezogen}</span>{#if r.grund}<span class="leise"> · {r.grund}</span>{/if}</span>
+          <span class="mit-hilfe">
+            <button class="zweit klein warn" disabled={!!r.grund} onclick={() => wiederDabei(r.id)}>{T.konk.rueckzugZurueck}</button>
+            <Hilfe text={T.konk.rueckzugZurueckHilfe} />
+          </span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/if}
 
 <style>
-	.meldeliste { display: flex; flex-direction: column; gap: 10px; }
-	.kopfzeile, .werkzeuge { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-	.werkzeuge { font-size: 0.9rem; }
-	.werkzeuge .auswahl { display: flex; align-items: center; gap: 6px; }
-	.werkzeuge select { width: auto; min-width: 7rem; }
-	.mit-hilfe { display: inline-flex; align-items: center; gap: 6px; }
-	.mit-hilfe :global(.hilfe) { margin-left: 0; }
-	.klein-haken { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-	.spieler-tabelle { min-width: 0; }
-	.spieler-kopf {
-		display: grid;
-		grid-template-columns: 32px minmax(150px, 1.4fr) minmax(100px, 1fr) minmax(100px, 1fr) 110px;
-		gap: 8px;
-		padding: 6px 8px;
-		font-size: 0.8rem;
-		color: var(--text-leise);
-	}
-	.status { white-space: nowrap; font-size: 0.8rem; }
-	.status-vorgemeldet { color: var(--warnung); }
-	.status-ausgeschieden { color: var(--text-leise); }
-	.paar-anmelden { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
-	.paar-anmelden label { flex: 1; min-width: 180px; }
-	.dialog-hintergrund {
-		position: fixed;
-		inset: 0;
-		z-index: 50;
-		display: grid;
-		place-items: center;
-		padding: 20px;
-		background: rgb(0 0 0 / 45%);
-	}
-	.dialog { width: min(560px, 100%); max-height: 90dvh; overflow-y: auto; }
-	.dialog h3 { margin-top: 0; }
-	.fehler { margin: 0; }
-
-	@media (min-width: 1100px) {
-		.werkzeuge { flex-wrap: wrap; gap: 8px 12px; font-size: 0.9rem; }
-		.werkzeuge > button { flex: 0 0 auto; white-space: nowrap; }
-		.werkzeuge .auswahl { flex: 0 0 auto; }
-		.werkzeuge select {
-			flex: 0 0 auto;
-			width: max-content;
-			min-width: 9rem;
-			max-width: none;
-			padding-inline: 10px;
-		}
-		.werkzeuge .klein-haken { white-space: nowrap; }
-	}
+  .werkzeuge { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 8px 0 12px; }
+  .werkzeuge > button, .werkzeuge input[type='search'], .werkzeuge select { min-height: 44px; }
+  .werkzeuge input[type='search'] { flex: 1 1 12rem; min-width: 9rem; }
+  .auswahl { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  .auswahl > span { font-weight: 400; }
+  .angezeigt { white-space: nowrap; }
+  .zurueckholen li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .mit-hilfe { display: inline-flex; align-items: center; gap: 6px; }
+  .mit-hilfe :global(.hilfe) { margin-left: 0; }
+  h3 { margin-top: 18px; display: flex; align-items: center; gap: 6px; }
+  .haken { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; margin: 0; padding: 8px 0; }
+  .haken input { width: 22px; height: 22px; min-height: 0; flex: none; margin-top: 1px; }
+  .klein-haken { align-items: center; min-height: 44px; padding: 0; }
+  .meldeliste { list-style: none; padding: 0; margin: 8px 0; max-height: 26rem; overflow-y: auto; }
+  /* ab 0.21 mehrspaltig je nach Breite */
+  ul.meldeliste:not(.nummeriert) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); column-gap: 18px; align-content: start; }
+  .meldeliste li { border-bottom: 1px solid var(--linie); }
+  @media (min-width: 1100px) {
+    .meldeliste { max-height: none; overflow-y: visible; }
+    /* Nur so viel nebeneinander, wie vollständig lesbar passt; der Rest geht in die nächste Zeile. */
+    .werkzeuge { flex-wrap: wrap; gap: 8px 12px; font-size: 0.9rem; }
+    .werkzeuge > button { flex: 0 0 auto; white-space: nowrap; }
+    .werkzeuge .auswahl { flex: 0 0 auto; }
+    .werkzeuge select { flex: 0 0 auto; width: max-content; min-width: 10rem; max-width: none; padding-inline: 10px; }
+    .werkzeuge .klein-haken { white-space: nowrap; }
+  }
+  .meldeliste li.reihe { padding: 6px 0; }
+  .meldeliste li.leer { padding: 10px 0; border: 0; }
+  .nummeriert { list-style: decimal; padding-left: 2.2rem; max-height: none; overflow: visible; column-width: 17rem; column-gap: 2.6rem; }
+  .nummeriert li { break-inside: avoid; }
+  .nummeriert li { padding: 8px 0; }
+  .nummeriert li > * { vertical-align: middle; }
+  .nummeriert li.raus .wachsen { text-decoration: line-through; opacity: 0.7; }
+  .nummeriert .marke { margin-left: 8px; }
+  .paar-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; margin: 8px 0; }
+  @media (max-width: 560px) {
+    .paar-form { grid-template-columns: 1fr; }
+  }
+  .marke.warn { color: var(--orange-text); border-color: var(--orange); margin-left: 6px; white-space: normal; }
+  .nach-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 8px; align-items: end; margin: 8px 0; }
+  .aendern { margin-top: 16px; }
+  .aendern summary { font-weight: 700; }
 </style>
