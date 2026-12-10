@@ -18,6 +18,9 @@
   import { ergebnisWerten, satzAusVerliererpunkten, satzFehler } from '../engine/ergebnis';
   import type { StationsModus, StationMeldung, StationPruefenAntwort, StationPausenAntwort } from '@shared/protokoll';
   import type { KonkurrenzZustand, Spiel } from '../engine/modell';
+  import { pausePruefen, type PausenPruefung } from '../engine/pausenpruefung';
+  import { T } from '../texte';
+  import Hilfe from './Hilfe.svelte';
 
   let { id, modus }: {id:string; modus:StationsModus} = $props();
   let code = $state(''), code2 = $state(''), freigabe = $state(''), max = $state(30);
@@ -43,6 +46,7 @@
   let schritt = $state<PausenSchritt>('start');
   let spieler = $state<string|null>(null), minuten = $state<number|undefined>(undefined);
   let konto = $state<StationPausenAntwort|null>(null);
+  let pruefung = $state<PausenPruefung|null>(null);
   let letzteEingabe = Date.now();
   const PAUSEN_ZEITEN = [5, 10, 15, 20, 30, 45, 60, 90, 120];
   /** Höchstens wählbar: Stationsgrenze und (nach der Kennung) das Restkontingent von heute */
@@ -209,7 +213,13 @@
     finally{freigabe='';beschaeftigt=false;}
   }
   function zurListe() { aufgabe=false;aufgebendeSeite=null;laufendA=0;laufendB=0;auswahl=null;gespeichert=[];zeilen=[leer()];standA=undefined;standB=undefined;code='';code2='';manuell=false;ergebnisFreigabe=null;zweitePINNoetig=false; }
-  function pauseReset(){spieler=null;code='';code2='';minuten=undefined;konto=null;schritt='start';}
+  function pauseReset(){spieler=null;code='';code2='';minuten=undefined;konto=null;pruefung=null;schritt='start';}
+  function pausePrognose(m: number | undefined = minuten) {
+    if (!spieler || m === undefined) { pruefung = null; return; }
+    const nun = Date.now();
+    // Nur beim Wechsel in einen Eingabeschritt rechnen, nicht bei jedem Neuzeichnen.
+    pruefung = pausePruefen(z, [spieler], new Date(nun).toISOString(), new Date(nun + m * 60000).toISOString(), new Date(nun).toISOString(), zeitWahl);
+  }
   function spielWaehlen(kk:string,ss:string){
     zurListe();fehler='';meldung='';auswahl={k:kk,s:ss};
     gespeichert = [...(z.konkurrenzen[kk]?.spiele[ss]?.stationsSaetze ?? [])];
@@ -243,6 +253,7 @@
     eingabe_();fehler='';meldung='';minuten=m;
     // Nach der Kennung (zu lange Pause gewählt) direkt zur Bestätigung
     schritt = spieler ? 'bestaetigen' : 'kennung';
+    if (spieler) pausePrognose(m);
   }
   async function pauseKennung(e:SubmitEvent){
     e.preventDefault();if(!aktiv||beschaeftigt)return;beschaeftigt=true;fehler='';meldung='';eingabe_();
@@ -267,7 +278,7 @@
       if(minuten===undefined||minuten>hoechstens){
         meldung='Heute sind noch '+k.rest+' Minuten Pause möglich. Bitte eine kürzere Pause wählen.';
         minuten=undefined;schritt='zeit';
-      }else schritt='bestaetigen';
+      }else { schritt='bestaetigen'; pausePrognose(); }
     }catch(e){fehler=text(e);const behalten=minuten;pauseReset();if(!ende&&behalten!==undefined)minuten=behalten;}
     finally{beschaeftigt=false;}
   }
@@ -609,6 +620,19 @@
           {#if schritt==='bestaetigen'}
             <p class="rueckkehr">{minuten} Minuten Pause – zurück um <strong>{rueckkehr} Uhr</strong></p>
             {#if konto?.rest != null}<p class="leise">Heute danach noch {Math.max(0, konto.rest - (minuten ?? 0))} Minuten Pause möglich.</p>{/if}
+            {#if pruefung?.betroffen && pruefung.naechstesSpiel}
+              {@const p = pruefung}
+              {@const n = pruefung.naechstesSpiel}
+              {@const uhr = uhrzeitBerlin(Date.parse(n.startVoraussichtlich))}
+              <div class="pause-prognose {p.stocken ? 'warn' : 'neutral'}" role={p.stocken ? 'alert' : 'status'} data-testid={p.stocken ? 'pause-hinweis-stocken' : 'pause-hinweis'}>
+                <div class="pause-prognose-text">
+                  {#if p.stocken}<span class="warn-symbol" aria-hidden="true">!</span>{/if}
+                  <p>{p.stocken ? T.pausePruefung.stockenDu(uhr, p.verzoegerungMin ?? 0) : T.pausePruefung.infoDu(uhr, n.konkurrenz)}</p>
+                </div>
+                <Hilfe text={T.pausePruefung.hilfe} label={T.pausePruefung.hilfeLabel} />
+              </div>
+              {#if p.laengsteOhneKollision !== undefined}<button type="button" class="zweit pause-kuerzer" disabled={beschaeftigt} onclick={()=>zeitWaehlen(p.laengsteOhneKollision!)} data-testid="pause-kuerzer">{T.pausePruefung.kuerzer(p.laengsteOhneKollision)}</button>{/if}
+            {/if}
             <div class="paar">
               <button disabled={beschaeftigt||!rueckkehr} onclick={()=>pauseSenden(false)} data-testid="kiosk-bestaetigen">Pause bestätigen</button>
               <button type="button" class="zweit" disabled={beschaeftigt} onclick={()=>{eingabe_();schritt='zeit';}}>Andere Dauer</button>
@@ -678,6 +702,12 @@
   .pause-start .gross{min-height:6rem;font-size:clamp(1.6rem,4vw,2.4rem);font-weight:800;}
   .pause-start p{margin:0;}
   .bestaetigung .rueckkehr{font-size:1.3rem;}
+  .pause-prognose{display:flex;align-items:flex-start;justify-content:space-between;gap:.65rem;padding:.75rem;border:2px solid var(--linie,#94a3b8);border-radius:.5rem;background:var(--flaeche,#fff);color:var(--text,#0f172a);}
+  .pause-prognose.warn{border-color:#c2410c;background:#fff7ed;color:var(--orange-text,#9a3412);}
+  .pause-prognose p{margin:0;overflow-wrap:anywhere;}
+  .pause-prognose-text{display:flex;align-items:flex-start;gap:.55rem;min-width:0;}
+  .warn-symbol{display:inline-flex;align-items:center;justify-content:center;flex:none;width:1.6rem;height:1.6rem;border:2px solid currentColor;border-radius:50%;font-weight:900;}
+  .pause-kuerzer{width:100%;}
   .naechste h2{margin:1.2rem 0 .5rem;}
   .spielraster{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));gap:.5rem;}
   .spielraster li{display:grid;gap:.1rem;border:1px solid var(--linie,#b8c2ca);border-radius:.5rem;padding:.5rem .65rem;font-size:1.1rem;overflow-wrap:anywhere;min-width:0;position:relative;}
