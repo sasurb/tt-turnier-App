@@ -262,15 +262,15 @@
   .pool-link { margin-top: 20px; text-align: center; }
   .hilfe-link { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 24px; }
   .hilfe-link a { display: inline-flex; align-items: center; min-height: 44px; }
-  .gpt-hero { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, .75fr); align-items: center; gap: 24px; padding: clamp(20px, 4vw, 44px); border-radius: 20px; margin-bottom: 22px; background: linear-gradient(120deg, #14243a, #174b73); color: #fff; }
+  .gpt-hero { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; padding: clamp(16px, 2.5vw, 28px) clamp(20px, 4vw, 44px); border-radius: 20px; margin-bottom: 22px; background: linear-gradient(120deg, #14243a, #174b73); color: #fff; }
   .hero-text { min-width: 0; }
-  .gpt-hero h1 { font-size: clamp(2rem, 4.5vw, 3.4rem); line-height: 1.07; letter-spacing: -.05em; margin: 16px 0 12px; color: #fff; }
-  .gpt-hero p { color: #dbeafe; max-width: 30rem; margin-bottom: 20px; }
+  .gpt-hero h1 { font-size: clamp(2rem, 4.5vw, 3.4rem); line-height: 1.07; letter-spacing: -.05em; margin: 8px 0 8px; color: #fff; }
+  .gpt-hero p { color: #dbeafe; max-width: 30rem; margin-bottom: 14px; }
   .hero-status { display: inline-flex; gap: 8px; align-items: center; color: #e2e8f0; font-size: .82rem; padding: 8px 12px; background: #ffffff16; border: 1px solid #ffffff38; border-radius: 99px; }
   .hero-status i { width: 9px; height: 9px; border-radius: 50%; background: #fbbf24; flex: none; }
   .hero-status i.bereit { background: #86efac; }
   .hero-grafik { text-align: center; color: #bfdbfe; font-size: .65rem; letter-spacing: .18em; font-weight: 700; }
-  .hero-grafik svg { width: 100%; max-width: 320px; display: block; margin: auto auto 12px; }
+  .hero-grafik svg { width: 150px; height: auto; display: block; margin: auto; }
   .einstieg { border-radius: 16px; }
   .einstieg-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; margin-bottom: 14px; color: var(--blau); background: color-mix(in srgb, var(--blau) 12%, var(--flaeche)); }
   .einstieg h2 { font-size: 1.25rem; letter-spacing: -.015em; }
