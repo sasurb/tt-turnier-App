@@ -1,119 +1,185 @@
-import { test, expect } from '@playwright/test';
-import { bereinigen, turnierAnlegen, api, phpAufraeumen, bearer } from './helfer';
+import { expect, test, type Page } from '@playwright/test';
+import { reiterOeffnen } from './hilfen';
+import { mkdirSync } from 'node:fs';
 
-// Sichtprüfung Leitstand: 3 Konkurrenzen (Liste laufend, Gruppen mit Endrunde,
-// K.o.) mit Ergebnissen, anstehenden Spielen und Hinweisen.
+/**
+ * Leitstand-Ansicht (Wunsch 07.12.2026): Hinweise der Spielerliste als Einzeiler über kleineren Knöpfen, Tischkacheln mit
+ * Konkurrenz über dem Status und „läuft seit …“ in einer Zeile, Beleg-Automatik nur bei „An“, Spielerliste-Knopf neben dem
+ * Turniernamen, Postfach und Verbindung im App-Balken, offene Spiele zweispaltig bei viel Platz, Tooltip bei „Planen“.
+ * Einzelgerät-Betrieb (ohne Server), auf Handy, Tablet und PC.
+ */
 
-const NAME = 'Sicht Leitstand';
-let request: import('@playwright/test').APIRequestContext;
-let kopf: string;
-let bearerToken: string;
-let id = '';
-
-async function melden(k: number, namen: string[], geschlecht: string) {
-	await api(request, 'POST', `/turniere/${id}/meldungen`, kopf, {
-		action: 'anmelden', konkurrenz: k,
-		spieler: namen.map((name, i) => ({
-			name, geschlecht, verein: `TTC ${String.fromCharCode(65 + i)}`, geburtsjahr: 1990,
-		})),
-	});
-	const z = await (await api(request, 'GET', `/turniere/${id}/zustand`)).json();
-	const ids = z.konkurrenzen.find((x: { id: number }) => x.id === k).spielerReihe;
-	await api(request, 'POST', `/turniere/${id}/meldungen`, kopf, {
-		action: 'zulassen', konkurrenz: k, spieler: ids,
-	});
+async function bild(page: Page, name: string) {
+  const ordner = `bilder/${test.info().project.name}`;
+  mkdirSync(ordner, { recursive: true });
+  await page.screenshot({ path: `${ordner}/${name}.png`, fullPage: true });
 }
 
-async function starten(k: number) {
-	const z = await (await api(request, 'GET', `/turniere/${id}/zustand`)).json();
-	await api(request, 'POST', `/turniere/${id}/spiele`, kopf, {
-		action: 'runde_starten', konkurrenz: k, runde: 0, stand: z.stand,
-	});
+async function schnellesTurnier(page: Page) {
+  await page.route(/api\/index\.php/, (r) => r.abort());
+  await page.goto('./#/schnell');
+  await page.getByTestId('schnell-namen').fill(Array.from({ length: 12 }, (_, i) => `Person ${i + 1}`).join('\n'));
+  await page.getByTestId('schnell-los').click();
+  await reiterOeffnen(page, 'Leitstand');
 }
 
-test('Leitstand mit laufenden Konkurrenzen', async ({ page }) => {
-	test.setTimeout(120000);
-	request = await test.info().playwright.request.newContext({ baseURL: 'http://127.0.0.1:8099' });
-	await bereinigen(request);
-	await request.post('/api/test/reset');
-	await request.post('/api/test/speicher', { data: { aktiv: true } });
-	kopf = await bearer(request);
-	bearerToken = kopf.slice(7);
-	await turnierAnlegen(request, NAME, { datum: '2027-02-01', tische: 6 });
-	const res = await api(request, 'POST', '/turniere', kopf, {
-		name: NAME, datum: '2027-02-01', tische: 6,
-		startzeit: '2027-02-01T09:00:00', spielminuten: 12, wechselminuten: 3,
-		konkurrenzen: [
-			{ name: 'Herren A', art: 'einzel', geschlecht: 'm', kategorie: 0, runden: [{ typ: 'liste' }] },
-			{ name: 'Damen', art: 'einzel', geschlecht: 'w', kategorie: 0, runden: [{ typ: 'liste' }] },
-			{ name: 'Herren B', art: 'einzel', geschlecht: 'm', kategorie: 0, runden: [{ typ: 'liste' }] },
-		],
-	});
-	expect(res.status()).toBe(201);
-	id = (await res.json()).id;
-	await melden(1, ['Aal, Anton', 'Berg, Ben', 'Dahl, Dirk', 'Ebert, Erik', 'Falk, Finn', 'Graf, Tim'], 'm');
-	await melden(2, ['Aal, Anna', 'Berg, Bente', 'Dahl, Dora', 'Ebert, Elin', 'Falk, Freya', 'Graf, Gesa'], 'w');
-	await melden(3, ['Hahn, Hauke', 'Ihm, Ingo', 'Jost, Jan', 'Kahl, Kai', 'Lang, Lars', 'Mahrt, Mats'], 'm');
-	await starten(1);
-	await starten(2);
-	await starten(3);
-	// Einige Ergebnisse eintragen, damit Listenstände und Uhrzeiten sichtbar werden.
-	const z = await (await api(request, 'GET', `/turniere/${id}/zustand`)).json();
-	for (const s of z.spiele.filter((x: { satz1: unknown }) => x.satz1 === null).slice(0, 8)) {
-		await api(request, 'POST', `/turniere/${id}/spiele`, kopf, {
-			action: 'ergebnis', spiel: s.id, saetze: [{ a: 11, b: 7 }, { a: 9, b: 11 }, { a: 11, b: 5 }],
-		});
-	}
-	await api(request, 'POST', `/turniere/${id}/tische`, kopf, { action: 'auto' });
-	await page.addInitScript(([w, k]) => localStorage.setItem(w, k), ['tt-konto-token', bearerToken]);
-	await page.goto(`#/t/${id}/leitstand`);
-	await expect(page.getByRole('heading', { name: NAME, exact: true })).toBeVisible();
-	const breit = (page.viewportSize()?.width ?? 0) >= 1100;
-	const schmal = (page.viewportSize()?.width ?? 0) <= 600;
-	const ablage = page.getByTestId('kopf-ablage');
-	const marke = page.locator('header .marke');
-	const ablageRechtsVonMarke = async () => {
-		const a = await ablage.boundingBox();
-		const m = await marke.boundingBox();
-		expect(a && m && a.x >= m.x + m.width - 1 && Math.abs(a.y - m.y) < 44).toBeTruthy();
-	};
-	await expect(ablage.getByText('Verbunden', { exact: true })).toBeVisible();
-	if (breit) {
-		await expect(page.getByTestId('turniername-oben')).toHaveText(NAME);
-		await expect(page.locator('main h1')).toHaveCount(0);
-	} else {
-		await expect(page.locator('main h1')).toHaveText(NAME);
-		await expect(page.getByTestId('turniername-oben')).toHaveCount(0);
-	}
-	if (schmal) {
-		const a = await ablage.boundingBox();
-		const m = await marke.boundingBox();
-		expect(a && m && a.y >= m.y + m.height - 1).toBeTruthy();
-	} else {
-		await ablageRechtsVonMarke();
-	}
-	await expect(page.locator('.ls-karte')).toHaveCount(3);
-	await page.screenshot({ path: test.info().project.use.screenshotPath + '/76-leitstand-ansicht.png', fullPage: true });
-	await page.locator('.ls-karte').first().click();
-	await expect(page.locator('.ls-gruppen .gruppe').first()).toBeVisible();
-	await expect(page.locator('.ls-tabelle-gruppe').first()).toBeVisible();
-	await page.screenshot({ path: test.info().project.use.screenshotPath + '/76-leitstand-gruppe.png', fullPage: true });
-	const spielerliste = page.getByRole('button', { name: 'Spielerliste', exact: true }).first();
-	await expect(spielerliste).toBeVisible();
-	if (breit) {
-		const s = await spielerliste.boundingBox();
-		const t = await page.locator('.ls-titel').first().boundingBox();
-		expect(s && t && s.y < t.y).toBeTruthy();
-	}
-	await spielerliste.click();
-	await expect(page.getByText('Meldeliste', { exact: true })).toBeVisible();
-	await page.screenshot({ path: test.info().project.use.screenshotPath + '/76-leitstand-spielerliste.png', fullPage: true });
-	await page.getByRole('tab', { name: 'Zeitplan' }).click();
-	await expect(page.locator('.zeitplan')).toBeVisible();
-	await page.screenshot({ path: test.info().project.use.screenshotPath + '/76-leitstand-zeitplan.png', fullPage: true });
-	await page.getByRole('tab', { name: 'Zusammenfassung' }).click();
-	await expect(page.locator('.zusammenfassung')).toBeVisible();
-	await page.screenshot({ path: test.info().project.use.screenshotPath + '/76-leitstand-zusammenfassung.png', fullPage: true });
-	await phpAufraeumen(request, id);
-	await request.dispose();
+test('Leitstand-Ansicht: Kopfzeile, Beleg-Automatik, Tischkachel, Spielerliste und zwei Spalten', async ({ page }) => {
+  const fehler: string[] = [];
+  page.on('pageerror', (e) => fehler.push(e.message));
+  const breit = (page.viewportSize()?.width ?? 0) >= 1100;
+  const schmal = (page.viewportSize()?.width ?? 0) <= 600;
+  if (breit) await page.setViewportSize({ width: 1600, height: 1000 });
+  await schnellesTurnier(page);
+  const ls = page.getByTestId('leitstand');
+
+  // --- Kopf: Spielerliste-Knopf direkt rechts neben dem Turniernamen, Postfach/Verbindung im App-Balken ---
+  const ablage = page.getByTestId('kopf-ablage');
+  await expect(ablage).toBeVisible();
+  await expect(ablage).toContainText('Nur dieses Gerät');
+  expect(await ablage.evaluate((el) => !!el.closest('header'))).toBe(true);
+  await expect(ls.locator('.kopf .status')).toHaveCount(0);
+  if (breit) {
+    await expect(page.getByTestId('turniername-oben').locator('h1')).toBeVisible();
+    await expect(ls.locator('h1')).toHaveCount(0);
+  } else {
+    await expect(ls.locator('.kopf h1')).toBeVisible();
+  }
+  const kopf = await page.evaluate((pc) => {
+    const marke = document.querySelector('header .marke-app')!.getBoundingClientRect();
+    const abl = document.querySelector('[data-testid=kopf-ablage]')!.getBoundingClientRect();
+    const name = document.querySelector(pc ? '[data-testid=turniername-oben] h1' : '[data-testid=leitstand] h1')!.getBoundingClientRect();
+    const titel = document.querySelector('[data-testid=leitstand] .ls-titel')!.getBoundingClientRect();
+    const knopf = document.querySelector('[data-testid=ls-liste-umschalten]')!.getBoundingClientRect();
+    const bezug = pc ? titel : name;
+    return {
+      ablageRechtsVonMarke: abl.left >= marke.right - 1,
+      ablageOben: abl.bottom <= marke.bottom + 20,
+      ablageUnterMarke: abl.top >= marke.bottom - 1,
+      knopfRichtigPlatziert: pc
+        ? knopf.left >= titel.left - 1 && knopf.right <= titel.right + 1
+        : knopf.left >= name.right - 1,
+      knopfGleicheZeile: Math.abs((knopf.top + knopf.bottom) / 2 - (bezug.top + bezug.bottom) / 2) < 30,
+    };
+  }, breit);
+  if (schmal) {
+    expect(kopf.ablageUnterMarke).toBe(true);
+  } else {
+    expect(kopf.ablageRechtsVonMarke).toBe(true);
+    expect(kopf.ablageOben).toBe(true);
+  }
+  // Am PC steht der Name in der App-Leiste; der Knopf bleibt im Leitstand-Titelbereich in derselben Zeile.
+  // Auf kleineren Displays darf er wie bisher unter den dortigen Turniernamen umbrechen.
+  if (breit) expect({ rechts: kopf.knopfRichtigPlatziert, zeile: kopf.knopfGleicheZeile }).toEqual({ rechts: true, zeile: true });
+
+  // --- Tischkachel: Konkurrenz direkt über dem Status, Band nicht höher, „läuft seit“ in einer Zeile ---
+  const sp = ls.getByTestId('ls-spiel').first();
+  await sp.getByTestId('ls-auf-tisch').selectOption({ label: 'Tisch 1' });
+  const t1 = ls.getByTestId('ls-tisch-1');
+  await t1.getByTestId('ls-start-1').click();
+  await expect(t1).toHaveClass(/\blauf\b/);
+  const kachel = await t1.evaluate((el) => {
+    const band = el.querySelector('.band')!.getBoundingClientRect();
+    // Ab 08.12.2026: oben im Band die am Tisch gespielte Konkurrenz (entfällt bei nur einer), die Wahl der bevorzugten Konkurrenz unten
+    const kwEl = el.querySelector('.band .kkurz');
+    const kw = kwEl ? kwEl.getBoundingClientRect() : null;
+    const wahl = el.querySelector('.koerper .kwahl');
+    const st = el.querySelector('.band .status')!.getBoundingClientRect();
+    const beginn = el.querySelector('.zeit .beginn') as HTMLElement;
+    const ende = el.querySelector('.zeit .ende') as HTMLElement | null;
+    const b = beginn.getBoundingClientRect();
+    return {
+      bandHoehe: Math.round(band.height),
+      konkurrenzUeberStatus: kw ? kw.bottom <= st.top + 1 && kw.left >= band.left : true,
+      beideImBand: st.bottom <= band.bottom + 1 && (kw ? kw.top >= band.top - 1 : true),
+      wahlUnterBand: wahl ? wahl.getBoundingClientRect().top >= band.bottom - 1 : true,
+      beginnEinzeilig: b.height <= parseFloat(getComputedStyle(beginn).lineHeight) * 1.2,
+      beginnVollstaendig: beginn.scrollWidth <= beginn.clientWidth + 1,
+      endeDarunter: ende ? ende.getBoundingClientRect().top >= b.bottom - 1 : true,
+    };
+  });
+  expect(kachel.bandHoehe, 'Band nicht höher als bisher (44 px)').toBeLessThanOrEqual(46);
+  expect(kachel).toMatchObject({ konkurrenzUeberStatus: true, beideImBand: true, wahlUnterBand: true, beginnEinzeilig: true, beginnVollstaendig: true, endeDarunter: true });
+
+  // --- Beleg-Automatik: ohne „An“ keine Haken an den Tischen, mit „An“ ein kleiner Haken je Tisch ---
+  // (Tisch 1 läuft schon; so ruft die Automatik beim Einschalten nichts auf und der Test bleibt gleich)
+  const auto = page.getByTestId('ls-automatik');
+  await expect(auto).toContainText('Beleg-Automatik');
+  await expect(ls.locator('.tisch-auto')).toHaveCount(0);
+  const hoeheOhne = (await t1.boundingBox())!.height;
+  await auto.click();
+  await page.getByTestId('ls-auto-alle').click();
+  await expect(auto).toHaveAttribute('aria-pressed', 'true');
+  const haken = ls.locator('.tisch-auto');
+  expect(await haken.count()).toBeGreaterThanOrEqual(1);
+  await expect(haken.first()).toContainText('Beleg-Automatik');
+  const hakenMasse = await haken.first().evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const box = el.querySelector('input')!.getBoundingClientRect();
+    return { hoehe: Math.round(r.height), checkbox: Math.round(box.width), breiteOk: el.scrollWidth <= el.clientWidth + 1 };
+  });
+  expect(hakenMasse.hoehe).toBeLessThanOrEqual(34);
+  expect(hakenMasse.checkbox).toBeLessThanOrEqual(18);
+  expect(hakenMasse.breiteOk).toBe(true);
+  expect((await t1.boundingBox())!.height, 'Haken brauchen nur bei „An“ Platz').toBeGreaterThan(hoeheOhne);
+  await bild(page, '76a-leitstand-beleg-automatik-an');
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-pressed', 'false');
+  await expect(ls.locator('.tisch-auto')).toHaveCount(0);
+  expect(Math.abs((await t1.boundingBox())!.height - hoeheOhne)).toBeLessThanOrEqual(1);
+
+  // --- Spielerliste: Hinweis als Einzeiler in kleiner Schrift über den (kleineren) Knöpfen ---
+  const liste = ls.getByTestId('ls-spielerliste');
+  if (await ls.getByTestId('ls-liste-umschalten').getAttribute('aria-expanded') === 'false') await ls.getByTestId('ls-liste-umschalten').click();
+  const spielt = liste.locator('.sp').filter({ hasText: 'Spielt an Tisch 1' }).first();
+  await expect(spielt).toBeVisible();
+  const eintrag = await spielt.evaluate((el) => {
+    const chip = el.querySelector('.sp-hinweis .chip') as HTMLElement;
+    const c = chip.getBoundingClientRect();
+    const knoepfe = el.querySelector('.sp-knoepfe')!.getBoundingClientRect();
+    const knopf = el.querySelector('.sp-knoepfe button')!.getBoundingClientRect();
+    return {
+      einzeilig: c.height <= parseFloat(getComputedStyle(chip).lineHeight) + 8,
+      schrift: Math.round((parseFloat(getComputedStyle(chip).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize)) * 100) / 100,
+      ueberKnoepfen: c.bottom <= knoepfe.top + 1,
+      knopfHoehe: Math.round(knopf.height),
+      kopfSichtbar: chip.scrollWidth <= chip.clientWidth + 1,
+    };
+  });
+  expect(eintrag.einzeilig).toBe(true);
+  expect(eintrag.schrift, 'Schriftgröße wie bisher (0,76 rem)').toBe(0.76);
+  expect(eintrag.ueberKnoepfen).toBe(true);
+  expect(eintrag.knopfHoehe).toBeLessThanOrEqual(38);
+  expect(eintrag.knopfHoehe).toBeGreaterThanOrEqual(36);
+  expect(eintrag.kopfSichtbar).toBe(true);
+
+  // --- Offene Spiele: Tooltip bei „Planen“ und zwei Spalten bei viel Platz ---
+  const planen = ls.getByTestId('ls-planen').first();
+  await expect(planen).toHaveAttribute('title', /Tisch und\/oder früheste Uhrzeit/);
+  if (breit) {
+    const spalten = await ls.locator('.spalte').first().locator('ul').first().evaluate((ul) => ({
+      spalten: getComputedStyle(ul).gridTemplateColumns.split(' ').length,
+      breite: Math.round(ul.getBoundingClientRect().width),
+    }));
+    expect(spalten.spalten, `zwei Spalten bei ${spalten.breite} px`).toBeGreaterThanOrEqual(2);
+    // nichts abgeschnitten: Auswahl und Planen liegen innerhalb ihrer Karte
+    const karten = await ls.locator('.spiel').evaluateAll((els) =>
+      els.slice(0, 6).map((k) => {
+        const r = k.getBoundingClientRect();
+        return [...k.querySelectorAll('select, button')].every((e) => {
+          const b = e.getBoundingClientRect();
+          return b.left >= r.left - 1 && b.right <= r.right + 1;
+        });
+      }),
+    );
+    expect(karten.every(Boolean)).toBe(true);
+    const hinweise = await ls.locator('.spiel .marke').evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1));
+    expect(hinweise, 'Hinweise („Ohne Check-in …“) nicht abgeschnitten').toBe(true);
+  }
+  const ueberlauf = await page.evaluate(() => {
+    const el = document.scrollingElement!;
+    return el.scrollWidth - el.clientWidth;
+  });
+  expect(ueberlauf, 'waagerechter Scrollbalken').toBeLessThanOrEqual(1);
+  await bild(page, '76-leitstand-ansicht');
+  expect(fehler, 'Fehler auf der Seite').toEqual([]);
 });
