@@ -210,10 +210,9 @@
 
 <div class="konk-raster">
 <div class="verwaltung">
-<TurnierAngaben {z} {eintragen} />
-
-<section class="karte">
-  <h2>{T.konk.titel}</h2>
+<section class="karte" data-testid="turnierangaben-konkurrenzen">
+  <h2>Turnierangaben und Konkurrenzen</h2>
+  <TurnierAngaben {z} {eintragen} eingebettet />
   <button type="button" class="zweit klein" data-testid="konkurrenz-anlage-umschalten" aria-expanded={formularOffen} onclick={() => { if (!formularOffen) { neu = true; assistent = false; } formularOffen = !formularOffen; }}>{formularOffen ? '▾ Konkurrenzanlage einklappen' : '+ Neue Konkurrenz'}</button>
   {#if zusammenlegbar.length >= 2}
       <span class="mit-hilfe">
@@ -343,10 +342,9 @@
     .zl-raster { grid-template-columns: 1fr; }
   }
   .vorlage summary { font-size: 0.95rem; color: var(--blau); }
-  /* PC: Konkurrenzen links groß, Angaben und „Neue Konkurrenz“ rechts daneben (im Code zuerst, damit am Handy oben) */
-  @media (min-width: 1100px) {
-    .konk-raster { display: grid; grid-template-columns: minmax(0, 3fr) minmax(22rem, 2fr); gap: 0 var(--abstand); align-items: start; }
-    .verwaltung { grid-column: 2; grid-row: 1; min-width: 0; }
-    .liste-konk { grid-column: 1; grid-row: 1; min-width: 0; }
-  }
+  /* Ab 0.33: Angaben und Anlage gemeinsam oben, Konkurrenzen darunter über die volle Breite. */
+  .konk-raster { display: block; }
+  .verwaltung { margin-bottom: var(--abstand); }
+  .verwaltung > .karte > h2 { margin-top: 0; }
+  .liste-konk { min-width: 0; }
 </style>

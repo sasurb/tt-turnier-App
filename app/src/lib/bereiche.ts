@@ -33,8 +33,8 @@ export const SYMBOLE: Record<Bereich | 'stationen' | 'einklappen' | 'ausklappen'
   tabellen: [{ d: 'M2 20h20M3 20v-6h6v6M9 20V9h6v11M15 20v-4h6v4' }],
   teilnehmer: [{ c: [9, 8, 3.5] }, { d: 'M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.6c2.4.6 4 2.4 4 5.4' }],
   kasse: [{ c: [12, 12, 9] }, { d: 'M15.5 8.6a4.5 4.5 0 1 0 0 6.8M7 10.8h6M7 13.4h6' }],
-  // ab 0.21: zwei gekreuzte Schläger mit Ball (Wettkampf/Duell) statt Turnierklammer
-  konkurrenzen: [{ c: [7.5, 8, 4.5] }, { c: [16.5, 8, 4.5] }, { d: 'M10.6 11.4l5.4 5.6M13.4 11.4L8 17' }, { c: [12, 20.5, 1.5] }],
+  // ab 0.33: Pokal mit Stern, deutlich verschieden vom schlichten Pokal für „Meine Turniere“
+  konkurrenzen: [{ d: 'M7 3h10v5a5 5 0 0 1-10 0zM5 4H3v2a4 4 0 0 0 4 4M19 4h2v2a4 4 0 0 1-4 4M12 13v4M8 21h8M9 17h6v4H9z' }, { d: 'M12 5l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L9.1 7.1l2-.3z' }],
   stationen: [{ d: 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h2m2 0h2' }],
   // ab 09.12.2026: Briefumschlag für den Bereich „Nachrichten“
   nachrichten: [{ d: 'M3 6h18v12H3z' }, { d: 'M3 6l9 7 9-7' }],

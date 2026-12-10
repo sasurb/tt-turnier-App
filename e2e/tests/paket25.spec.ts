@@ -64,7 +64,7 @@ test('0.25: Startgeld nur als Hinweis oder kassieren, €-Knöpfe untereinander'
   await page.getByTestId('startgeld').fill('7');
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
   const konk = page.getByTestId('konkurrenz').filter({ hasText: 'Offene Klasse' });
-  await konk.getByRole('button', { name: 'Alle melden' }).click();
+  await konk.getByRole('button', { name: /Angezeigte melden/ }).click();
   await expect(konk.getByRole('heading', { name: /Meldungen \(4\)/ })).toBeVisible();
 
   /* ---------- Ohne Haken: nur Check-in ---------- */

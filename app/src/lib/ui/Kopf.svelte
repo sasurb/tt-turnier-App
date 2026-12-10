@@ -120,7 +120,7 @@
     min-height: 44px;
   }
   .marke-app img { border-radius: 7px; background: #fff2; }
-  .ablage { display: flex; align-items: center; gap: 4px 14px; min-width: 0; margin-right: auto; color: #fff; }
+  .ablage { display: flex; align-items: center; gap: 4px 14px; min-width: 0; flex: 1 1 auto; overflow: hidden; margin-right: auto; color: #fff; }
   .ablage :global(.status) { color: #e2e8f0; flex-wrap: nowrap; white-space: nowrap; }
   .ablage :global(.status .marke) { background: #fff; color: #0f172a; }
   .ablage :global(.glocke) { background: #ffffff1a; color: #fff; border-color: #fff6; }

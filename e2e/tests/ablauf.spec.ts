@@ -95,7 +95,7 @@ test('Konto anlegen, Online-Turnier, Mitleiten, Sicherung, Passwort vergessen, K
   await page.getByLabel(/Jeder gegen jeden/).check();
   await expect(page.getByText(/Wie wird bei Gleichstand gewertet/).first()).toBeVisible();
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
-  await page.getByRole('button', { name: 'Alle melden' }).click();
+  await page.getByRole('button', { name: /Angezeigte melden/ }).click();
   await expect(page.getByText('Meldungen (4)')).toBeVisible();
   await page.getByRole('button', { name: 'Auslosen' }).click();
   await expect(page.getByTestId('starten')).toBeVisible();
@@ -407,7 +407,7 @@ test('Einzelgerät: Gruppen + K.-o. mit Ergebnissen der Leitung, Stände verdeck
   await page.getByLabel('Gewinnsätze').selectOption({ label: '2 Gewinnsätze (Best of 3)' });
   await page.getByLabel('Spieler je Gruppe (höchstens)').selectOption('3');
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
-  await page.getByRole('button', { name: 'Alle melden' }).click();
+  await page.getByRole('button', { name: /Angezeigte melden/ }).click();
   await page.getByRole('button', { name: 'Auslosen' }).click();
   await expect(page.getByText('Gruppe B')).toBeVisible();
   page.once('dialog', (d) => void d.accept());
@@ -495,7 +495,7 @@ test('Einzelgerät: Konkurrenzen nach Leistungsklassen, klassenreine Gruppen', a
   await page.getByLabel('Gruppen bilden aus').selectOption('klasse');
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
   const gemeinsam = page.getByTestId('konkurrenz').filter({ hasText: 'Gemeinsam' });
-  await gemeinsam.getByRole('button', { name: 'Alle melden' }).click();
+  await gemeinsam.getByRole('button', { name: /Angezeigte melden/ }).click();
   await expect(gemeinsam.getByRole('heading', { name: 'Meldungen (7)' })).toBeVisible();
   await gemeinsam.getByRole('button', { name: 'Auslosen' }).click();
   await expect(gemeinsam.getByText('Gruppe A')).toBeVisible();
@@ -636,7 +636,7 @@ test('Etappe 6: Schweizer System mit Vorgabe, Kaiserturnier', async ({ page }) =
   await bild(page, '27-schweizer-form');
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
   const konk = page.getByTestId('konkurrenz').filter({ hasText: 'Schweizer' });
-  await konk.getByRole('button', { name: 'Alle melden' }).click();
+  await konk.getByRole('button', { name: /Angezeigte melden/ }).click();
   await konk.getByRole('button', { name: 'Auslosen' }).click();
   await expect(konk.getByText('Startliste', { exact: true })).toBeVisible();
   page.once('dialog', (d) => void d.accept());
@@ -676,7 +676,7 @@ test('Etappe 6: Schweizer System mit Vorgabe, Kaiserturnier', async ({ page }) =
   await page.getByLabel('Anzahl Runden').fill('2');
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
   const ks = page.getByTestId('konkurrenz').filter({ hasText: 'Kaiser' });
-  await ks.getByRole('button', { name: 'Alle melden' }).click();
+  await ks.getByRole('button', { name: /Angezeigte melden/ }).click();
   await ks.getByRole('button', { name: 'Auslosen' }).click();
   page.once('dialog', (d) => void d.accept());
   await ks.getByTestId('starten').click();

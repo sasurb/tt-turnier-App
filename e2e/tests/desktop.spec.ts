@@ -92,7 +92,7 @@ test('PC-Ansicht: Seitenleiste, Raster je Bereich, farbige Knöpfe', async ({ pa
   await expect(anlegen).toHaveClass(/\bok\b/);
   await anlegen.click();
   const konk = page.getByTestId('konkurrenz').filter({ hasText: 'Offene Klasse' });
-  await konk.getByRole('button', { name: 'Alle melden' }).click();
+  await konk.getByRole('button', { name: /Angezeigte melden/ }).click();
   await expect(konk.getByRole('heading', { name: /Meldungen \(8\)/ })).toBeVisible();
   await expect(konk.getByRole('checkbox', { checked: true })).toHaveCount(8);
   await konk.getByRole('button', { name: 'Auslosen' }).click();

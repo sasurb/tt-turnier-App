@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { vereinsVorgabeLesen, vorgabeErsetzen } from './engine/vereinsvorgabe';
 import { leererZustand } from './engine/zustand';
-import { vereinKuerzel } from './spielerliste';
+import { meldeSortieren, vereinKuerzel } from './spielerliste';
 import { kurzNameNach, kurzNamenVon, mindestpauseWahl, seitenWartezeit, wartezeitBei } from './spielerliste';
 
 const p = (vorname: string, nachname: string) => ({ vorname, nachname });
@@ -81,5 +81,33 @@ describe('Vereinsvorgaben', () => {
     const kollidiert = vereinKuerzel(z);
     expect(kollidiert.get('TTC HUSUM')).toEqual(kollidiert.get('TTC Husum'));
     expect(kollidiert.get('TTC Husum II')).toEqual({ kurz: 'HUS2', farbe: '#0f766e' });
+  });
+});
+
+describe('meldeSortieren (ab 0.33)', () => {
+  const spieler = {
+    a: { vorname: 'Zoe', nachname: 'Alpha', verein: 'TTC B', ttr: 1400, klasse: 'B' },
+    b: { vorname: 'Adam', nachname: 'Zulu', verein: 'TTC A', ttr: 1600, klasse: 'A' },
+    c: { vorname: 'Ben', nachname: 'Beta', verein: '', ttr: null, klasse: null },
+    d: { vorname: 'Adam', nachname: 'Beta', verein: 'TTC A', ttr: 1200, klasse: '' },
+  };
+
+  it('sortiert standardmäßig nach Nachname und dann Vorname', () => {
+    expect(meldeSortieren(['b', 'd', 'c', 'a'], spieler, 'nachname')).toEqual(['a', 'd', 'c', 'b']);
+  });
+
+  it('sortiert nach Vorname und danach Nachname', () => {
+    expect(meldeSortieren(['a', 'c', 'b', 'd'], spieler, 'vorname')).toEqual(['d', 'b', 'c', 'a']);
+  });
+
+  it.each(['ttr_ab', 'ttr_auf'] as const)('lässt fehlende TTR-Werte bei %s am Ende', (richtung) => {
+    const ids = meldeSortieren(['c', 'a', 'd', 'b'], spieler, richtung);
+    expect(ids.at(-1)).toBe('c');
+    expect(ids.slice(0, 3)).toEqual(richtung === 'ttr_ab' ? ['b', 'a', 'd'] : ['d', 'a', 'b']);
+  });
+
+  it('sortiert Vereine und Klassen, leere Angaben zuletzt', () => {
+    expect(meldeSortieren(['a', 'c', 'b', 'd'], spieler, 'verein')).toEqual(['d', 'b', 'a', 'c']);
+    expect(meldeSortieren(['a', 'c', 'b', 'd'], spieler, 'klasse')).toEqual(['b', 'a', 'd', 'c']);
   });
 });

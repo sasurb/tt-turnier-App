@@ -49,7 +49,7 @@
   }: { z: TurnierZustand; k: KonkurrenzZustand; poolListe: PoolSpieler[]; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; ziel?: boolean; onlineFreigabe?: Snippet<[string]>; ersatz?: string | null; alsReiter?: boolean } = $props();
 
   /* Ab 0.24: Sprung aus „Spiele“ → „Zur Auslosung“: Karte aufklappen und zur Auslosung scrollen */
-  let karte = $state<HTMLDetailsElement | null>(null);
+  let karte = $state<HTMLElement | null>(null);
   onMount(() => {
     if (!ziel) return;
     auf = true;
@@ -65,8 +65,10 @@
   const standardOffen = $derived(k.status !== 'beendet');
   // svelte-ignore state_referenced_locally
   let auf = $state<boolean | null>(aufgeklappt.get(k.id) ?? null);
-  function umgeschaltet(e: Event & { currentTarget: HTMLDetailsElement }) {
-    const o = e.currentTarget.open;
+  function kopfUmschalten(e: MouseEvent) {
+    // Native Details nicht zusätzlich per ontoggle spiegeln: Der Abgleich darf die Wahl nie überschreiben.
+    e.preventDefault();
+    const o = !(auf ?? standardOffen);
     auf = o === standardOffen ? null : o;
     if (auf === null) aufgeklappt.delete(k.id);
     else aufgeklappt.set(k.id, auf);
@@ -229,8 +231,10 @@
   }
 </script>
 
-<details class="karte konk" class:reiter-karte={alsReiter} bind:this={karte} open={alsReiter || (auf ?? standardOffen)} ontoggle={alsReiter ? undefined : umgeschaltet} data-testid="konkurrenz">
-  <summary>
+<section class="karte konk" class:reiter-karte={alsReiter} bind:this={karte} data-testid="konkurrenz">
+  <!-- Ab 0.33: Nur der Kopf klappt ein; Meldungen und der restliche Inhalt bleiben immer sichtbar. -->
+  <details class="konk-kopf" open={auf ?? standardOffen} data-testid="konkurrenz-kopf">
+  <summary onclick={kopfUmschalten}>
     <span>{k.einst.name} <span class="leise">· {doppel || mannschaft ? T.konk.arten[k.einst.art] + ' · ' : ''}{T.konk.modi[k.einst.modus]} · {mannschaft ? T.mannschaft.anzahl(n) : doppel ? T.konk.paare(n) : T.konk.teilnehmer(n)}</span></span>
     <span class="marke">{T.konk.status[istRundenModus(k.einst.modus) && k.status === 'gruppen' ? 'runden' : k.status]}</span>
   </summary>
@@ -245,6 +249,7 @@
     </div>
   {/if}
   {#if onlineFreigabe && !bearbeiten}{@render onlineFreigabe(k.id)}{/if}
+  </details>
   {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
   {#if infoHinweis}<p class="meldung ok" role="status" data-testid="infomail-warte-hinweis">{infoHinweis}</p>{/if}
 
@@ -334,13 +339,12 @@
       <div class="reihe" style="margin-top:16px"><button class="zweit klein warn" onclick={zuruecknehmen}>{T.konk.zurueck}</button></div>
     {/if}
   {/if}
-</details>
+</section>
 
 <style>
   .konk summary { font-size: 1.05rem; }
-  /* Ab 09.12.2026: als Inhalt eines Karteireiters immer offen, Kopfzeile ohne Aufklapp-Pfeil */
-  .reiter-karte > summary { pointer-events: none; list-style: none; }
-  .reiter-karte > summary::-webkit-details-marker { display: none; }
+  .konk-kopf > summary { min-height: 44px; }
+  .konk-kopf > summary::marker { color: var(--blau); }
   .konk summary > span:first-child { overflow-wrap: anywhere; }
   h3 { margin-top: 18px; display: flex; align-items: center; gap: 6px; }
   .setzliste { list-style: none; padding: 0; margin: 0; }

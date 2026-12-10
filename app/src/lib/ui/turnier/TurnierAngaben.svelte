@@ -6,7 +6,7 @@
   import Hilfe from '../Hilfe.svelte';
 
   /** Angaben im Turnier (welche Felder neben Name und Verein), Ort und Anzahl Tische – erster Punkt unter „Konkurrenzen“ */
-  let { z, eintragen }: { z: TurnierZustand; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown> } = $props();
+  let { z, eintragen, eingebettet = false }: { z: TurnierZustand; eintragen: (art: string, d: Record<string, unknown>) => Promise<unknown>; eingebettet?: boolean } = $props();
 
   const angabenText: Record<Angabe, string> = { ttr: T.tspieler.ttr, klasse: T.tspieler.klasse, geschlecht: T.tspieler.geschlecht, jahrgang: T.tspieler.jahrgang };
   // svelte-ignore state_referenced_locally
@@ -25,7 +25,7 @@
   }
 </script>
 
-<details class="karte abschnitt" data-testid="abschnitt-angaben">
+<details class="abschnitt" class:karte={!eingebettet} data-testid="abschnitt-angaben">
   <summary>
     <h2 class="titel">{T.tspieler.angabenTitel}</h2>
     <span class="leise">Name, Verein{#each z.angaben as a (a)}, {angabenText[a]}{/each} · <span data-testid="angaben-tische">{z.tische ? T.tspieler.tischeKurz(z.tische) : T.tspieler.tischeOffen}</span></span>

@@ -949,6 +949,35 @@
   function oeffnen(s: Spiel) {
     offen = { k: s.konkurrenz, s: s.id };
   }
+
+  /* Ab 0.33: Turniername, Postfach und Status bei ausreichender Breite in der oberen App-Leiste. */
+  let obenElement = $state<HTMLDivElement>();
+  let nameOben = $state(false);
+  function kopfPlatzPruefen() {
+    if (typeof window === 'undefined') return;
+    if (window.innerWidth < 1100 || name.length > 80) {
+      nameOben = false;
+      return;
+    }
+    const messen = () => {
+      if (obenElement && obenElement.scrollWidth > obenElement.clientWidth + 1) nameOben = false;
+    };
+    if (!nameOben) {
+      nameOben = true;
+      void tick().then(messen);
+    } else messen();
+  }
+  onMount(() => {
+    kopfPlatzPruefen();
+    window.addEventListener('resize', kopfPlatzPruefen);
+    return () => window.removeEventListener('resize', kopfPlatzPruefen);
+  });
+  $effect(() => {
+    name;
+    aktiv;
+    if (!id) return;
+    untrack(kopfPlatzPruefen);
+  });
 </script>
 
 {#snippet freigabe(kid: string)}
@@ -1002,8 +1031,16 @@
   {/if}
   <StatusAnzeige {status} {lokal} />
 {/snippet}
+{#snippet turnierOben()}
+  {#if id}
+    <div class="turnier-oben" bind:this={obenElement} data-testid="turniername-oben">
+      <h1>{name}</h1>
+      {@render postfachUndStatus()}
+    </div>
+  {/if}
+{/snippet}
 {#snippet titelInhalt(imLeitstand: boolean)}
-  <h1>{name}</h1>
+  {#if !nameOben}<h1>{name}</h1>{/if}
   <!-- Im Leitstand stehen Postfach und Verbindungsstand ganz oben im App-Balken neben „tt-turnier-App“ -->
   {#if !imLeitstand}{@render postfachUndStatus()}{/if}
   {#if imLeitstand}
@@ -1014,14 +1051,14 @@
   {/if}
 {/snippet}
 {#snippet leitstandTitel()}{@render titelInhalt(true)}{/snippet}
-{#if aktiv === 'leitstand' && zustand}<KopfAblegen inhalt={postfachUndStatus} />{/if}
+{#if nameOben && zustand && id}<KopfAblegen inhalt={turnierOben} />{:else if aktiv === 'leitstand' && zustand}<KopfAblegen inhalt={postfachUndStatus} />{/if}
 <div class="turnier" class:schmal={leisteSchmal} class:im-leitstand={aktiv === 'leitstand' && !!zustand} data-bereich={aktiv} data-testid="turnier-raster">
   <!-- ab 0.23: im Leitstand stehen Name, Postfach und Verbindung im dunklen Balken des Leitstands (eine Zeile weniger) -->
   {#if !(aktiv === 'leitstand' && zustand)}
-  <section class="kopf">
-    <div class="titelzeile">
+  <section class="kopf" class:nur-meta={nameOben}>
+    {#if !nameOben}<div class="titelzeile">
       {@render titelInhalt(false)}
-    </div>
+    </div>{/if}
     <div class="reihe">
       {#if zustand?.abgeschlossen}<span class="marke">{T.turnier.abgeschlossen}</span>{/if}
       {#if !lokal && eintrag?.token}
@@ -1556,4 +1593,9 @@
     .einklappen { color: var(--gpt-nav-text); border-top-color: var(--gpt-nav-border); }
     .einklappen:hover { background: var(--gpt-nav-hover); }
   }
+
+  .turnier-oben { display: flex; align-items: center; gap: 8px 14px; min-width: 0; }
+  .turnier-oben h1 { margin: 0; font-size: 1.05rem; line-height: 1.25; white-space: nowrap; }
+  .kopf.nur-meta { padding-block: 4px; }
+  .kopf.nur-meta .reihe { margin-top: 0; }
 </style>

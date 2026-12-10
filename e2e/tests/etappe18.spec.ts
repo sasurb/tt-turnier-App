@@ -124,7 +124,7 @@ test('Posteingang, Nachricht an Teilnehmer, Ergebnisse verschicken, Verteiler', 
   // Ergebnisse eintragen (ein Spiel), abschließen, verschicken
   await reiterOeffnen(page, 'Konkurrenzen');
   const karte = page.getByTestId('konkurrenz');
-  await karte.getByRole('button', { name: 'Alle melden' }).click();
+  await karte.getByRole('button', { name: /Angezeigte melden/ }).click();
   await karte.getByRole('button', { name: 'Auslosen' }).click();
   page.once('dialog', (d) => void d.accept());
   await karte.getByTestId('starten').click();
