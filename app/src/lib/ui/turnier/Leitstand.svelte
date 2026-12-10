@@ -361,23 +361,38 @@
     }
     await pauseEintragen(frei, ids.length - frei.length);
   }
-  async function pauseTrotzdem() {
-    const aktuell = pauseDialog;
+  /** Ab 10.12.2026: Dialog kann lange offen stehen – direkt vor dem Eintragen erneut gegen den Tischstand prüfen. */
+  function pauseDialogFiltern(aktuell: { ids: string[]; uebersprungen: number }) {
+    const ids = aktuell.ids.filter((id) => !amTisch.has(id) && id !== ich);
+    return { ids, uebersprungen: aktuell.uebersprungen + aktuell.ids.length - ids.length };
+  }
+  function pauseDialogSchliessen() {
     pauseDialogElement?.close();
     pauseDialog = null;
-    if (aktuell) await pauseEintragen(aktuell.ids, aktuell.uebersprungen);
+  }
+  async function pauseTrotzdem() {
+    const aktuell = pauseDialog;
+    pauseDialogSchliessen();
+    if (!aktuell) return;
+    const { ids, uebersprungen } = pauseDialogFiltern(aktuell);
+    if (!ids.length) return melden(T.leitstand.pauseAlleAmTisch);
+    await pauseEintragen(ids, uebersprungen);
   }
   async function pauseKuerzerLeitung() {
     const aktuell = pauseDialog;
     const minuten = aktuell?.pruefung.laengsteOhneKollision;
     if (!aktuell || minuten === undefined) return;
+    const { ids, uebersprungen } = pauseDialogFiltern(aktuell);
+    if (!ids.length) {
+      pauseDialogSchliessen();
+      return melden(T.leitstand.pauseAlleAmTisch);
+    }
     ansichtSetzen({ pauseMin: minuten });
-    const pruefung = pausePrognose(aktuell.ids, minuten);
-    if (pruefung.betroffen) pauseDialog = { ...aktuell, pruefung };
+    const pruefung = pausePrognose(ids, minuten);
+    if (pruefung.betroffen) pauseDialog = { ...aktuell, ids, uebersprungen, pruefung };
     else {
-      pauseDialogElement?.close();
-      pauseDialog = null;
-      await pauseEintragen(aktuell.ids, aktuell.uebersprungen);
+      pauseDialogSchliessen();
+      await pauseEintragen(ids, uebersprungen);
     }
   }
   async function pauseBeenden(ids: string[], einzeln: string | null = null) {
@@ -1527,8 +1542,8 @@
   .verfuegbar-dialog::backdrop { background: #0f172a8c; }
   .verfuegbar-dialog { position: fixed; inset: 0; margin: auto; width: min(calc(100% - 2rem), 30rem); max-height: 90dvh; overflow-y: auto; }
   .pause-dialog .dknoepfe button { min-height: 48px; }
-  .pause-prognose { padding: 12px; border: 2px solid #94a3b8; border-radius: 10px; background: #fff; color: #0f172a; }
-  .pause-prognose.warn { border-color: #c2410c; background: #fff7ed; color: var(--orange-text, #9a3412); }
+  .pause-prognose { padding: 12px; border: 2px solid var(--linie, #94a3b8); border-radius: 10px; background: var(--flaeche, #fff); color: var(--text, #0f172a); }
+  .pause-prognose.warn { border-color: var(--orange-text, #9a3412); background: color-mix(in srgb, var(--orange-text, #9a3412) 8%, transparent); color: var(--orange-text, #9a3412); }
   .pause-prognose p { margin: 0; overflow-wrap: anywhere; }
   .pause-prognose-text { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
   .warn-symbol { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 26px; height: 26px; border: 2px solid currentColor; border-radius: 50%; font-weight: 900; }

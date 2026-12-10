@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { ADMIN } from './einrichten';
 
@@ -42,7 +42,74 @@ async function turnier(page: Page, name: string, ids: string[], tische: number) 
     eintraege: ids.map((bezug) => ({ rolle: 'spieler', bezug, name: bezug })),
   }, angelegt.token);
   const codes = Object.fromEntries(angelegteCodes.codes.map((x: { bezug: string; code: string }) => [x.bezug, x.code])) as Record<string, string>;
-  return { tid, leitung: angelegt.leitung.code as string, codes };
+  /** Ruft ein Spiel an einen Tisch, während die Oberfläche bereits offen ist (Abgleich alle 15 s). */
+  const aufrufen = async (spiel: string) => {
+    const r = await post('events', {
+      ereignisse: [{
+        id: `pause-aufruf-${spiel}-${Date.now()}`,
+        art: 'spiel.aufgerufen',
+        daten: { konkurrenz: 'k', spiel, tisch: 1 },
+        zeit: new Date().toISOString(),
+        geraet: 'pause-pruefung-test',
+      }],
+    }, angelegt.token, `&turnier=${tid}`);
+    expect(r.abgelehnt ?? []).toEqual([]);
+  };
+  return { tid, leitung: angelegt.leitung.code as string, codes, aufrufen };
+}
+
+async function leitstandOeffnen(page: Page, tid: string) {
+  await page.goto('./#/anmelden');
+  await page.getByLabel('E-Mail').fill(ADMIN.email);
+  await page.getByLabel('Passwort', { exact: true }).fill(ADMIN.passwort);
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await expect(page.getByTestId('neues-turnier')).toBeVisible();
+  await page.goto(`./#/t/${tid}/leitstand`);
+  const ls = page.getByTestId('leitstand');
+  await expect(ls).toBeVisible();
+  if (test.info().project.name !== 'pc') await ls.getByTestId('ls-liste-umschalten').click();
+  const liste = ls.getByTestId('ls-spielerliste');
+  await expect(liste).toBeVisible();
+  return { ls, liste };
+}
+
+async function pauseDialogOeffnen(liste: Locator, ls: Locator) {
+  await liste.locator('.sp').filter({ hasText: 'Anna A.' }).getByRole('checkbox').check();
+  await liste.getByRole('button', { name: '15 Minuten Pause' }).click();
+  await ls.getByTestId('ls-pause').click();
+  const dialog = ls.page().getByTestId('pause-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('pause-hinweis-stocken')).toBeVisible();
+  return dialog;
+}
+
+/** Effektiven Hintergrund über die Vorfahren ermitteln und WCAG-Kontrast zur Schrift berechnen. */
+async function kontrast(wo: Locator): Promise<number> {
+  return wo.evaluate((el) => {
+    const rgb = (s: string): [number, number, number, number] => {
+      const m = s.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0];
+      const f = s.startsWith('color(') ? 255 : 1; // color(srgb …) nutzt 0–1 statt 0–255
+      return [(m[0] ?? 0) * f, (m[1] ?? 0) * f, (m[2] ?? 0) * f, m.length > 3 ? (m[3] ?? 1) : 1];
+    };
+    const ueber = (oben: [number, number, number, number], unten: [number, number, number, number]): [number, number, number, number] => {
+      const a = oben[3] + unten[3] * (1 - oben[3]);
+      if (!a) return [0, 0, 0, 0];
+      return [...[0, 1, 2].map((i) => ((oben[i] ?? 0) * oben[3] + (unten[i] ?? 0) * unten[3] * (1 - oben[3])) / a), a] as [number, number, number, number];
+    };
+    let hintergrund: [number, number, number, number] = [0, 0, 0, 0];
+    let knoten: Element | null = el;
+    while (knoten && hintergrund[3] < 1) {
+      hintergrund = ueber(rgb(getComputedStyle(knoten).backgroundColor), hintergrund);
+      knoten = knoten.parentElement;
+    }
+    const helligkeit = (c: [number, number, number, number]) => {
+      const f = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+    };
+    const l1 = helligkeit(rgb(getComputedStyle(el).color));
+    const l2 = helligkeit(hintergrund);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
 }
 
 async function kioskOeffnen(page: Page, tid: string, leitung: string) {
@@ -167,4 +234,62 @@ test('Leitstand: Prognosedialog abbrechen oder Pause unverändert trotzdem eintr
   await expect(dialog).toHaveCount(0);
   await expect(liste.locator('.sp').filter({ hasText: 'Anna A.' })).toContainText('Pause bis');
   await expect(ls.getByTestId('ls-meldung')).toContainText('in Pause bis');
+});
+
+/* ---------- Ab 10.12.2026: Regressionen aus der Prüfung von PR #45 ---------- */
+
+test('Kiosk: Warnung ist im Hell- und Dunkelmodus ausreichend kontrastreich', async ({ page }) => {
+  const t = await turnier(page, 'Pause Kontrast Kiosk', ['a', 'b'], 1);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const kiosk = await kioskOeffnen(page, t.tid, t.leitung);
+  await pauseWaehlen(page, 15, t.codes.a!);
+  const warnung = kiosk.getByTestId('pause-hinweis-stocken');
+  await expect(warnung).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-farbschema', 'dunkel');
+  expect(await kontrast(warnung), 'Dunkelmodus').toBeGreaterThanOrEqual(4.5);
+  await bild(page, 'pause-kiosk-warnung-dunkel');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-farbschema', 'hell');
+  expect(await kontrast(warnung), 'Hellmodus').toBeGreaterThanOrEqual(4.5);
+});
+
+test('Leitstand: Warnung ist im Dunkelmodus ausreichend kontrastreich', async ({ page }) => {
+  const t = await turnier(page, 'Pause Kontrast Leitstand', ['a', 'b'], 1);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const { ls } = await leitstandOeffnen(page, t.tid);
+  await expect(page.locator('html')).toHaveAttribute('data-farbschema', 'dunkel');
+  const dialog = await pauseDialogOeffnen(ls.getByTestId('ls-spielerliste'), ls);
+  const warnung = dialog.getByTestId('pause-hinweis-stocken');
+  expect(await kontrast(warnung)).toBeGreaterThanOrEqual(4.5);
+  await bild(page, 'pause-leitstand-warnung-dunkel');
+});
+
+test('Leitstand: Tischaufruf bei offenem Dialog verhindert „Pause trotzdem eintragen“', async ({ page }) => {
+  const t = await turnier(page, 'Pause Tisch Trotzdem', ['a', 'b'], 1);
+  const { ls, liste } = await leitstandOeffnen(page, t.tid);
+  const dialog = await pauseDialogOeffnen(liste, ls);
+  await t.aufrufen('g0-a-b');
+  // Warten, bis der Abgleich den Tischaufruf übernommen hat (Intervall 15 s).
+  await expect(liste.locator('.sp').filter({ hasText: 'Anna A.' })).toContainText('Tisch', { timeout: 30_000 });
+  await dialog.getByTestId('pause-trotzdem').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(ls.getByTestId('ls-meldung')).toContainText('keine Pause vergeben');
+  await expect(liste.locator('.sp').filter({ hasText: 'Anna A.' })).not.toContainText('Pause bis');
+});
+
+test('Leitstand: Tischaufruf bei offenem Dialog verhindert die kürzere Pause', async ({ page }) => {
+  const t = await turnier(page, 'Pause Tisch Kuerzer', ['a', 'b', 'c', 'd'], 1);
+  const { ls, liste } = await leitstandOeffnen(page, t.tid);
+  await liste.locator('.sp').filter({ hasText: 'Cem G.' }).getByRole('checkbox').check();
+  await liste.getByRole('button', { name: '30 Minuten Pause' }).click();
+  await ls.getByTestId('ls-pause').click();
+  const dialog = ls.page().getByTestId('pause-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('pause-kuerzer')).toBeVisible();
+  await t.aufrufen('g0-c-d');
+  await expect(liste.locator('.sp').filter({ hasText: 'Cem G.' })).toContainText('Tisch', { timeout: 30_000 });
+  await dialog.getByTestId('pause-kuerzer').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(ls.getByTestId('ls-meldung')).toContainText('keine Pause vergeben');
+  await expect(liste.locator('.sp').filter({ hasText: 'Cem G.' })).not.toContainText('Pause bis');
 });

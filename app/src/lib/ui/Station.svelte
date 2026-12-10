@@ -702,12 +702,12 @@
   .pause-start .gross{min-height:6rem;font-size:clamp(1.6rem,4vw,2.4rem);font-weight:800;}
   .pause-start p{margin:0;}
   .bestaetigung .rueckkehr{font-size:1.3rem;}
-  .pause-prognose{display:flex;align-items:flex-start;justify-content:space-between;gap:.65rem;padding:.75rem;border:2px solid var(--linie,#94a3b8);border-radius:.5rem;background:var(--flaeche,#fff);color:var(--text,#0f172a);}
-  .pause-prognose.warn{border-color:#c2410c;background:#fff7ed;color:var(--orange-text,#9a3412);}
+  .pause-prognose{display:flex;align-items:flex-start;justify-content:space-between;gap:.65rem;padding:.75rem;margin:0 0 .75rem;border:2px solid var(--linie,#94a3b8);border-radius:.5rem;background:var(--flaeche,#fff);color:var(--text,#0f172a);}
+  .pause-prognose.warn{border-color:var(--orange-text,#9a3412);background:color-mix(in srgb,var(--orange-text,#9a3412) 8%,transparent);color:var(--orange-text,#9a3412);}
   .pause-prognose p{margin:0;overflow-wrap:anywhere;}
   .pause-prognose-text{display:flex;align-items:flex-start;gap:.55rem;min-width:0;}
   .warn-symbol{display:inline-flex;align-items:center;justify-content:center;flex:none;width:1.6rem;height:1.6rem;border:2px solid currentColor;border-radius:50%;font-weight:900;}
-  .pause-kuerzer{width:100%;}
+  .pause-kuerzer{width:100%;margin-top:.5rem;}
   .naechste h2{margin:1.2rem 0 .5rem;}
   .spielraster{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));gap:.5rem;}
   .spielraster li{display:grid;gap:.1rem;border:1px solid var(--linie,#b8c2ca);border-radius:.5rem;padding:.5rem .65rem;font-size:1.1rem;overflow-wrap:anywhere;min-width:0;position:relative;}
