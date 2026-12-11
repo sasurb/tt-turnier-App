@@ -83,7 +83,7 @@ test('0.23: Leitstand-Kopf, Hallenplan, Turnierbaum, Kasse, Zugang per Mail, Wer
   await page.getByLabel(/Gruppen, dann K\.-o\./).first().check();
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
   const konk = page.getByTestId('konkurrenz').filter({ hasText: 'Offene Klasse' });
-  await konk.getByRole('button', { name: 'Alle melden' }).click();
+  await konk.getByRole('button', { name: /Angezeigte melden/ }).click();
   await expect(konk.getByRole('heading', { name: /Meldungen \(8\)/ })).toBeVisible();
   await expect(konk.getByRole('checkbox', { checked: true })).toHaveCount(8);
   await konk.getByRole('button', { name: 'Auslosen' }).click();
@@ -95,7 +95,12 @@ test('0.23: Leitstand-Kopf, Hallenplan, Turnierbaum, Kasse, Zugang per Mail, Wer
   await reiterOeffnen(page, 'Leitstand');
   const ls = page.getByTestId('leitstand');
   await expect(page.locator('section.kopf')).toHaveCount(0);
-  await expect(ls.locator('.kopf h1')).toHaveText(`Hallencup ${geraet}`);
+  if (pc) {
+    await expect(page.getByTestId('turniername-oben')).toContainText(`Hallencup ${geraet}`);
+    await expect(ls.locator('.kopf h1')).toHaveCount(0);
+  } else {
+    await expect(ls.locator('.kopf h1')).toHaveText(`Hallencup ${geraet}`);
+  }
   // Seit 07.12.2026: Verbindung und Postfach stehen im App-Balken neben „tt-turnier-App“
   await expect(page.getByTestId('kopf-ablage')).toContainText('Verbunden');
   await expect(page.getByTestId('kopf-ablage').locator('.glocke')).toHaveCount(1);

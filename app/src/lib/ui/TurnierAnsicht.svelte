@@ -949,6 +949,121 @@
   function oeffnen(s: Spiel) {
     offen = { k: s.konkurrenz, s: s.id };
   }
+
+  /* Ab 0.33: Turniername, Postfach und Status nur bei tatsächlich ausreichendem Platz in der App-Leiste. */
+  let obenElement = $state<HTMLDivElement>();
+  let nameOben = $state(false);
+  const obenAktiv = $derived(nameOben && !!zustand && !!id);
+  const kopfMeta = $derived(!!zustand?.abgeschlossen || (!lokal && !!eintrag?.token));
+  let messRahmen = 0;
+  let messVersuch = 0;
+  let beobachtet: HTMLDivElement | null = null;
+  let groessenBeobachter: ResizeObserver | null = null;
+  let inhaltsBeobachter: MutationObserver | null = null;
+
+  function beobachtungLoesen() {
+    groessenBeobachter?.disconnect();
+    inhaltsBeobachter?.disconnect();
+    groessenBeobachter = null;
+    inhaltsBeobachter = null;
+    beobachtet = null;
+  }
+
+  function obenPasst(): boolean {
+    const el = obenElement;
+    const ablage = el?.closest<HTMLElement>('[data-testid="kopf-ablage"]');
+    if (!el || !ablage) return false;
+    const a = ablage.getBoundingClientRect();
+    const konto = document.querySelector('.konto-knopf')?.getBoundingClientRect();
+    if (el.scrollWidth > el.clientWidth + 1 || ablage.scrollWidth > ablage.clientWidth + 1) return false;
+    const elemente = [el, ...el.querySelectorAll<HTMLElement>('h1, .status, .status > span, a, button')];
+    return elemente.every((x) => {
+      const r = x.getBoundingClientRect();
+      return x.scrollWidth <= x.clientWidth + 1 && r.left >= a.left - 1 && r.right <= a.right + 1 &&
+        r.top >= a.top - 1 && r.bottom <= a.bottom + 1 && (!konto || r.right <= konto.left + 1 || r.left >= konto.right);
+    });
+  }
+
+  function messen() {
+    if (!nameOben) return;
+    if (!obenElement) {
+      // Ohne tatsächlich gezeichnete Ablage bleibt vorsorglich der eigene Turnierkopf sichtbar.
+      nameOben = false;
+      return;
+    }
+    if (!obenPasst()) {
+      // Nur in eine Richtung wechseln. Erst eine neue Breiten-/Inhaltsangabe darf erneut versuchen.
+      nameOben = false;
+      beobachtungLoesen();
+    }
+  }
+
+  function messungPlanen() {
+    cancelAnimationFrame(messRahmen);
+    const versuch = ++messVersuch;
+    void tick().then(() => {
+      if (versuch !== messVersuch) return;
+      messRahmen = requestAnimationFrame(() => {
+        messRahmen = requestAnimationFrame(() => {
+          if (versuch === messVersuch) messen();
+        });
+      });
+    });
+  }
+
+  function obenBeobachten() {
+    const el = obenElement;
+    if (!el || beobachtet === el) return;
+    beobachtungLoesen();
+    beobachtet = el;
+    groessenBeobachter = new ResizeObserver(messungPlanen);
+    const ablage = el.closest<HTMLElement>('[data-testid="kopf-ablage"]');
+    if (ablage) groessenBeobachter.observe(ablage);
+    groessenBeobachter.observe(el);
+    for (const x of el.querySelectorAll<HTMLElement>('h1, .status, .status > span, a, button')) groessenBeobachter.observe(x);
+    inhaltsBeobachter = new MutationObserver(() => {
+      // Auch bei gleichbleibender Elementgröße kann ein neuer Text die nötige Breite verändern.
+      beobachtet = null;
+      messungPlanen();
+      void tick().then(obenBeobachten);
+    });
+    inhaltsBeobachter.observe(el, { subtree: true, childList: true, characterData: true });
+  }
+
+  function kopfPlatzPruefen() {
+    if (typeof window === 'undefined') return;
+    if (window.innerWidth < 1100 || name.length > 80 || !zustand || !id) {
+      ++messVersuch;
+      cancelAnimationFrame(messRahmen);
+      nameOben = false;
+      beobachtungLoesen();
+      return;
+    }
+    nameOben = true;
+    void tick().then(obenBeobachten);
+    messungPlanen();
+  }
+  onMount(() => {
+    kopfPlatzPruefen();
+    window.addEventListener('resize', kopfPlatzPruefen);
+    return () => {
+      window.removeEventListener('resize', kopfPlatzPruefen);
+      ++messVersuch;
+      cancelAnimationFrame(messRahmen);
+      beobachtungLoesen();
+    };
+  });
+  $effect(() => {
+    name;
+    aktiv;
+    zustand;
+    status?.verbindung;
+    status?.ausstehend;
+    nachrichtenMoeglich;
+    schreibToken;
+    if (!id) return;
+    untrack(kopfPlatzPruefen);
+  });
 </script>
 
 {#snippet freigabe(kid: string)}
@@ -1002,8 +1117,16 @@
   {/if}
   <StatusAnzeige {status} {lokal} />
 {/snippet}
+{#snippet turnierOben()}
+  {#if id}
+    <div class="turnier-oben" bind:this={obenElement} data-testid="turniername-oben">
+      <h1>{name}</h1>
+      {@render postfachUndStatus()}
+    </div>
+  {/if}
+{/snippet}
 {#snippet titelInhalt(imLeitstand: boolean)}
-  <h1>{name}</h1>
+  {#if !obenAktiv}<h1>{name}</h1>{/if}
   <!-- Im Leitstand stehen Postfach und Verbindungsstand ganz oben im App-Balken neben „tt-turnier-App“ -->
   {#if !imLeitstand}{@render postfachUndStatus()}{/if}
   {#if imLeitstand}
@@ -1014,14 +1137,14 @@
   {/if}
 {/snippet}
 {#snippet leitstandTitel()}{@render titelInhalt(true)}{/snippet}
-{#if aktiv === 'leitstand' && zustand}<KopfAblegen inhalt={postfachUndStatus} />{/if}
+{#if obenAktiv}<KopfAblegen inhalt={turnierOben} />{:else if aktiv === 'leitstand' && zustand}<KopfAblegen inhalt={postfachUndStatus} />{/if}
 <div class="turnier" class:schmal={leisteSchmal} class:im-leitstand={aktiv === 'leitstand' && !!zustand} data-bereich={aktiv} data-testid="turnier-raster">
   <!-- ab 0.23: im Leitstand stehen Name, Postfach und Verbindung im dunklen Balken des Leitstands (eine Zeile weniger) -->
-  {#if !(aktiv === 'leitstand' && zustand)}
-  <section class="kopf">
-    <div class="titelzeile">
+  {#if !(aktiv === 'leitstand' && zustand) && (!obenAktiv || kopfMeta)}
+  <section class="kopf" class:nur-meta={obenAktiv}>
+    {#if !obenAktiv}<div class="titelzeile">
       {@render titelInhalt(false)}
-    </div>
+    </div>{/if}
     <div class="reihe">
       {#if zustand?.abgeschlossen}<span class="marke">{T.turnier.abgeschlossen}</span>{/if}
       {#if !lokal && eintrag?.token}
@@ -1556,4 +1679,9 @@
     .einklappen { color: var(--gpt-nav-text); border-top-color: var(--gpt-nav-border); }
     .einklappen:hover { background: var(--gpt-nav-hover); }
   }
+
+  .turnier-oben { display: flex; align-items: center; gap: 8px 14px; min-width: 0; }
+  .turnier-oben h1 { margin: 0; font-size: 1.05rem; line-height: 1.25; white-space: nowrap; }
+  .kopf.nur-meta { padding-block: 4px; }
+  .kopf.nur-meta .reihe { margin-top: 0; }
 </style>

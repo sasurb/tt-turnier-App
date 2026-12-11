@@ -27,6 +27,7 @@ test('Leitstand-Ansicht: Kopfzeile, Beleg-Automatik, Tischkachel, Spielerliste u
   const fehler: string[] = [];
   page.on('pageerror', (e) => fehler.push(e.message));
   const breit = (page.viewportSize()?.width ?? 0) >= 1100;
+  const schmal = (page.viewportSize()?.width ?? 0) <= 600;
   if (breit) await page.setViewportSize({ width: 1600, height: 1000 });
   await schnellesTurnier(page);
   const ls = page.getByTestId('leitstand');
@@ -37,22 +38,38 @@ test('Leitstand-Ansicht: Kopfzeile, Beleg-Automatik, Tischkachel, Spielerliste u
   await expect(ablage).toContainText('Nur dieses Gerät');
   expect(await ablage.evaluate((el) => !!el.closest('header'))).toBe(true);
   await expect(ls.locator('.kopf .status')).toHaveCount(0);
-  const kopf = await page.evaluate(() => {
+  if (breit) {
+    await expect(page.getByTestId('turniername-oben').locator('h1')).toBeVisible();
+    await expect(ls.locator('h1')).toHaveCount(0);
+  } else {
+    await expect(ls.locator('.kopf h1')).toBeVisible();
+  }
+  const kopf = await page.evaluate((pc) => {
     const marke = document.querySelector('header .marke-app')!.getBoundingClientRect();
     const abl = document.querySelector('[data-testid=kopf-ablage]')!.getBoundingClientRect();
-    const h1 = document.querySelector('[data-testid=leitstand] h1')!.getBoundingClientRect();
+    const name = document.querySelector(pc ? '[data-testid=turniername-oben] h1' : '[data-testid=leitstand] h1')!.getBoundingClientRect();
+    const titel = document.querySelector('[data-testid=leitstand] .ls-titel')!.getBoundingClientRect();
     const knopf = document.querySelector('[data-testid=ls-liste-umschalten]')!.getBoundingClientRect();
+    const bezug = pc ? titel : name;
     return {
       ablageRechtsVonMarke: abl.left >= marke.right - 1,
       ablageOben: abl.bottom <= marke.bottom + 20,
-      knopfRechtsVomNamen: knopf.left >= h1.right - 1,
-      knopfGleicheZeile: Math.abs((knopf.top + knopf.bottom) / 2 - (h1.top + h1.bottom) / 2) < 30,
+      ablageUnterMarke: abl.top >= marke.bottom - 1,
+      knopfRichtigPlatziert: pc
+        ? knopf.left >= titel.left - 1 && knopf.right <= titel.right + 1
+        : knopf.left >= name.right - 1,
+      knopfGleicheZeile: Math.abs((knopf.top + knopf.bottom) / 2 - (bezug.top + bezug.bottom) / 2) < 30,
     };
-  });
-  expect(kopf.ablageRechtsVonMarke).toBe(true);
-  expect(kopf.ablageOben).toBe(true);
-  // Am PC steht der Knopf direkt rechts neben dem Namen; am Handy darf er in die nächste Zeile umbrechen
-  if (breit) expect({ rechts: kopf.knopfRechtsVomNamen, zeile: kopf.knopfGleicheZeile }).toEqual({ rechts: true, zeile: true });
+  }, breit);
+  if (schmal) {
+    expect(kopf.ablageUnterMarke).toBe(true);
+  } else {
+    expect(kopf.ablageRechtsVonMarke).toBe(true);
+    expect(kopf.ablageOben).toBe(true);
+  }
+  // Am PC steht der Name in der App-Leiste; der Knopf bleibt im Leitstand-Titelbereich in derselben Zeile.
+  // Auf kleineren Displays darf er wie bisher unter den dortigen Turniernamen umbrechen.
+  if (breit) expect({ rechts: kopf.knopfRichtigPlatziert, zeile: kopf.knopfGleicheZeile }).toEqual({ rechts: true, zeile: true });
 
   // --- Tischkachel: Konkurrenz direkt über dem Status, Band nicht höher, „läuft seit“ in einer Zeile ---
   const sp = ls.getByTestId('ls-spiel').first();

@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { reiterOeffnen, teilnehmerTab, kassierenEinschalten, konkurrenzKarte } from './hilfen';
 import { mkdirSync } from 'node:fs';
-import { ADMIN } from './einrichten';
+import { ADMIN, anmeldeIpZaehlerZuruecksetzen } from './einrichten';
 import { letzteMail } from './mails';
 
 /**
@@ -124,7 +124,7 @@ test('Posteingang, Nachricht an Teilnehmer, Ergebnisse verschicken, Verteiler', 
   // Ergebnisse eintragen (ein Spiel), abschließen, verschicken
   await reiterOeffnen(page, 'Konkurrenzen');
   const karte = page.getByTestId('konkurrenz');
-  await karte.getByRole('button', { name: 'Alle melden' }).click();
+  await karte.getByRole('button', { name: /Angezeigte melden/ }).click();
   await karte.getByRole('button', { name: 'Auslosen' }).click();
   page.once('dialog', (d) => void d.accept());
   await karte.getByTestId('starten').click();
@@ -202,6 +202,7 @@ test('Posteingang, Nachricht an Teilnehmer, Ergebnisse verschicken, Verteiler', 
 });
 
 test('Gruppenanmeldung mit Mannschaft, Übernahme, Mannschafts-Check-in, Auslosung erst nach Check-in', async ({ page, browser }, info) => {
+  anmeldeIpZaehlerZuruecksetzen();
   const geraet = info.project.name;
   const leiterin = `mona-${geraet}-${Date.now()}@example.org`;
   await alsAdmin(page);

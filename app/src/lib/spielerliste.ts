@@ -269,3 +269,43 @@ export function spaltenVerteilen(gesamt: number, anzahlJe: number[]): { je: numb
   // Nicht mehr Spalten als Spiele (mindestens 1)
   return { je: je.map((s, i) => Math.max(1, Math.min(s, anzahlJe[i]! || 1))), nebeneinander: true };
 }
+
+/** Ab 0.33: Sortierung der Meldelisten in Konkurrenzen und im Reiter „Teilnehmer“. */
+export type MeldeSortierung = 'nachname' | 'vorname' | 'ttr_ab' | 'ttr_auf' | 'verein' | 'klasse';
+export const MELDE_SORTIERUNGEN: readonly MeldeSortierung[] = ['nachname', 'vorname', 'ttr_ab', 'ttr_auf', 'verein', 'klasse'];
+
+export type MeldeSpieler = Pick<SpielerDaten, 'vorname' | 'nachname' | 'verein'> & {
+  ttr?: number | null;
+  klasse?: string | null;
+};
+
+/**
+ * Stabile Sortierung für Meldungen und Paar-Auswahllisten. Fehlende TTR-/Klassenwerte stehen
+ * unabhängig von der Richtung immer am Ende; Namen sind die letzte gemeinsame Sortierstufe.
+ */
+export function meldeSortieren(ids: readonly string[], spieler: Record<string, MeldeSpieler | undefined>, sortierung: MeldeSortierung): string[] {
+  const text = (id: string, feld: 'nachname' | 'vorname' | 'verein' | 'klasse') => (spieler[id]?.[feld] ?? '').trim();
+  const nameVergleich = (a: string, b: string) =>
+    text(a, 'nachname').localeCompare(text(b, 'nachname'), 'de') || text(a, 'vorname').localeCompare(text(b, 'vorname'), 'de') || a.localeCompare(b, 'de');
+  return [...ids].sort((a, b) => {
+    if (sortierung === 'ttr_ab' || sortierung === 'ttr_auf') {
+      const ta = spieler[a]?.ttr;
+      const tb = spieler[b]?.ttr;
+      const va = typeof ta === 'number' && Number.isFinite(ta);
+      const vb = typeof tb === 'number' && Number.isFinite(tb);
+      if (va !== vb) return va ? -1 : 1;
+      if (va && vb && ta !== tb) return sortierung === 'ttr_ab' ? tb! - ta! : ta! - tb!;
+    } else if (sortierung !== 'nachname' && sortierung !== 'vorname') {
+      const feld = sortierung === 'verein' ? 'verein' : 'klasse';
+      const va = text(a, feld);
+      const vb = text(b, feld);
+      if (!!va !== !!vb) return va ? -1 : 1;
+      const vergleich = va.localeCompare(vb, 'de');
+      if (vergleich) return vergleich;
+    } else if (sortierung === 'vorname') {
+      const vergleich = text(a, 'vorname').localeCompare(text(b, 'vorname'), 'de') || text(a, 'nachname').localeCompare(text(b, 'nachname'), 'de');
+      if (vergleich) return vergleich;
+    }
+    return nameVergleich(a, b);
+  });
+}

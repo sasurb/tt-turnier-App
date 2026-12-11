@@ -120,7 +120,7 @@
     min-height: 44px;
   }
   .marke-app img { border-radius: 7px; background: #fff2; }
-  .ablage { display: flex; align-items: center; gap: 4px 14px; min-width: 0; margin-right: auto; color: #fff; }
+  .ablage { display: flex; align-items: center; gap: 4px 14px; min-width: 0; flex: 1 1 auto; overflow: hidden; margin-right: auto; color: #fff; }
   .ablage :global(.status) { color: #e2e8f0; flex-wrap: nowrap; white-space: nowrap; }
   .ablage :global(.status .marke) { background: #fff; color: #0f172a; }
   .ablage :global(.glocke) { background: #ffffff1a; color: #fff; border-color: #fff6; }
@@ -206,14 +206,17 @@
   .menue a:hover, .menue button:hover { background: var(--grund); }
   .menue .abmelden { color: var(--rot); }
   @media (max-width: 600px) {
-    header { position: relative; }
+    header { position: relative; flex-wrap: wrap; }
     .marke-app { min-width: 0; gap: 8px; }
     .marke-app img { flex: none; }
-    .konto { min-width: 0; }
+    .konto { min-width: 0; margin-left: auto; }
     .konto-knopf { max-width: 100%; min-width: 0; }
     .konto-knopf .kreis { flex: 0 0 34px; }
-    .konto-knopf .name { min-width: 0; }
+    .konto-knopf .name { display: none; }
     .marke-app .kurz { overflow-wrap: anywhere; }
+    /* Status und Postfach bekommen eine eigene Zeile statt hinter dem Kontoknopf zu verschwinden. */
+    .ablage { order: 3; flex: 1 0 100%; margin-right: 0; overflow: visible; }
+    .ablage :global(.status) { flex-wrap: wrap; white-space: normal; }
   }
   @media (max-width: 360px) {
     header { gap: 8px; padding-inline: 10px; }

@@ -58,7 +58,7 @@ test('Kasse & Check-in offline, Spieler-Rubrik, Angaben unter Konkurrenzen, Spie
   // Angaben im Turnier: erster Punkt unter Konkurrenzen
   await reiterOeffnen(page, 'Konkurrenzen');
   const erste = page.locator('main .karte').first();
-  await expect(erste).toHaveAttribute('data-testid', 'abschnitt-angaben');
+  await expect(erste).toHaveAttribute('data-testid', 'turnierangaben-konkurrenzen');
   await page.getByLabel('Name', { exact: true }).fill('Herren');
   await page.getByLabel(/Jeder gegen jeden/).check();
   await page.getByTestId('startgeld').fill('5');

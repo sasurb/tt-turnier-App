@@ -58,7 +58,7 @@ test('Zentrale: Beitritt, Turnier anlegen, Spielerin trägt über das WLAN ein',
   await page.getByLabel('Name', { exact: true }).fill('Offen');
   await page.getByLabel(/Jeder gegen jeden/).check();
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
-  await page.getByRole('button', { name: 'Alle melden' }).click();
+  await page.getByRole('button', { name: /Angezeigte melden/ }).click();
   await expect(page.getByRole('heading', { name: 'Meldungen (2)' })).toBeVisible();
   await page.getByRole('button', { name: 'Auslosen' }).click();
   page.once('dialog', (d) => void d.accept());

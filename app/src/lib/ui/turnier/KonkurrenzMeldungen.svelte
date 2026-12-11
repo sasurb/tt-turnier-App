@@ -17,6 +17,8 @@
   import { istRundenModus } from '../../engine/runden';
   import { alsEineAktion } from '../../aktion';
   import { infomailSenden, mitAdresse } from '../../anmeldeInfo.svelte';
+  import { meldeSortieren, MELDE_SORTIERUNGEN, type MeldeSortierung } from '../../spielerliste';
+  import { gptLocalStorage } from '../../gptSpeicher';
 
   let {
     z,
@@ -38,6 +40,26 @@
   let fehler = $state('');
   let suche = $state('');
   let nurGemeldet = $state(false);
+  let nurZugelassen = $state(false);
+  let vereinFilter = $state('');
+  const SORT_SCHLUESSEL = 'tt-konkurrenz-meldungen-sortierung';
+  function gespeicherteSortierung(): MeldeSortierung {
+    try {
+      const x = JSON.parse(gptLocalStorage.getItem(SORT_SCHLUESSEL) ?? 'null');
+      return MELDE_SORTIERUNGEN.includes(x) ? x : 'nachname';
+    } catch {
+      return 'nachname';
+    }
+  }
+  // svelte-ignore state_referenced_locally
+  let sortierung = $state<MeldeSortierung>(gespeicherteSortierung());
+  const sortierungWirksam = $derived<MeldeSortierung>(
+    ((sortierung === 'ttr_ab' || sortierung === 'ttr_auf') && !z.angaben.includes('ttr')) ||
+    (sortierung === 'klasse' && !z.angaben.includes('klasse')) ? 'nachname' : sortierung,
+  );
+  $effect(() => {
+    gptLocalStorage.setItem(SORT_SCHLUESSEL, JSON.stringify(sortierung));
+  });
   let rueckzugWer = $state('');
 
   const gestartet = $derived(begonnen(k));
@@ -55,14 +77,23 @@
 
   /** Suche ab 9 Spielern, damit lange Listen bedienbar bleiben */
   const mitSuche = $derived(z.spielerReihe.length > 8);
+  const vereine = $derived([...new Set(z.spielerReihe.map((id) => z.spieler[id]?.verein.trim()).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'de')));
+  const sortiert = $derived(meldeSortieren(z.spielerReihe, z.spieler, sortierungWirksam));
+  const freieSpielerSortiert = $derived(meldeSortieren(freieSpieler, z.spieler, sortierungWirksam));
   const sichtbar = $derived(
-    z.spielerReihe.filter((id) => {
-      if (nurGemeldet && !k.meldungen.includes(id)) return false;
+    sortiert.filter((id) => {
+      const gemeldet = k.meldungen.includes(id);
+      if (nurGemeldet && !gemeldet) return false;
+      if (vereinFilter && z.spieler[id]?.verein !== vereinFilter) return false;
+      // Bereits Gemeldete bleiben trotz Zulassungshinweis immer sichtbar.
+      if (nurZugelassen && !gemeldet && zulassungsHinweise(daten(id), k.einst.zulassung).length) return false;
       const q = suche.trim().toLowerCase();
       const s = z.spieler[id]!;
       return !q || `${s.vorname} ${s.nachname} ${s.verein}`.toLowerCase().includes(q);
     }),
   );
+  const filterAktiv = $derived(!!suche.trim() || !!vereinFilter || nurGemeldet || nurZugelassen);
+  const neuSichtbar = $derived(sichtbar.filter((id) => !k.meldungen.includes(id)));
 
   async function los(art: string, d: Record<string, unknown>) {
     fehler = '';
@@ -98,9 +129,9 @@
       fehler = x instanceof Error ? x.message : String(x);
     }
   }
-  async function alleMelden() {
+  async function angezeigteMelden() {
     await alsEineAktion(async () => {
-      for (const id of z.spielerReihe) if (!k.meldungen.includes(id)) await melden(id, true);
+      for (const id of neuSichtbar) await melden(id, true);
     });
   }
   async function paarMelden(a: string, b: string) {
@@ -232,25 +263,45 @@
       <div class="paar-form">
         <select bind:value={paar1} aria-label={T.konk.paarErster}>
           <option value="">{T.konk.paarErster}</option>
-          {#each freieSpieler.filter((id) => id !== paar2) as id (id)}<option value={id}>{spielerName(z.spieler[id])}{z.spieler[id]!.geschlecht ? ` (${z.spieler[id]!.geschlecht})` : ''}</option>{/each}
+          {#each freieSpielerSortiert.filter((id) => id !== paar2) as id (id)}<option value={id}>{spielerName(z.spieler[id])}{z.spieler[id]!.geschlecht ? ` (${z.spieler[id]!.geschlecht})` : ''}</option>{/each}
         </select>
         <select bind:value={paar2} aria-label={T.konk.paarZweiter}>
           <option value="">{T.konk.paarZweiter}</option>
-          {#each freieSpieler.filter((id) => id !== paar1) as id (id)}<option value={id}>{spielerName(z.spieler[id])}{z.spieler[id]!.geschlecht ? ` (${z.spieler[id]!.geschlecht})` : ''}</option>{/each}
+          {#each freieSpielerSortiert.filter((id) => id !== paar1) as id (id)}<option value={id}>{spielerName(z.spieler[id])}{z.spieler[id]!.geschlecht ? ` (${z.spieler[id]!.geschlecht})` : ''}</option>{/each}
         </select>
         <button class="zweit ok" disabled={!paar1 || !paar2} onclick={() => paarMelden(paar1, paar2)} data-testid="paar-melden">{T.konk.paarMelden}</button>
       </div>
       <div class="reihe"><button class="zweit klein" onclick={paareLosen}>{T.konk.paarZufall}</button><Hilfe text={T.konk.paarZufallHilfe} /></div>
     {/if}
   {:else}
-    <div class="reihe">
-      <button class="zweit klein ok" onclick={alleMelden} disabled={freieSpieler.length === 0}>{T.konk.alleMelden}</button>
-      {#if mitSuche}
-        <label class="haken klein-haken"><input type="checkbox" bind:checked={nurGemeldet} />{T.konk.nurGemeldet}</label>
+    <div class="werkzeuge" data-testid="meldeliste-werkzeuge">
+      <button class="zweit klein ok" onclick={angezeigteMelden} disabled={neuSichtbar.length === 0} data-testid="angezeigte-melden">{T.konk.angezeigteMelden(neuSichtbar.length)}</button>
+      {#if mitSuche}<input type="search" bind:value={suche} placeholder={T.tspieler.suchen} aria-label="{T.tspieler.suchen}: {k.einst.name}" />{/if}
+      <label class="auswahl"><span>{T.konk.sortieren}</span>
+        <select value={sortierungWirksam} onchange={(e) => (sortierung = e.currentTarget.value as MeldeSortierung)} data-testid="meldeliste-sortierung" aria-label="{T.konk.sortieren}: {k.einst.name}">
+          <option value="nachname">{T.konk.sortNachname}</option>
+          <option value="vorname">{T.konk.sortVorname}</option>
+          {#if z.angaben.includes('ttr')}<option value="ttr_ab">{T.konk.sortTtrAb}</option><option value="ttr_auf">{T.konk.sortTtrAuf}</option>{/if}
+          <option value="verein">{T.konk.sortVerein}</option>
+          {#if z.angaben.includes('klasse')}<option value="klasse">{T.konk.sortKlasse}</option>{/if}
+        </select>
+      </label>
+      {#if vereine.length}
+        <label class="auswahl"><span>{T.konk.vereinFilter}</span>
+          <select bind:value={vereinFilter} data-testid="meldeliste-verein" aria-label="{T.konk.vereinFilter}: {k.einst.name}">
+            <option value="">{T.konk.alleVereine}</option>
+            {#each vereine as v (v)}<option value={v}>{v}</option>{/each}
+          </select>
+        </label>
       {/if}
+      <label class="haken klein-haken"><input type="checkbox" bind:checked={nurGemeldet} />{T.konk.nurGemeldet}</label>
+      <span class="mit-hilfe">
+        <label class="haken klein-haken"><input type="checkbox" bind:checked={nurZugelassen} data-testid="nur-zugelassene" />{T.konk.nurZugelassen}</label>
+        <Hilfe text={T.konk.nurZugelassenHilfe} />
+      </span>
+      {#if filterAktiv}<span class="leise angezeigt" role="status">{T.konk.angezeigt(sichtbar.length, z.spielerReihe.length)}</span>{/if}
     </div>
-    {#if mitSuche}<input type="search" bind:value={suche} placeholder={T.tspieler.suchen} aria-label="{T.tspieler.suchen}: {k.einst.name}" />{/if}
-    <ul class="meldeliste">
+    <ul class="meldeliste" data-testid="meldeliste">
       {#each sichtbar as id (id)}
         {@const h = zulassungsHinweise(daten(id), k.einst.zulassung)}
         <li>
@@ -299,7 +350,7 @@
           <label for="nw-{k.id}{liste ? '-t' : ''}">{doppel ? T.konk.paarErster : T.konk.nachmeldenWer}</label>
           <select id="nw-{k.id}{liste ? '-t' : ''}" bind:value={nachWer}>
             <option value="">–</option>
-            {#each freieSpieler.filter((id) => id !== nachWer2) as id (id)}<option value={id}>{spielerName(z.spieler[id])}</option>{/each}
+            {#each freieSpielerSortiert.filter((id) => id !== nachWer2) as id (id)}<option value={id}>{spielerName(z.spieler[id])}</option>{/each}
           </select>
         </div>
         {#if doppel}
@@ -307,7 +358,7 @@
             <label for="nw2-{k.id}{liste ? '-t' : ''}">{T.konk.paarZweiter}</label>
             <select id="nw2-{k.id}{liste ? '-t' : ''}" bind:value={nachWer2}>
               <option value="">–</option>
-              {#each freieSpieler.filter((id) => id !== nachWer) as id (id)}<option value={id}>{spielerName(z.spieler[id])}</option>{/each}
+              {#each freieSpielerSortiert.filter((id) => id !== nachWer) as id (id)}<option value={id}>{spielerName(z.spieler[id])}</option>{/each}
             </select>
           </div>
         {/if}
@@ -392,8 +443,15 @@
 {/if}
 
 <style>
+  .werkzeuge { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 8px 0 12px; }
+  .werkzeuge > button, .werkzeuge input[type='search'], .werkzeuge select { min-height: 44px; }
+  .werkzeuge input[type='search'] { flex: 1 1 12rem; min-width: 9rem; }
+  .auswahl { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  .auswahl > span { font-weight: 400; }
+  .angezeigt { white-space: nowrap; }
   .zurueckholen li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-  .mit-hilfe { display: inline-flex; align-items: center; }
+  .mit-hilfe { display: inline-flex; align-items: center; gap: 6px; }
+  .mit-hilfe :global(.hilfe) { margin-left: 0; }
   h3 { margin-top: 18px; display: flex; align-items: center; gap: 6px; }
   .haken { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; margin: 0; padding: 8px 0; }
   .haken input { width: 22px; height: 22px; min-height: 0; flex: none; margin-top: 1px; }
@@ -402,6 +460,15 @@
   /* ab 0.21 mehrspaltig je nach Breite */
   ul.meldeliste:not(.nummeriert) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); column-gap: 18px; align-content: start; }
   .meldeliste li { border-bottom: 1px solid var(--linie); }
+  @media (min-width: 1100px) {
+    .meldeliste { max-height: none; overflow-y: visible; }
+    /* Nur so viel nebeneinander, wie vollständig lesbar passt; der Rest geht in die nächste Zeile. */
+    .werkzeuge { flex-wrap: wrap; gap: 8px 12px; font-size: 0.9rem; }
+    .werkzeuge > button { flex: 0 0 auto; white-space: nowrap; }
+    .werkzeuge .auswahl { flex: 0 0 auto; }
+    .werkzeuge select { flex: 0 0 auto; width: max-content; min-width: 10rem; max-width: none; padding-inline: 10px; }
+    .werkzeuge .klein-haken { white-space: nowrap; }
+  }
   .meldeliste li.reihe { padding: 6px 0; }
   .meldeliste li.leer { padding: 10px 0; border: 0; }
   .nummeriert { list-style: decimal; padding-left: 2.2rem; max-height: none; overflow: visible; column-width: 17rem; column-gap: 2.6rem; }

@@ -35,8 +35,11 @@ const LISTE = `<table><tr><th>#</th><th>Spieler</th><th>Geschlecht</th><th>Verei
 
 /** <details> aufklappen, falls zu (links in die Zeile klicken, nicht auf ein ⓘ) */
 async function aufklappen(d: Locator) {
-  if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').first().click({ position: { x: 12, y: 12 } });
-  await expect(d).toHaveAttribute('open', '');
+  // Bei einer Konkurrenzkarte trägt seit 0.33 nur noch ihr Kopf das open-Attribut.
+  const kopf = d.getByTestId('konkurrenz-kopf');
+  const ziel = (await kopf.count()) ? kopf : d;
+  if (!(await ziel.evaluate((e) => (e as HTMLDetailsElement).open))) await ziel.locator('summary').first().click({ position: { x: 12, y: 12 } });
+  await expect(ziel).toHaveAttribute('open', '');
 }
 
 async function einfuegen(feld: Locator, html: string, text = '') {

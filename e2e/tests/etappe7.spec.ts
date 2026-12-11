@@ -71,7 +71,7 @@ test('Online: automatischer Aufruf, Live-Anzeige für Zuschauer, Kurzform, Druck
   await page.getByLabel('Name', { exact: true }).fill('Offene Klasse');
   await page.getByLabel(/Jeder gegen jeden/).check();
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
-  await page.getByRole('button', { name: 'Alle melden' }).click();
+  await page.getByRole('button', { name: /Angezeigte melden/ }).click();
   await page.getByRole('button', { name: 'Auslosen' }).click();
   page.once('dialog', (d) => void d.accept());
   await page.getByTestId('starten').click();
@@ -226,7 +226,7 @@ test('Einzelgerät: K.-o.-Baum, Urkunden und Endstand drucken, Live-Anzeige im z
   await page.getByLabel('Name', { exact: true }).fill('Pokal');
   await page.getByRole('radio', { name: /^K\.-o\.-System/ }).check();
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
-  await page.getByRole('button', { name: 'Alle melden' }).click();
+  await page.getByRole('button', { name: /Angezeigte melden/ }).click();
   await page.getByRole('button', { name: 'Auslosen' }).click();
   page.once('dialog', (d) => void d.accept());
   await page.getByTestId('starten').click();
@@ -382,7 +382,7 @@ test('F-030: Ein Offline-Ergebnis bleibt bei erneuter Anmeldung mit derselben Ke
   await page.getByLabel('Name', { exact: true }).fill('Einzel');
   await page.getByLabel(/Jeder gegen jeden/).check();
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
-  await page.getByRole('button', { name: 'Alle melden' }).click();
+  await page.getByRole('button', { name: /Angezeigte melden/ }).click();
   await page.getByRole('button', { name: 'Auslosen' }).click();
   page.once('dialog', (d) => void d.accept());
   await page.getByTestId('starten').click();

@@ -101,8 +101,9 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   const links = (await nav.locator('a').allTextContents()).map((x) => x.trim());
   expect(links.slice(0, 3)).toEqual(['Leitstand', 'Tabellen', 'Spiele']);
 
-  // Kopf: Postfach (nur online) und „Nur dieses Gerät“/„Verbunden“ stehen neben der Überschrift
-  const kopf = page.locator('section.kopf').first();
+  // Kopf: Postfach (nur online) und „Nur dieses Gerät“/„Verbunden“ stehen neben der Überschrift.
+  // Am PC liegt derselbe vollständige Turnierkopf in der oberen App-Leiste.
+  const kopf = pc ? page.getByTestId('turniername-oben') : page.locator('section.kopf').first();
   await expect(kopf.locator('h1')).toHaveText('Wintercup');
   const h1 = await kopf.locator('h1').boundingBox();
   const status = await kopf.getByText('Nur dieses Gerät').boundingBox();
@@ -112,7 +113,12 @@ test('0.21 Leitstand, Menü, Kopf, Teilnehmer, Kasse, Tische, Ersetzen, Tischzah
   const ls = page.getByTestId('leitstand');
   // Ab 0.23: Turniername, Postfach und Verbindung im dunklen Balken (keine eigene Zeile darüber), Farben im ⓘ der Tische
   await expect(ls.getByRole('heading', { name: 'Leitstand' })).toHaveCount(1);
-  await expect(ls.locator('.kopf h1')).toHaveText('Wintercup');
+  if (pc) {
+    await expect(page.getByTestId('turniername-oben').locator('h1')).toHaveText('Wintercup');
+    await expect(ls.locator('.kopf h1')).toHaveCount(0);
+  } else {
+    await expect(ls.locator('.kopf h1')).toHaveText('Wintercup');
+  }
   // Seit 07.12.2026: Verbindungsstand (und Postfach) stehen im App-Balken neben „tt-turnier-App“
   await expect(page.getByTestId('kopf-ablage')).toContainText('Nur dieses Gerät');
   await expect(ls.locator('.kopf')).not.toContainText('Nur dieses Gerät');

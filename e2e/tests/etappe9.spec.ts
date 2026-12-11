@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { angabenSetzen, reiterOeffnen, reiterSichtbarMachen, teilnehmerTab, kassierenEinschalten, tischeOeffnen } from './hilfen';
 import { mkdirSync } from 'node:fs';
-import { ADMIN } from './einrichten';
+import { ADMIN, anmeldeIpZaehlerZuruecksetzen } from './einrichten';
 import { letzteMail } from './mails';
 
 /**
@@ -34,6 +34,7 @@ function linkAus(text: string | undefined): string {
 }
 
 test('Online-Anmeldung, Warteliste, Übernahme, Kasse mit Quittung, Helfer mit Aufgabe Kasse, Aufruf aufs Handy', async ({ page, browser }, info) => {
+  anmeldeIpZaehlerZuruecksetzen();
   const geraet = info.project.name;
   const mail = (n: string) => `${n}.${geraet}@example.org`;
   await page.goto('./#/anmelden');

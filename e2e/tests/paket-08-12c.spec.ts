@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { reiterOeffnen, teilnehmerTab } from './hilfen';
-import { ADMIN } from './einrichten';
+import { ADMIN, anmeldeIpZaehlerZuruecksetzen } from './einrichten';
 import { letzteMail } from './mails';
 
 /**
@@ -42,6 +42,7 @@ async function alsAdmin(page: Page) {
 }
 
 test('Konkurrenz-Karten, Doppel über die Karte, Mannschaft mit Auswahl je Spieler, Jugend frei', async ({ page, browser }, info) => {
+  anmeldeIpZaehlerZuruecksetzen();
   const geraet = info.project.name;
   const stamp = Date.now();
   await alsAdmin(page);

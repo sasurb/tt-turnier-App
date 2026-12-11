@@ -137,7 +137,7 @@ test('0.24: 2er-Teams in Klassen, Auslosung anpassen, Zur Auslosung, Namen einde
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
   await konkurrenzKarte(page, 'Offene Klasse');
   const ein = page.getByTestId('konkurrenz').filter({ has: page.locator('summary', { hasText: 'Offene Klasse' }) });
-  await ein.getByRole('button', { name: 'Alle melden' }).click();
+  await ein.getByRole('button', { name: /Angezeigte melden/ }).click();
   await expect(ein.getByRole('heading', { name: /Meldungen \(10\)/ })).toBeVisible();
   await ein.getByRole('button', { name: 'Auslosen' }).click();
   await expect(ein.getByTestId('starten')).toBeVisible();
@@ -193,7 +193,7 @@ test('0.24: Zuschauer ohne Kennung sehen nur die Live-Anzeige, solange das Turni
   await page.getByLabel(/Jeder gegen jeden/).check();
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
   const konk = page.getByTestId('konkurrenz');
-  await konk.getByRole('button', { name: 'Alle melden' }).click();
+  await konk.getByRole('button', { name: /Angezeigte melden/ }).click();
   await expect(konk.getByRole('heading', { name: /Meldungen \(2\)/ })).toBeVisible();
   await konk.getByRole('button', { name: 'Auslosen' }).click();
 

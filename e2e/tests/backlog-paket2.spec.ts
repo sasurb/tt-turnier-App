@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN } from './einrichten';
+import { ADMIN, anmeldeIpZaehlerZuruecksetzen } from './einrichten';
 import { letzteMail } from './mails';
 import { reiterOeffnen, teilnehmerTab, konkurrenzKarte } from './hilfen';
 
 test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten', async ({ browser, page }, info) => {
+  anmeldeIpZaehlerZuruecksetzen();
   await page.goto('./#/anmelden');
   await page.getByLabel('E-Mail').fill(ADMIN.email);
   await page.getByLabel('Passwort', { exact: true }).fill(ADMIN.passwort);

@@ -216,7 +216,7 @@ test('Gruppen + Platzierungsgruppen: Vorrunde, Platzierungsrunde, Gesamtplatzier
   await page.getByTestId('endrunde-bestof').selectOption('5');
   await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
   const karte = page.getByTestId('konkurrenz');
-  await karte.getByRole('button', { name: 'Alle melden' }).click();
+  await karte.getByRole('button', { name: /Angezeigte melden/ }).click();
   await karte.getByLabel('Anzahl Gruppen').selectOption('2');
   await karte.getByRole('button', { name: 'Auslosen' }).click();
   page.once('dialog', (d) => void d.accept());
