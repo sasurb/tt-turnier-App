@@ -1,158 +1,210 @@
-import { expect, test } from '@playwright/test';
-import { ADMIN } from './einrichten';
-import { letzteMail } from './mails';
-import { reiterOeffnen, teilnehmerTab, konkurrenzKarte } from './hilfen';
+import { test, expect } from '@playwright/test';
+import { spielerAnlegen, turnierAnlegen, konkurrenzAnlegen } from './helfer';
+import { ADMIN, anmeldeIpZaehlerZuruecksetzen } from './einrichten';
 
-test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten', async ({ browser, page }, info) => {
-  await page.goto('./#/anmelden');
-  await page.getByLabel('E-Mail').fill(ADMIN.email);
-  await page.getByLabel('Passwort', { exact: true }).fill(ADMIN.passwort);
-  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
-  await page.getByTestId('neues-turnier').click();
-  await page.getByLabel('Name des Turniers').fill(`Backlog Anmeldung ${info.project.name}`);
-  const morgen = new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
-  await page.getByLabel('Startdatum', { exact: true }).fill(morgen);
-  await page.getByRole('button', { name: 'Turnier anlegen' }).click();
-  await expect(page.getByText('Verbunden')).toBeVisible();
+const A = { vorname: 'Backlog', nachname: 'Zwei', geschlecht: 'm' as const, geburtsjahr: 1985 };
+const B = { vorname: 'Backlog', nachname: 'Partner', geschlecht: 'm' as const, geburtsjahr: 1986 };
 
-  await reiterOeffnen(page, 'Konkurrenzen');
-  for (const name of ['Einzel Blau', 'Einzel Rot']) {
-    const feld = page.getByLabel('Name', { exact: true });
-    if (!(await feld.isVisible())) await page.getByRole('button', { name: /Neue Konkurrenz/ }).click();
-    await feld.fill(name);
-    await page.getByRole('button', { name: 'Konkurrenz anlegen' }).click();
-    await expect(page.getByTestId('konkurrenz').filter({ hasText: name })).toBeVisible();
-  }
-  await reiterOeffnen(page, /^Teilnehmer/);
-  await teilnehmerTab(page, /Online-Anmeldungen/);
-  const anm = page.getByTestId('abschnitt-anmeldungen');
-  await expect(anm.getByTestId('anmeldung-status')).toBeVisible();
-  const oeffnen = anm.getByTestId('anmeldung-oeffnen');
-  if (!(await oeffnen.isVisible())) await anm.getByText('Einrichten', { exact: true }).click();
-  await oeffnen.click();
-  await expect(anm.getByTestId('anmeldung-status')).toHaveText('Anmeldung geöffnet');
+test('Backlog 2: Ansichtslink, Anmeldelinks und Freigabe an beiden Einstellorten', async ({ page }) => {
+  anmeldeIpZaehlerZuruecksetzen();
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await spielerAnlegen(page, A);
+  await spielerAnlegen(page, B);
+  await turnierAnlegen(page, 'Backlog zwei');
+  await page.getByTestId('turnier-sparte').fill('Herren');
+  await konkurrenzAnlegen(page, 'Herren Einzel', 'einzel');
+  await konkurrenzAnlegen(page, 'Herren Doppel', 'doppel');
 
-  await reiterOeffnen(page, 'Zugänge');
-  await page.getByTestId('anmeldungsfreigaben').locator('summary').click(); // ab 09.12.2026 eingeklappt
-  const blau = page.getByLabel('Online-Anmeldung für Einzel Blau');
-  const rot = page.getByLabel('Online-Anmeldung für Einzel Rot');
-  await expect(blau).toBeChecked();
-  await expect(rot).toBeChecked();
-  await blau.uncheck();
-  await expect(blau).not.toBeChecked();
-  await reiterOeffnen(page, 'Konkurrenzen');
-  // ab 09.12.2026: Konkurrenzen als Karteireiter
-  await konkurrenzKarte(page, 'Einzel Blau');
-  await expect(blau).not.toBeChecked();
-  await blau.check();
-  await expect(blau).toBeChecked();
-  await expect(blau).toBeEnabled(); // erst nach dem Speichern ist die nächste Freigabe möglich
-  await konkurrenzKarte(page, 'Einzel Rot');
-  await expect(rot).toBeChecked();
-  await rot.uncheck();
-  await expect(rot).toBeEnabled();
-  await reiterOeffnen(page, 'Zugänge');
-  await page.getByTestId('anmeldungsfreigaben').locator('summary').click();
-  await expect(blau).toBeChecked();
-  await expect(rot).not.toBeChecked();
+  await page.getByTestId('ansicht-zuschauer').click();
+  await page.getByRole('button', { name: 'Link kopieren' }).click();
+  await expect(page.getByTestId('link-kopiert')).toBeVisible();
+  await page.getByRole('button', { name: 'Schließen', exact: true }).click();
 
-  await page.getByTestId('abschnitt-teilen').locator('summary').click(); // ab 09.12.2026 eingeklappt
-  const ansehen = await page.getByTestId('teilen-link').getByRole('textbox').inputValue();
-  const anmelden = await page.getByTestId('teilen-anmeldung').getByRole('textbox').inputValue();
-  expect(ansehen).not.toEqual(anmelden);
-  await page.getByTestId('anmeldungsfreigaben').screenshot({ path: `bilder/${info.project.name}/backlog2-freigaben.png` });
+  await page.getByTestId('einstellungen').click();
+  await expect(page.getByTestId('anmeldung-online')).toBeChecked();
+  await page.getByRole('button', { name: 'Anmeldelink öffnen' }).first().click();
+  const anmeldung = page.context().pages().at(-1)!;
+  await expect(anmeldung.getByRole('heading', { name: 'Backlog zwei', exact: true })).toBeVisible();
+  await expect(anmeldung.getByRole('heading', { name: 'Konto', exact: true })).toHaveCount(0);
+  await anmeldung.getByTestId('anmelden-konkurrenz').first().selectOption({ label: 'Herren Einzel' });
+  await anmeldung.getByTestId('anmelden-vorname').fill(A.vorname);
+  await anmeldung.getByTestId('anmelden-nachname').fill(A.nachname);
+  await anmeldung.getByTestId('anmelden-geschlecht').selectOption('m');
+  await anmeldung.getByTestId('anmelden-geburtsjahr').fill('1985');
+  await anmeldung.screenshot({ path: 'e2e/bilder/pc/bl2-anmeldung.png', fullPage: true });
+  await anmeldung.getByTestId('anmelden-absenden').click();
+  await expect(anmeldung.getByTestId('meldung-gesendet')).toBeVisible();
 
-  const zuschauer = await browser.newContext({ ...info.project.use });
-  try {
-    const gast = await zuschauer.newPage();
-    const perMailBestaetigen = async (adresse: string) => {
-      let link: string | undefined;
-      await expect.poll(() => {
-        link = /#\/meldung\/[A-Z0-9-]+\/[a-f0-9]{64}/.exec(letzteMail(adresse, /Bitte bestätigen/)?.text ?? '')?.[0];
-        return !!link;
-      }).toBe(true);
-      await gast.goto(new URL(link!, gast.url()).toString());
-      await gast.getByTestId('meldung-jetzt-bestaetigen').click();
-    };
-    await gast.goto(ansehen);
-    const anmeldung = gast.getByTestId('oeffentliche-anmeldung');
-    await expect(anmeldung.getByRole('link', { name: 'Einzelanmeldung' })).toBeVisible();
-    await anmeldung.getByRole('link', { name: /Sammelanmeldung/ }).click();
-    await expect(gast).toHaveURL(/\/gruppe$/);
-    await expect(gast.getByTestId('meldung-art-gruppe')).toBeChecked();
-    await gast.goto(anmelden);
-    await gast.getByTestId('meldung-art-einzel').check(); // ab 08.12.2026: Meldeweg wählen
-    await expect(gast.getByRole('checkbox', { name: /Einzel Blau/ })).toBeVisible();
-    await expect(gast.getByRole('checkbox', { name: /Einzel Rot/ })).toHaveCount(0);
-    await gast.getByLabel('Vorname', { exact: true }).fill('Elli');
-    await gast.getByLabel('Nachname', { exact: true }).fill('Mit Mail');
-    await gast.getByTestId('meldung-volljaehrig').check();
-    await gast.getByTestId('meldung-datenschutz').check();
-    // ab 09.12.2026: E-Mail ist Pflicht (Server mit Mailversand)
-    await expect(gast.getByTestId('meldung-senden')).toBeDisabled();
-    const elli = `elli-${info.project.name}@example.org`;
-    await gast.getByTestId('meldung-email').fill(elli);
-    await gast.getByTestId('meldung-senden').click();
-    await expect(gast.getByTestId('meldung-gesendet')).toBeVisible();
-    await perMailBestaetigen(elli);
-    await expect(gast.getByTestId('meldung-bestaetigt')).toBeVisible();
+  await page.getByRole('button', { name: 'Anmeldelink kopieren' }).first().click();
+  await expect(page.getByTestId('anmeldelink-kopiert')).toBeVisible();
+  await page.getByTestId('anmeldung-online').uncheck();
+  const geschlossen = await page.context().newPage();
+  await geschlossen.goto(anmeldung.url());
+  await expect(geschlossen.getByTestId('anmeldung-geschlossen')).toBeVisible();
+  await expect(geschlossen.getByTestId('anmelden-absenden')).toHaveCount(0);
+  await geschlossen.close();
+  await page.getByTestId('anmeldung-online').check();
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await page.reload();
+  await expect(page.getByTestId('wartend-eintrag')).toHaveCount(1);
+  await page.getByTestId('turnier-postfach').click();
+  await page.getByTestId('wartende-online').click();
+  await expect(page.getByTestId('freigabe-eintrag')).toHaveCount(1);
+  await page.getByTestId('freigabe-eintrag').getByRole('button', { name: 'Ablehnen' }).click();
+  await page.getByTestId('ablehnen-grund').fill('Nur Freigabe am Einstellort prüfen.');
+  await page.getByTestId('ablehnen-send').click();
+  await expect(page.getByTestId('freigabe-eintrag')).toHaveCount(0);
 
-    await gast.goto(anmelden.replace(/\/einzel$/, '') + '/gruppe');
-    const formular = gast.getByTestId('gruppen-meldung');
-    await formular.getByLabel('Vorname', { exact: true }).first().fill('Mara');
-    await formular.getByLabel('Nachname', { exact: true }).first().fill('Mannschaftsleitung');
-    await formular.getByLabel('Verein', { exact: true }).fill('TTC Blau');
-    await formular.getByTestId('g-person-neu').click();
-    for (const [i, vorname] of ['Tim', 'Tina', 'Tom'].entries()) {
-      await formular.getByTestId('g-vorname').nth(i).fill(vorname);
-      await formular.getByTestId('g-nachname').nth(i).fill('Test');
-      await formular.getByTestId('g-person').nth(i).getByTestId('g-k-einzel').check();
-    }
-    await formular.getByTestId('g-volljaehrig').check();
-    await formular.getByTestId('g-eltern').check();
-    await formular.getByTestId('g-datenschutz').check();
-    const mara = `mara-${info.project.name}@example.org`;
-    await formular.getByTestId('g-email').fill(mara);
-    await formular.getByTestId('g-senden').click();
-    await perMailBestaetigen(mara);
-    await expect(gast.getByTestId('meldung-bestaetigt')).toBeVisible();
-    await expect(gast.getByTestId('meldung-stand').getByRole('listitem')).toHaveCount(3);
+  await anmeldung.reload();
+  await anmeldung.getByTestId('anmelden-konkurrenz').first().selectOption({ label: 'Herren Einzel' });
+  await anmeldung.getByTestId('anmelden-vorname').fill(A.vorname);
+  await anmeldung.getByTestId('anmelden-nachname').fill(A.nachname);
+  await anmeldung.getByTestId('anmelden-geschlecht').selectOption('m');
+  await anmeldung.getByTestId('anmelden-geburtsjahr').fill('1985');
+  await anmeldung.getByTestId('anmelden-absenden').click();
+  await expect(anmeldung.getByTestId('meldung-gesendet')).toBeVisible();
+  await anmeldung.reload();
+  await expect(anmeldung.getByRole('heading', { name: 'Herren Einzel', exact: true })).toBeVisible();
+  await anmeldung.close();
 
-    await gast.goto(anmelden);
-    await gast.getByTestId('meldung-art-einzel').check();
-    await expect(gast.getByTestId('meldung-volljaehrig')).toBeVisible();
-    const mail = gast.locator('#m-email');
-    if (await mail.count()) {
-      const adresse = `einwilligung-${info.project.name}@example.org`;
-      await gast.getByLabel('Vorname', { exact: true }).fill('Pia');
-      await gast.getByLabel('Nachname', { exact: true }).fill('Kontakt');
-      await mail.fill(adresse);
-      // ab 09.12.2026: statt „E-Mail länger behalten“ das Häkchen für den Spielerpool des Veranstalters
-      const einwilligung = gast.getByTestId('meldung-pool');
-      await expect(einwilligung).not.toBeChecked();
-      await einwilligung.check();
-      await gast.getByTestId('meldung-volljaehrig').check();
-      await gast.getByTestId('meldung-datenschutz').check();
-      await gast.getByTestId('meldung-senden').click();
-      await expect(gast.getByTestId('meldung-gesendet')).toBeVisible();
-      let link: string | undefined;
-      await expect.poll(() => {
-        link = /#\/meldung\/[A-Z0-9-]+\/[a-f0-9]{64}/.exec(letzteMail(adresse, /Bitte bestätigen/)?.text ?? '')?.[0];
-        return !!link;
-      }).toBe(true);
-      await gast.goto(new URL(link!, gast.url()).toString());
-      await gast.getByTestId('meldung-jetzt-bestaetigen').click();
-      await expect(gast.getByText('Deine Adresse wird 30 Tage nach dem letzten Turniertag entfernt.')).toBeVisible();
-      gast.once('dialog', d => void d.accept());
-      await gast.getByRole('button', { name: 'E-Mail löschen', exact: true }).click();
-      await expect(gast.getByText('Die E-Mail-Adresse wurde entfernt. Deine Anmeldung bleibt bestehen.')).toBeVisible();
-      await expect(gast.getByTestId('meldung-stand')).toContainText('Platz sicher');
-      await gast.reload();
-      await expect(gast.getByRole('button', { name: /E-Mail löschen/ })).toHaveCount(0);
-    }
+  await page.reload();
+  await expect(page.getByTestId('postfach-zahl')).toHaveText('1');
+  await expect(page.getByTestId('wartend-eintrag')).toHaveCount(0);
+  await page.getByTestId('turnier-postfach').click();
+  await page.getByTestId('postfach-meldungen').click();
+  await page.getByTestId('meldung-uebernehmen').click();
+  await page.getByRole('button', { name: 'Weiterleiten', exact: true }).click();
+  await page.getByTestId('weiterleiten-ziel').selectOption('freigabe');
+  await page.getByRole('button', { name: 'Übernehmen und weiterleiten' }).click();
+  await expect(page.getByTestId('postfach-meldungen')).toHaveCount(0);
+  await page.getByTestId('wartende-online').click();
+  await page.getByTestId('freigabe-eintrag').getByRole('button', { name: 'Freigeben' }).click();
+  await expect(page.getByTestId('freigabe-eintrag')).toHaveCount(0);
 
-    await expect(gast.getByTestId('meldung-stand')).toContainText('Einzel Blau');
-  } finally {
-    await zuschauer.close();
-  }
+  await page.getByRole('button', { name: 'Zurück zum Turnier', exact: true }).click();
+  await page.getByTestId('turnier-konkurrenz-0').click();
+  await page.getByTestId('k-spieler-0').getByRole('button', { name: 'Mehr' }).click();
+  await page.getByTestId('spieler-online').uncheck();
+  await page.getByTestId('spieler-form').getByRole('button', { name: 'Speichern', exact: true }).click();
+  await page.getByTestId('turnier-konkurrenz-1').click();
+  await page.getByTestId('k-neu-mannschaft').click();
+  await page.getByTestId('meldung-paar-spieler1').selectOption({ label: `${A.nachname}, ${A.vorname}` });
+  await page.getByTestId('meldung-paar-spieler2').selectOption({ label: `${B.nachname}, ${B.vorname}` });
+  await page.getByTestId('meldung-paar-senden').click();
+  await expect(page.getByTestId('meldung-duplikat')).toHaveCount(0);
+  await expect(page.getByTestId('k-spieler-1')).toContainText(A.nachname);
+
+  await page.getByTestId('leitstand').click();
+  await page.getByTestId('livepz').click();
+  await expect(page.getByTestId('livepz-dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await page.getByTestId('leitstand-umfragen').click();
+  await expect(page.getByTestId('umfragen-verwaltung')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Neue Umfrage', exact: true })).toHaveCount(0);
+});
+
+test('Backlog 2: Online-Konto verwaltet Spieler und bezahlt Einzel sowie Doppel gemeinsam', async ({ page }) => {
+  const email = `backlog-zwei-${Date.now()}@example.org`;
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await spielerAnlegen(page, A);
+  await spielerAnlegen(page, B);
+  await turnierAnlegen(page, 'Backlog zwei Online');
+  await page.getByTestId('turnier-sparte').fill('Herren');
+  await konkurrenzAnlegen(page, 'Herren Einzel', 'einzel');
+  await page.getByTestId('konkurrenz-einstellungen').click();
+  await page.getByTestId('konkurrenz-startgeld').fill('7');
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await konkurrenzAnlegen(page, 'Herren Doppel', 'doppel');
+  await page.getByTestId('konkurrenz-einstellungen').click();
+  await page.getByTestId('konkurrenz-startgeld').fill('14');
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await page.getByTestId('ansicht-konto').click();
+  await page.getByRole('button', { name: 'Konto erstellen', exact: true }).click();
+  await page.getByTestId('konto-email').fill(email);
+  await page.getByTestId('konto-passwort').fill('backlog-passwort-1');
+  await page.getByTestId('konto-name').fill('Backlog Online');
+  await page.getByTestId('konto-anlegen').click();
+  await expect(page.getByTestId('konto-angemeldet')).toBeVisible({ timeout: 20000 });
+  await page.getByTestId('ansicht-turnier').click();
+  await page.getByTestId('turnier-einstellungen').click();
+  await page.getByRole('button', { name: 'Anmeldelink öffnen' }).first().click();
+  const a = page.context().pages().at(-1)!;
+  await a.getByTestId('anmelden-konkurrenz').first().selectOption({ label: 'Herren Einzel' });
+  await a.getByTestId('anmelden-vorname').fill(A.vorname);
+  await a.getByTestId('anmelden-nachname').fill(A.nachname);
+  await a.getByTestId('anmelden-geschlecht').selectOption('m');
+  await a.getByTestId('anmelden-geburtsjahr').fill('1985');
+  await a.getByTestId('anmelden-email').fill(email);
+  await a.getByTestId('anmelden-absenden').click();
+  await expect(a.getByTestId('meldung-gesendet')).toBeVisible();
+  await a.reload();
+  await expect(a.getByRole('heading', { name: 'Konto', exact: true })).toBeVisible();
+  await a.getByTestId('konto-abmelden').click();
+  await a.getByTestId('konto-email').fill(email);
+  await a.getByTestId('konto-passwort').fill('backlog-passwort-1');
+  await a.getByTestId('konto-anmelden').click();
+  await expect(a.getByTestId('konto-angemeldet')).toBeVisible();
+  await expect(a.getByTestId('konto-meldung-0')).toContainText('Herren Einzel');
+  await expect(a.getByTestId('konto-meldung-0')).toContainText('Freigabe ausstehend');
+  await a.getByTestId('konto-meldung-0').getByRole('button', { name: 'Zurückziehen' }).click();
+  await expect(a.getByTestId('konto-meldung-0')).toContainText('Zurückgezogen');
+  await a.close();
+
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await page.getByTestId('turnier-postfach').click();
+  await page.getByTestId('wartende-online').click();
+  await expect(page.getByTestId('freigabe-eintrag')).toHaveCount(0);
+});
+
+test('Backlog 2: Online-Administrator und Startgeld-Konflikt', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await spielerAnlegen(page, A);
+  await spielerAnlegen(page, B);
+  await turnierAnlegen(page, 'Backlog zwei Administrator');
+  await page.getByTestId('turnier-sparte').fill('Herren');
+  await konkurrenzAnlegen(page, 'Herren Einzel', 'einzel');
+  await page.getByTestId('konkurrenz-einstellungen').click();
+  await page.getByTestId('konkurrenz-startgeld').fill('10');
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await page.getByTestId('ansicht-konto').click();
+  await page.getByTestId('konto-email').fill(ADMIN.email);
+  await page.getByTestId('konto-passwort').fill(ADMIN.passwort);
+  await page.getByTestId('konto-anmelden').click();
+  await expect(page.getByTestId('konto-angemeldet')).toBeVisible({ timeout: 20000 });
+  await page.getByTestId('ansicht-turnier').click();
+  await page.getByTestId('turnier-einstellungen').click();
+  await page.getByRole('button', { name: 'Anmeldelink öffnen' }).first().click();
+  const a = page.context().pages().at(-1)!;
+  await a.getByTestId('anmelden-konkurrenz').first().selectOption({ label: 'Herren Einzel' });
+  await a.getByTestId('anmelden-vorname').fill(A.vorname);
+  await a.getByTestId('anmelden-nachname').fill(A.nachname);
+  await a.getByTestId('anmelden-geschlecht').selectOption('m');
+  await a.getByTestId('anmelden-geburtsjahr').fill('1985');
+  await a.getByTestId('anmelden-email').fill(ADMIN.email);
+  await a.getByTestId('anmelden-absenden').click();
+  await expect(a.getByTestId('meldung-gesendet')).toBeVisible();
+  await a.reload();
+  await expect(a.getByRole('heading', { name: 'Konto', exact: true })).toBeVisible();
+  await a.getByTestId('konto-abmelden').click();
+  await a.getByTestId('konto-email').fill(ADMIN.email);
+  await a.getByTestId('konto-passwort').fill(ADMIN.passwort);
+  await a.getByTestId('konto-anmelden').click();
+  await expect(a.getByTestId('konto-angemeldet')).toBeVisible();
+  await expect(a.getByTestId('konto-meldung-0')).toContainText('Freigabe ausstehend');
+  await a.getByTestId('konto-meldung-0').getByRole('button', { name: 'Zurückziehen' }).click();
+  await expect(a.getByTestId('konto-meldung-0')).toContainText('Zurückgezogen');
+  await a.close();
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await page.getByTestId('turnier-konkurrenz-0').click();
+  await page.getByTestId('k-spieler-0').getByRole('button', { name: 'Mehr' }).click();
+  await page.getByTestId('spieler-bezahlt').check();
+  await page.getByTestId('spieler-startgeld').fill('12');
+  await page.getByTestId('spieler-form').getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByTestId('k-spieler-0')).toContainText('12');
 });
