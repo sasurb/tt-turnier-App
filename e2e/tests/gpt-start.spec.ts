@@ -25,6 +25,30 @@ test('GPT-Startseite erlaubt im Demo-Modus lokale Turniere', async ({ page }) =>
   await expect(page.getByTestId('neues-turnier')).toBeVisible();
 });
 
+test('Startseiten-Grafik bleibt kompakt und ohne Horizontalscroll', async ({ page }) => {
+  await page.goto('./');
+  const kopfbereich = page.locator('.gpt-hero');
+  const grafik = page.locator('.hero-grafik svg');
+  await expect(kopfbereich).toBeVisible();
+
+  if ((page.viewportSize()?.width ?? 0) <= 600) {
+    await expect(grafik).toBeHidden();
+  } else {
+    await expect(grafik).toBeVisible();
+    const grafikBox = await grafik.boundingBox();
+    const kopfBox = await kopfbereich.boundingBox();
+    expect(grafikBox).not.toBeNull();
+    expect(kopfBox).not.toBeNull();
+    expect(grafikBox!.height).toBeLessThanOrEqual(100);
+    expect(kopfBox!.height).toBeLessThan(260);
+  }
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const knopfHoehen = await page.locator('.knopf:visible').evaluateAll((knopfe) =>
+    knopfe.map((knopf) => knopf.getBoundingClientRect().height)
+  );
+  for (const hoehe of knopfHoehen) expect(hoehe).toBeGreaterThanOrEqual(44);
+});
 
 test('Offline-Web-App kann ein neues Einzelgerät-Turnier anlegen und nach Wiederverbinden öffnen', async ({ page }) => {
   // Zuerst wird der echte Server einmal erreicht und dessen Information gespeichert.
