@@ -153,7 +153,12 @@ export function laufendesSpielEnde(k: KonkurrenzZustand, s: Spiel, satzMinuten: 
   return Math.max(beginn + dauer || jetzt + dauer, jetzt + MIN);
 }
 
-export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitplan {
+export interface ZeitplanOptionen {
+  /** Zusätzliche Sperren für eine Simulation, ohne den Turnierstand zu verändern (ISO-UTC je Spieler). */
+  spielerGesperrtBis?: Record<string, string>;
+}
+
+export function zeitplan(z: TurnierZustand, jetzt: number = Date.now(), optionen: ZeitplanOptionen = {}): Zeitplan {
   const gelernt = z.satzMinuten === null ? gelernteSatzMinuten(z) : null;
   const satzMinuten = z.satzMinuten ?? gelernt ?? STANDARD_SATZ_MIN;
   const basis = Math.max(jetzt, z.beginn ? uhrzeitMs(z.beginn, jetzt) : jetzt);
@@ -182,6 +187,10 @@ export function zeitplan(z: TurnierZustand, jetzt: number = Date.now()): Zeitpla
 
   // Vergebene Pausen (ab 0.19): Diese Spieler stehen frühestens am Ende ihrer Pause wieder zur Verfügung
   for (const [id, bis] of Object.entries(z.pausen)) {
+    const t = Date.parse(bis);
+    if (t > jetzt) spielerFrei.set(id, Math.max(spielerFrei.get(id) ?? 0, t));
+  }
+  for (const [id, bis] of Object.entries(optionen.spielerGesperrtBis ?? {})) {
     const t = Date.parse(bis);
     if (t > jetzt) spielerFrei.set(id, Math.max(spielerFrei.get(id) ?? 0, t));
   }

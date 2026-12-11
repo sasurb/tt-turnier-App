@@ -3051,6 +3051,21 @@ export const T = {
     ergebnisAendern: 'Ergebnis ändern',
     mehrBeendete: (n: number) => `${n} weitere beendete Spiele unter „Spiele“.`,
   },
+  /** Ab 0.32: nicht blockierende Prognose vor einer Pause */
+  pausePruefung: {
+    titel: 'Pause und voraussichtliche Spielzeit',
+    infoDu: (uhr: string, konkurrenz: string) => `Du wärst voraussichtlich gegen ${uhr} Uhr dran (${konkurrenz}). Es gibt genug andere Spiele – dein Spiel wird nach deiner Pause angesetzt.`,
+    stockenDu: (uhr: string, minuten: number) => `Du wärst voraussichtlich gegen ${uhr} Uhr dran. Durch deine Pause entstehen voraussichtlich Wartezeiten an den Tischen (ca. ${minuten} Min.). Bitte kurz mit der Turnierleitung absprechen.`,
+    infoLeitung: (namen: string, uhr: string, konkurrenz: string) => `Für ${namen}: voraussichtlich gegen ${uhr} Uhr dran (${konkurrenz}). Es gibt genug andere Spiele – das Spiel wird nach der Pause angesetzt.`,
+    stockenLeitung: (namen: string, uhr: string, minuten: number) => `Für ${namen}: voraussichtlich gegen ${uhr} Uhr dran. Durch die Pause entstehen voraussichtlich Wartezeiten an den Tischen (ca. ${minuten} Min.).`,
+    verzoegerung: (minuten: number) => `Geschätzte zusätzliche Verzögerung bzw. Leerlaufzeit: ca. ${minuten} Min.`,
+    hilfe: 'Das ist eine Prognose aus dem aktuellen Zeitplan. Sie kann sich durch Spielergebnisse und andere Pausen ändern. Der Hinweis verhindert die Pause nicht.',
+    hilfeLabel: 'Hilfe zur Pausenprognose',
+    kuerzer: (minuten: number) => `Nur ${minuten} Min. Pause`,
+    kuerzerLeitung: (minuten: number) => `Stattdessen ${minuten} Min.`,
+    trotzdem: 'Pause trotzdem eintragen',
+    abbrechen: 'Abbrechen',
+  },
   /** Ab 08.12.2026: Rückfrage der Beleg-Automatik bei nicht eingecheckten Spielern */
   automatik: {
     rueckfragenTitel: 'Rückfragen der Beleg-Automatik',

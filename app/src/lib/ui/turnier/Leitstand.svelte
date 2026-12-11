@@ -30,6 +30,7 @@
   import { gruppenName, kuerzelVon, spielerName, uhrzeitText, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
   import { alleOffenenAufgerufenen, inPause, spielerVon, TISCHPLAN_MAX_FELDER, TISCHPLAN_MAX_SPALTEN, tischplanLesen, type TurnierZustand } from '../../engine/zustand';
   import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
+  import { pausePruefen, type PausenPruefung } from '../../engine/pausenpruefung';
   import { tischAnzeige, zuletztAmTisch, type TischAnzeige } from '../../engine/tischanzeige';
   import TischFlaeche from './TischFlaeche.svelte';
   import SpielstartDialog from './SpielstartDialog.svelte';
@@ -323,19 +324,76 @@
       ? T.leitstand.pauseKontingentNur(min ? T.tische.pauseMin(min) : T.leitstand.ohneGrenze)
       : T.leitstand.pauseSperreNur(min ? T.tische.pauseMin(min) : T.leitstand.keineSperre));
   }
+  let pauseDialog = $state<{ ids: string[]; uebersprungen: number; pruefung: PausenPruefung } | null>(null);
+  let pauseDialogElement = $state<HTMLDialogElement>();
+  let pauseTrotzdemKnopf = $state<HTMLButtonElement>();
+  let pauseAbbrechenKnopf = $state<HTMLButtonElement>();
+  $effect(() => {
+    const dialog = pauseDialogElement;
+    const pruefung = pauseDialog?.pruefung;
+    if (!dialog || !pruefung) return;
+    if (!dialog.open) dialog.showModal();
+    (pruefung.stocken ? pauseAbbrechenKnopf : pauseTrotzdemKnopf)?.focus();
+  });
+  function pausePrognose(ids: string[], minuten: number): PausenPruefung {
+    const nun = Date.now();
+    return pausePruefen(z, ids, new Date(nun).toISOString(), new Date(nun + minuten * 60_000).toISOString(), new Date(nun).toISOString(), PAUSE_WAHL);
+  }
+  async function pauseEintragen(ids: string[], uebersprungen: number) {
+    const bis = Date.now() + ansicht.pauseMin * 60_000;
+    let ok = true;
+    await alsEineAktion(async () => {
+      for (let i = 0; i < ids.length; i += PAUSE_MAX_SPIELER) ok = (await senden(ART.spielerPause, { spieler: ids.slice(i, i + PAUSE_MAX_SPIELER), bis: new Date(bis).toISOString() })) && ok;
+    });
+    if (!ok) return;
+    auswahl = {};
+    melden(T.leitstand.pauseVergeben(ids.length, uhrzeitText(bis), uebersprungen));
+  }
   async function pauseVergeben() {
     const ids = ausgewaehlt;
     if (!ids.length) return melden(T.leitstand.pauseNiemand);
     const frei = ids.filter((id) => !amTisch.has(id) && id !== ich);
     if (!frei.length) return melden(T.leitstand.pauseAlleAmTisch);
-    const bis = Date.now() + ansicht.pauseMin * 60_000;
-    let ok = true;
-    await alsEineAktion(async () => {
-      for (let i = 0; i < frei.length; i += PAUSE_MAX_SPIELER) ok = (await senden(ART.spielerPause, { spieler: frei.slice(i, i + PAUSE_MAX_SPIELER), bis: new Date(bis).toISOString() })) && ok;
-    });
-    if (!ok) return;
-    auswahl = {};
-    melden(T.leitstand.pauseVergeben(frei.length, uhrzeitText(bis), ids.length - frei.length));
+    const pruefung = pausePrognose(frei, ansicht.pauseMin);
+    if (pruefung.betroffen) {
+      pauseDialog = { ids: frei, uebersprungen: ids.length - frei.length, pruefung };
+      return;
+    }
+    await pauseEintragen(frei, ids.length - frei.length);
+  }
+  /** Ab 10.12.2026: Dialog kann lange offen stehen – direkt vor dem Eintragen erneut gegen den Tischstand prüfen. */
+  function pauseDialogFiltern(aktuell: { ids: string[]; uebersprungen: number }) {
+    const ids = aktuell.ids.filter((id) => !amTisch.has(id) && id !== ich);
+    return { ids, uebersprungen: aktuell.uebersprungen + aktuell.ids.length - ids.length };
+  }
+  function pauseDialogSchliessen() {
+    pauseDialogElement?.close();
+    pauseDialog = null;
+  }
+  async function pauseTrotzdem() {
+    const aktuell = pauseDialog;
+    pauseDialogSchliessen();
+    if (!aktuell) return;
+    const { ids, uebersprungen } = pauseDialogFiltern(aktuell);
+    if (!ids.length) return melden(T.leitstand.pauseAlleAmTisch);
+    await pauseEintragen(ids, uebersprungen);
+  }
+  async function pauseKuerzerLeitung() {
+    const aktuell = pauseDialog;
+    const minuten = aktuell?.pruefung.laengsteOhneKollision;
+    if (!aktuell || minuten === undefined) return;
+    const { ids, uebersprungen } = pauseDialogFiltern(aktuell);
+    if (!ids.length) {
+      pauseDialogSchliessen();
+      return melden(T.leitstand.pauseAlleAmTisch);
+    }
+    ansichtSetzen({ pauseMin: minuten });
+    const pruefung = pausePrognose(ids, minuten);
+    if (pruefung.betroffen) pauseDialog = { ...aktuell, ids, uebersprungen, pruefung };
+    else {
+      pauseDialogSchliessen();
+      await pauseEintragen(ids, uebersprungen);
+    }
   }
   async function pauseBeenden(ids: string[], einzeln: string | null = null) {
     const betroffen = ids.filter((id) => inPause(z, id, Date.now()) && id !== ich);
@@ -1337,6 +1395,32 @@
   </dialog>
 {/if}
 
+{#if pauseDialog}
+  {@const p = pauseDialog.pruefung}
+  {@const n = p.naechstesSpiel}
+  <dialog class="karte verfuegbar-dialog pause-dialog" bind:this={pauseDialogElement} onclose={() => (pauseDialog = null)} aria-labelledby="pause-pruefung-titel" data-testid="pause-dialog">
+    <div class="dkopf">
+      <h2 id="pause-pruefung-titel">{T.pausePruefung.titel}</h2>
+      <Hilfe text={T.pausePruefung.hilfe} label={T.pausePruefung.hilfeLabel} />
+    </div>
+    {#if n}
+      {@const uhr = uhrzeitText(Date.parse(n.startVoraussichtlich))}
+      {@const namen = pauseDialog.ids.map(kurz).join(', ')}
+      <div class="pause-prognose {p.stocken ? 'warn' : 'neutral'}" role={p.stocken ? 'alert' : 'status'} data-testid={p.stocken ? 'pause-hinweis-stocken' : 'pause-hinweis'}>
+        <div class="pause-prognose-text">
+          {#if p.stocken}<span class="warn-symbol" aria-hidden="true">!</span>{/if}
+          <p>{p.stocken ? T.pausePruefung.stockenLeitung(namen, uhr, p.verzoegerungMin ?? 0) : T.pausePruefung.infoLeitung(namen, uhr, n.konkurrenz)}</p>
+        </div>
+      </div>
+    {/if}
+    <div class="dknoepfe">
+      <button bind:this={pauseTrotzdemKnopf} class={p.stocken ? 'warn' : 'ok'} onclick={pauseTrotzdem} data-testid="pause-trotzdem">{T.pausePruefung.trotzdem}</button>
+      {#if p.laengsteOhneKollision !== undefined}<button class="zweit" onclick={pauseKuerzerLeitung} data-testid="pause-kuerzer">{T.pausePruefung.kuerzerLeitung(p.laengsteOhneKollision)}</button>{/if}
+      <button bind:this={pauseAbbrechenKnopf} class="zweit neutral" onclick={() => pauseDialogElement?.close()} data-testid="pause-abbrechen">{T.pausePruefung.abbrechen}</button>
+    </div>
+  </dialog>
+{/if}
+
 {#if menueTisch}
   {@const mt = menueTisch}
   {@const ms = mt.spiel}
@@ -1457,6 +1541,12 @@
   .verfuegbar-knopf { min-width: 36px; min-height: 36px; }
   .verfuegbar-dialog::backdrop { background: #0f172a8c; }
   .verfuegbar-dialog { position: fixed; inset: 0; margin: auto; width: min(calc(100% - 2rem), 30rem); max-height: 90dvh; overflow-y: auto; }
+  .pause-dialog .dknoepfe button { min-height: 48px; }
+  .pause-prognose { padding: 12px; border: 2px solid var(--linie, #94a3b8); border-radius: 10px; background: var(--flaeche, #fff); color: var(--text, #0f172a); }
+  .pause-prognose.warn { border-color: var(--orange-text, #9a3412); background: color-mix(in srgb, var(--orange-text, #9a3412) 8%, transparent); color: var(--orange-text, #9a3412); }
+  .pause-prognose p { margin: 0; overflow-wrap: anywhere; }
+  .pause-prognose-text { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+  .warn-symbol { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 26px; height: 26px; border: 2px solid currentColor; border-radius: 50%; font-weight: 900; }
   .sp-verein { margin-inline-end: .4em; border-bottom: 2px solid var(--vereinsfarbe); }
   .fortschritt { padding: clamp(12px, 2vw, 22px); background: var(--grund); border-bottom: 1px solid var(--linie); }
   .fortschrittsbalken { display: grid; grid-template-columns: auto minmax(2rem, 1fr) auto; gap: 6px 12px; margin-bottom: 6px; align-items: center; }
