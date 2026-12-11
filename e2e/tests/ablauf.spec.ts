@@ -487,7 +487,13 @@ test('Einzelgerät: Konkurrenzen nach Leistungsklassen, klassenreine Gruppen', a
   await expect(page.getByTestId('klassen-vorschau')).toContainText('B');
   await bild(page, '21-klassen-assistent');
   await page.getByTestId('klassen-anlegen').click();
+  // Ab 0.33 je Konkurrenz ein Karteireiter: erst warten, bis der Assistent zu ist (sonst stehen die Zeilen
+  // kurz auch in der Vorschau), dann beide Reiter öffnen und die angelegten Konkurrenzen prüfen.
+  await expect(page.getByTestId('klassen-vorschau')).toHaveCount(0);
+  const reiter = page.getByRole('tablist', { name: 'Konkurrenzen' });
+  await reiter.getByRole('tab', { name: /^A\b/ }).click();
   await expect(page.getByText(/^A · .*3 Teilnehmer/)).toBeVisible();
+  await reiter.getByRole('tab', { name: /^B\b/ }).click();
   await expect(page.getByText(/^B · .*4 Teilnehmer/)).toBeVisible();
 
   // Dritte Konkurrenz: alle gemeinsam, Gruppen aber nur aus gleicher Klasse
