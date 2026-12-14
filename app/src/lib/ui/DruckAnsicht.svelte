@@ -68,7 +68,7 @@
   let kopf = { name: '', datum: null as string | null };
   async function aktualisieren() {
     if (!sitzung) return;
-    const r = berechnen(await sitzung.ereignisse());
+    const r = berechnen(await sitzung.ereignisse(), kopf);
     z = { ...r, name: r.name || kopf.name, datum: r.datum ?? kopf.datum };
   }
   onMount(async () => {

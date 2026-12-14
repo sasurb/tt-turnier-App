@@ -407,7 +407,13 @@ public final class KernTest {
         String alteSpHSitzung = spH;
         String neueSp2 = "482917";
         for (String wahl : Arrays.asList("482917", "593824", "906418")) if (!codes.containsValue(wahl) && !wahl.equals(kontoKennung)) { neueSp2 = wahl; break; }
-        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", alteSp2.substring(0, 3) + " " + alteSp2.substring(3), "neu", neueSp2), null);
+        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", alteSp2, "neu", neueSp2), null);
+        pruefe(a.s == 401, "Eigene Kennung: ohne Sitzung keine Änderung (kein Raten)");
+        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", helgaKennung, "neu", neueSp2), spH);
+        pruefe(a.s == 400 && "Diese Kennung ist nicht möglich, bitte eine andere wählen".equals(a.t("meldung")), "Eigene Kennung: fremde Kennung nicht änderbar");
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung), null);
+        pruefe(a.s == 200, "Eigene Kennung: fremde Kennung bleibt gültig");
+        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", alteSp2.substring(0, 3) + " " + alteSp2.substring(3), "neu", neueSp2), spH);
         pruefe(a.s == 200 && "spieler".equals(a.t("rolle")) && Boolean.TRUE.equals(a.g("helfer")) && a.t("token") != null,
             "Eigene Kennung: Spieler-Helfer ändert sie selbst und behält Rechte");
         spH = a.t("token");
@@ -416,14 +422,10 @@ public final class KernTest {
         pruefe(a.s == 401, "Eigene Kennung: alter Code ungültig");
         a = rufe(z, "GET", "turnier", null, alteSpHSitzung, q("id", tid), false);
         pruefe(Json.alsObjekt(a.g("turnier")).get("rechte") == null, "Eigene Kennung: alte Sitzung beendet");
-        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", neueSp2, "neu", alteSp2), null);
+        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", neueSp2, "neu", alteSp2), spH);
         pruefe(a.s == 400 && "Diese Kennung ist nicht möglich, bitte eine andere wählen".equals(a.t("meldung")), "Eigene Kennung: alte Kennung 180 Tage gesperrt");
-        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", neueSp2, "neu", helgaKennung), null);
-        pruefe(a.s == 400 && "Diese Kennung ist nicht möglich, bitte eine andere wählen".equals(a.t("meldung")), "Eigene Kennung: turnierweite Eindeutigkeit neutral");
-        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", neueSp2, "neu", "121212"), null);
-        pruefe(a.s == 400 && "Diese Kennung ist nicht möglich, bitte eine andere wählen".equals(a.t("meldung")), "Eigene Kennung: Wiederholblock neutral");
-        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", neueSp2, "neu", "735194"), null);
-        pruefe(a.s == 429 && "Diese Kennung ist nicht möglich, bitte eine andere wählen".equals(a.t("meldung")), "Eigene Kennung: drei Versuche je Tag und aktueller Kennung");
+        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", neueSp2, "neu", "735194"), spH);
+        pruefe(a.s == 429 && "Diese Kennung ist nicht möglich, bitte eine andere wählen".equals(a.t("meldung")), "Eigene Kennung: drei Versuche je Tag und Person (auch nach Erfolg)");
 
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("s-0000010", "tisch.gesperrt", Json.obj()))), spH, q("turnier", tid), false);
         pruefe(abgelehnt(a, "keine_berechtigung"), "Spieler-Helfer: keine Tische sperren");

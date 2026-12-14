@@ -1959,7 +1959,13 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
           break;
         }
         const beteiligt = [...spielerVon(k, s.a), ...spielerVon(k, s.b)];
-        if (beteiligt.some(id => inPause(z, id, Date.parse(e.zeit))) || alleOffenenAufgerufenen(z).some(x => {
+        // Wie beim Aufruf: Spieler eines ausgegebenen Gruppenzettels sind beschäftigt; Spiele eines Zettels laufen nur über ihn
+        const inGruppe = gruppenSpielGebunden(z, s) || Object.values(z.gruppenTische).some((b) => {
+          const kb = z.konkurrenzen[b.konkurrenz];
+          const gb = kb?.gruppen[b.gruppe];
+          return !!kb && !!gb && gb.mitglieder.some((m) => spielerVon(kb, m).some((id) => beteiligt.includes(id)));
+        });
+        if (inGruppe || beteiligt.some(id => inPause(z, id, Date.parse(e.zeit))) || alleOffenenAufgerufenen(z).some(x => {
           const andere = z.konkurrenzen[x.konkurrenz]!;
           return [...spielerVon(andere, x.a), ...spielerVon(andere, x.b)].some(id => beteiligt.includes(id));
         })) {

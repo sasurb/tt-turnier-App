@@ -2,7 +2,8 @@
   import { codeEingabe, pinAnzeige } from '../code';
   import { T } from '../texte';
 
-  /** Sechsstellige Kennung mit gemeinsamem Ziffernblock; PC-Tastatur bleibt direkt im Feld nutzbar. */
+  /** Sechsstellige Kennung mit gemeinsamem Ziffernblock; PC-Tastatur bleibt direkt im Feld nutzbar.
+   *  Standard verdeckt (Stationen und Kiosk stehen öffentlich); nur die neue Wunschkennung wird sichtbar eingegeben. */
   let {
     wert = $bindable(''),
     id,
@@ -11,7 +12,8 @@
     disabled = false,
     testid,
     onEingabe,
-  }: { wert?: string; id: string; label: string; autofocus?: boolean; disabled?: boolean; testid?: string; onEingabe?: () => void } = $props();
+    sichtbar = false,
+  }: { wert?: string; id: string; label: string; autofocus?: boolean; disabled?: boolean; testid?: string; onEingabe?: () => void; sichtbar?: boolean } = $props();
 
   let feld: HTMLInputElement | undefined = $state();
   $effect(() => {
@@ -42,11 +44,11 @@
     {id}
     value={pinAnzeige(wert)}
     oninput={eingabe}
-    type="text"
+    type={sichtbar ? 'text' : 'password'}
     inputmode="numeric"
     pattern="[0-9][0-9][0-9] ?[0-9][0-9][0-9]"
-    autocomplete="off"
-    placeholder="123 456"
+    autocomplete={sichtbar ? 'off' : 'one-time-code'}
+    placeholder={sichtbar ? '123 456' : '••• •••'}
     aria-label={label}
     aria-describedby="{id}-hinweis"
     data-testid={testid}

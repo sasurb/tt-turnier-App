@@ -3732,19 +3732,20 @@ final class Api
     }
 
     /** Nur ein Hash der alten Kennung wird 180 Tage zurückgehalten; der Klartext wird nicht protokolliert. */
-    private static function persoenlicheSperreId(string $turnierId, string $code): string
+    private function persoenlicheSperreId(string $turnierId, string $code): string
     {
-        return 'P' . substr(hash('sha256', $turnierId . '|' . $code), 0, 15);
+        // HMAC mit dem Servergeheimnis: Ein reiner SHA-256 über 6 Ziffern wäre in 1 Mio. Schritten umkehrbar.
+        return 'P' . substr(hash_hmac('sha256', $turnierId . '|' . $code, $this->geheimnis()), 0, 15);
     }
 
     private function persoenlicheKennungGesperrt(string $turnierId, string $code): bool
     {
-        return $this->db->eine('SELECT id FROM gpt_kennungen_gesperrt WHERE id = ? AND bis >= ?', [self::persoenlicheSperreId($turnierId, $code), $this->jetzt()]) !== null;
+        return $this->db->eine('SELECT id FROM gpt_kennungen_gesperrt WHERE id = ? AND bis >= ?', [$this->persoenlicheSperreId($turnierId, $code), $this->jetzt()]) !== null;
     }
 
     private function alteKennungSperren(string $turnierId, string $code): void
     {
-        $id = self::persoenlicheSperreId($turnierId, $code);
+        $id = $this->persoenlicheSperreId($turnierId, $code);
         $bis = $this->jetzt() + self::KENNUNG_SPERRE_TAGE * self::TAG;
         if ($this->db->ausfuehren('UPDATE gpt_kennungen_gesperrt SET bis = ? WHERE id = ?', [$bis, $id]) === 0) {
             $this->db->ausfuehren('INSERT INTO gpt_kennungen_gesperrt (id, bis) VALUES (?, ?)', [$id, $bis]);
@@ -3757,24 +3758,36 @@ final class Api
     }
 
     /**
-     * POST code.aendern { turnier, alt, neu }: persönliche Kennung ohne Konto selbst ändern.
-     * Alle Ablehnungen sind bewusst gleich. Jeder Versuch zählt 24 Stunden auf die eingegebene
-     * aktuelle Kennung; die Sperrliste und neue Sitzung werden in derselben Transaktion geschrieben.
+     * POST code.aendern { turnier, alt, neu }: die EIGENE persönliche Kennung ändern (nur mit Kennungs-Sitzung dieses Turniers).
+     * Alle Ablehnungen sind bewusst gleich. Bremsen: je Person höchstens 3 Versuche am Tag (auch erfolgreiche, sonst wären
+     * Proben „Kennung vergeben?“ unbegrenzt), dazu dieselben Anschluss-/Turnier-Bremsen wie bei turnier.zugang;
+     * jede Ablehnung zählt dort als Fehlversuch.
      */
     private function codeAendern(Anfrage $a): array
     {
         $t = $this->turnierLaden((string)($a->rumpf['turnier'] ?? ''));
         self::nichtAufZentrale($t);
+        $s = $this->sitzung($a);
+        if ($s === null || $s['konto_id'] !== null || $s['turnier_id'] !== (string)$t['id'] || $s['bezug'] === null
+            || !in_array($s['rolle'], ['leitung', 'helfer', 'spieler'], true)) {
+            throw new ApiFehler('nicht_angemeldet', 'Bitte zuerst mit der eigenen Kennung anmelden.');
+        }
         $alt = self::codeEingabe($a->rumpf['alt'] ?? null);
         $neu = self::codeEingabe($a->rumpf['neu'] ?? null);
-        $versuch = 'code-aendern|' . $t['id'] . '|' . hash('sha256', $alt);
-        $this->begrenzen($versuch, self::CODE_AENDERN_MAX, self::TAG, self::CODE_AENDERN_MELDUNG);
+        $schluessel = 'zugang|' . $t['id'] . '|' . $a->ip;
+        $schluesselTurnier = 'zugang-turnier|' . $t['id'];
+        $fehl = $this->anzahlVersuche($schluessel, self::VERSUCHE_FENSTER);
+        if ($fehl >= self::ZUGANG_IP_SPERRE
+            || ($fehl >= 1 && $this->anzahlVersuche($schluesselTurnier, self::VERSUCHE_FENSTER) > self::ZUGANG_TURNIER_MAX)) {
+            throw new ApiFehler('zu_viele_versuche', 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.');
+        }
+        $this->begrenzen('code-aendern|' . $t['id'] . '|' . $s['rolle'] . '|' . $s['bezug'], self::CODE_AENDERN_MAX, self::TAG, self::CODE_AENDERN_MELDUNG);
         $this->db->anfangen();
         try {
             $sperre = $this->db->treiber === 'mysql' ? ' FOR UPDATE' : '';
-            $c = $this->db->eine('SELECT * FROM gpt_codes WHERE turnier_id = ? AND code = ?' . $sperre, [$t['id'], $alt]);
+            $c = $this->db->eine('SELECT * FROM gpt_codes WHERE turnier_id = ? AND rolle = ? AND bezug = ?' . $sperre, [$t['id'], $s['rolle'], $s['bezug']]);
             $belegt = $this->db->eine('SELECT bezug FROM gpt_codes WHERE turnier_id = ? AND code = ?', [$t['id'], $neu]);
-            if ($c === null || (int)$c['gesperrt'] === 1 || !Datenbank::pinGueltig($neu) || $neu === $alt
+            if ($c === null || (int)$c['gesperrt'] === 1 || !hash_equals((string)$c['code'], $alt) || !Datenbank::pinGueltig($neu) || $neu === $alt
                 || $neu === (string)$t['id'] || $belegt !== null || $this->persoenlicheKennungGesperrt((string)$t['id'], $neu)) {
                 throw new ApiFehler('ungueltig', self::CODE_AENDERN_MELDUNG);
             }
@@ -3802,6 +3815,11 @@ final class Api
             return $antwort;
         } catch (\Throwable $x) {
             $this->db->zurueckrollen();
+            if ($x instanceof ApiFehler && $x->code_ === 'ungueltig') {
+                // Nach dem Zurückrollen zählen (sonst ginge die Zählung mit der Transaktion verloren)
+                $this->fehlversuch($schluessel);
+                $this->fehlversuch($schluesselTurnier);
+            }
             throw $x;
         }
     }

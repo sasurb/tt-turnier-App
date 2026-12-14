@@ -723,7 +723,7 @@ export const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck
 export const ZEIT_TOLERANZ_MINUTEN = 10;
 export const ARTEN_SPIELER = ['spiel.ergebnis', 'spiel.bestaetigt', 'spiel.angefochten', 'mannschaft.aufgestellt'] as const;
 export const ARTEN_HELFER = [
-  'spiel.ergebnis', 'spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spiel.abgebrochen', 'spiel.fortgesetzt', 'spieler.pause', 'spieler.pause_ende',
+  'spiel.ergebnis', 'spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spiel.abgebrochen', 'spiel.fortgesetzt', 'gruppe.tisch', 'gruppe.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende',
   'mannschaft.aufgestellt',
 ] as const;
 

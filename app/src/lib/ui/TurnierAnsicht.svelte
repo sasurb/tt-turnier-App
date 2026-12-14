@@ -488,7 +488,7 @@
 
   async function eigeneKennungAendern(alt: string, neu: string) {
     if (lokal || !eintrag?.token) throw new Error(T.zugang.aendernFehler);
-    const a = await api.codeAendern(id, alt, neu);
+    const a = await api.codeAendern(eintrag.token, id, alt, neu);
     turnierMerken({ ...eintrag, rolle: a.rolle, token: a.token, spieler: a.spieler ?? null, helfer: a.helfer ?? false, aufgaben: a.aufgaben ?? null, wer: a.name ?? null,
       kennungIdentitaet: a.identitaet ? { bezug: a.identitaet, tokenHash: sitzungsbindung(a.token)! } : null });
     eintrag = gemerktesTurnier(id) ?? null;
@@ -1183,7 +1183,7 @@
     >
   </nav>
   <div class="hauptteil">
-  {#if !lokal && eintrag?.token}<KennungAendern aendern={eigeneKennungAendern} />{/if}
+  {#if !lokal && eintrag?.token && eintrag.kennungIdentitaet}<KennungAendern aendern={eigeneKennungAendern} />{/if}
   {#if rueckfragen.length}
     <section class="rueckfragen" aria-label={T.automatik.rueckfragenTitel} data-testid="auto-rueckfragen">
       {#each rueckfragen as r (r.schluessel)}

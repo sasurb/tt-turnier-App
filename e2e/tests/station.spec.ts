@@ -62,7 +62,7 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennun
     await bestaetigen.click();
     await expect(dialog.getByRole('alert')).toBeVisible();
     await kennung.fill(satzweise ? code('hilfe') : lead);
-    await expect(kennung).toHaveAttribute('type', 'text');
+    await expect(kennung).toHaveAttribute('type', 'password'); // an öffentlichen Stationen verdeckt
     await expect(dialog.getByTestId('station-ende-kennung-ziffernblock')).toBeVisible();
     await bestaetigen.click();
     await expect(page.getByTestId('station-beendet')).toBeVisible();

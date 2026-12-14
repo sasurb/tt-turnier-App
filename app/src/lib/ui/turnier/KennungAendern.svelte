@@ -47,7 +47,7 @@
   <form onsubmit={absenden}>
     <div class="felder">
       <div><label for="kennung-alt">{T.zugang.aktuelleKennung}</label><KennungFeld id="kennung-alt" label={T.zugang.aktuelleKennung} bind:wert={alt} disabled={sendet} testid="kennung-alt" /></div>
-      <div><label for="kennung-neu">{T.zugang.neueKennung}</label><KennungFeld id="kennung-neu" label={T.zugang.neueKennung} bind:wert={neu} disabled={sendet} testid="kennung-neu" /></div>
+      <div><label for="kennung-neu">{T.zugang.neueKennung}</label><KennungFeld id="kennung-neu" label={T.zugang.neueKennung} bind:wert={neu} disabled={sendet} testid="kennung-neu" sichtbar /></div>
     </div>
     <button type="submit" disabled={alt.length !== 6 || neu.length !== 6 || alt === neu || sendet} data-testid="kennung-aendern-senden">{T.zugang.aendernKnopf}</button>
   </form>

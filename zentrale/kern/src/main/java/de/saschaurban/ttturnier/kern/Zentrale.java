@@ -159,6 +159,11 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         StringBuilder gh = new StringBuilder();
         for (byte b : g) gh.append(String.format("%02x", b));
         this.geraetGeheimnis = gh.toString();
+        if (!(einst.get("kennungSchluessel") instanceof String)) {
+            // Dauerhafter Schlüssel für Prüfwerte gesperrter Kennungen (liegt nicht in turnier.json)
+            einst.put("kennungSchluessel", zufallsText(32));
+            speicher.speichereObjekt("zentrale.json", einst);
+        }
         if (!(einst.get("id") instanceof String)) {
             einst.put("id", "z-" + zufallsText(10));
             einst.put("angelegt", iso(jetzt()));
@@ -594,6 +599,12 @@ public final class Zentrale implements HttpServer.Bearbeiter {
 
     private void fehlversuch(String schluessel) {
         synchronized (versuche) {
+            // Speicher begrenzen: gelegentlich alle abgelaufenen Schlüssel entfernen (längstes Fenster 1 Tag)
+            if (versuche.size() > 5000) {
+                long grenze = jetzt() - 86400 - VERSUCHE_FENSTER;
+                versuche.values().removeIf(l -> { l.removeIf(z -> z < grenze); return l.isEmpty(); });
+                if (versuche.size() > 20000) throw new ApiFehler("zu_viele_versuche", "Zu viele Anfragen. Bitte später erneut versuchen.");
+            }
             versuche.computeIfAbsent(schluessel, k -> new ArrayList<>()).add(jetzt());
         }
     }
@@ -605,8 +616,11 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     }
 
     private void begrenzen(String schluessel, int max, long fenster, String meldung) {
-        if (anzahlVersuche(schluessel, fenster) >= max) throw new ApiFehler("zu_viele_versuche", meldung);
-        fehlversuch(schluessel);
+        // Prüfen und Zählen in einem Schritt (parallele Anfragen dürfen die Grenze nicht überholen)
+        synchronized (versuche) {
+            if (anzahlVersuche(schluessel, fenster) >= max) throw new ApiFehler("zu_viele_versuche", meldung);
+            fehlversuch(schluessel);
+        }
     }
 
     /* ---------------- Sitzungen ---------------- */
@@ -2333,15 +2347,29 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         throw new ApiFehler("serverfehler", "Es konnte keine freie Kennung erzeugt werden.");
     }
 
+    /** HMAC mit dem Geräteschlüssel: ein reiner SHA-256 über 6 Ziffern wäre in 1 Mio. Schritten umkehrbar. */
+    private String sperrWert(String code) {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(String.valueOf(einst.get("kennungSchluessel")).getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] h = mac.doFinal(code.getBytes(StandardCharsets.UTF_8));
+            StringBuilder b = new StringBuilder("h");
+            for (byte x : h) b.append(String.format("%02x", x & 0xff));
+            return b.toString();
+        } catch (java.security.GeneralSecurityException x) {
+            throw new IllegalStateException(x);
+        }
+    }
+
     private boolean persoenlicheKennungGesperrt(Speicher.Turnier t, String code) {
         Map<String, Object> gesperrt = Json.alsObjekt(t.kopf.get("kennungenGesperrt"));
-        return gesperrt != null && zahl(gesperrt.get(sha256(code)), 0) >= jetzt();
+        return gesperrt != null && zahl(gesperrt.get(sperrWert(code)), 0) >= jetzt();
     }
 
     private void alteKennungSperren(Speicher.Turnier t, String code) {
         Map<String, Object> gesperrt = Json.alsObjekt(t.kopf.get("kennungenGesperrt"));
         if (gesperrt == null) gesperrt = new LinkedHashMap<>();
-        gesperrt.put(sha256(code), jetzt() + KENNUNG_SPERRE);
+        gesperrt.put(sperrWert(code), jetzt() + KENNUNG_SPERRE);
         long grenze = jetzt();
         gesperrt.entrySet().removeIf(e -> zahl(e.getValue(), 0) < grenze);
         t.kopf.put("kennungenGesperrt", gesperrt);
@@ -2352,20 +2380,38 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         return w == null ? "" : w.trim().replaceAll("[\\s-]+", "");
     }
 
-    /** Eigene Kennung ändern; alle Ablehnungen haben denselben Text (Route unter synchronized). */
+    /**
+     * Eigene Kennung ändern – nur mit Kennungs-Sitzung dieses Turniers (wie PHP). Bremsen: je Person 3 Versuche am Tag
+     * (auch erfolgreiche), dazu die Anschluss-/Turnier-Bremsen von turnier.zugang; jede Ablehnung zählt dort mit.
+     */
     private Map<String, Object> codeAendern(Anf a) {
         Speicher.Turnier t = turnierLaden(Json.alsText(a.rumpf.get("turnier")), a);
+        Map<String, Object> s = sitzung(a);
+        String sRolle = s == null ? null : Json.alsText(s.get("rolle"));
+        String sBezug = s == null ? null : Json.alsText(s.get("bezug"));
+        if (s == null || istKonto(s) || !t.id.equals(s.get("turnier")) || sBezug == null
+                || !("leitung".equals(sRolle) || "helfer".equals(sRolle) || "spieler".equals(sRolle))) {
+            throw new ApiFehler("nicht_angemeldet", "Bitte zuerst mit der eigenen Kennung anmelden.");
+        }
         String alt = codeEingabe(a.rumpf.get("alt"));
         String neu = codeEingabe(a.rumpf.get("neu"));
-        begrenzen("code-aendern|" + t.id + "|" + sha256(alt), CODE_AENDERN_MAX, 86400, CODE_AENDERN_MELDUNG);
+        String schluessel = "zugang|" + t.id + "|" + a.http.ip;
+        String schluesselTurnier = "zugang-turnier|" + t.id;
+        int fehl = anzahlVersuche(schluessel, VERSUCHE_FENSTER);
+        if (fehl >= ZUGANG_IP_SPERRE || (fehl >= 1 && anzahlVersuche(schluesselTurnier, VERSUCHE_FENSTER) > ZUGANG_TURNIER_MAX)) {
+            throw new ApiFehler("zu_viele_versuche", "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.");
+        }
+        begrenzen("code-aendern|" + t.id + "|" + sRolle + "|" + sBezug, CODE_AENDERN_MAX, 86400, CODE_AENDERN_MELDUNG);
         synchronized (this) {
             beschreibbar(t);
             Map<String, Object> c = null;
-            for (Map<String, Object> x : t.codes) if (gleich(alt, String.valueOf(x.get("code")))) { c = x; break; }
+            for (Map<String, Object> x : t.codes) if (sRolle.equals(x.get("rolle")) && sBezug.equals(x.get("bezug"))) { c = x; break; }
             boolean belegt = false;
             for (Map<String, Object> x : t.codes) if (gleich(neu, String.valueOf(x.get("code")))) { belegt = true; break; }
-            if (c == null || wahr(c.get("gesperrt")) || !codeGueltig(neu) || neu.equals(alt) || neu.equals(t.id)
-                    || belegt || persoenlicheKennungGesperrt(t, neu)) {
+            if (c == null || wahr(c.get("gesperrt")) || !gleich(alt, String.valueOf(c.get("code"))) || !codeGueltig(neu) || neu.equals(alt)
+                    || neu.equals(t.id) || belegt || persoenlicheKennungGesperrt(t, neu)) {
+                fehlversuch(schluessel);
+                fehlversuch(schluesselTurnier);
                 throw new ApiFehler("ungueltig", CODE_AENDERN_MELDUNG);
             }
             alteKennungSperren(t, alt);
