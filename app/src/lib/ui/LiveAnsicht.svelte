@@ -61,7 +61,7 @@
 
   async function aktualisieren() {
     if (!sitzung) return;
-    roh = berechnen(await sitzung.ereignisse());
+    roh = berechnen(await sitzung.ereignisse(), kopf);
     const st = sitzung.status;
     offline = !!st && (st.verbindung === 'offline' || st.verbindung === 'fehler');
     if (lokal || st?.letzterAbgleich) abgeglichen = true;

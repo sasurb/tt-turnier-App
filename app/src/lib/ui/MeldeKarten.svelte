@@ -64,7 +64,7 @@
         <dl class="mk-daten">
           <div>
             <dt><Symbol name="kalender" groesse={18} /><span class="sr">{T.meldung.karten.termin}</span></dt>
-            <dd>{datum(info.turnier.datum)}{k.beginn ? `, ${T.meldung.karten.ab(k.beginn)}` : ''}</dd>
+            <dd data-testid="mk-termin">{datum(k.tag ?? info.turnier.datum)}{k.beginn ? `, ${T.meldung.karten.ab(k.beginn)}` : ''}</dd>
           </div>
           {#if k.modus && Object.hasOwn(T.konk.modi, k.modus)}
             <div>

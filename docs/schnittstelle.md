@@ -52,6 +52,7 @@ Die Typen stehen in [`shared/protokoll.ts`](../shared/protokoll.ts).
 | POST | `turnier.anlegen` | Konto | `{name, datum, sicherungAn?}` → `{turnier, token, leitung}`; `turnier.id` ist die 8-stellige Turnierkennung, `leitung` die erste Leitungskennung (auf den Kontonamen) |
 | GET | `turnier&id=…` | offen | Name, Datum, Turnierleitung (`veranstalter`); mit Token zusätzlich `rechte` (`leitung`/`helfer`/`spieler`/null) und `spieler` |
 | POST | `turnier.zugang` | offen | `{turnier, code}` → `{token, rolle, name, spieler?, helfer?}`. `code` ist eine Leitungs-, Helfer- oder Spielerkennung (6 Ziffern); der Name steht an der Kennung |
+| POST | `code.aendern` | aktuelle persönliche Kennung | `{turnier, alt, neu}` → neue persönliche Sitzung wie `turnier.zugang`; alte Kennung und Sitzungen werden ungültig, höchstens drei Versuche in 24 Stunden je aktueller Kennung, alle Ablehnungen mit neutralem Text |
 | GET | `codes&turnier=…` | Leitung | `{codes: [{rolle, bezug, name, code, gesperrt, helfer?}]}` – Rollen `leitung`, `helfer`, `spieler` |
 | POST | `codes.anlegen` | Leitung | `{turnier, eintraege: [{rolle, bezug, name}]}` – fehlende Kennungen erzeugen, Namen nachziehen; vorhandene bleiben |
 | POST | `code.neu` | Leitung | `{turnier, rolle, bezug}` → neue Kennung; Anmeldungen mit der alten enden |
@@ -118,12 +119,13 @@ App-Versionen mit geänderten Verfahren alte Turniere unverändert anzeigen.
 
 **Turnierkennung:** `turnier.id` ist die unabhängig von der Anmeldung geltende öffentliche Kennung (acht gut unterscheidbare Zeichen oder 4–12 Zeichen als Wunschkennung).
 
-**Persönliche Kennung:** Jede Leitungsperson, jeder Helfer und jeder Spieler hat innerhalb eines Turniers eine eigene, genau sechsstellige numerische Kennung einschließlich möglicher führender Nullen. Die Felder heißen aus Gründen der Protokollkompatibilität weiterhin `code`/`codes`; in der Oberfläche heißen sie Kennung/Kennungen. Sechs gleiche Ziffern oder auf-/absteigende Folgen sind nicht zulässig. Die Kennungen werden kryptographisch zufällig und pro Turnier eindeutig vergeben. Die Leitung kann sie einzeln sperren oder erneuern; sie stehen nicht in den öffentlichen Ereignissen. Die erste Leitungskennung entsteht beim Anlegen eines Turniers auf den Kontonamen.
+**Persönliche Kennung:** Jede Leitungsperson, jeder Helfer und jeder Spieler hat innerhalb eines Turniers eine eigene, genau sechsstellige numerische Kennung einschließlich möglicher führender Nullen. Die Felder heißen aus Gründen der Protokollkompatibilität weiterhin `code`/`codes`; in der Oberfläche heißen sie Kennung/Kennungen. Sechs gleiche Ziffern, zwei- oder dreistellige Wiederholblöcke (z. B. `121212`, `123123`) oder vollständig auf-/absteigende Folgen sind nicht zulässig. Die Kennungen werden kryptographisch zufällig und pro Turnier eindeutig vergeben. Die Leitung kann sie einzeln sperren oder erneuern; sie stehen nicht in den öffentlichen Ereignissen. Die erste Leitungskennung entsteht beim Anlegen eines Turniers auf den Kontonamen.
 
 - Persönlicher Link: `…/#/c/<turnier>/<pin>`; Zugang durch `POST turnier.zugang {turnier, code}`. Persönliche Links verwenden genau sechs Ziffern am Stück.
 - Rate-Limit bei falschen Kennungen: Verzögerung ab dem zweiten Fehlversuch je Anschluss/Turnier (bis 1 Sekunde), 429 für falsche Kennungen ab sechs Fehlversuchen. Ab 20 Fehlversuchen je Anschluss und Turnier in 15 Minuten wird auch eine richtige Kennung abgewiesen (gleiche 429-Antwort). Bei mehr als 30 Fehlversuchen je Turnier gilt das für jeden Anschluss mit mindestens einem eigenen Fehlversuch; Anschlüsse ohne Fehlversuch (z. B. das Hallen-WLAN im Normalbetrieb) kommen mit richtiger Kennung weiter durch. Gesperrte Aufrufe zählen nicht mit.
 - **Bestandsmigration:** Beim Upgrade des PHP-Datenbankschemas auf Version 13 werden bisherige vier- und achtstellige persönliche Codes transaktional auf sechsstellige Kennungen erneuert; vorhandene persönliche Sitzungen und Stationssitzungen enden, Kontoanmeldungen bleiben. Die Leitung muss neue Kennungen und QR-Zettel aushändigen; Turnierkennungen, Spieler und Ergebnisse bleiben unverändert. Die Java-Zentrale führt bei ihrem Start eine entsprechende persistente, idempotente Umstellung durch.
-- **Kennungs-Format:** Anzeige und E-Mail verwenden zwei Dreierblöcke. Der Abgleich mit der Zentrale verwendet die von `info.pinLaenge` gemeldete Version.
+- **Kennungs-Format:** Anzeige und E-Mail verwenden zwei Dreierblöcke. Der Abgleich mit der Zentrale verwendet die von `info.pinLaenge` gemeldete Version. Die gemeinsame Eingabekomponente bietet Ziffern 0–9, Rücktaste und PC-Tastatur.
+- **Selbständerung (ab 0.35):** `POST code.aendern` nimmt ohne Sitzungstoken die aktuelle und neue Kennung entgegen. Nach Erfolg ist nur die neue Kennung gültig; bisherige persönliche Sitzungen enden und die Antwort enthält eine neue Sitzung. Höchstens drei Versuche in 24 Stunden je eingegebener aktueller Kennung. Ungültige Muster, falsche oder gesperrte aktuelle Kennung, bereits vergebene oder zurückgehaltene neue Kennung und das Ratenlimit verwenden denselben neutralen Text „Diese Kennung ist nicht möglich, bitte eine andere wählen“. Alte Kennungen werden 180 Tage zurückgehalten: PHP speichert dafür eine von Turnier und Kennung abgeleitete Hash-ID in `gpt_kennungen_gesperrt`, der Kern einen SHA-256-Prüfwert unter `kopf.kennungenGesperrt`; keine Klartext-Altsperrliste. Zufallsvergabe, `code.neu`, `code.entfernen` und Selbständerung berücksichtigen diese Sperren. `codes` und `codes.gruppe` bleiben unverändert. Das Datenbankschema bleibt 15.
 
 ## Veröffentlichung und Leistungsklassen (App-Ereignisse)
 
@@ -480,7 +482,52 @@ Neue Ereignisarten (alle nur IDs, Zahlen und Zeiten, für alle Sichten sichtbar,
 | `spieler.pause_ende` | `{spieler: [IDs]}` | wie `spieler.pause` |
 | `tisch.konkurrenz` | `{tisch, konkurrenz: ID \| null}` – Automatik und Zeitplan nehmen an diesem Tisch nur Spiele dieser Konkurrenz, solange sie Spiele hat, die auf einen Aufruf warten | nur Leitung |
 
-`spiel.aufruf_zurueck` setzt zusätzlich Start und Spielende zurück. Für Pausen und Wartezeiten zählt das Spielende
+`spiel.aufruf_zurueck` setzt vor dem Spielstart Aufruf, Start und Spielende zurück; nach dem Start ist es gesperrt
+(siehe `spiel.abgebrochen` ab 0.36). Für Pausen und Wartezeiten zählt das Spielende
 (`ende.zeit`), sonst die Zeit des gültigen Ergebnisses. Die Server prüfen nur die Art je Rolle (Whitelist); Inhalt,
 Pause und eigene Spiele prüft die Engine (wie bei `spiel.aufgerufen`). Konkurrenz-Einstellungen haben `kuerzel`
 (höchstens 5 Zeichen, Buchstaben, Ziffern, `+`, `-`; leer = aus dem Namen vorgeschlagen).
+
+## Gruppenzettel und Platzierungen (ab 0.34)
+
+Neue Ereignisarten (IDs, Zahlen und ISO-Zeit, für alle Sichten sichtbar, damit alle Geräte gleich rechnen):
+
+| Art | Daten | Wer |
+|---|---|---|
+| `gruppe.tisch` | `{konkurrenz, gruppe, tische: [Tisch] \| [Tisch1, Tisch2]}` – gibt den Gruppenzettel aus und reserviert die Tische bis zur Rückgabe; nur offene Gruppenphase bzw. Platzierungsgruppe | Leitung, Helfer mit `aufruf` |
+| `gruppe.zettel_zurueck` | `{konkurrenz, gruppe}` – nimmt den Zettel zurück und gibt die Tische frei; fehlende Ergebnisse bleiben offen | Leitung, Helfer mit `aufruf` |
+
+Beide Arten stehen in `ARTEN_HELFER`, `ARTEN_JE_AUFGABE["aufruf"]`, `ARTEN_NICHT_FUER_SPIELER` und
+`ARTEN_MIT_ZEITPRUEFUNG`. Spieler mit Helferrecht dürfen sie nicht senden. PHP und Kern prüfen Rolle, Aufgabe
+und Zeit wie bei den übrigen Leitstand-Ereignissen; die Engine prüft zusätzlich Gruppe, Phase, Turniertag,
+Tischkonflikte, Spielerbeschäftigung und Pausen. Der QR-Code des Gruppenzettels enthält nur den Link zur
+geschützten Spielfeld-Station mit `konkurrenz~gruppe`, keine persönliche Kennung.
+
+Konkurrenz-Einstellungen: `vorrundeUebernehmen` (bei `gruppen_platz`, Standard `false`) kopiert bestätigte
+direkte Vorrundenbegegnungen in die Platzierungsrunde. Das neue Spiel referenziert das Original als
+`ausVorrunde`. `plaetze5bis8` (bei `gruppen_ko`, Standard `false`) ergänzt Platzierungsspiele mit `platzAb`;
+direkte Quellen verwenden `{teilnehmer}`. Beide Optionen sind nach Beginn der zweiten Phase gesperrt.
+
+## Spielverwaltung, Konkurrenztage und Kassenjahrgang (ab 0.36)
+
+| Art | Daten | Wer |
+|---|---|---|
+| `spiel.abgebrochen` | `{konkurrenz, spiel}` – bricht ein gestartetes Spiel ohne Ergebnis ab; Tisch, zweiter Tisch, Aufruf, Start, Schiri und Ende werden zurückgesetzt | Leitung, Helfer mit `aufruf` |
+| `spiel.fortgesetzt` | zusätzlich zur bisherigen Ergebniskorrektur: `{konkurrenz, spiel, tisch, ergebnisEintrag: null, folgen: []}` setzt ein beendetes Spiel ohne Ergebnis am freien ursprünglichen Tisch fort; Aufruf und Start bleiben unverändert, nur `ende` wird verworfen | bei `ergebnisEintrag: null` Leitung, Helfer mit `aufruf`; Ergebniskorrektur weiterhin nur Leitung |
+
+Beide Arten stehen in `ARTEN_HELFER`, `ARTEN_JE_AUFGABE["aufruf"]`, `ARTEN_NICHT_FUER_SPIELER` und
+`ARTEN_MIT_ZEITPRUEFUNG`. PHP und Kern prüfen Rolle, Aufgabe und Zeit; die Engine prüft zusätzlich Spielzustand,
+Ergebnislosigkeit, Tischkonflikte, Spielerbeschäftigung und Pausen. Spieler mit Helferrecht dürfen sie nicht senden.
+Nach `spiel.gestartet` ist `spiel.aufruf_zurueck` gesperrt; dafür dient `spiel.abgebrochen`. Einzelspiele eines
+ausgegebenen Gruppenzettels können nicht abgebrochen werden. Ohne explizite Tischzahl gilt wie in der Tischansicht
+mindestens Tisch 1. Beide Vorgänge bleiben im Protokoll und sind über `eintrag.zurueck` umkehrbar.
+
+Konkurrenz-Einstellungen besitzen `tag: string | null`. Bei mehrtägigen Turnieren muss der Kalendertag zwischen
+`datum` und `enddatum` liegen; die PHP-Anmeldeantwort verwirft ungültige Kalendertage zusätzlich mit `checkdate()`.
+Bei eintägigen Turnieren bleibt `tag` leer. `GET anmeldung&turnier=` liefert je Konkurrenz `tag` und `beginn`.
+Online-Turniere ohne `turnier.angelegt` erhalten Name und Startdatum aus dem Server-Kopf bereits vor der
+Reducer-Verarbeitung, damit die Tagesauswahl erhalten bleibt.
+
+Bei jahrgangsabhängiger Ermäßigung zeigen Kassenzeile und Kassenliste den abgeleiteten Text
+`ermäßigt laut Selbstauskunft (Jahrgang XXXX)`, auch bei Betrag 0. Dafür wird kein neues öffentliches Datenfeld
+eingeführt: Jahrgänge bleiben in den gefilterten Zuschauer-, Spieler- und Helfer-Sichten ohne Kassenrecht entfernt.

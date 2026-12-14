@@ -187,6 +187,8 @@ export interface KonkurrenzEinstellungen {
   festeSaetze: 2 | 4 | null;
   /** Beschleunigtes Schweizer System: in den ersten beiden Runden zählt die obere Hälfte der Startliste einen Punkt mehr */
   beschleunigt: boolean;
+  /** Turniertag dieser Konkurrenz (ISO-Datum zwischen Turnierbeginn und -ende); null = Turnierdatum */
+  tag: string | null;
   /** Frühester Beginn dieser Konkurrenz („HH:MM“, für Zeitplan und Spielaufruf); null = sofort */
   beginn: string | null;
   /** Startgeld je Spieler in Cent (ab 0.11, für Kasse und Online-Anmeldung); null = keins */
@@ -201,6 +203,10 @@ export interface KonkurrenzEinstellungen {
   mannschaft: MannschaftEinstellungen | null;
   /** Zweite Stufe (Endrunde/Platzierungsgruppen) mit eigenen Gewinnsätzen bzw. eigenem Spielsystem; null = wie Vorrunde */
   endrunde: EndrundeEinstellungen | null;
+  /** Direkte Vorrundenspiele in die Platzierungsgruppen übernehmen statt sie erneut zu spielen (Standard aus). */
+  vorrundeUebernehmen: boolean;
+  /** Bei Gruppen + K.-o. zusätzliche Platzierungsspiele ab Platz 5 (Standard aus). */
+  plaetze5bis8: boolean;
   /**
    * Mannschaften: Eine Begegnung belegt zwei Tische (ab 0.16) – Teilspiele laufen parallel, z. B. die beiden
    * Eingangsdoppel oder Einzel 1 und 2.
@@ -237,6 +243,11 @@ export function kuerzelVon(einst: Pick<KonkurrenzEinstellungen, 'name' | 'kuerze
   return einst.kuerzel || kuerzelVorschlag(einst.name);
 }
 
+/** Einheitliche Datumsanzeige für Konkurrenztag, Anmeldung und Druck (ohne UTC-Verschiebung). */
+export function datumAnzeige(datum: string | null): string {
+  return datum ? new Date(`${datum}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+}
+
 export function standardEinstellungen(name = ''): KonkurrenzEinstellungen {
   return {
     name,
@@ -271,6 +282,7 @@ export function standardEinstellungen(name = ''): KonkurrenzEinstellungen {
     vorgabeMax: 8,
     festeSaetze: null,
     beschleunigt: false,
+    tag: null,
     beginn: null,
     startgeld: null,
     ermaessigung: null,
@@ -278,6 +290,8 @@ export function standardEinstellungen(name = ''): KonkurrenzEinstellungen {
     maxTeilnehmer: null,
     mannschaft: null,
     endrunde: null,
+    vorrundeUebernehmen: false,
+    plaetze5bis8: false,
     zweiTische: false,
     kuerzel: '',
   };
@@ -364,7 +378,7 @@ export type Seite = 'a' | 'b';
 /** Welcher Baum im K.-o.-Teil: Hauptrunde, Trostrunde, Verliererbaum (Doppel-K.-o.), Endspiele des Doppel-K.-o. */
 export type Baum = 'haupt' | 'trost' | 'verlierer' | 'finale';
 /** Woher ein Teilnehmer in ein K.-o.-Spiel kommt */
-export type Quelle = { spiel: string; wer: 'sieger' | 'verlierer' } | { platz: number };
+export type Quelle = { spiel: string; wer: 'sieger' | 'verlierer' } | { platz: number } | { teilnehmer: string };
 export interface Schiedsrichter {
   name: string;
   /** Spieler-ID, wenn ein Spieler pfeift (für „Du pfeifst Tisch 3“) */
@@ -439,6 +453,8 @@ export interface Spiel {
   phase: PhaseArt;
   /** Gruppennummer (0 = A), nur in Gruppen */
   gruppe: number | null;
+  /** Übernommenes direktes Vorrundenspiel (ID); dieses Spiel wird nicht erneut gespielt. */
+  ausVorrunde?: string;
   /** Runde: Gruppen 1…n (Spielfolge), K.-o. 1 = erste Runde */
   runde: number;
   /** K.-o.: Nummer in der Runde (0-basiert); Gruppen: laufende Nummer */
@@ -462,6 +478,8 @@ export interface Spiel {
   /** Gruppe: zählt nicht für die Tabelle (Rückzug nach WO D 7.9) */
   gestrichen: boolean;
   gewinner: Seite | null;
+  /** Zusätzliche Platzierungsrunde: erster Platz dieses Viererblocks (kein Bestandteil des Hauptbaums). */
+  platzAb?: number;
   /** K.-o.: Folgespiel; Spiel um Platz 3 hat keins */
   weiter: { spiel: string; seite: Seite } | null;
   /** K.-o.: Verlierer geht ins Spiel um Platz 3 */

@@ -25,8 +25,9 @@ import { ergebnisText } from './ergebnis';
 import { istRundenModus, rundenPlatzierungen } from './runden';
 import { mischen, zufallAus } from './zufall';
 import { systemVon } from './mannschaft';
-import { alleOffenenAufgerufenen, begonnen, inPause, erstePhase, gruppenTabelleVon, spielerVon, teilnehmerVon, vorrundenGruppen, zurueckgezogen, type TurnierZustand } from './zustand';
+import { alleOffenenAufgerufenen, begonnen, inPause, erstePhase, gruppenSpielGebunden, gruppenTabelleVon, spielerVon, teilnehmerVon, vorrundenGruppen, zurueckgezogen, type GruppenTischBelegung, type TurnierZustand } from './zustand';
 import { abzugleichen, geprueft } from './livepz';
+import { T } from '../texte';
 
 /** Abfragen für die Oberfläche (rechnen nur, ändern nichts). */
 
@@ -283,7 +284,8 @@ export function rundeVon(k: KonkurrenzZustand, s: Spiel): string {
   if (k.einst.modus === 'kaiser' && s.phase === 'gruppen')
     return s.bFrei ? `Runde ${s.runde} · setzt aus` : `Runde ${s.runde} · ${s.index === 0 ? 'Kaisertisch' : `Stufe ${s.index + 1}`}`;
   if (s.phase === 'gruppen') return `${gruppeTitel(k, s.gruppe ?? 0)} · Runde ${s.runde}`;
-  if (s.platz3) return 'Spiel um Platz 3';
+  if (s.platzAb) return s.runde === 1 ? T.spiele.platzVorrunde(s.platzAb) : T.spiele.spielUmPlatz(s.id.endsWith('-3') ? s.platzAb + 2 : s.platzAb);
+  if (s.platz3) return T.spiele.spielUmPlatz(3);
   const R = s.baum === 'haupt' ? runden(k) : s.baum === 'trost' ? runden(k) - 1 : 0;
   return rundenName(s.runde, R, s.baum);
 }
@@ -379,6 +381,8 @@ export interface TischStand {
   gesperrt: boolean;
   /** laufendes Spiel (aufgerufen, noch ohne Ergebnis) */
   spiel: Spiel | null;
+  /** Ausgegebener Gruppenzettel; reserviert den Tisch auch zwischen zwei Durchgängen. */
+  gruppe?: GruppenTischBelegung | null;
   /** Ab 0.21: Tisch liegt über der eingestellten Tischzahl – fällt weg, sobald sein Spiel beendet ist */
   entfaellt?: boolean;
 }
@@ -386,16 +390,17 @@ export interface TischStand {
 /** Alle Tische mit Belegung (Anzahl aus den Turnierangaben; ohne Angabe: so viele wie benutzt, mindestens 1) */
 export function tische(z: TurnierZustand): TischStand[] {
   const laufend = alleOffenenAufgerufenen(z);
-  const amTisch = laufend.flatMap((s) => [s.tisch ?? 0, s.tisch2 ?? 0]);
+  const amTisch = [...laufend.flatMap((s) => [s.tisch ?? 0, s.tisch2 ?? 0]), ...Object.values(z.gruppenTische).flatMap((b) => b.tische)];
   // Ab 0.21 lässt sich die Tischzahl im laufenden Turnier verringern: Ein Tisch mit Spiel bleibt, bis es beendet ist
   const n = z.tische !== null ? Math.max(z.tische, ...amTisch) : Math.max(1, ...amTisch, ...z.tischeGesperrt);
   const aus: TischStand[] = [];
   for (let nr = 1; nr <= n; nr++) {
     const spiel = laufend.find((s) => s.tisch === nr || s.tisch2 === nr) ?? null;
+    const gruppe = Object.values(z.gruppenTische).find((b) => b.tische.includes(nr)) ?? null;
     const entfaellt = z.tische !== null && nr > z.tische;
     // Ein wegfallender Tisch ohne Spiel ist weg (nie frei, nicht mehr angezeigt)
-    if (entfaellt && !spiel) continue;
-    aus.push({ nr, gesperrt: z.tischeGesperrt.includes(nr), spiel, ...(entfaellt ? { entfaellt: true } : {}) });
+    if (entfaellt && !spiel && !gruppe) continue;
+    aus.push({ nr, gesperrt: z.tischeGesperrt.includes(nr), spiel, gruppe, ...(entfaellt ? { entfaellt: true } : {}) });
   }
   return aus;
 }
@@ -431,6 +436,11 @@ export function beschaeftigt(z: TurnierZustand): Set<string> {
     const k = z.konkurrenzen[s.konkurrenz]!;
     for (const id of [...spielerVon(k, s.a), ...spielerVon(k, s.b)]) aus.add(id);
     if (s.schiri?.spieler) aus.add(s.schiri.spieler);
+  }
+  for (const b of Object.values(z.gruppenTische)) {
+    const k = z.konkurrenzen[b.konkurrenz];
+    const g = k?.gruppen[b.gruppe];
+    if (k && g) for (const id of g.mitglieder.flatMap((m) => spielerVon(k, m))) aus.add(id);
   }
   return aus;
 }
@@ -509,7 +519,7 @@ export function anstehendeSpiele(z: TurnierZustand, jetzt = Date.now()): Anstehe
     const k = z.konkurrenzen[kid]!;
     k.reihenfolge.forEach((id, pos) => {
       const s = k.spiele[id]!;
-      if (aufrufbar(s)) liste.push({ s, kIndex, pos, ab: fruehestensUm(k, s) });
+      if (aufrufbar(s) && !gruppenSpielGebunden(z, s)) liste.push({ s, kIndex, pos, ab: fruehestensUm(k, s) });
     });
   });
   const phaseRang = (s: Spiel) => (s.phase === 'gruppen' ? 0 : 1);
@@ -621,7 +631,7 @@ export function automatischeAufrufe(
   checkinErforderlich = false,
 ): { spiel: Spiel; tisch: number; tisch2: number | null; schiri: string | null }[] {
   if (z.tagEnde) return [];
-  const frei = tische(z).filter(t => !t.gesperrt && !t.spiel && !z.tischAutomatikAus.includes(t.nr)).map(t => t.nr);
+  const frei = tische(z).filter(t => !t.gesperrt && !t.spiel && !t.gruppe && !z.tischAutomatikAus.includes(t.nr)).map(t => t.nr);
   if (!frei.length) return [];
   const aus: { spiel: Spiel; tisch: number; tisch2: number | null; schiri: string | null }[] = [];
   const tischWeg = new Set<number>();
@@ -685,7 +695,7 @@ export function beendeteSpiele(z: TurnierZustand): Spiel[] {
 
 /** Erster freier, nicht gesperrter Tisch */
 export function freierTisch(z: TurnierZustand): number | null {
-  return tische(z).find((t) => !t.gesperrt && !t.spiel)?.nr ?? null;
+  return tische(z).find((t) => !t.gesperrt && !t.spiel && !t.gruppe)?.nr ?? null;
 }
 
 /** Laufende Spiele und Aufgaben eines Spielers: „Du spielst an Tisch 3“, „Du pfeifst Tisch 2“ */

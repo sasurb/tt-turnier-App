@@ -27,7 +27,7 @@
     type Anstehend,
   } from '../../engine/abfragen';
   import { ergebnisTeile } from '../../engine/ergebnis';
-  import { gruppenName, kuerzelVon, spielerName, uhrzeitText, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
+  import { gruppenName, gruppeTitel, kuerzelVon, spielerName, uhrzeitText, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
   import { alleOffenenAufgerufenen, inPause, spielerVon, TISCHPLAN_MAX_FELDER, TISCHPLAN_MAX_SPALTEN, tischplanLesen, type TurnierZustand } from '../../engine/zustand';
   import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
   import { pausePruefen, type PausenPruefung } from '../../engine/pausenpruefung';
@@ -42,6 +42,7 @@
   import SpielerFilter from '../SpielerFilter.svelte';
   import PlanenDialog from './PlanenDialog.svelte';
   import Stufenwechsel from './Stufenwechsel.svelte';
+  import GruppenAufruf from './GruppenAufruf.svelte';
 
   /**
    * Leitstand (ab 0.19) für Turnierleitung und Helfer mit „Spielaufruf“, vor allem am PC: Tische in Hallenanordnung,
@@ -59,6 +60,7 @@
     kassenRecht = false,
     schiriHelfer = [],
     darfAufrufen = true,
+    darfSpielVerwalten = false,
     darfPause = true,
     ich = null,
     eintragen,
@@ -71,6 +73,8 @@
     kassenRecht?: boolean;
     schiriHelfer?: string[];
     darfAufrufen?: boolean;
+    /** Ab 0.36: Spielabbruch nur Leitung/Helfer mit ausdrücklich „aufruf“ */
+    darfSpielVerwalten?: boolean;
     darfPause?: boolean;
     /** Spieler mit Helfer-Recht: eigene Spiele ruft die Leitung auf */
     ich?: string | null;
@@ -416,7 +420,7 @@
   const anordnung = $derived(tischAnordnung(z.tischplan, tischListe, Math.ceil(tischListe.length / ansicht.reihen)));
   const spalten = $derived(anordnung.spalten);
   const mitVerein = $derived(spalten <= 4);
-  const freieTische = $derived(tischListe.filter(t => !t.spiel && !t.gesperrt).length);
+  const freieTische = $derived(tischListe.filter(t => !t.spiel && !t.gruppe && !t.gesperrt).length);
   function minutenSeit(iso: string | null | undefined): number {
     const t = iso ? Date.parse(iso) : NaN;
     return Number.isFinite(t) ? Math.max(0, Math.floor((jetzt - t) / 60_000)) : 0;
@@ -496,6 +500,12 @@
   async function spielende(s: Spiel) {
     const nr = s.tisch;
     if (await senden(ART.spielZettelZurueck, { konkurrenz: s.konkurrenz, spiel: s.id })) melden(T.leitstand.endeMeldung(nr ?? 0));
+  }
+  async function spielAbbrechen(s: Spiel) {
+    if (!confirm(T.tische.spielAbbrechenFrage)) return;
+    const nr = s.tisch;
+    menueZu();
+    if (await senden(ART.spielAbgebrochen, { konkurrenz: s.konkurrenz, spiel: s.id })) melden(T.tische.abgebrochenMeldung(nr ?? 0));
   }
   async function aufrufZurueck(s: Spiel) {
     const nr = s.tisch;
@@ -1116,6 +1126,7 @@
             {/snippet}
           </Hilfe>
         </div>
+        <GruppenAufruf {z} {turnierId} frei={tischListe.filter(t => !t.spiel && !t.gruppe && !t.gesperrt && !t.entfaellt).map(t => t.nr)} {senden} />
         {#if entwurf}
           <div class="plan-werkzeug" role="group" aria-label={T.leitstand.hallenplan} data-testid="ls-hallenplan">
             <p class="plan-text">{planWahl === null ? T.leitstand.planTippen : T.leitstand.planZiel(planFelder[planWahl] ?? 0)}</p>
@@ -1158,7 +1169,7 @@
             {:else}
             {@const s = t.spiel}
             {@const zurWahl = !s && !t.gesperrt ? spieleFuerTisch(t.nr) : []}
-            {@const zst = t.gesperrt ? 'gesperrt' : !s ? 'frei' : s.gestartet ? 'lauf' : 'auf'}
+            {@const zst = t.gesperrt ? 'gesperrt' : t.gruppe ? 'lauf' : !s ? 'frei' : s.gestartet ? 'lauf' : 'auf'}
             {@const eigen = tischKonkurrenzVon(z, t.nr)}
             {@const eigenK = eigen ? z.konkurrenzen[eigen]! : null}
             {@const seit = s ? minutenSeit(s.gestartet ?? s.aufgerufen) : 0}
@@ -1168,6 +1179,7 @@
             {@const prognose = s ? plan.spiele.get(`${s.konkurrenz}/${s.id}`) : null}
             <li
               class="kachel {zst}"
+              class:gruppen-zettel={!!t.gruppe}
               class:ziel={ziehen?.ziel === t.nr && zst !== 'lauf' && zst !== 'gesperrt'}
               class:entfaellt={t.entfaellt}
               class:strittig={anzeige.hinweis === 'strittig'}
@@ -1190,6 +1202,19 @@
                 <button class="tisch-menue-knopf" aria-label={T.leitstand.tischMenue(t.nr)} title={T.leitstand.tischMenue(t.nr)} onclick={() => (tischMenue = t.nr)} data-testid="ls-tisch-menue-{t.nr}">⋯</button>
               </div>
               <div class="koerper">
+                {#if t.gruppe}
+                  {@const g = t.gruppe}
+                  {@const gk = z.konkurrenzen[g.konkurrenz]!}
+                  {@const offen = Object.values(gk.spiele).filter(x => x.phase === 'gruppen' && x.gruppe === g.gruppe && x.status === 'offen' && !x.eintrag).length}
+                  <div class="gruppen-kachel" data-testid={`ls-gruppe-${t.nr}`}>
+                    <strong>{gruppeTitel(gk, g.gruppe)}</strong>
+                    <span>{gk.einst.name}</span>
+                    <span>{T.gruppenAufruf.tische(g.tische)}</span>
+                    <span>{T.gruppenAufruf.offen(offen)}</span>
+                    <a class="knopf zweit" href={linkZu(`druck/${turnierId}/gruppen/${encodeURIComponent(`${g.konkurrenz}~${g.gruppe}`)}`)}>{T.gruppenAufruf.drucken}</a>
+                    <button class="zweit warn" onclick={() => senden(ART.gruppeZettelZurueck, { konkurrenz: g.konkurrenz, gruppe: g.gruppe })} data-testid={`ls-gruppe-zurueck-${t.nr}`}>{T.gruppenAufruf.zurueck}</button>
+                  </div>
+                {/if}
                 <TischFlaeche ohneNummer kompakt anzeige={bild} {details} zeitTestId={`ls-seit-${t.nr}`} endeTestId={`ls-tisch-prognose-${t.nr}`} ende={prognose?.laeuft ? prognose.ende : null} label={s ? `${T.tische.tisch(t.nr)}: ${paarText(s)}` : T.tische.tisch(t.nr)} />
                 {#if anzeige.hinweis === 'strittig'}
                   <span class="konflikt">{T.leitstand.ergebnisStrittig}</span>
@@ -1449,6 +1474,9 @@
           </select>
         {/if}
         {#if tonBereit && geraet.ansage}<button class="zweit" onclick={() => wiederholen(ms)}>🔊 {T.tische.wiederholen}</button>{/if}
+        {#if darfSpielVerwalten && ms.gestartet && !ms.eintrag}
+          <button class="gefahr" onclick={() => spielAbbrechen(ms)} data-testid="ls-spiel-abbrechen">{T.tische.spielAbbrechen}</button>
+        {/if}
       {:else}
         {#if menueZuletzt}
           {@const l = menueZuletzt}
@@ -1773,6 +1801,10 @@
   .tisch-auto span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .tisch-auto input { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; }
   .koerper { flex: 1; min-width: 0; padding: 4px 6px 6px; display: flex; flex-direction: column; gap: 3px; container-type: inline-size; }
+  .kachel.gruppen-zettel .koerper > :not(.gruppen-kachel) { display: none; }
+  .gruppen-kachel { display: grid; gap: 7px; text-align: center; padding: 10px 4px; overflow-wrap: anywhere; }
+  .gruppen-kachel strong { font-size: 1.25rem; }
+  .gruppen-kachel :global(a), .gruppen-kachel button { min-height: 44px; margin: 0; }
   .band .status { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 0 3px; min-height: 18px; font-size: 0.78rem; line-height: 1.1; font-weight: 800; color: inherit; white-space: nowrap; overflow: hidden; }
   .k-inhalt { display: flex; flex-direction: column; gap: 6px; flex: 1; }
   .namen { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }

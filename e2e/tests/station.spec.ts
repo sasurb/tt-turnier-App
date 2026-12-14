@@ -37,7 +37,7 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennun
     await page.goto('./#/station/'+tid+'/'+typ);
     await expect(kiosk).toBeVisible();
     if(max!==undefined)await kiosk.getByLabel('Maximale Pause in Minuten').fill(String(max));
-    await kiosk.getByLabel('Leitungs-/Helferkennung').fill(lead);
+    await kiosk.locator('#station-start-kennung').fill(lead);
     const startAntwort = page.waitForResponse(r => r.url().includes('r=station.oeffnen') && r.ok());
     await kiosk.getByRole('button',{name:'Station freigeben',exact:true}).click();
     stationToken = (await (await startAntwort).json()).token;
@@ -50,7 +50,7 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennun
     await expect(dialog).toHaveCount(0);
     await expect(kiosk).toBeVisible();
     await beenden.click();
-    const kennung = dialog.getByLabel('Leitungs- oder Helferkennung');
+    const kennung = dialog.locator('#station-ende-kennung');
     const bestaetigen = dialog.getByRole('button', { name: 'Station beenden', exact: true });
     await kennung.fill(code('a'));
     await bestaetigen.click();
@@ -62,10 +62,8 @@ test('Kiosk: '+(satzweise?'Sätze einzeln':'Alle Sätze am Spielende')+', Kennun
     await bestaetigen.click();
     await expect(dialog.getByRole('alert')).toBeVisible();
     await kennung.fill(satzweise ? code('hilfe') : lead);
-    await dialog.getByRole('button', { name: /Passwort anzeigen/ }).click();
-    await expect(kennung).toHaveAttribute('type', 'text');
-    await dialog.getByRole('button', { name: /Passwort verbergen/ }).click();
-    await expect(kennung).toHaveAttribute('type', 'password');
+    await expect(kennung).toHaveAttribute('type', 'password'); // an öffentlichen Stationen verdeckt
+    await expect(dialog.getByTestId('station-ende-kennung-ziffernblock')).toBeVisible();
     await bestaetigen.click();
     await expect(page.getByTestId('station-beendet')).toBeVisible();
     await expect(kiosk).toHaveCount(0);

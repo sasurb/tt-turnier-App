@@ -1,5 +1,14 @@
 # Änderungen der GPT-Version
 
+## 0.36.0 · Gruppen am Tisch, Kennungen, Kleinigkeiten – Teil C (14.12.2026)
+
+- Spielstart mit Sicherheitsabfrage abbrechen; beendete Spiele ohne Ergebnis am freien ursprünglichen Tisch mit unverändertem Aufruf und Start fortsetzen. Rechte in Engine, PHP und Kern: Leitung oder Helfer mit `aufruf`; Protokoll und Rückgängigfunktion.
+- Ein Konkurrenztag zwischen Start- und Enddatum bei mehrtägigen Turnieren, dargestellt in Konkurrenz, Anmeldung, Zeitplan und Druck. Der öffentliche Anmeldestand enthält Tag und Beginn.
+- Jahrgangsabhängige Ermäßigung als Selbstauskunft mit Jahrgang in Kassenzeile und Kassenliste; ausschließlich für Leitung und Kasse.
+- Haupt-Turnierbaum im Tabellen-Druckstil, DIN A4 quer, mehrseitig bei großen Bäumen; Trost- und Verliererbäume unverändert.
+- Startseitenlogo auf höchstens 96 Pixel verkleinert; die mobile Ausblendung des bestehenden Stils bleibt erhalten.
+- Zusätzliche Regressionen: Online-Server-Kopf vor der Reducer-Berechnung, Fortsetzen ohne explizite Tischzahl am sichtbaren Standard-Tisch 1.
+
 ## 0.29.1-gpt.10 · Beleg-Automatik unabhängig vom Check-in (08.12.2026)
 
 - Die Beleg-Automatik wählt Spiele jetzt ohne Rücksicht auf den Check-in (die Turnierleitung darf ja auch nicht eingecheckte Spieler aufrufen). Ersetzt die Regel aus Backlog 10.4, Punkt 1.

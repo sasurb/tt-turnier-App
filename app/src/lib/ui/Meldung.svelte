@@ -121,6 +121,8 @@
   /** Ab 09.12.2026: Kurzbeschreibung einer Konkurrenz im Formular (Termin, Spielsystem, Zulassung) */
   function beschreibung(k: AnmeldungKonkurrenz): string {
     const teile: string[] = [];
+    const tag = datum(k.tag ?? info?.turnier.datum ?? null);
+    if (tag) teile.push(tag);
     if (k.beginn) teile.push(T.meldung.karten.ab(k.beginn));
     if (k.modus && Object.hasOwn(T.konk.modi, k.modus)) teile.push(T.konk.modi[k.modus]!);
     const z = k.zulassung;

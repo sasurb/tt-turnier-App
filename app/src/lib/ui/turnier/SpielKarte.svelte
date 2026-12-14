@@ -87,6 +87,7 @@
       {#if zeit && !amTisch}<span class="zeit" data-testid="geschaetzt">{T.spiele.ca(zeit)}</span>{/if}
     {/if}
     {#if unentschieden}<span class="marke">{T.spiele.unentschieden}</span>{/if}
+    {#if spiel.ausVorrunde}<span class="marke" data-testid="aus-vorrunde">{T.spiele.ausVorrunde}</span>{/if}
     {#if planText}<span class="marke plan">{T.spiele.geplant(planText)}</span>{/if}
     {#if bitteBestaetigen}<span class="marke warn">{T.spiele.bestaetigenNoetig}</span>
     {:else if spiel.stand === 'angefochten' || spiel.stand === 'konflikt'}<span class="marke warn">{T.spiele[spiel.stand]}</span>

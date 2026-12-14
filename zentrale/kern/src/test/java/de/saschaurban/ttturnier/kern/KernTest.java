@@ -140,6 +140,9 @@ public final class KernTest {
         String pinLeitung = (String) neu.codes.get(0).get("code");
         String pinSpielerin = (String) neu.codes.get(1).get("code");
         String vorhanden = (String) neu.codes.get(2).get("code");
+        pruefe(!Zentrale.codeGueltig("111111") && !Zentrale.codeGueltig("121212") && !Zentrale.codeGueltig("123123")
+            && !Zentrale.codeGueltig("123456") && !Zentrale.codeGueltig("654321") && Zentrale.codeGueltig("004271"),
+            "Kennungsmuster: Wiederholungen und Reihen gesperrt");
         pruefe(Zentrale.codeGueltig(pinLeitung) && Zentrale.codeGueltig(pinSpielerin)
             && "004271".equals(vorhanden)
             && Zentrale.codeGueltig(Json.alsText(neu.codes.get(3).get("code")))
@@ -399,6 +402,31 @@ public final class KernTest {
         a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", codes.get("sp2")), null);
         pruefe(a.s == 200 && Boolean.TRUE.equals(a.g("helfer")), "Zugang: Spieler mit Helfer-Recht");
         String spH = a.t("token");
+
+        String alteSp2 = codes.get("sp2");
+        String alteSpHSitzung = spH;
+        String neueSp2 = "482917";
+        for (String wahl : Arrays.asList("482917", "593824", "906418")) if (!codes.containsValue(wahl) && !wahl.equals(kontoKennung)) { neueSp2 = wahl; break; }
+        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", alteSp2, "neu", neueSp2), null);
+        pruefe(a.s == 401, "Eigene Kennung: ohne Sitzung keine Änderung (kein Raten)");
+        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", helgaKennung, "neu", neueSp2), spH);
+        pruefe(a.s == 400 && "Diese Kennung ist nicht möglich, bitte eine andere wählen".equals(a.t("meldung")), "Eigene Kennung: fremde Kennung nicht änderbar");
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", helgaKennung), null);
+        pruefe(a.s == 200, "Eigene Kennung: fremde Kennung bleibt gültig");
+        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", alteSp2.substring(0, 3) + " " + alteSp2.substring(3), "neu", neueSp2), spH);
+        pruefe(a.s == 200 && "spieler".equals(a.t("rolle")) && Boolean.TRUE.equals(a.g("helfer")) && a.t("token") != null,
+            "Eigene Kennung: Spieler-Helfer ändert sie selbst und behält Rechte");
+        spH = a.t("token");
+        codes.put("sp2", neueSp2);
+        a = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", alteSp2), null);
+        pruefe(a.s == 401, "Eigene Kennung: alter Code ungültig");
+        a = rufe(z, "GET", "turnier", null, alteSpHSitzung, q("id", tid), false);
+        pruefe(Json.alsObjekt(a.g("turnier")).get("rechte") == null, "Eigene Kennung: alte Sitzung beendet");
+        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", neueSp2, "neu", alteSp2), spH);
+        pruefe(a.s == 400 && "Diese Kennung ist nicht möglich, bitte eine andere wählen".equals(a.t("meldung")), "Eigene Kennung: alte Kennung 180 Tage gesperrt");
+        a = rufe(z, "POST", "code.aendern", Json.obj("turnier", tid, "alt", neueSp2, "neu", "735194"), spH);
+        pruefe(a.s == 429 && "Diese Kennung ist nicht möglich, bitte eine andere wählen".equals(a.t("meldung")), "Eigene Kennung: drei Versuche je Tag und Person (auch nach Erfolg)");
+
         a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("s-0000010", "tisch.gesperrt", Json.obj()))), spH, q("turnier", tid), false);
         pruefe(abgelehnt(a, "keine_berechtigung"), "Spieler-Helfer: keine Tische sperren");
         // Etappe 8: Vorplanen, Auslosung ändern, Rückgängig – nur Leitung
@@ -779,6 +807,47 @@ public final class KernTest {
             ev("k-0000113", "spieler.pause", Json.obj("spieler", liste("sp2"), "bis", "2026-11-13T10:10:00Z")))), spH, q("turnier", tid), false);
         pruefe(a.s == 200 && a.l("angenommen").size() == 1 && "k-0000113".equals(Json.alsObjekt(a.l("abgelehnt").get(0)).get("id")),
             "Leitstand: Spieler mit Helferrecht startet Spiele, vergibt aber keine Pausen");
+        // 0.34 Gruppenzettel: nur Leitung und Helfer mit Aufgabe „Spielaufruf“
+        String[] gruppenTokens = {ali, leit, kasse, sp, spH};
+        boolean[] gruppenRecht = {true, true, false, false, false};
+        String[] gruppenNamen = {"Helfer mit Spielaufruf", "Leitung", "Kasse", "Spieler", "Spieler mit Helferrecht"};
+        for (int i = 0; i < gruppenTokens.length; i++) {
+            a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(
+                ev("k-000034" + i + "1", "gruppe.tisch", Json.obj("konkurrenz", "k", "gruppe", 1L, "tische", liste(1L, 2L))),
+                ev("k-000034" + i + "2", "gruppe.zettel_zurueck", Json.obj("konkurrenz", "k", "gruppe", 1L)))),
+                gruppenTokens[i], q("turnier", tid), false);
+            pruefe(gruppenRecht[i]
+                ? a.s == 200 && a.l("angenommen").size() == 2 && (a.l("abgelehnt") == null || a.l("abgelehnt").isEmpty())
+                : a.s >= 400 || (a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 2),
+                "Gruppenzettel: Rechte für " + gruppenNamen[i]);
+        }
+        // 0.36 Spiel abbrechen/fortsetzen: nur Leitung und Helfer mit genau „aufruf“
+        a = rufe(z, "POST", "codes.anlegen", Json.obj("turnier", tid, "eintraege", liste(
+            Json.obj("rolle", "helfer", "bezug", "h-tischaufruf", "name", "Altrecht", "aufgaben", liste("tischaufruf")))), leit);
+        String altCode = null;
+        for (Object eintrag : a.l("codes")) {
+            Map<String, Object> e = Json.alsObjekt(eintrag);
+            if ("h-tischaufruf".equals(e.get("bezug"))) altCode = (String)e.get("code");
+        }
+        String altrecht = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", altCode), null).t("token");
+        String[] spiel36Tokens = {ali, leit, altrecht, kasse, sp, spH};
+        boolean[] spiel36Recht = {true, true, false, false, false, false};
+        String[] spiel36Namen = {"Helfer mit Aufruf", "Leitung", "Helfer nur mit Tischaufruf", "Kasse", "Spieler", "Spieler mit Helferrecht"};
+        for (int i = 0; i < spiel36Tokens.length; i++) {
+            a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(
+                ev("k-000036" + i + "1", "spiel.abgebrochen", Json.obj("konkurrenz", "k", "spiel", "x")),
+                ev("k-000036" + i + "2", "spiel.fortgesetzt", Json.obj("konkurrenz", "k", "spiel", "x", "tisch", 1L, "ergebnisEintrag", null, "folgen", liste())))),
+                spiel36Tokens[i], q("turnier", tid), false);
+            pruefe(spiel36Recht[i]
+                ? a.s == 200 && a.l("angenommen").size() == 2 && (a.l("abgelehnt") == null || a.l("abgelehnt").isEmpty())
+                : a.s >= 400 || (a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 2),
+                "Spiel abbrechen/fortsetzen: Rechte für " + spiel36Namen[i]);
+        }
+        Map<String, Object> abbruchZukunft = ev("k-00003699", "spiel.abgebrochen", Json.obj("konkurrenz", "k", "spiel", "x"));
+        abbruchZukunft.put("zeit", Instant.now().plusSeconds(3600).toString());
+        a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(abbruchZukunft)), ali, q("turnier", tid), false);
+        pruefe(a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 1,
+            "Spiel abbrechen: vordatierter Eintrag wird abgelehnt");
         // 0.21 Spieler ersetzen: nur Leitung, genau { konkurrenz, alt, neu } (wie PHP)
         for (String tok : new String[] {ali, kasse, sp, spH}) {
             a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("k-0000120", "spieler.ersetzt", Json.obj("konkurrenz", "k", "alt", "sp1", "neu", "sp2")))), tok, q("turnier", tid), false);

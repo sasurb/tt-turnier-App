@@ -88,8 +88,8 @@ final class Anmeldung
             'form' => self::formVon($k), 'min' => $k['min'] ?? null, 'maxSpieler' => $k['maxSpieler'] ?? null,
             'freigegeben' => ($k['freigegeben'] ?? true) !== false,
             // ab 08.12.2026: Angaben für die Konkurrenz-Karten (keine Personendaten)
-            'ermaessigung' => $k['ermaessigung'] ?? null, 'beginn' => $k['beginn'] ?? null, 'modus' => $k['modus'] ?? null,
-            'zulassung' => $k['zulassung'] ?? null,
+            'ermaessigung' => $k['ermaessigung'] ?? null, 'tag' => $k['tag'] ?? null,
+            'beginn' => $k['beginn'] ?? null, 'modus' => $k['modus'] ?? null, 'zulassung' => $k['zulassung'] ?? null,
         ], $e['konkurrenzen']);
         $e['gruppen'] = ($e['gruppen'] ?? true) !== false;
         return $e;
@@ -1529,6 +1529,9 @@ final class Anmeldung
         $max = $k['max'] ?? null;
         $geld = $k['startgeld'] ?? null;
         $vorab = $k['vorab'] ?? 0;
+        $tag = $k['tag'] ?? null;
+        $tagOk = is_string($tag) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tag)
+            && checkdate((int)substr($tag, 5, 2), (int)substr($tag, 8, 2), (int)substr($tag, 0, 4));
         return [
             ...(($k['freigegeben'] ?? true) === false ? ['freigegeben' => false] : []),
             'id' => $k['id'],
@@ -1543,6 +1546,7 @@ final class Anmeldung
             'maxSpieler' => $art === 'mannschaft' ? max(self::staerke($k['min'] ?? null, 1), self::staerke($k['maxSpieler'] ?? null, self::staerke($k['min'] ?? null, 1) + 2)) : null,
             // ab 08.12.2026: ermäßigtes Startgeld nach Jahrgang und Angaben für die Konkurrenz-Karten
             'ermaessigung' => is_int($geld) && $geld > 0 && $geld <= 100000 ? self::ermaessigungLesen($k['ermaessigung'] ?? null) : null,
+            'tag' => $tagOk ? $tag : null,
             'beginn' => is_string($k['beginn'] ?? null) && preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $k['beginn']) ? $k['beginn'] : null,
             'modus' => in_array($k['modus'] ?? null, ['jgj', 'gruppen_ko', 'gruppen_platz', 'ko', 'doppel_ko', 'schweizer', 'cup', 'kaiser'], true) ? $k['modus'] : null,
             'zulassung' => self::zulassungLesen($k['zulassung'] ?? null),

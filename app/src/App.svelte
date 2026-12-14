@@ -80,7 +80,7 @@
 </script>
 
 {#if station.aktiv || (route.seite === 'station' && tid)}
-  <Station id={station.aktiv?.turnier ?? tid ?? ''} modus={station.aktiv?.modus ?? (route.rest[0] === 'pausenraum' ? 'pausenraum' : 'spielfeld')} />
+  <Station id={station.aktiv?.turnier ?? tid ?? ''} modus={station.aktiv?.modus ?? (route.rest[0] === 'pausenraum' ? 'pausenraum' : 'spielfeld')} gruppe={route.rest[1] ?? null} />
 {:else if route.seite === 'station-beendet'}
   <main class="inhalt schmal" data-testid="station-beendet"><section class="karte">
     <h1>Station beendet</h1><p>Du kannst dieses Fenster schließen.</p>

@@ -10,7 +10,7 @@
 
   const R = $derived(baum === 'haupt' ? runden(k) : baumRunden(k, baum));
   const spalten = $derived(
-    Array.from({ length: R }, (_, r) => k.reihenfolge.map((id) => k.spiele[id]!).filter((s) => s.phase === 'ko' && s.baum === baum && s.runde === r + 1 && !s.platz3)),
+    Array.from({ length: R }, (_, r) => k.reihenfolge.map((id) => k.spiele[id]!).filter((s) => s.phase === 'ko' && s.baum === baum && s.runde === r + 1 && !s.platz3 && !s.platzAb)),
   );
   const p3 = $derived(baum === 'haupt' ? k.spiele[PLATZ3_ID] : undefined);
 

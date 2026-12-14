@@ -400,6 +400,10 @@ export class Api {
       rumpf: { turnier, eintraege },
     });
   }
+  /** Nur die eigene Kennung, nur mit der eigenen Kennungs-Sitzung (Token) */
+  codeAendern(token: string, turnier: string, alt: string, neu: string) {
+    return this.rufe<TurnierZugangAntwort>('POST', 'code.aendern', { token, rumpf: { turnier, alt, neu } });
+  }
   codeNeu(token: string, turnier: string, rolle: CodeRolle, bezug: string) {
     return this.rufe<{ code: CodeEintrag }>('POST', 'code.neu', {
       token,

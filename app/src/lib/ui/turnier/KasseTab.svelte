@@ -207,6 +207,9 @@
   let listenBreite = $state(0);
   const spalten = $derived(spaltenweise(gefiltert, Math.max(1, Math.floor((listenBreite + 24) / (22 * 16 + 24)))));
   const fehlen = $derived(summe.gemeldet - summe.da);
+  function jahrgaenge(x: KassenZeile): number[] {
+    return [...new Set(x.posten.flatMap((p) => p.ermaessigtJahrgang === null ? [] : [p.ermaessigtJahrgang]))];
+  }
 </script>
 
 <!-- ab 0.21: oben Check-in, darunter die Meldungen (mehrspaltig), Beträge und Siegprämien aufklappbar am Ende -->
@@ -311,6 +314,9 @@
             <strong>{x.sortName}</strong>
             {#if x.verein}<span class="leise"> · {x.verein}</span>{/if}
             {#if mitStartgeld}
+              {#each jahrgaenge(x) as jahrgang (jahrgang)}
+                <div class="ermaessigt" data-testid="kasse-ermaessigt">{T.kasse.ermaessigtSelbstauskunft(jahrgang)}</div>
+              {/each}
               <div class="leise">
                 {#if x.soll === 0 && x.bezahlt === 0}{T.kasse.nichts}
                 {:else if x.offen > 0}<span class="rot">{T.kasse.offen}: {euro(x.offen)}</span> · {T.kasse.soll} {euro(x.soll)}
@@ -337,7 +343,7 @@
         {/if}
         {#if offen === x.spieler}
           <div class="kassieren">
-            {#if x.posten.length}<p class="leise">{x.posten.map((p) => `${p.name} ${euro(p.betrag)}`).join(' · ')}</p>{/if}
+            {#if x.posten.length}<p class="leise">{x.posten.map((p) => `${p.name} ${euro(p.betrag)}${p.ermaessigtJahrgang !== null ? ` · ${T.kasse.ermaessigtSelbstauskunft(p.ermaessigtJahrgang)}` : ''}`).join(' · ')}</p>{/if}
             <div class="label-zeile"><label for="kb-{x.spieler}">{T.kasse.betrag}</label><Hilfe text={T.kasse.betragHilfe} /></div>
             <input id="kb-{x.spieler}" bind:value={betrag} inputmode="decimal" autocomplete="off" data-testid="kasse-betrag" />
             <div class="chips" role="radiogroup" aria-label={T.kasse.betrag}>
@@ -404,6 +410,7 @@
 </div>
 
 <style>
+  .ermaessigt { color: var(--orange-text); font-weight: 700; margin-top: 3px; overflow-wrap: anywhere; }
   .haken { display: flex; gap: 10px; align-items: center; font-weight: 400; min-height: 44px; margin: 0; }
   .haken input { width: 22px; height: 22px; min-height: 0; flex: none; }
   .pflicht { margin-top: 8px; }

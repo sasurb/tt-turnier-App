@@ -378,6 +378,9 @@ final class Datenbank
     public static function pinGueltig(string $pin): bool
     {
         if (preg_match('/^[0-9]{6}$/D', $pin) !== 1 || count(array_unique(str_split($pin))) === 1) return false;
+    // Einfache Wiederholblöcke: 121212 und 123123 (111111 ist oben bereits ausgeschlossen).
+    if (substr($pin, 0, 2) === substr($pin, 2, 2) && substr($pin, 0, 2) === substr($pin, 4, 2)) return false;
+    if (substr($pin, 0, 3) === substr($pin, 3, 3)) return false;
         $auf = $ab = true;
         for ($i = 1; $i < 6; $i++) {
             $auf = $auf && (int)$pin[$i] === ((int)$pin[$i - 1] + 1) % 10;

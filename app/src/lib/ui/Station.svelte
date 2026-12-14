@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import PasswortFeld from './PasswortFeld.svelte';
+  import KennungFeld from './KennungFeld.svelte';
   import StationPunkte from './turnier/StationPunkte.svelte';
   import { api } from '../dienste';
   import { station, stationAktivieren, stationFreigeben } from '../station.svelte';
@@ -22,7 +22,15 @@
   import { T } from '../texte';
   import Hilfe from './Hilfe.svelte';
 
-  let { id, modus }: {id:string; modus:StationsModus} = $props();
+  let { id, modus, gruppe = null }: {id:string; modus:StationsModus; gruppe?:string|null} = $props();
+  const gruppenFilter = $derived.by(() => {
+    if (!gruppe) return null;
+    const [kid, nr] = decodeURIComponent(gruppe).split('~');
+    return kid && /^\d+$/.test(nr ?? '') ? { kid, nr: Number(nr) } : null;
+  });
+  function inGruppe(x: Spiel): boolean {
+    return !gruppenFilter || (x.konkurrenz === gruppenFilter.kid && x.phase === 'gruppen' && x.gruppe === gruppenFilter.nr);
+  }
   let code = $state(''), code2 = $state(''), freigabe = $state(''), max = $state(30);
   let ergebnisFreigabe = $state<StationPruefenAntwort|null>(null), zweitePINNoetig = $state(false);
   let fehler = $state(''), meldung = $state(''), bereit = $state(false), beschaeftigt = $state(false);
@@ -38,7 +46,7 @@
   let startWahl = $state<{k:string;s:string}|null>(null), startCode = $state('');
   let k = $derived(auswahl ? z.konkurrenzen[auswahl.k] : undefined);
   let s = $derived(k && auswahl ? k.spiele[auswahl.s] : undefined);
-  let spiele = $derived(alleOffenenAufgerufenen(z).filter(x=>!!x.gestartet && !x.eintrag && !!x.a && !!x.b && !istMannschaft(z.konkurrenzen[x.konkurrenz]!)).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
+  let spiele = $derived(alleOffenenAufgerufenen(z).filter(x=>inGruppe(x) && !!x.gestartet && !x.eintrag && !!x.a && !!x.b && !istMannschaft(z.konkurrenzen[x.konkurrenz]!)).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
   let begrenzung = $derived(Math.min(aktiv?.maxPause ?? 120,120));
   let jetzt = $state(Date.now());
   /* ---------- Pausenraum (ab 08.12.2026): nächste Spiele, großer Knopf, Kennung nur einmal ---------- */
@@ -59,7 +67,7 @@
     return spielerVon(k, tn).map(id => kurzName(z.spieler[id])).join(' / ') || nameLang(z, tn, k);
   }
   const MAX_NAECHSTE = 40;
-  let aufgerufen = $derived(alleOffenenAufgerufenen(z).filter(x => !x.gestartet).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
+  let aufgerufen = $derived(alleOffenenAufgerufenen(z).filter(x => inGruppe(x) && !x.gestartet).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
   let naechste = $derived(typ === 'pausenraum' ? anstehendeSpiele(z, jetzt).slice(0, MAX_NAECHSTE) : []);
   function ortText(sp: Spiel): string {
     const kk = z.konkurrenzen[sp.konkurrenz]!;
@@ -453,7 +461,7 @@
       {#if typ==='pausenraum'}<label>Maximale Pause in Minuten <input type="number" min="1" max="120" required bind:value={max}/></label>{/if}
       <div>
         <label for="station-start-kennung">Leitungs-/Helferkennung</label>
-        <PasswortFeld id="station-start-kennung" kennung bind:wert={freigabe} disabled={beschaeftigt} />
+        <KennungFeld id="station-start-kennung" label="Leitungs-/Helferkennung" bind:wert={freigabe} disabled={beschaeftigt} />
       </div>
       <button disabled={beschaeftigt}>Station freigeben</button>
       <a href={linkZu('t/'+id+'/leitstand')}>Zurück zum Turnier</a>
@@ -467,7 +475,7 @@
           <p>Nur eine berechtigte Person darf diese Eingabestation beenden.</p>
           <div>
             <label for="station-ende-kennung">Leitungs- oder Helferkennung</label>
-            <PasswortFeld id="station-ende-kennung" kennung bind:wert={freigabe} disabled={beschaeftigt} />
+            <KennungFeld id="station-ende-kennung" label="Leitungs- oder Helferkennung" bind:wert={freigabe} disabled={beschaeftigt} />
           </div>
           {#if endeFehler}<p role="alert" class="meldung fehler">{endeFehler}</p>{/if}
           <div class="paar">
@@ -489,8 +497,8 @@
             <h2>Tisch {ss.tisch} · Spiel starten</h2>
             <p><strong>{seite(sk, ss.a)}</strong> gegen <strong>{seite(sk, ss.b)}</strong><br><small>{ortText(ss)}</small></p>
             <div>
-              <label for="station-start-code">Kennung eines Spielers dieses Spiels, eines Helfers oder der Turnierleitung</label>
-              <PasswortFeld id="station-start-code" kennung bind:wert={startCode} disabled={beschaeftigt} />
+              <label for="station-start-code">{T.zugang.stationStartCode}</label>
+              <KennungFeld id="station-start-code" label={T.zugang.stationStartCode} bind:wert={startCode} disabled={beschaeftigt} />
             </div>
             <div class="paar">
               <button disabled={beschaeftigt||!/^\d{3} ?\d{3}$/.test(startCode)} data-testid="station-start-senden">Spiel starten</button>
@@ -579,9 +587,9 @@
           {#if wertung?.ok}<p class="meldung info">{aufgabe ? "Wertung nach Aufgabe" : "Satzstand"}: {wertung.ergebnis.satzA} : {wertung.ergebnis.satzB}</p>{:else if wertung}<p class="leise">{wertung.fehler}</p>{/if}
           {#if wertung?.ok}
           <div class="paar">
-            <label>Kennung Spieler/Helfer/Turnierleitung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code} oninput={()=>{ergebnisFreigabe=null;zweitePINNoetig=false;code2='';}}/></label>
+            <div><label for="station-ergebnis-code">{T.zugang.ergebnisCode}</label><KennungFeld id="station-ergebnis-code" label={T.zugang.ergebnisCode} disabled={beschaeftigt} bind:wert={code} onEingabe={()=>{ergebnisFreigabe=null;zweitePINNoetig=false;code2='';}}/></div>
             {#if !ergebnisFreigabe}<button type="button" class="zweit" disabled={beschaeftigt||!/^\d{3} ?\d{3}$/.test(code)} onclick={ergebnisPINPruefen}>Kennung prüfen</button>
-            {:else if zweitePINNoetig}<label>Kennung zweite Spielseite oder anderer berechtigter Helfer / Turnierleitung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code2}/></label>
+            {:else if zweitePINNoetig}<div><label for="station-zweite-code">{T.zugang.zweiteErgebnisCode}</label><KennungFeld id="station-zweite-code" label={T.zugang.zweiteErgebnisCode} disabled={beschaeftigt} bind:wert={code2}/></div>
             {:else}<p class="meldung info">Kennung berechtigt zur alleinigen Ergebnisfreigabe.</p>{/if}
           </div>
           {/if}
@@ -608,7 +616,7 @@
       {:else if schritt==='kennung'||schritt==='ende-kennung'}
         <form class="karte" onsubmit={pauseKennung}>
           <h2>{schritt==='kennung' ? `Pause ${minuten} Minuten` : 'Pause beenden'}</h2>
-          <label>Deine Spielerkennung <input type="password" inputmode="numeric" pattern={'[0-9]{3} ?[0-9]{3}'} autocomplete="off" required disabled={beschaeftigt} bind:value={code} oninput={eingabe_} data-testid="kiosk-kennung"/></label>
+          <div><label for="kiosk-code">{T.zugang.kioskCode}</label><KennungFeld id="kiosk-code" label={T.zugang.kioskCode} disabled={beschaeftigt} bind:wert={code} onEingabe={eingabe_} testid="kiosk-kennung"/></div>
           <div class="paar">
             <button disabled={beschaeftigt} data-testid="kiosk-weiter">Weiter</button>
             <button type="button" class="zweit" disabled={beschaeftigt} onclick={pauseReset}>Abbrechen</button>

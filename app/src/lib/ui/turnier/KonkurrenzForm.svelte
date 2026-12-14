@@ -2,7 +2,7 @@
   import TtrGrenzenWahl from './TtrGrenzenWahl.svelte';
   import { T } from '../../texte';
   import { MAX_MANNSCHAFT, SYSTEME, SYSTEM_REIHE, bisSiege, folgeLesen, folgeText, standardMannschaft, systemVon, type SystemId } from '../../engine/mannschaft';
-  import { ALLES_AUSWAEHLBAR, ALLE_ARTEN, KUERZEL_MUSTER, MODI, centAus, kuerzelVorschlag, standardEinstellungen, type BestOf, type Geschlecht, type KonkurrenzAuswahl, type KonkurrenzEinstellungen } from '../../engine/modell';
+  import { ALLES_AUSWAEHLBAR, ALLE_ARTEN, KUERZEL_MUSTER, MODI, centAus, datumAnzeige, kuerzelVorschlag, standardEinstellungen, type BestOf, type Geschlecht, type KonkurrenzAuswahl, type KonkurrenzEinstellungen } from '../../engine/modell';
   import { modiFuerArt } from '../../engine/auswahl';
   import { klassen as klassenStore } from '../../klassen.svelte';
   import Hilfe from '../Hilfe.svelte';
@@ -20,6 +20,7 @@
     abbrechen,
     alsFavorit,
     datum = null,
+    enddatum = null,
   }: {
     start?: KonkurrenzEinstellungen;
     gestartet?: boolean;
@@ -34,11 +35,22 @@
     abbrechen: () => void;
     /** Ab 0.18: Vorgaben als Favorit speichern (statt anlegen) */
     alsFavorit?: (e: KonkurrenzEinstellungen) => Promise<void>;
-    /** Turnierdatum (für den Vorschlag „Jugend ab Jahrgang“) */
+    /** Turnierdatum (für den Vorschlag „Jugend ab Jahrgang“ und den ersten Turniertag) */
     datum?: string | null;
+    /** Letzter Turniertag; nur bei einem mehrtägigen Turnier erscheint die Tagesauswahl */
+    enddatum?: string | null;
   } = $props();
 
   const id = Math.random().toString(36).slice(2, 7);
+  const mehrtaegig = $derived(!!datum && !!enddatum && enddatum > datum);
+  const tage = $derived.by(() => {
+    if (!mehrtaegig) return [] as string[];
+    const aus: string[] = [];
+    for (let t = Date.parse(`${datum}T12:00:00Z`); t <= Date.parse(`${enddatum}T12:00:00Z`); t += 86_400_000) {
+      aus.push(new Date(t).toISOString().slice(0, 10));
+    }
+    return aus;
+  });
   /** Arten zur Wahl: die angebotenen, bei bestehenden Konkurrenzen auch die eigene */
   // svelte-ignore state_referenced_locally
   const artenListe = ALLE_ARTEN.filter((a) => auswahl.arten.includes(a) || (mitMeldungen || gestartet ? a === start.art : false));
@@ -126,6 +138,9 @@
   $effect(() => {
     if (modiListe.length && !modiListe.includes(e.modus)) e.modus = modiListe[0]!;
   });
+  $effect(() => {
+    if (mehrtaegig && (!e.tag || !tage.includes(e.tag))) e.tag = datum;
+  });
 
   async function absenden(ev: SubmitEvent) {
     ev.preventDefault();
@@ -176,6 +191,7 @@
       festeSaetze: schweizerArt && feste !== 'normal' ? (Number(feste) as 2 | 4) : null,
       beschleunigt: e.modus === 'schweizer' && e.beschleunigt,
       beginn: /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(beginn) ? beginn : null,
+      tag: mehrtaegig && e.tag && tage.includes(e.tag) ? e.tag : null,
       vorgabe: mitVorgabe ? vorgabeJe : null,
       startgeld: geld,
       ermaessigung,
@@ -345,6 +361,12 @@
     </fieldset>
   {/if}
 
+  {#if e.modus === 'gruppen_platz'}
+    <div class="haken-zeile"><label class="haken"><input type="checkbox" bind:checked={e.vorrundeUebernehmen} disabled={endrundeGestartet} data-testid="vorrunde-uebernehmen" /> {T.konk.vorrundeUebernehmen}</label><Hilfe text={T.konk.vorrundeUebernehmenHilfe} /></div>
+  {:else if e.modus === 'gruppen_ko'}
+    <div class="haken-zeile"><label class="haken"><input type="checkbox" bind:checked={e.plaetze5bis8} disabled={endrundeGestartet} data-testid="plaetze-5-bis-8" /> {T.konk.plaetze5bis8}</label><Hilfe text={T.konk.plaetze5bis8Hilfe} /></div>
+  {/if}
+
   {#if e.modus === 'schweizer'}
     <div class="haken-zeile"><label class="haken"><input type="checkbox" bind:checked={e.beschleunigt} disabled={gestartet} /> {T.konk.beschleunigt}</label><Hilfe text={T.konk.beschleunigtHilfe} /></div>
   {/if}
@@ -433,6 +455,12 @@
       </div>
     </div>
     <label class="haken"><input type="checkbox" bind:checked={e.vereinstrennung} disabled={gestartet} /> {T.konk.vereine}</label>
+    {#if mehrtaegig}
+      <div class="label-zeile"><label for="tag-{id}">{T.konk.tag}</label><Hilfe text={T.konk.tagHilfe} /></div>
+      <select id="tag-{id}" bind:value={e.tag} data-testid="konkurrenz-tag">
+        {#each tage as tag (tag)}<option value={tag}>{datumAnzeige(tag)}</option>{/each}
+      </select>
+    {/if}
     <div class="label-zeile"><label for="bg-{id}">{T.konk.beginn}</label><Hilfe text={T.konk.beginnHilfe} /></div>
     <input id="bg-{id}" type="time" bind:value={beginn} class="zeit" />
 

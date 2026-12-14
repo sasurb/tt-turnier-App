@@ -7,7 +7,7 @@ import { ALLE_AUFGABEN, ART, hatAufgabe, HELFER_STANDARD, ID_MUSTER, PAUSE_KONTI
 import type { LokalesEreignis } from './typen';
 import { abgleichLesen, STANDARD_WERTUNG, wertungLesen, type WertungsEinstellung } from './livepz';
 import { eingabeTauschen, ergebnisGleich, ergebnisWerten, gewinnSaetze, satzFehler } from './ergebnis';
-import { abhaengigeMitErgebnis, koAktualisieren, koAnlegen } from './ko';
+import { abhaengigeMitErgebnis, koAktualisieren, koAnlegen, platzSpieleAnlegen } from './ko';
 import { rundenplan } from './rundenplan';
 import { ersteRundeAnlegen, istRundenModus, letzteRunde, rundeFertig, rundenAktualisieren } from './runden';
 import { gruppenTabelle, kampflosErgebnis } from './wertung';
@@ -73,6 +73,13 @@ import {
  * Ungültige oder unberechtigte Einträge werden nicht verworfen, sondern übersprungen und
  * als Warnung festgehalten (für die Leitung sichtbar). Alle Geräte rechnen gleich.
  */
+export interface GruppenTischBelegung {
+  konkurrenz: string;
+  gruppe: number;
+  tische: number[];
+  seit: string;
+}
+
 export interface TurnierZustand {
   name: string;
   datum: string | null;
@@ -89,6 +96,8 @@ export interface TurnierZustand {
   verfuegbarAb: Record<string, string>;
   /** Ab 0.19: Tisch (Nummer als Text) → Konkurrenz-ID, deren Spiele die Automatik dort bevorzugt (tisch.konkurrenz) */
   tischKonkurrenz: Record<string, string>;
+  /** Ab 0.34: ausgegebene Gruppenzettel, Schlüssel „Konkurrenz/Gruppe“. */
+  gruppenTische: Record<string, GruppenTischBelegung>;
   /** Ab 0.19: Spieler-ID → Pause bis (ISO-Zeit, spieler.pause). Abgelaufene Einträge bleiben stehen, zählen aber nicht. */
   pausen: Record<string, string>;
   /** Angaben neben Name und Verein, die im Turnier geführt werden */
@@ -187,6 +196,7 @@ export function leererZustand(): TurnierZustand {
     pauseSeit: leer(),
     verfuegbarAb: leer(),
     tischKonkurrenz: leer(),
+    gruppenTische: leer(),
     pausen: leer(),
     angaben: [...STANDARD_ANGABEN],
     vereinsvorgaben: [],
@@ -391,6 +401,8 @@ export function einstellungenLesen(d: unknown, basis: KonkurrenzEinstellungen): 
   if (zahl(x.gruppenGroesse, 3, 16)) e.gruppenGroesse = x.gruppenGroesse as number;
   if (zahl(x.aufsteiger, 1, 4)) e.aufsteiger = x.aufsteiger as number;
   if (typeof x.platz3 === 'boolean') e.platz3 = x.platz3;
+  if (typeof x.vorrundeUebernehmen === 'boolean') e.vorrundeUebernehmen = x.vorrundeUebernehmen;
+  if (typeof x.plaetze5bis8 === 'boolean') e.plaetze5bis8 = x.plaetze5bis8;
   if (x.klassenTrennung === 'keine' || x.klassenTrennung === 'klasse' || x.klassenTrennung === 'ttr') e.klassenTrennung = x.klassenTrennung;
   if (Array.isArray(x.ttrGrenzen)) {
     e.ttrGrenzen = [...new Set(x.ttrGrenzen.filter((g): g is number => typeof g === 'number' && Number.isInteger(g) && g > 0 && g <= 4000))]
@@ -401,6 +413,7 @@ export function einstellungenLesen(d: unknown, basis: KonkurrenzEinstellungen): 
   if (vo !== undefined) e.veroeffentlichung = vo;
   if (x.festeSaetze === null || x.festeSaetze === 2 || x.festeSaetze === 4) e.festeSaetze = x.festeSaetze;
   if (typeof x.beschleunigt === 'boolean') e.beschleunigt = x.beschleunigt;
+  if (x.tag === null || (typeof x.tag === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.tag) && Number.isFinite(Date.parse(x.tag)) && new Date(x.tag).toISOString().startsWith(x.tag))) e.tag = x.tag;
   if (x.beginn === null || (typeof x.beginn === 'string' && UHRZEIT_MUSTER.test(x.beginn))) e.beginn = x.beginn;
   const sg = zahl(x.startgeld, 0, 100_000);
   if (sg !== undefined) e.startgeld = sg;
@@ -456,6 +469,8 @@ export function einstellungenLesen(d: unknown, basis: KonkurrenzEinstellungen): 
   }
   // Eine zweite Stufe gibt es nur bei Gruppen + K.-o. und Gruppen + Platzierungsgruppen
   if (e.modus !== 'gruppen_ko' && e.modus !== 'gruppen_platz') e.endrunde = null;
+  if (e.modus !== 'gruppen_platz') e.vorrundeUebernehmen = false;
+  if (e.modus !== 'gruppen_ko') e.plaetze5bis8 = false;
   return e;
 }
 
@@ -688,7 +703,23 @@ function platzGruppenAnlegen(k: KonkurrenzZustand, plan: { platzAb: number; mitg
   const vorher = k.reihenfolge.length;
   for (let r = 0; r < maxRunden; r++) {
     plan.forEach((p, i) => {
-      for (const [x, y] of plaene[i]![r] ?? []) gruppenSpielAnlegen(k, basis + i, p.mitglieder[x]!, p.mitglieder[y]!, r + 1, index++);
+      for (const [x, y] of plaene[i]![r] ?? []) {
+        const a = p.mitglieder[x]!;
+        const b = p.mitglieder[y]!;
+        gruppenSpielAnlegen(k, basis + i, a, b, r + 1, index++);
+        if (!k.einst.vorrundeUebernehmen) continue;
+        const s = k.spiele[k.reihenfolge[k.reihenfolge.length - 1]!]!;
+        const alt = k.reihenfolge.slice(0, vorher).map((id) => k.spiele[id]!).find((v) =>
+          v.phase === 'gruppen' && v.gruppe !== null && v.gruppe < basis && v.eintrag
+          && ((v.a === a && v.b === b) || (v.a === b && v.b === a)));
+        if (!alt?.eintrag) continue;
+        s.ausVorrunde = alt.id;
+        s.eintrag = JSON.parse(JSON.stringify(alt.eintrag)) as ErgebnisEintrag;
+        s.stand = 'bestaetigt';
+        s.ergebnis = s.eintrag.ergebnis;
+        s.gewinner = s.ergebnis.gewinner;
+        s.status = 'gespielt';
+      }
     });
   }
   neu.push(...k.reihenfolge.slice(vorher));
@@ -1030,9 +1061,66 @@ export function fortsetzungFolgen(k: KonkurrenzZustand, spiel: Spiel): Spiel[] {
   return betroffen;
 }
 
+export function gruppenTischSchluessel(konkurrenz: string, gruppe: number): string {
+  return `${konkurrenz}/${gruppe}`;
+}
+
+export function gruppeBelegung(z: TurnierZustand, konkurrenz: string, gruppe: number): GruppenTischBelegung | null {
+  return z.gruppenTische[gruppenTischSchluessel(konkurrenz, gruppe)] ?? null;
+}
+
+/** Dieses Spiel gehört zu einem ausgegebenen Gruppenzettel und wird nicht einzeln aufgerufen. */
+export function gruppenSpielGebunden(z: TurnierZustand, s: Spiel): boolean {
+  return s.phase === 'gruppen' && s.gruppe !== null && !!gruppeBelegung(z, s.konkurrenz, s.gruppe);
+}
+
+export function gruppenTischeBesetzt(z: TurnierZustand): Set<number> {
+  return new Set(Object.values(z.gruppenTische).flatMap((b) => b.tische));
+}
+
+/**
+ * Hält die aktiven Paarungen eines Gruppenzettels nach. Bei zwei Tischen werden nur Spiele desselben
+ * Durchgangs parallel ausgegeben; der nächste Durchgang beginnt, wenn beide vorherigen Ergebnisse vorliegen.
+ */
+export function gruppenTischeAktualisieren(z: TurnierZustand): void {
+  for (const b of Object.values(z.gruppenTische)) {
+    const k = z.konkurrenzen[b.konkurrenz];
+    const g = k?.gruppen[b.gruppe];
+    if (!k || !g) continue;
+    const spiele = k.reihenfolge
+      .map((id) => k.spiele[id]!)
+      .filter((s) => s.phase === 'gruppen' && s.gruppe === b.gruppe)
+      .sort((a, c) => a.runde - c.runde || a.index - c.index);
+    for (const s of spiele) {
+      if (s.tisch === null || (!s.eintrag && s.status === 'offen')) continue;
+      s.ende ??= { zeit: s.eintrag?.zeit ?? b.seit, tisch: s.tisch, tisch2: null };
+      s.tisch = null;
+      s.tisch2 = null;
+    }
+    const aktiv = spiele.filter((s) => s.tisch !== null && s.status === 'offen' && !s.eintrag);
+    const offen = spiele.filter((s) => s.status === 'offen' && !s.eintrag && !s.ende && s.tisch === null && s.a && s.b && !s.gesperrt && !s.gestrichen);
+    const runde = aktiv[0]?.runde ?? offen[0]?.runde ?? null;
+    if (runde === null) continue;
+    const waehlbar = offen.filter((s) => s.runde === runde);
+    for (let i = aktiv.length; i < b.tische.length && waehlbar.length; i++) {
+      const s = waehlbar.shift()!;
+      s.tisch = b.tische[i]!;
+      s.tisch2 = null;
+      s.aufgerufen ??= b.seit;
+      s.gestartet ??= b.seit;
+    }
+  }
+}
+
 export function freieTischeFuerFortsetzung(z: TurnierZustand): number[] {
-  const belegt = new Set(alleOffenenAufgerufenen(z).flatMap(s => [s.tisch, s.tisch2]));
-  return Array.from({ length: z.tische ?? 0 }, (_, i) => i + 1).filter(t => !belegt.has(t) && !z.tischeGesperrt.includes(t));
+  const belegt = gruppenTischeBesetzt(z);
+  for (const s of alleOffenenAufgerufenen(z)) {
+    if (s.tisch !== null) belegt.add(s.tisch);
+    if (s.tisch2 != null) belegt.add(s.tisch2);
+  }
+  // Ohne explizite Tischzahl zeigt die Tischansicht ebenfalls mindestens Tisch 1 (Schnellspiel).
+  const anzahl = z.tische ?? Math.max(1, ...z.tischeGesperrt);
+  return Array.from({ length: anzahl }, (_, i) => i + 1).filter(t => !belegt.has(t) && !z.tischeGesperrt.includes(t));
 }
 
 const berlinDatum = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -1042,8 +1130,17 @@ export function nachTurnierende(enddatum: string | null, zeit: string): boolean 
   return enddatum !== null && Number.isFinite(datum.getTime()) && berlinDatum.format(datum) > enddatum;
 }
 
+/** Konkurrenztage nur im angegebenen mehrtägigen Zeitraum; sonst gilt das Turnierdatum. */
+function konkurrenzTageBegrenzen(z: TurnierZustand): void {
+  const mehrtaegig = !!z.datum && !!z.enddatum && z.enddatum > z.datum;
+  for (const k of Object.values(z.konkurrenzen)) {
+    const tag = k.einst.tag;
+    k.einst.tag = mehrtaegig && tag && tag >= z.datum! && tag <= z.enddatum! ? tag : null;
+  }
+}
+
 export function fristgebundeneAktion(art: string): boolean {
-  return art === ART.spielErgebnis || art === ART.spielFortgesetzt || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationStart || art === ART.stationPause || art === ART.stationPauseEnde || art === ART.spielAufgerufen || art === ART.phaseGestartet;
+  return art === ART.spielErgebnis || art === ART.spielFortgesetzt || art === ART.spielAbgebrochen || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationStart || art === ART.stationPause || art === ART.stationPauseEnde || art === ART.spielAufgerufen || art === ART.phaseGestartet;
 }
 
 /* ---------------- Ereignisse anwenden ---------------- */
@@ -1086,6 +1183,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       }
       if (typeof d.name === 'string') z.name = d.name;
       if (typeof d.datum === 'string' || d.datum === null) z.datum = d.datum as string | null;
+      konkurrenzTageBegrenzen(z);
       break;
     }
     case ART.turnierAbgeschlossen:
@@ -1185,6 +1283,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       if (typeof d.wertungUebernommen === 'string' && d.wertungUebernommen.length <= 40 && !z.wertungUebernommen) z.wertungUebernommen = d.wertungUebernommen;
       // „Ergebnisse veröffentlichen“: Abweichungen der Konkurrenzen zurücknehmen
       if (d.alleKonkurrenzen === true) for (const k of Object.values(z.konkurrenzen)) k.einst.veroeffentlichung = null;
+      konkurrenzTageBegrenzen(z);
       break;
     }
 
@@ -1246,6 +1345,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       const einst = einstellungenLesen(d.einst, standardEinstellungen('Konkurrenz'));
       z.konkurrenzen[id] = neueKonkurrenz(id, einst);
       z.konkurrenzReihe.push(id);
+      konkurrenzTageBegrenzen(z);
       break;
     }
     case ART.konkurrenzGeaendert: {
@@ -1266,6 +1366,8 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
           neu.finaleWiederholung = k.einst.finaleWiederholung;
           neu.endrunde = k.einst.endrunde;
           neu.aufsteiger = k.einst.aufsteiger;
+          neu.vorrundeUebernehmen = k.einst.vorrundeUebernehmen;
+          neu.plaetze5bis8 = k.einst.plaetze5bis8;
         }
       }
       if (neu.art !== k.einst.art && (k.meldungen.length || Object.keys(k.paare).length)) {
@@ -1279,6 +1381,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         k.auslosungVerworfen = true;
       }
       k.einst = neu;
+      konkurrenzTageBegrenzen(z);
       statusAktualisieren(k);
       break;
     }
@@ -1554,6 +1657,10 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
           break;
         }
         k.reihenfolge.push(...koAnlegen(k));
+        if (k.einst.plaetze5bis8 && k.gestartet.gruppen && k.einst.modus === 'gruppen_ko') {
+          const ranglisten = vorrundenGruppen(k).map((g) => gruppenTabelleVon(k, g.nr).zeilen.filter((r) => !r.zurueckgezogen).map((r) => r.id));
+          k.reihenfolge.push(...platzSpieleAnlegen(k, ranglisten));
+        }
         k.gestartet.ko = true;
       }
       statusAktualisieren(k);
@@ -1755,18 +1862,123 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       }
       break;
     }
-    case ART.spielFortgesetzt: {
-      if (!nurLeitung()) break;
+    case ART.gruppeTisch:
+    case ART.gruppeZettelZurueck: {
+      if (!aufgaben.includes('aufruf') || e.autor?.rolle === 'spieler') {
+        warnen('Gruppenzettel dürfen nur die Turnierleitung und Helfer mit der Aufgabe „Aufruf“ verwalten.');
+        break;
+      }
       const k = konkurrenz();
-      // Ab 07.12.2026: einzelnes Teilspiel einer Mannschaftsbegegnung fortsetzen
+      const nr = zahl(d.gruppe, 0, 255);
+      const g = k && nr !== undefined && nr !== null ? k.gruppen[nr] : undefined;
+      if (!k || !g || !k.gestartet.gruppen || istRundenModus(k.einst.modus) || z.abgeschlossen || z.tagEnde || zukunftsZeit(e) || !ISO_UTC.test(e.zeit)) {
+        warnen('Diese Gruppe kann gerade nicht an einen Tisch gegeben werden.');
+        break;
+      }
+      const key = gruppenTischSchluessel(k.id, g.nr);
+      if (e.art === ART.gruppeZettelZurueck) {
+        if (!z.gruppenTische[key]) {
+          warnen('Für diese Gruppe ist kein Zettel ausgegeben.');
+          break;
+        }
+        for (const s of Object.values(k.spiele)) {
+          if (s.phase !== 'gruppen' || s.gruppe !== g.nr || s.tisch === null || s.eintrag) continue;
+          s.gestartet ??= s.aufgerufen ?? e.zeit;
+          s.ende = { zeit: e.zeit, tisch: s.tisch, tisch2: null };
+          s.tisch = null;
+          s.tisch2 = null;
+        }
+        delete z.gruppenTische[key];
+        break;
+      }
+      const tische = Array.isArray(d.tische) ? d.tische.map((t) => zahl(t, 1, 200)) : [];
+      if (z.gruppenTische[key] || (tische.length !== 1 && tische.length !== 2) || tische.some((t) => t === undefined || t === null)
+          || new Set(tische).size !== tische.length) {
+        warnen('Bitte einen oder zwei freie Tische wählen.');
+        break;
+      }
+      const gewaehlt = tische as number[];
+      const belegt = gruppenTischeBesetzt(z);
+      for (const s of alleOffenenAufgerufenen(z)) {
+        if (s.tisch !== null) belegt.add(s.tisch);
+        if (s.tisch2 != null) belegt.add(s.tisch2);
+      }
+      if (gewaehlt.some((t) => belegt.has(t) || z.tischeGesperrt.includes(t) || (z.tische !== null && t > z.tische))) {
+        warnen('Mindestens einer der gewählten Tische ist nicht frei.');
+        break;
+      }
+      const mitglieder = new Set(g.mitglieder.flatMap((id) => spielerVon(k, id)));
+      const beschaeftigt = new Set<string>();
+      for (const s of alleOffenenAufgerufenen(z)) {
+        const ks = z.konkurrenzen[s.konkurrenz]!;
+        for (const id of [...spielerVon(ks, s.a), ...spielerVon(ks, s.b)]) beschaeftigt.add(id);
+      }
+      for (const b of Object.values(z.gruppenTische)) {
+        const kb = z.konkurrenzen[b.konkurrenz];
+        const gb = kb?.gruppen[b.gruppe];
+        if (kb && gb) for (const id of gb.mitglieder.flatMap((m) => spielerVon(kb, m))) beschaeftigt.add(id);
+      }
+      if ([...mitglieder].some((id) => beschaeftigt.has(id) || inPause(z, id, e.zeit))) {
+        warnen('Ein Spieler dieser Gruppe ist noch beschäftigt oder in Pause.');
+        break;
+      }
+      z.gruppenTische[key] = { konkurrenz: k.id, gruppe: g.nr, tische: gewaehlt, seit: e.zeit };
+      break;
+    }
+
+    case ART.spielFortgesetzt: {
+      if (!aufgaben.includes('aufruf') || e.autor?.rolle === 'spieler') {
+        warnen('Spiele fortsetzen dürfen nur die Turnierleitung und Helfer mit der Aufgabe „Aufruf“.');
+        break;
+      }
+      const k = konkurrenz();
+      // Ab 07.12.2026: einzelnes Teilspiel einer Mannschaftsbegegnung fortsetzen (weiterhin nur Leitung)
       const teil = k && typeof d.spiel === 'string' && istMannschaft(k) ? teilAus(d.spiel) : null;
       if (k && teil) {
+        if (!nurLeitung()) break;
         const f = teilFortsetzen(z, k, teil.spiel, teil.nr, e, d);
         if (f) warnen(f);
         statusAktualisieren(k);
         break;
       }
       const s = k && typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
+      // Ab 0.36: nur versehentlich beendet, noch ohne Ergebnis. Start und ursprünglicher Tisch bleiben erhalten.
+      if (k && s && !istMannschaft(k) && s.status === 'offen' && s.ende && !s.eintrag) {
+        const ende = s.ende;
+        const tisch = ende.tisch;
+        const tisch2 = ende.tisch2 ?? null;
+        const freie = freieTischeFuerFortsetzung(z);
+        if (z.abgeschlossen || z.tagEnde || !s.a || !s.b || s.gestrichen || s.gesperrt || !s.gestartet
+            || !ISO_UTC.test(e.zeit) || zukunftsZeit(e) || d.tisch !== tisch || d.ergebnisEintrag !== null
+            || !Array.isArray(d.folgen) || d.folgen.length > 0) {
+          warnen('Dieses Spiel kann nicht fortgesetzt werden.');
+          break;
+        }
+        if (tisch === null || !freie.includes(tisch) || (tisch2 !== null && !freie.includes(tisch2))) {
+          warnen('Der ursprüngliche Tisch ist inzwischen anderweitig belegt.');
+          break;
+        }
+        const beteiligt = [...spielerVon(k, s.a), ...spielerVon(k, s.b)];
+        // Wie beim Aufruf: Spieler eines ausgegebenen Gruppenzettels sind beschäftigt; Spiele eines Zettels laufen nur über ihn
+        const inGruppe = gruppenSpielGebunden(z, s) || Object.values(z.gruppenTische).some((b) => {
+          const kb = z.konkurrenzen[b.konkurrenz];
+          const gb = kb?.gruppen[b.gruppe];
+          return !!kb && !!gb && gb.mitglieder.some((m) => spielerVon(kb, m).some((id) => beteiligt.includes(id)));
+        });
+        if (inGruppe || beteiligt.some(id => inPause(z, id, Date.parse(e.zeit))) || alleOffenenAufgerufenen(z).some(x => {
+          const andere = z.konkurrenzen[x.konkurrenz]!;
+          return [...spielerVon(andere, x.a), ...spielerVon(andere, x.b)].some(id => beteiligt.includes(id));
+        })) {
+          warnen('Teilnehmer sind noch an einem anderen Tisch oder in Pause.');
+          break;
+        }
+        s.ende = null;
+        s.tisch = tisch;
+        s.tisch2 = tisch2;
+        statusAktualisieren(k);
+        break;
+      }
+      if (!nurLeitung()) break;
       if (!k || !s || z.abgeschlossen || z.tagEnde || istMannschaft(k) || !s.a || !s.b || s.gestrichen || s.gesperrt
           || !(s.ende || (s.status === 'gespielt' && s.eintrag)) || (s.eintrag && s.stand !== 'bestaetigt')) {
         warnen('Dieses Spiel kann nicht fortgesetzt werden.'); break;
@@ -1838,6 +2050,32 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       }
       break;
     }
+    case ART.spielAbgebrochen: {
+      if (!aufgaben.includes('aufruf') || e.autor?.rolle === 'spieler') {
+        warnen('Spiele abbrechen dürfen nur die Turnierleitung und Helfer mit der Aufgabe „Aufruf“.');
+        break;
+      }
+      const k = konkurrenz();
+      const s = k && typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
+      if (!k || !s || z.abgeschlossen || z.tagEnde || s.status !== 'offen' || s.tisch === null || !s.gestartet
+          || s.eintrag || s.ende || s.gestrichen || s.gesperrt || !ISO_UTC.test(e.zeit) || zukunftsZeit(e)) {
+        warnen('Nur ein laufendes Spiel ohne Ergebnis kann abgebrochen werden.');
+        break;
+      }
+      if (gruppenSpielGebunden(z, s)) {
+        warnen('Dieses Spiel gehört zu einem Gruppenzettel. Bitte den Gruppenzettel zurücknehmen.');
+        break;
+      }
+      s.tisch = null;
+      s.tisch2 = null;
+      s.aufgerufen = null;
+      s.gestartet = null;
+      s.schiri = null;
+      s.ende = null;
+      delete s.stationsSaetze;
+      delete s.fortsetzung;
+      break;
+    }
     case ART.spielGestartet:
     case ART.spielZettelZurueck: {
       const k = konkurrenz();
@@ -1900,6 +2138,14 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         warnen('Das Spiel ist schon beendet.');
         break;
       }
+      if (gruppenSpielGebunden(z, s)) {
+        warnen('Dieses Spiel gehört zu einem Gruppenzettel. Bitte den Gruppenzettel zurücknehmen.');
+        break;
+      }
+      if (e.art === ART.spielAufrufZurueck && s.gestartet) {
+        warnen('Ein gestartetes Spiel bitte über „Spiel abbrechen“ zurücknehmen.');
+        break;
+      }
       if (e.art === ART.spielAufrufZurueck) {
         s.tisch = null;
         s.tisch2 = null;
@@ -1945,14 +2191,14 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       }
       const laufend = alleOffenenAufgerufenen(z).filter((x) => !(x.id === s.id && x.konkurrenz === s.konkurrenz));
       const belegt = laufend.find((x) => x.tisch === tisch || x.tisch2 === tisch);
-      if (belegt) {
+      if (belegt || gruppenTischeBesetzt(z).has(tisch)) {
         warnen(`Tisch ${tisch} ist belegt.`);
         break;
       }
       // Mannschaften mit zwei Tischen je Begegnung: zweiter Tisch (frei, nicht gesperrt, nicht derselbe)
       const t2 = istMannschaft(k) && k.einst.zweiTische ? zahl(d.tisch2, 1, 200) : null;
       if (t2 !== undefined && t2 !== null) {
-        if (t2 === tisch || (d.auto === true && z.tischAutomatikAus.includes(t2)) || z.tischeGesperrt.includes(t2) || ausserhalb(t2) || laufend.some((x) => x.tisch === t2 || x.tisch2 === t2)) {
+        if (t2 === tisch || (d.auto === true && z.tischAutomatikAus.includes(t2)) || z.tischeGesperrt.includes(t2) || ausserhalb(t2) || gruppenTischeBesetzt(z).has(t2) || laufend.some((x) => x.tisch === t2 || x.tisch2 === t2)) {
           warnen(`Tisch ${t2} ist nicht frei.`);
           break;
         }
@@ -1967,8 +2213,13 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         const kx = z.konkurrenzen[x.konkurrenz]!;
         return [...spielerVon(kx, x.a), ...spielerVon(kx, x.b)].some((id) => beteiligt.includes(id));
       });
-      if (doppelt) {
-        warnen(`Ein Spieler dieses Spiels steht schon an Tisch ${doppelt.tisch}.`);
+      const inGruppe = Object.values(z.gruppenTische).some((b) => {
+        const kb = z.konkurrenzen[b.konkurrenz];
+        const gb = kb?.gruppen[b.gruppe];
+        return !!kb && !!gb && gb.mitglieder.some((m) => spielerVon(kb, m).some((id) => beteiligt.includes(id)));
+      });
+      if (doppelt || inGruppe) {
+        warnen(doppelt ? `Ein Spieler dieses Spiels steht schon an Tisch ${doppelt.tisch}.` : 'Ein Spieler dieses Spiels gehört zu einem ausgegebenen Gruppenzettel.');
         break;
       }
       // Pause (ab 0.19): Spieler in Pause werden nicht aufgerufen; maßgeblich ist die Zeit des Eintrags. Vordatierte
@@ -2169,6 +2420,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       // Unbekannte Arten (z. B. von einer neueren App-Version) werden übersprungen, nicht verworfen.
       break;
   }
+  gruppenTischeAktualisieren(z);
   return z;
 }
 
@@ -2811,11 +3063,15 @@ export function zurueckgenommeneEintraege(ereignisse: (Pick<LokalesEreignis, 'id
   return new Set([...stand].filter(([, v]) => v).map(([id]) => id));
 }
 
-export function berechnen(alle: LokalesEreignis[]): TurnierZustand {
+export function berechnen(alle: LokalesEreignis[], kopf?: { name?: string; datum?: string | null }): TurnierZustand {
   // Vom Server abgelehnte Einträge zählen nie (sie bleiben nur sichtbar, bis das Gerät sie verwirft)
   const ereignisse = alle.some((e) => e.status === 'abgelehnt') ? alle.filter((e) => e.status !== 'abgelehnt') : alle;
   const weg = zurueckgenommeneEintraege(ereignisse);
   const z = leererZustand();
+  // Online-Turniere besitzen kein Ereignis „turnier.angelegt“. Der Server-Kopf muss bereits
+  // vor der Reducer-Berechnung stehen, damit Konkurrenztage nicht ohne Startdatum verworfen werden.
+  if (kopf?.name) z.name = kopf.name;
+  if (kopf?.datum) z.datum = kopf.datum;
   const nummern = new Map<string, number>();
   const spielReihenfolgen = new Map<string, { reihenfolge: string[]; laenge: number }>();
   function nummernMerken(k: KonkurrenzZustand) {

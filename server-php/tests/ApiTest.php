@@ -315,6 +315,45 @@ rufe($api, 'POST', 'code.sperren', ['turnier' => $tid, 'rolle' => 'leitung', 'be
 $leitung = $d['token'];
 pruefe($s === 200, 'entsperrt: Zugang wieder möglich');
 
+echo "Eigene Kennung ändern (0.35, nur mit eigener Sitzung)\n";
+$neutral = 'Diese Kennung ist nicht möglich, bitte eine andere wählen';
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $maxKennung, 'neu' => '482917']);
+pruefe($s === 401, 'Ohne Sitzung keine Kennungsänderung (kein Raten über code.aendern)');
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $kontoKennung, 'neu' => '593824'], $leitung);
+pruefe($s === 400 && $d['meldung'] === $neutral, 'Fremde Kennung lässt sich nicht ändern');
+[$s] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $kontoKennung]);
+pruefe($s === 200, 'Fremde Kennung bleibt gültig');
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $maxKennung, 'neu' => '121212'], $leitung);
+pruefe($s === 400 && $d['meldung'] === $neutral, 'Wiederholblock 121212 mit neutraler Meldung abgelehnt');
+$neueKennung = $maxKennung === '482917' ? '593824' : '482917';
+$alteKennung = $maxKennung;
+$alteSitzung = $leitung;
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $alteKennung, 'neu' => $neueKennung], $leitung);
+pruefe($s === 200 && $d['rolle'] === 'leitung' && $d['name'] === 'Max' && $d['token'] !== $alteSitzung, 'Eigene Kennung geändert und neue Sitzung ausgegeben');
+$leitung = $d['token'];
+$maxKennung = $neueKennung;
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $alteKennung]);
+pruefe($s === 401, 'Alte Kennung nach Änderung ungültig');
+[$s, $d] = rufe($api, 'GET', 'turnier', null, $alteSitzung, ['id' => $tid]);
+pruefe($d['turnier']['rechte'] === null, 'Alte Sitzung nach Kennungsänderung beendet');
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $maxKennung, 'neu' => '735194'], $leitung);
+pruefe($s === 429 && $d['meldung'] === $neutral, 'Vierter Versuch derselben Person (auch nach Erfolg) innerhalb von 24 Stunden begrenzt');
+[$s, $d] = rufe($api, 'POST', 'codes.anlegen', ['turnier' => $tid, 'eintraege' => [['rolle' => 'leitung', 'bezug' => 'l-eva', 'name' => 'Eva']]], $vLeitung);
+$evaKennung = null;
+foreach ($d['codes'] as $c) if ($c['bezug'] === 'l-eva') $evaKennung = $c['code'];
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $evaKennung]);
+$eva = $d['token'];
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $evaKennung, 'neu' => $alteKennung], $eva);
+pruefe($s === 400 && $d['meldung'] === $neutral, 'Alte Kennung ist 180 Tage gesperrt');
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $evaKennung, 'neu' => $kontoKennung], $eva);
+pruefe($s === 400 && $d['meldung'] === $neutral, 'Turnierweit vergebene Kennung neutral abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $evaKennung, 'neu' => '735194'], $vLeitung);
+pruefe($s === 401, 'Konto-Sitzung ändert keine persönliche Kennung');
+[$s, $d] = rufe($api, 'GET', 'codes', null, $vLeitung, ['turnier' => $tid]);
+$maxInListe = null;
+foreach ($d['codes'] as $c) if ($c['bezug'] === 'l-max') $maxInListe = $c['code'];
+pruefe($maxInListe === $maxKennung, 'Leitung sieht geänderte Kennung weiterhin unter Zugänge');
+
 echo "Ereignisse\n";
 [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('e-0000001')]], null, ['turnier' => $tid]);
 pruefe($s === 401, 'Senden ohne Anmeldung abgewiesen');
@@ -1286,6 +1325,36 @@ pruefe($s === 200 && count($d['angenommen']) === 1, 'Leitstand: Leitung ordnet e
 $arten = array_column($d['ereignisse'], 'art');
 pruefe(in_array('spieler.pause', $arten, true) && in_array('spiel.gestartet', $arten, true) && in_array('tisch.konkurrenz', $arten, true),
     'Leitstand: Start, Pause und Tisch-Zuordnung sehen alle (alle Geräte rechnen gleich)');
+// 0.34 Gruppenzettel: ausschließlich Leitung und Helfer mit Aufgabe „Spielaufruf“
+$gruppen19 = fn(string $p) => [
+    $ev19("$p-000001", 'gruppe.tisch', ['konkurrenz' => 'k', 'gruppe' => 1, 'tische' => [1, 2]]),
+    $ev19("$p-000002", 'gruppe.zettel_zurueck', ['konkurrenz' => 'k', 'gruppe' => 1]),
+];
+foreach ([[$aliTok, 'Helfer mit Spielaufruf', true], [$leit, 'Leitung', true], [$kasse, 'Kasse', false], [$spTok, 'Spieler', false], [$d19tok, 'Spieler mit Helferrecht', false]] as $nr => [$tok, $wer, $erlaubt]) {
+    [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $gruppen19("k34-$nr")], $tok, ['turnier' => $tid]);
+    pruefe($s === 200 && count($d['angenommen']) === ($erlaubt ? 2 : 0) && count($d['abgelehnt'] ?? []) === ($erlaubt ? 0 : 2),
+        "Gruppenzettel: $wer" . ($erlaubt ? ' darf zuweisen und zurücknehmen' : ' wird auf beiden Routen abgelehnt'));
+}
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $gruppen19('k34-zeit')], $aliTok, ['turnier' => $tid]);
+pruefe($s === 200 && count($d['angenommen']) === 2, 'Gruppenzettel: ISO-Zeitprüfung akzeptiert gültige Einträge');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ev19('k34-zukunft', 'gruppe.tisch', ['konkurrenz' => 'k', 'gruppe' => 1, 'tische' => [1]], $zukunft),
+]], $aliTok, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d, 'ungueltig'), 'Gruppenzettel: vordatierter Eintrag wird abgelehnt');
+// 0.36 Spiel abbrechen/fortsetzen: nur Leitung und Helfer mit genau „aufruf“
+$spiel36 = fn(string $p) => [
+    $ev19("$p-000001", 'spiel.abgebrochen', ['konkurrenz' => 'k', 'spiel' => 'x']),
+    $ev19("$p-000002", 'spiel.fortgesetzt', ['konkurrenz' => 'k', 'spiel' => 'x', 'tisch' => 1, 'ergebnisEintrag' => null, 'folgen' => []]),
+];
+foreach ([[$aliTok, 'Helfer mit Aufruf', true], [$leit, 'Leitung', true], [$sprecher, 'Helfer nur mit Tischaufruf', false], [$kasse, 'Kasse', false], [$spTok, 'Spieler', false], [$d19tok, 'Spieler mit Helferrecht', false]] as $nr => [$tok, $wer, $erlaubt]) {
+    [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $spiel36("k36-$nr")], $tok, ['turnier' => $tid]);
+    pruefe($s === 200 && count($d['angenommen']) === ($erlaubt ? 2 : 0) && count($d['abgelehnt'] ?? []) === ($erlaubt ? 0 : 2),
+        "Spiel abbrechen/fortsetzen: $wer" . ($erlaubt ? ' darf beide Aktionen' : ' wird auf beiden Routen abgelehnt'));
+}
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ev19('k36-zukunft', 'spiel.abgebrochen', ['konkurrenz' => 'k', 'spiel' => 'x'], $zukunft),
+]], $aliTok, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d, 'ungueltig'), 'Spiel abbrechen: vordatierter Eintrag wird abgelehnt');
 // 0.21 Spieler ersetzen: nur Leitung, Daten genau { konkurrenz, alt, neu }, kein Freitext (Gesundheitsdaten)
 $ers = fn(string $id, array $daten) => $ev19($id, 'spieler.ersetzt', $daten);
 foreach ([[$aliTok, 'Helfer mit Spielaufruf'], [$kasse, 'Kasse'], [$spTok, 'Spieler'], [$d19tok, 'Spieler mit Helferrecht']] as [$tok, $wer]) {
@@ -3053,25 +3122,26 @@ rufe($api, 'POST', 'setup', ['code' => 'einrichtung-123456', 'name' => 'Sascha',
 $admK = $d['token'];
 [, $d] = rufe($api, 'POST', 'turnier.anlegen', ['name' => 'Wintercup', 'datum' => gmdate('Y-m-d', $zeit + 30 * 86400)], $admK);
 $wt = $d['turnier']['id'];
+$tagK = gmdate('Y-m-d', $zeit + 30 * 86400);
 $jgJetzt = (int)gmdate('Y', $api->jetzt());
 [$s, $d] = rufe($api, 'POST', 'anmeldung.einstellungen', ['turnier' => $wt, 'offen' => true, 'schluss' => null, 'hinweis' => '', 'angaben' => [], 'ort' => 'Halle', 'bank' => null,
     'konkurrenzen' => [
         ['id' => 'e', 'name' => 'Einzel', 'art' => 'einzel', 'max' => 16, 'startgeld' => 500, 'ermaessigung' => ['betrag' => 0, 'abJahrgang' => 2008, 'text' => ' Jugend<b> '],
-            'beginn' => '09:30', 'modus' => 'gruppen_ko', 'zulassung' => ['ttrMin' => null, 'ttrMax' => 1450, 'jahrgangVon' => null, 'jahrgangBis' => null, 'geschlecht' => ['w', 'x'], 'klassen' => ['A']]],
-        ['id' => 'd', 'name' => 'Doppel', 'art' => 'doppel', 'max' => null, 'startgeld' => 300, 'ermaessigung' => ['betrag' => 100, 'abJahrgang' => 2008, 'text' => 'Jugend'], 'modus' => 'constructor', 'beginn' => '25:00'],
+            'tag' => $tagK, 'beginn' => '09:30', 'modus' => 'gruppen_ko', 'zulassung' => ['ttrMin' => null, 'ttrMax' => 1450, 'jahrgangVon' => null, 'jahrgangBis' => null, 'geschlecht' => ['w', 'x'], 'klassen' => ['A']]],
+        ['id' => 'd', 'name' => 'Doppel', 'art' => 'doppel', 'max' => null, 'startgeld' => 300, 'ermaessigung' => ['betrag' => 100, 'abJahrgang' => 2008, 'text' => 'Jugend'], 'modus' => 'constructor', 'tag' => '2027-02-30', 'beginn' => '25:00'],
         ['id' => 'x', 'name' => 'Ohne Geld', 'art' => 'einzel', 'max' => null, 'startgeld' => null, 'ermaessigung' => ['betrag' => 0, 'abJahrgang' => 2008, 'text' => 'Jugend'], 'zulassung' => ['ttrMin' => 'viel']],
         ['id' => 'm', 'name' => 'Mannschaft', 'art' => 'mannschaft', 'max' => null, 'startgeld' => 400, 'form' => 'gruppe', 'min' => 2, 'maxSpieler' => 3, 'ermaessigung' => ['betrag' => -5, 'abJahrgang' => 2008]],
     ]], $admK);
 $kk = array_column($d['einstellungen']['konkurrenzen'] ?? [], null, 'id');
-pruefe($s === 200 && $kk['e']['ermaessigung'] === ['betrag' => 0, 'abJahrgang' => 2008, 'text' => 'Jugendb'] && $kk['e']['beginn'] === '09:30' && $kk['e']['modus'] === 'gruppen_ko'
+pruefe($s === 200 && $kk['e']['ermaessigung'] === ['betrag' => 0, 'abJahrgang' => 2008, 'text' => 'Jugendb'] && $kk['e']['tag'] === $tagK && $kk['e']['beginn'] === '09:30' && $kk['e']['modus'] === 'gruppen_ko'
     && $kk['e']['zulassung'] === ['ttrMin' => null, 'ttrMax' => 1450, 'jahrgangVon' => null, 'jahrgangBis' => null, 'geschlecht' => ['w']],
     'Ermäßigung, Beginn, Spielsystem und Zulassung gespeichert (bereinigt, ohne Klassen)');
-pruefe($kk['d']['modus'] === null && $kk['d']['beginn'] === null && $kk['x']['ermaessigung'] === null && $kk['x']['zulassung'] === null && $kk['m']['ermaessigung'] === null,
-    'Ungültige Werte entfallen (Spielsystem mit Sonderzeichen, Uhrzeit, Ermäßigung ohne Startgeld oder negativ)');
+pruefe($kk['d']['modus'] === null && $kk['d']['tag'] === null && $kk['d']['beginn'] === null && $kk['x']['ermaessigung'] === null && $kk['x']['zulassung'] === null && $kk['m']['ermaessigung'] === null,
+    'Ungültige Werte entfallen (Spielsystem mit Sonderzeichen, Kalendertag, Uhrzeit, Ermäßigung ohne Startgeld oder negativ)');
 [, $d] = rufe($api, 'GET', 'anmeldung', null, null, ['turnier' => $wt]);
 $ok = array_column($d['einstellungen']['konkurrenzen'], null, 'id');
-pruefe($ok['e']['ermaessigung']['betrag'] === 0 && $ok['e']['zulassung']['ttrMax'] === 1450 && $ok['e']['beginn'] === '09:30' && !isset($ok['e']['vorab']),
-    'Anmeldeseite (öffentlich) zeigt die Kartendaten');
+pruefe($ok['e']['ermaessigung']['betrag'] === 0 && $ok['e']['zulassung']['ttrMax'] === 1450 && $ok['e']['tag'] === $tagK && $ok['e']['beginn'] === '09:30' && !isset($ok['e']['vorab']),
+    'Anmeldeseite (öffentlich) zeigt Konkurrenztag und übrige Kartendaten');
 $einzelK = fn(string $vn, string $mail, array $extra = []) => $extra + [
     'turnier' => $wt, 'vorname' => $vn, 'nachname' => 'Karte', 'verein' => 'TV', 'email' => $mail,
     'konkurrenzen' => [['id' => 'e'], ['id' => 'd']], 'volljaehrig' => true, 'datenschutz' => true,
