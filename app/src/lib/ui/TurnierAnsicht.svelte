@@ -41,6 +41,7 @@
   import KonkurrenzenTab from './turnier/KonkurrenzenTab.svelte';
   import Zugaenge from './turnier/Zugaenge.svelte';
   import Mitmachen from './turnier/Mitmachen.svelte';
+  import KennungAendern from './turnier/KennungAendern.svelte';
   import OeffentlicheAnmeldung from './turnier/OeffentlicheAnmeldung.svelte';
   import Eingabestationen from './turnier/Eingabestationen.svelte';
   import { anmeldeKonkurrenzen } from '../engine/anmeldung';
@@ -485,6 +486,18 @@
       zugangFehler = fehlerText(x, T.app.fehlerAllgemein);
       throw x;
     }
+  }
+
+  async function eigeneKennungAendern(alt: string, neu: string) {
+    if (lokal || !eintrag?.token) throw new Error(T.zugang.aendernFehler);
+    const a = await api.codeAendern(id, alt, neu);
+    turnierMerken({ ...eintrag, rolle: a.rolle, token: a.token, spieler: a.spieler ?? null, helfer: a.helfer ?? false, aufgaben: a.aufgaben ?? null, wer: a.name ?? null,
+      kennungIdentitaet: a.identitaet ? { bezug: a.identitaet, tokenHash: sitzungsbindung(a.token)! } : null });
+    eintrag = gemerktesTurnier(id) ?? null;
+    ereignisse = [];
+    zustand = null;
+    await aktualisieren();
+    void sitzung?.abgleich?.anstossen();
   }
 
   /** Persönlicher Link …/#/c/<turnier>/<kennung>: gleich anmelden */
@@ -1172,6 +1185,7 @@
     >
   </nav>
   <div class="hauptteil">
+  {#if !lokal && eintrag?.token}<KennungAendern aendern={eigeneKennungAendern} />{/if}
   {#if rueckfragen.length}
     <section class="rueckfragen" aria-label={T.automatik.rueckfragenTitel} data-testid="auto-rueckfragen">
       {#each rueckfragen as r (r.schluessel)}

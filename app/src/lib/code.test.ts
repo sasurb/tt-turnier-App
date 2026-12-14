@@ -6,7 +6,11 @@ describe('Persönliche sechsstellige Kennungen', () => {
     expect(codeGueltig('004271')).toBe(true);
     expect(codeGueltig('000001')).toBe(true);
     expect(codeGueltig('123456')).toBe(false);
+    expect(codeGueltig('654321')).toBe(false);
     expect(codeGueltig('987654')).toBe(false);
+    expect(codeGueltig('111111')).toBe(false);
+    expect(codeGueltig('121212')).toBe(false);
+    expect(codeGueltig('123123')).toBe(false);
     expect(codeGueltig('000000')).toBe(false);
     expect(codeGueltig('0042')).toBe(false);
     expect(codeGueltig('12345')).toBe(false);

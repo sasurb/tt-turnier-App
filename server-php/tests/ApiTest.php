@@ -315,6 +315,34 @@ rufe($api, 'POST', 'code.sperren', ['turnier' => $tid, 'rolle' => 'leitung', 'be
 $leitung = $d['token'];
 pruefe($s === 200, 'entsperrt: Zugang wieder möglich');
 
+echo "Eigene Kennung ändern (0.35)\n";
+$neutral = 'Diese Kennung ist nicht möglich, bitte eine andere wählen';
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $maxKennung, 'neu' => '121212']);
+pruefe($s === 400 && $d['meldung'] === $neutral, 'Wiederholblock 121212 mit neutraler Meldung abgelehnt');
+$neueKennung = $maxKennung === '482917' ? '593824' : '482917';
+$alteKennung = $maxKennung;
+$alteSitzung = $leitung;
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $alteKennung, 'neu' => $neueKennung]);
+pruefe($s === 200 && $d['rolle'] === 'leitung' && $d['name'] === 'Max' && $d['token'] !== $alteSitzung, 'Eigene Kennung geändert und neue Sitzung ausgegeben');
+$leitung = $d['token'];
+$maxKennung = $neueKennung;
+[$s, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $alteKennung]);
+pruefe($s === 401, 'Alte Kennung nach Änderung ungültig');
+[$s, $d] = rufe($api, 'GET', 'turnier', null, $alteSitzung, ['id' => $tid]);
+pruefe($d['turnier']['rechte'] === null, 'Alte Sitzung nach Kennungsänderung beendet');
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $maxKennung, 'neu' => $alteKennung]);
+pruefe($s === 400 && $d['meldung'] === $neutral, 'Alte Kennung ist 180 Tage gesperrt');
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $maxKennung, 'neu' => $kontoKennung]);
+pruefe($s === 400 && $d['meldung'] === $neutral, 'Turnierweit vergebene Kennung neutral abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $maxKennung, 'neu' => '123123']);
+pruefe($s === 400 && $d['meldung'] === $neutral, 'Dritter Änderungsversuch mit Wiederholblock abgelehnt');
+[$s, $d] = rufe($api, 'POST', 'code.aendern', ['turnier' => $tid, 'alt' => $maxKennung, 'neu' => '735194']);
+pruefe($s === 429 && $d['meldung'] === $neutral, 'Vierter Versuch innerhalb von 24 Stunden neutral begrenzt');
+[$s, $d] = rufe($api, 'GET', 'codes', null, $vLeitung, ['turnier' => $tid]);
+$maxInListe = null;
+foreach ($d['codes'] as $c) if ($c['bezug'] === 'l-max') $maxInListe = $c['code'];
+pruefe($maxInListe === $maxKennung, 'Leitung sieht geänderte Kennung weiterhin unter Zugänge');
+
 echo "Ereignisse\n";
 [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [ereignis('e-0000001')]], null, ['turnier' => $tid]);
 pruefe($s === 401, 'Senden ohne Anmeldung abgewiesen');

@@ -400,6 +400,9 @@ export class Api {
       rumpf: { turnier, eintraege },
     });
   }
+  codeAendern(turnier: string, alt: string, neu: string) {
+    return this.rufe<TurnierZugangAntwort>('POST', 'code.aendern', { rumpf: { turnier, alt, neu } });
+  }
   codeNeu(token: string, turnier: string, rolle: CodeRolle, bezug: string) {
     return this.rufe<{ code: CodeEintrag }>('POST', 'code.neu', {
       token,

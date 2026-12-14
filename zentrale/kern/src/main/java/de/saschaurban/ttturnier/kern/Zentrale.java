@@ -66,6 +66,9 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     private static final List<String> ARTEN_MIT_ZEITPRUEFUNG = Arrays.asList("spiel.aufgerufen", "spiel.aufruf_zurueck", "spiel.gestartet", "spiel.zettel_zurueck", "spiel.fortgesetzt", "gruppe.tisch", "gruppe.zettel_zurueck", "spieler.pause", "spieler.pause_ende", "tisch.konkurrenz");
     private static final java.util.regex.Pattern ISO_UTC = java.util.regex.Pattern.compile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$");
     private static final int MAX_CODES = 400;
+    private static final int CODE_AENDERN_MAX = 3;
+    private static final long KENNUNG_SPERRE = 180L * 86400L;
+    private static final String CODE_AENDERN_MELDUNG = "Diese Kennung ist nicht möglich, bitte eine andere wählen";
     private static final int MAX_POOL = 3000;
     private static final int MAX_UEBERSICHT = 60000;
     private static final long KONTO_ID = 1;
@@ -381,6 +384,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             case "GET codes": return codes(a);
             case "POST codes.anlegen": return codesAnlegen(a);
             case "POST code.neu": return codeNeu(a);
+            case "POST code.aendern": return codeAendern(a);
             case "POST code.sperren": return codeSperren(a);
             case "POST code.entfernen": return codeEntfernen(a);
             case "POST code.helfer": return codeHelfer(a);
@@ -525,9 +529,11 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         return e.length() <= 190 && P_EMAIL.matcher(e).matches() ? e : null;
     }
 
-    /** Persönliche Kennung: sechs Ziffern, nicht alle gleich, keine Ziffernfolge */
+    /** Persönliche Kennung: sechs Ziffern, keine gleichen Zeichen, Wiederholblöcke oder Ziffernfolgen. */
     static boolean codeGueltig(String code) {
         if (code == null || !code.matches("^[0-9]{6}$")) return false;
+        if (code.substring(0, 2).equals(code.substring(2, 4)) && code.substring(0, 2).equals(code.substring(4, 6))) return false;
+        if (code.substring(0, 3).equals(code.substring(3, 6))) return false;
         boolean gleich = true, auf = true, ab = true;
         for (int i = 1; i < 6; i++) {
             int v = code.charAt(i - 1) - '0', c = code.charAt(i) - '0';
@@ -2319,12 +2325,68 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     private String freierCode(Speicher.Turnier t) {
         for (int i = 0; i < 1000; i++) {
             String code = String.format(Locale.ROOT, "%06d", zufall.nextInt(1_000_000));
-            if (!codeGueltig(code) || code.equals(t.id)) continue;
+            if (!codeGueltig(code) || code.equals(t.id) || persoenlicheKennungGesperrt(t, code)) continue;
             boolean belegt = false;
             for (Map<String, Object> c : t.codes) if (code.equals(c.get("code"))) { belegt = true; break; }
             if (!belegt) return code;
         }
         throw new ApiFehler("serverfehler", "Es konnte keine freie Kennung erzeugt werden.");
+    }
+
+    private boolean persoenlicheKennungGesperrt(Speicher.Turnier t, String code) {
+        Map<String, Object> gesperrt = Json.alsObjekt(t.kopf.get("kennungenGesperrt"));
+        return gesperrt != null && zahl(gesperrt.get(sha256(code)), 0) >= jetzt();
+    }
+
+    private void alteKennungSperren(Speicher.Turnier t, String code) {
+        Map<String, Object> gesperrt = Json.alsObjekt(t.kopf.get("kennungenGesperrt"));
+        if (gesperrt == null) gesperrt = new LinkedHashMap<>();
+        gesperrt.put(sha256(code), jetzt() + KENNUNG_SPERRE);
+        long grenze = jetzt();
+        gesperrt.entrySet().removeIf(e -> zahl(e.getValue(), 0) < grenze);
+        t.kopf.put("kennungenGesperrt", gesperrt);
+    }
+
+    private static String codeEingabe(Object roh) {
+        String w = Json.alsText(roh);
+        return w == null ? "" : w.trim().replaceAll("[\\s-]+", "");
+    }
+
+    /** Eigene Kennung ändern; alle Ablehnungen haben denselben Text (Route unter synchronized). */
+    private Map<String, Object> codeAendern(Anf a) {
+        Speicher.Turnier t = turnierLaden(Json.alsText(a.rumpf.get("turnier")), a);
+        String alt = codeEingabe(a.rumpf.get("alt"));
+        String neu = codeEingabe(a.rumpf.get("neu"));
+        begrenzen("code-aendern|" + t.id + "|" + sha256(alt), CODE_AENDERN_MAX, 86400, CODE_AENDERN_MELDUNG);
+        synchronized (this) {
+            beschreibbar(t);
+            Map<String, Object> c = null;
+            for (Map<String, Object> x : t.codes) if (gleich(alt, String.valueOf(x.get("code")))) { c = x; break; }
+            boolean belegt = false;
+            for (Map<String, Object> x : t.codes) if (gleich(neu, String.valueOf(x.get("code")))) { belegt = true; break; }
+            if (c == null || wahr(c.get("gesperrt")) || !codeGueltig(neu) || neu.equals(alt) || neu.equals(t.id)
+                    || belegt || persoenlicheKennungGesperrt(t, neu)) {
+                throw new ApiFehler("ungueltig", CODE_AENDERN_MELDUNG);
+            }
+            alteKennungSperren(t, alt);
+            c.put("code", neu);
+            c.remove("identitaet");
+            c.put("gesperrt", false);
+            String rolle = String.valueOf(c.get("rolle"));
+            String bezug = String.valueOf(c.get("bezug"));
+            speicher.kopfSpeichern(t);
+            speicher.codesSpeichern(t);
+            sitzungenEntfernen(t.id, rolle, bezug);
+            boolean helfer = "spieler".equals(rolle) && wahr(c.get("helfer"));
+            String token = neuesToken(false, t.id, rolle, String.valueOf(c.get("name")), bezug, helfer);
+            Map<String, Object> aus = Json.obj("token", token, "rolle", rolle, "name", c.get("name"), "identitaet", kennungsIdentitaet(t, c));
+            if ("spieler".equals(rolle)) {
+                aus.put("spieler", bezug);
+                if (helfer) aus.put("helfer", true);
+            }
+            if ("helfer".equals(rolle)) aus.put("aufgaben", aufgabenLesen(c.get("aufgaben")));
+            return aus;
+        }
     }
 
     /** Eine Kennung anlegen (Aufruf unter synchronized) */
@@ -2425,6 +2487,8 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             beschreibbar(t);
             Map<String, Object> c = codeSuchen(t, z[0], z[1]);
             if (c == null) throw new ApiFehler("nicht_gefunden", "Kennung nicht gefunden.");
+            alteKennungSperren(t, String.valueOf(c.get("code")));
+            speicher.kopfSpeichern(t);
             c.put("code", freierCode(t));
             c.remove("identitaet");
             c.put("gesperrt", false);
@@ -2458,6 +2522,11 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         synchronized (this) {
             beschreibbar(t);
             letzteLeitungPruefen(t, z[0], z[1]);
+            Map<String, Object> alt = codeSuchen(t, z[0], z[1]);
+            if (alt != null) {
+                alteKennungSperren(t, String.valueOf(alt.get("code")));
+                speicher.kopfSpeichern(t);
+            }
             t.codes.removeIf(c -> z[0].equals(c.get("rolle")) && z[1].equals(c.get("bezug")));
             speicher.codesSpeichern(t);
             sitzungenEntfernen(t.id, z[0], z[1]);

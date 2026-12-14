@@ -2,11 +2,13 @@ import { KENNUNG_MUSTER, LOKALE_KENNUNG_MUSTER, TURNIER_KENNUNG_MUSTER } from '@
 
 /**
  * Persönliche Kennungen (Leitung, Helfer, Spieler): sechs Ziffern.
- * Gleiche Regel wie auf dem Server: nicht alle gleich, keine Ziffernfolge (123456, 876543).
+ * Gleiche Regel wie auf dem Server: nicht alle gleich, keine Wiederholblöcke oder Ziffernfolgen.
  */
 export function codeGueltig(code: string): boolean {
   if (!KENNUNG_MUSTER.test(code)) return false;
   if (new Set(code).size === 1) return false;
+  if (code.slice(0, 2) === code.slice(2, 4) && code.slice(0, 2) === code.slice(4, 6)) return false;
+  if (code.slice(0, 3) === code.slice(3, 6)) return false;
   let auf = true;
   let ab = true;
   for (let i = 1; i < code.length; i++) {
