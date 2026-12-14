@@ -154,7 +154,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
           'In der Meldeliste sortierst du nach Nachname, Vorname, Verein und – wenn im Turnier geführt – TTR oder Klasse. Suche, Vereinsfilter, „Nur Gemeldete“ und „Nur Zugelassene“ lassen sich kombinieren. „Angezeigte melden“ meldet nur die sichtbaren Spieler. Bei aktiven Filtern zeigt die Zeile „x von y angezeigt“. Die Sortierung bleibt auf dem Gerät gespeichert, Filter nicht. Doppel- und Mixed-Auswahllisten nutzen dieselbe Sortierung.',
           '3. Unter „Teilnehmer“ im Karteireiter „Alle Teilnehmer“ alle Teilnehmenden anlegen – aus dem Spielerpool oder von Hand; Online-Anmeldungen stehen im eigenen Karteireiter (neue Anmeldungen als Zahl in Klammern). Mit „Gleich melden für“ landen sie direkt in den angehakten Konkurrenzen. Die Liste lässt sich wie die Spielerliste im Leitstand sortieren und nach Verein, Gruppe, Klasse oder Anfangsbuchstabe filtern.',
           '4. Im Karteireiter „Teilnehmer je Konkurrenz“ für jede Konkurrenz festlegen, wer mitspielt – nicht jeder spielt überall mit. Im Doppel bildest du dort die Paare, bei Mannschaften die Teams.',
-          'Das Startdatum und ein optionales Enddatum lassen sich unter „Einstellungen“ ändern. Das Enddatum gilt bis zum Tagesende in Europe/Berlin. Zum Verlängern speichert die Leitung ein späteres Datum.',
+          'Das Startdatum und ein optionales Enddatum lassen sich unter „Einstellungen“ ändern. Das Enddatum gilt bis zum Tagesende in Europe/Berlin. Zum Verlängern speichert die Leitung ein späteres Datum. Bei einem mehrtägigen Turnier wählst du in jeder Konkurrenz zusätzlich ihren Tag zwischen Start- und Enddatum. Konkurrenzübersicht, Anmeldekarten, Anmeldeseite, Zeitplan und Druck zeigen diesen Tag zusammen mit dem Beginn.',
           'Wer ein Konto erstellt, erhält zuerst einen Bestätigungslink per E-Mail. Über diesen Link lässt sich die Registrierung innerhalb von 24 Stunden abschließen.',
           '5. Unter „Konkurrenzen“ auslosen, Vorschau prüfen, starten. Was Spieler und Zuschauer sehen, stellst du unter „Einstellungen“ ein.',
           '6. Deinen Spielerpool für alle Turniere pflegst du im Reiter „Spielerpool“ (auch CSV-Import und -Export).',
@@ -321,6 +321,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
           'Die Ballpunkte lassen sich auf zwei Arten erfassen: „Tastatur“ (Zahl eintippen) oder „Antippen“ (Punktwert aus Knöpfen 0–19 wählen; „>19“ zeigt 20–39, „<19“ wieder 0–19, ab 39 zählt „+1“ weiter). Der Knopf neben „Beide Ballpunktzahlen eingeben“ schaltet um; dieses Gerät merkt sich die Wahl. Mit „Beide Ballpunktzahlen eingeben“ werden statt der Verliererpunkte beide Seiten erfasst. Beim Antippen wird ein fertiger Satz zu einer Zeile mit Namen und Satzstand eingeklappt; „Berichtigen“ öffnet ihn wieder, „Fertig“ klappt ihn zu.',
           'Auf dem Spielzettel steht ein QR-Code: scannen, und das Spiel öffnet sich zum Eintragen.',
           'Versehentlich beendet? Die Turnierleitung öffnet das Ergebnis und wählt „Spiel fortsetzen“. Die bisherigen Sätze stehen vorbefüllt, zählen aber erst wieder nach dem Speichern. Bei Mannschaften wird nur das gewählte Teilspiel wieder geöffnet; ist die Begegnung dadurch nicht mehr entschieden, ist sie wieder offen. Im K.-o. geht das nur, solange das Folgespiel weder läuft noch ein Ergebnis hat.',
+          'Ist ein Spiel nach dem Spielende noch ohne Ergebnis, können auch Helfer mit der Aufgabe „Spielaufruf“ es unter „Ergebnisse eintragen“ fortsetzen. Der ursprüngliche Aufruf und Start bleiben erhalten, nur die Endzeit wird verworfen. Das geht nur, wenn der ursprüngliche Tisch frei und kein Beteiligter anderweitig beschäftigt oder in Pause ist.',
         ],
       },
       {
@@ -362,7 +363,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Zeitplan',
         text: [
-          'Die App schätzt das Turnierende aus der Zahl der Tische und der Spieldauer (2 Minuten Einspielen plus erwartete Sätze) und lernt aus den bisherigen Spielen. Die Leitung kann Spiele fest für Tisch und Uhrzeit planen.',
+          'Die App schätzt das Turnierende aus der Zahl der Tische und der Spieldauer (2 Minuten Einspielen plus erwartete Sätze) und lernt aus den bisherigen Spielen. Die Leitung kann Spiele fest für Tisch und Uhrzeit planen. Bei mehrtägigen Turnieren nennt die Terminliste zusätzlich den gewählten Tag und Beginn jeder offenen Konkurrenz.',
         ],
       },
     ],
@@ -393,6 +394,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
           'Ein Spiel am Griff ⠿ auf einen Tisch ziehen oder unter „Auf Tisch …“ einen Tisch wählen. Der Tisch wird gelb und zeigt, wer aufgerufen ist. Auf einen gelben Tisch gezogen, ersetzt das neue Spiel den Aufruf; das vorige geht zurück in die Liste und wird 5 Minuten nicht automatisch aufgerufen.',
           '„Start“ drücken, sobald der Spielzettel ausgegeben ist – der Tisch wird rot. „Spielende“ drücken, wenn der Zettel zurück ist: Der Tisch ist sofort frei, das Spiel steht unter „Ergebnisse eintragen“ mit „Ergebnis fehlt“. Das Ergebnis lässt sich später in Ruhe nachtragen; für Pausen und Wartezeiten zählt das Spielende, nicht der Zeitpunkt des Eintragens.',
           'Start und Spielende gibt es auch im Reiter „Tische“ beim Antippen eines Tisches. Wer ohne Spielzettel arbeitet, trägt wie bisher einfach das Ergebnis ein.',
+          'Wurde ein Spiel irrtümlich gestartet, wählen Turnierleitung oder Helfer mit „Spielaufruf“ am Tisch „Spiel abbrechen“ und bestätigen die Sicherheitsabfrage. Tisch, Aufruf, Start und Ende werden zurückgesetzt; der Tisch ist wieder „Zuweisen“. Nach dem Start steht dafür nicht mehr „Aufruf zurücknehmen“ zur Verfügung. Ausgegebene Gruppenzettel müssen weiterhin als ganzer Zettel zurückgenommen werden. Abbruch und Fortsetzen stehen im Protokoll und lassen sich über die Rückgängigfunktion umkehren.',
         ],
       },
       {
@@ -600,6 +602,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
         text: [
           'Ob Startgeld kassiert wird, legst du beim Anlegen im Startassistenten („Startgeld kassieren“) oder später unter „Einstellungen“ → „Kasse und Quittung“ → „Startgeld an der Kasse kassieren“ fest.',
           'Ist der Haken aus – oder hat keine Konkurrenz ein Startgeld –, heißt der Bereich nur „Check-in“: Es gibt keinen €-Knopf, keine Beträge, keine Quittungen, keine Siegprämien und statt der Kassenliste eine Check-in-Liste. Ein Startgeld an den Konkurrenzen ist dann nur ein Hinweis für Ausschreibung und Online-Anmeldung (ohne Bankverbindung).',
+          'Bei einer jahrgangsabhängigen Ermäßigung steht in der Kassenzeile und in der gedruckten Kassenliste „ermäßigt laut Selbstauskunft (Jahrgang XXXX)“ – auch bei einer kostenlosen Ermäßigung. Diese Angabe sehen ausschließlich Turnierleitung und Helfer mit der Aufgabe „Kasse“, niemals Zuschauer.',
         ],
       },
       {
@@ -657,6 +660,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
         titel: 'Drucken und Export',
         text: [
           'Spielzettel mit QR-Code, Gruppenübersichten und ausgegebene Gruppenzettel mit Spielfolge, Kreuztabelle, Tischnummern und QR-Code zur Ergebniseingabe, K.-o.-Baum, Ergebnisliste, Teilnehmerliste, Aushang, Urkunden, Kassenliste und Quittungen. Am Handy und in der Zentrale öffnet sich der Druckdialog – dort gibt es auch „Als PDF speichern“.',
+          'Der Haupt-Turnierbaum nutzt dasselbe Blatt wie die Tabellen: Veranstaltung, Datum und Konkurrenz stehen oben; Setzplätze sowie die Plätze 1 und P sind rot. Er enthält Linien und eine Sieger-Zeile und lässt sich auch als leere Vorlage drucken. Der Druck ist für DIN A4 quer und Schwarz-Weiß-Druck geeignet; große Bäume werden auf Teilbäume und eine Endrundenseite verteilt. Bedienelemente erscheinen nicht im Druck. Trost- und Verliererbäume behalten ihre bisherige Kästchen-Ansicht.',
           'CSV-Export für Excel: Spieler, Ergebnisse und Endstand.',
         ],
       },

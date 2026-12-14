@@ -1,7 +1,7 @@
 <script lang="ts">
   import { T } from '../../texte';
   import { baumModell, type BaumModell, type BaumSeite, type BaumSpiel } from '../../engine/baumansicht';
-  import type { KonkurrenzZustand, Spiel } from '../../engine/modell';
+  import { wertungVorlaeufig, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
   import type { TurnierZustand } from '../../engine/zustand';
   import Hilfe from '../Hilfe.svelte';
 
@@ -10,7 +10,7 @@
    * Verbindungslinien, Sieger-Zeile. Mit `vorlage` als leere Vorlage vor der Auslosung (nichts anklickbar).
    * Namen kommen bereits in der Sicht des Betrachters an (Zuschauer: „Namen für Zuschauer“).
    */
-  let { z, k, oeffnen, vorlage = null }: { z: TurnierZustand; k: KonkurrenzZustand; oeffnen?: (s: Spiel) => void; vorlage?: BaumModell | null } = $props();
+  let { z, k, oeffnen, vorlage = null, druck = false }: { z: TurnierZustand; k: KonkurrenzZustand; oeffnen?: (s: Spiel) => void; vorlage?: BaumModell | null; druck?: boolean } = $props();
 
   const m = $derived<BaumModell | null>(vorlage ?? baumModell(z, k));
   const letzte = $derived(m ? m.runden.length - 1 : 0);
@@ -24,6 +24,9 @@
     z.enddatum && z.enddatum !== z.datum ? [datumText(z.datum), datumText(z.enddatum)].filter(Boolean).join(' – ') : datumText(z.datum),
   );
 
+  const konkurrenzDatum = $derived(
+    z.enddatum && z.enddatum !== z.datum ? datumText(k.einst.tag ?? z.datum) : zeitraum,
+  );
   const klickbar = (b: BaumSpiel) => !!oeffnen && !!b.spiel && b.spiel.status !== 'freilos' && b.spiel.status !== 'entfallen';
   function seiteText(s: BaumSeite): string {
     return s.frei ? T.baum.freilos : s.text;
@@ -66,13 +69,14 @@
 {#if !m}
   <p class="leise" data-testid="tb-leer">{T.baum.leer}</p>
 {:else}
-  <div class="tb" data-testid="turnierbaum" data-plaetze={m.plaetze} style:--baum-faktor={groesse / 100}>
+  <div class="tb" class:druck data-testid="turnierbaum" data-plaetze={m.plaetze} data-druck-teil={m.druckTeil ?? null} style:--baum-faktor={groesse / 100}>
     <dl class="kopf">
       <div><dt>{T.baum.veranstaltung}</dt><dd>{z.name}</dd></div>
-      <div><dt>{T.baum.datum}</dt><dd>{zeitraum}</dd></div>
+      <div><dt>{T.baum.datum}</dt><dd>{konkurrenzDatum}{k.einst.beginn ? ` · ${T.meldung.karten.ab(k.einst.beginn)}` : ''}</dd></div>
       <div><dt>{T.baum.konkurrenz}</dt><dd>{k.einst.name}</dd></div>
-      <Hilfe text={T.baum.hilfe} />
+      <span class="baum-hilfe"><Hilfe text={T.baum.hilfe} /></span>
     </dl>
+    {#if m.druckTeil}<p class="druck-teil"><strong>{m.druckTeil}</strong>{#if wertungVorlaeufig(k)} · {T.druck.vorlaeufig}{/if}</p>{/if}
     {#if m.vorlage}<p class="leise">{T.baum.vorlageHinweis}</p>{/if}
     <div class="baum-werkzeuge">
       <label>{T.baum.groesse}
@@ -172,4 +176,26 @@
   .p3 { font-size: 0.85rem; color: var(--leise); margin: 12px 0 6px; }
   .p3-box { max-width: var(--box); }
   .sieger-linie { width: 100%; min-height: 2.2rem; display: flex; align-items: flex-end; border-bottom: 2px solid var(--strich); font-weight: 700; color: var(--gruen); padding: 0 4px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .druck-teil { margin: 0 0 6px; }
+  @media print {
+    .druck { --gap: 2mm; --box: 30mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .druck .kopf { gap: 2mm 5mm; margin: 0 0 2mm; }
+    .druck .kopf > div { min-height: 7mm; border-color: #000; }
+    .druck .kopf dt, .druck .runde h3, .druck .p3 { color: #000; }
+    /* In schmalen Druckvorschauen dürfen lange Runden Namen umbrechen statt Nachbarspalten zu überdecken. */
+    .druck .runde h3 { white-space: normal; overflow-wrap: anywhere; font-size: 6.5pt; line-height: 1.15; min-height: 2.3em; }
+    .druck .baum-werkzeuge, .druck .baum-hilfe { display: none; }
+    .druck .rahmen { overflow: visible; padding: 0; max-width: none; }
+    .druck .baum { width: 100%; min-width: 0; padding: 0; }
+    .druck .runde { flex: 1 1 var(--box); width: var(--box); min-width: 0; }
+    .druck .slot { min-height: 30px; }
+    .druck .box { min-height: 25px; border-color: #000; border-radius: 0; background: #fff; color: #000; }
+    .druck .zeile { min-height: 12px; padding: 1px 3px 1px 1px; font-size: 7pt; }
+    .druck .nr { flex-basis: 4mm; font-size: 7pt; color: #000; }
+    .druck .nr.gesetzt { color: #c00000; }
+    .druck .zeile.sieger, .druck .sieger-linie { color: #000; }
+    .druck .sieger-linie { border-color: #000; }
+    .druck .slot.ein::before, .druck .slot.oben .verb, .druck .slot.unten .verb, .druck .slot.letzte .verb { border-color: #000; }
+    .druck .tisch { font-size: 6pt; color: #000; }
+  }
 </style>

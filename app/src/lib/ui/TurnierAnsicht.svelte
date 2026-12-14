@@ -113,7 +113,7 @@
       if (eintrag && (a.turnier.name !== eintrag.name || a.turnier.datum !== eintrag.datum)) {
         turnierMerken({ ...eintrag, name: a.turnier.name, datum: a.turnier.datum });
         eintrag = gemerktesTurnier(id) ?? eintrag;
-        if (zustand) zustand = mitKopf(berechnen(ereignisse));
+        if (zustand) zustand = mitKopf(ereignisse);
       }
       sperre = a.turnier.zentrale || a.turnier.abgegeben ? { zentrale: a.turnier.zentrale ?? null, abgegeben: !!a.turnier.abgegeben } : null;
       schiriHelfer = a.turnier.schiriHelfer ?? [];
@@ -401,18 +401,16 @@
     ersetze(`t/${id}/${rolle === 'spieler' ? 'meine' : 'spiele'}`);
   });
 
-  /** Online-Turniere ohne „turnier.angelegt“: Name und Datum vom Server (gemerkt am Gerät) */
-  function mitKopf(z: TurnierZustand): TurnierZustand {
-    if (!z.name && eintrag?.name) z.name = eintrag.name;
-    if (z.datum === null && eintrag?.datum) z.datum = eintrag.datum;
-    return z;
+  /** Online-Turniere ohne „turnier.angelegt“: Server-Kopf vor der Berechnung berücksichtigen. */
+  function mitKopf(liste: Parameters<typeof berechnen>[0]): TurnierZustand {
+    return berechnen(liste, { name: eintrag?.name, datum: eintrag?.datum });
   }
   async function aktualisieren() {
     if (!sitzung || wechsel) return;
     const liste = await sitzung.ereignisse();
     if (wechsel) return;
     ereignisse = liste;
-    zustand = mitKopf(berechnen(ereignisse));
+    zustand = mitKopf(ereignisse);
     status = sitzung.status ? { ...sitzung.status } : null;
   }
 
@@ -1284,9 +1282,9 @@
       {#if !lokal && eintrag?.token && app.server.art === 'bereit' && !app.server.info.zentrale}<MannschaftsKennungen turnierId={id} token={eintrag.token} />{/if}
       <SpieleListe z={zustand} leitung={false} {ich} nurMeine mitSchiri={rolle !== 'zuschauer'} {oeffnen} />
     {:else if aktiv === 'leitstand'}
-      <Leitstand z={zustand} turnierId={id} {leitung} {schiriHelfer} darfAufrufen={leitung || darfAufgabe('tischaufruf')} darfPause={leitung || darfAufgabe('pause')} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
+      <Leitstand z={zustand} turnierId={id} {leitung} {schiriHelfer} darfAufrufen={leitung || darfAufgabe('tischaufruf')} darfSpielVerwalten={leitung || (rolle === 'helfer' && aufgaben.includes('aufruf'))} darfPause={leitung || darfAufgabe('pause')} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} {eintragen} {oeffnen} titel={leitstandTitel} />
     {:else if aktiv === 'tische'}
-      <Tische z={zustand} turnierId={id} {leitung} {schiriHelfer} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} darfAufrufen={leitung || darfAufgabe('tischaufruf')} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
+      <Tische z={zustand} turnierId={id} {leitung} {schiriHelfer} kassenRecht={leitung || darfAufgabe('startgeld')} {ich} darfAufrufen={leitung || darfAufgabe('tischaufruf')} darfSpielVerwalten={leitung || (rolle === 'helfer' && aufgaben.includes('aufruf'))} mitSchiri={rolle !== 'zuschauer'} {eintragen} {oeffnen} />
     {:else if aktiv === 'spiele'}
       {#if !leitung && rolle !== 'spieler' && zustand.spielerReihe.length}
         <MitteilungKarte z={zustand} turnierId={id} ich={null} bind:einstellung={mitteilung} zugeklappt />

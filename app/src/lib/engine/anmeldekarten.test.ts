@@ -58,7 +58,7 @@ describe('Startgeld mit Ermäßigung nach Jahrgang', () => {
     t.konkurrenz('h', { modus: 'jgj', startgeld: 500, ermaessigung: { betrag: 0, abJahrgang: 2008, text: 'Jugend' } }, ['jung', 'alt', 'ohne']);
     t.e(ART.turnierDaten, { startgeldKassieren: true });
     expect(t.z.konkurrenzen.h!.einst.ermaessigung).toEqual({ betrag: 0, abJahrgang: 2008, text: 'Jugend' });
-    expect(kassenZeile(t.z, 'jung')).toMatchObject({ soll: 0, posten: [] });
+    expect(kassenZeile(t.z, 'jung')).toMatchObject({ soll: 0, posten: [{ konkurrenz: 'h', betrag: 0, ermaessigtJahrgang: 2010 }] });
     expect(kassenZeile(t.z, 'alt')).toMatchObject({ soll: 500 });
     expect(kassenZeile(t.z, 'ohne')).toMatchObject({ soll: 500 });
     // Ermäßigt 2 € statt frei

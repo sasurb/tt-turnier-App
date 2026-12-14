@@ -936,6 +936,8 @@ export const T = {
     beschleunigt: 'Beschleunigt auslosen',
     beschleunigtHilfe:
       'Für große Felder (ab 8, besser ab 16): In den ersten beiden Runden spielt die obere Hälfte der Startliste unter sich, die untere ebenso. So treffen die Starken früher aufeinander und nach weniger Runden steht ein klarer Sieger fest. Für die Tabelle zählt der Vorsprung nicht.',
+    tag: 'Turniertag dieser Konkurrenz',
+    tagHilfe: 'Bei mehrtägigen Turnieren kann jede Konkurrenz an einem eigenen Tag stattfinden. Der Tag erscheint auf der Anmeldeseite, in der Übersicht, im Zeitplan und auf den Drucken.',
     beginn: 'Beginn frühestens um',
     beginnHilfe: 'Optional. Spiele dieser Konkurrenz werden nicht vor dieser Uhrzeit aufgerufen und im Zeitplan erst ab dann eingeplant – z. B. „Jugend ab 10:00, Herren ab 13:00“.',
     // Laufendes Turnier
@@ -1338,6 +1340,9 @@ export const T = {
     aufgerufen: 'aufgerufen',
     starten: 'Start – Spielzettel ausgegeben',
     spielende: 'Spielende – Spielzettel zurück',
+    spielAbbrechen: 'Spiel abbrechen',
+    spielAbbrechenFrage: 'Spiel wirklich abbrechen? Der Tisch wird frei und das Spiel kehrt ohne Start in die offenen Spiele zurück.',
+    abgebrochenMeldung: (nr: number) => `Spiel an Tisch ${nr} abgebrochen. Der Tisch ist frei; das Spiel steht wieder bei den offenen Spielen.`,
     gestartetSeit: (n: number) => (n < 1 ? 'läuft gerade an' : `läuft seit ${n} Min.`),
     mitTisch: (nr: number) => `zusammen mit Tisch ${nr}`,
     zweiterTisch: 'Zweiter Tisch',
@@ -1488,7 +1493,7 @@ export const T = {
     beschreibung: {
       spielzettel: 'Zettel für den Tisch: Satzergebnisse, Unterschriften und ein QR-Code, mit dem man das Ergebnis direkt eintragen kann.',
       gruppen: 'Je Gruppe eine Kreuztabelle mit allen Ergebnissen und die Spielfolge – zum Aushängen.',
-      baum: 'K.-o.-Baum im Querformat; große Felder werden auf mehrere Seiten verteilt.',
+      baum: 'K.-o.-Baum im neuen Stil in DIN A4 quer; große Bäume werden auf mehrere Seiten verteilt. Trost- und Verliererbäume bleiben unverändert.',
       ergebnisse: 'Endstand, Tabellen und alle Ergebnisse je Konkurrenz – für die Vereinszeitung oder das Archiv.',
       teilnehmer: 'Alle Spieler mit Verein und Konkurrenzen, mit Kästchen zum Abhaken am Eingang.',
       aushang: 'Großer QR-Code zum Mitverfolgen und Mitmachen – an die Hallentür.',
@@ -1791,6 +1796,8 @@ export const T = {
     'tisch.gesperrt': 'Tisch gesperrt/freigegeben',
     'spiel.gestartet': 'Spiel gestartet (Spielzettel ausgegeben)',
     'spiel.zettel_zurueck': 'Spielende (Spielzettel abgegeben)',
+    'spiel.abgebrochen': 'Spielstart abgebrochen',
+    'spiel.fortgesetzt': 'Spiel fortgesetzt',
     'spieler.pause': 'Pause vergeben',
     'spieler.pause_ende': 'Pause beendet',
     'tisch.konkurrenz': 'Tisch einer Konkurrenz zugeordnet',
@@ -1844,6 +1851,8 @@ export const T = {
     keineErgebnisse: 'Mit deiner Kennung lassen sich keine Ergebnisse eintragen.',
   },
   kasse: {
+    ermaessigtSelbstauskunft: (jahrgang: number) => `ermäßigt laut Selbstauskunft (Jahrgang ${jahrgang})`,
+    keineKassenrechte: 'Diese Druckansicht ist nur für die Turnierleitung und die Kasse verfügbar.',
     titel: 'Kasse & Check-in',
     titelCheckin: 'Check-in',
     hilfeCheckin:

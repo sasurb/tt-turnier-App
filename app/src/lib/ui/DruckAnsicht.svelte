@@ -11,7 +11,7 @@
   import { berechnen, gruppeBelegung, spielerVon, type TurnierZustand } from '../engine/zustand';
   import { spielErgebnisText, anstehendeSpiele, endstand, name, nameLang, platzText, rundeVon, sichtbar, tabelle, trostPlaetze, vorgabeVon } from '../engine/abfragen';
   import { baumRunden, koRunden, rundenName } from '../engine/ko';
-  import { einstFuer, gruppeTitel, istSchweizerArt, mitKo, punkteText, type Baum, type KonkurrenzZustand, type Spiel } from '../engine/modell';
+  import { datumAnzeige, einstFuer, gruppeTitel, istSchweizerArt, mitKo, punkteText, type Baum, type KonkurrenzZustand, type Spiel } from '../engine/modell';
   import { istRundenModus, kaiserTabelle, letzteRunde, schweizerTabelle } from '../engine/runden';
   import { zurueckgezogen } from '../engine/zustand';
   import { geraetId, gemerktesTurnier } from '../einstellungen';
@@ -24,7 +24,9 @@
   import { aufstellungenKomplett, positionsName, systemVon, teileVon, zwischenstand } from '../engine/mannschaft';
   import Hilfe from './Hilfe.svelte';
   import { euro } from '../engine/modell';
-  import { enthalteneUst, gemeldetIrgendwo, kassenListeAlphabetisch, kassenSumme, postenVon, quittungsNr, startgeldKassiert } from '../engine/kasse';
+  import { enthalteneUst, gemeldetIrgendwo, kassenListeAlphabetisch, kassenSumme, postenVon, quittungsNr, startgeldKassiert, type KassenZeile } from '../engine/kasse';
+  import Turnierbaum from './turnier/Turnierbaum.svelte';
+  import { baumDruckModelle, baumModell } from '../engine/baumansicht';
 
   /**
    * Druckvorlagen: Spielzettel, Gruppenblätter, Turnierbaum, Ergebnisliste, Teilnehmerliste,
@@ -32,7 +34,7 @@
    * (Browser bzw. Android in der Zentrale).
    */
   let { id, art = '', param = null }: { id: string; art?: string; param?: string | null } = $props();
-  /** Kassenliste und Quittungen (nur Leitung und Helfer – volle Sicht) */
+  /** Kassenliste und Quittungen (nur Leitung und Helfer mit Kassenrecht – volle Sicht) */
   const kassenArt = $derived<'kasse' | 'quittungen' | 'praemien' | null>(art === 'kasse' || art === 'quittungen' || art === 'praemien' ? art : null);
   /** Spielberichtsbogen für Mannschafts-Begegnungen (param „<konkurrenz>~<spiel>“ = nur diese Begegnung) */
   const berichtArt = $derived(art === 'spielbericht');
@@ -54,6 +56,14 @@
   }
   /** Leitung und Helfer sehen alles; sonst bleiben verdeckte Stände verdeckt */
   const allesSichtbar = $derived(lokal || zugang.rolle === 'leitung' || zugang.rolle === 'admin' || zugang.rolle === 'veranstalter' || zugang.rolle === 'helfer');
+  const leitungsRecht = $derived(lokal || zugang.rolle === 'leitung' || zugang.rolle === 'admin' || zugang.rolle === 'veranstalter');
+  /** Auch ein direkt aufgerufener Drucklink darf Jahrgänge nur Leitung und Kasse zeigen. */
+  const kassenBerechtigt = $derived.by(() => {
+    if (leitungsRecht) return true;
+    if (zugang.rolle !== 'helfer') return false;
+    const a = gemerktesTurnier(id)?.aufgaben ?? [];
+    return a.includes('kasse') || a.includes('startgeld');
+  });
 
   let kopf = { name: '', datum: null as string | null };
   async function aktualisieren() {
@@ -217,7 +227,11 @@
   function konkVon(sid: string) {
     return z!.konkurrenzReihe
       .filter((kid) => z!.konkurrenzen[kid]!.meldungen.some((m) => m === sid || z!.konkurrenzen[kid]!.paare[m]?.spieler.includes(sid)))
-      .map((kid) => z!.konkurrenzen[kid]!.einst.name)
+      .map((kid) => {
+        const k = z!.konkurrenzen[kid]!;
+        const termin = konkTermin(k);
+        return `${k.einst.name}${termin ? ` (${termin})` : ''}`;
+      })
       .join(', ');
   }
 
@@ -235,11 +249,20 @@
   function datum(d: string | null) {
     return d ? new Date(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   }
+  function konkTermin(k: KonkurrenzZustand): string {
+    if (!z) return '';
+    return [datumAnzeige(k.einst.tag ?? z.datum), k.einst.beginn ? T.meldung.karten.ab(k.einst.beginn) : ''].filter(Boolean).join(' · ');
+  }
+  function ermaessigungsJahrgaenge(x: KassenZeile): number[] {
+    return [...new Set(x.posten.flatMap((p) => p.ermaessigtJahrgang === null ? [] : [p.ermaessigtJahrgang]))];
+  }
   /* Kasse */
   /** Ab 0.25: ohne „Startgeld kassieren“ ist die Kassenliste eine reine Check-in-Liste (alle Gemeldeten, ohne Beträge) */
   const kassiert = $derived(!!z && startgeldKassiert(z));
   const kassenZeilen = $derived(
-    z && kassenArt ? kassenListeAlphabetisch(z).filter((x) => (kassiert ? x.soll || x.bezahlt || x.erlassen : gemeldetIrgendwo(z!, x.spieler))) : [],
+    z && kassenArt && kassenBerechtigt
+      ? kassenListeAlphabetisch(z).filter((x) => (kassiert ? x.soll || x.bezahlt || x.erlassen || x.posten.length : gemeldetIrgendwo(z!, x.spieler)))
+      : [],
   );
   const kassenTitel = (a: 'kasse' | 'quittungen' | 'praemien') => (a === 'kasse' && !kassiert ? T.druck.checkinListe : T.druck.kasseArten[a]);
   const summe = $derived(z && kassenArt ? kassenSumme(z) : null);
@@ -300,10 +323,10 @@
           {#each DRUCK_ARTEN as a (a)}<option value={a}>{T.druck.arten[a]}</option>{/each}
           {#if mitMannschaften}<option value="spielbericht">{T.druck.spielberichte}</option>{/if}
           <!-- ab 0.25: Kassenliste und Quittungen nur, wenn Startgeld kassiert wird; sonst Check-in-Liste -->
-          {#if allesSichtbar}<option value="kasse">{kassenTitel('kasse')}</option>{/if}
-          {#if allesSichtbar && kassiert}<option value="quittungen">{T.druck.kasseArten.quittungen}</option>{/if}
+          {#if kassenBerechtigt}<option value="kasse">{kassenTitel('kasse')}</option>{/if}
+          {#if kassenBerechtigt && kassiert}<option value="quittungen">{T.druck.kasseArten.quittungen}</option>{/if}
           <!-- ab 0.23: Siegprämien nur für die Turnierleitung -->
-          {#if allesSichtbar && kassiert && zugang.rolle !== 'helfer' && z.auszahlungen.length}<option value="praemien">{T.druck.kasseArten.praemien}</option>{/if}
+          {#if leitungsRecht && kassiert && z.auszahlungen.length}<option value="praemien">{T.druck.kasseArten.praemien}</option>{/if}
         </select>
       </div>
       {#if kassenArt || berichtArt}
@@ -428,6 +451,8 @@
           </div>
         </section>
       {/each}
+    {:else if kassenArt && !kassenBerechtigt}
+      <section class="seite"><p class="leer" data-testid="kasse-druck-verweigert">{T.kasse.keineKassenrechte}</p></section>
     {:else if kassenArt === 'kasse' && summe}
       <section class="seite">
         <h1>{kassenTitel('kasse')}</h1>
@@ -449,7 +474,7 @@
             {#each kassenZeilen as x (x.spieler)}
               {@const g = x.buchungen.filter((b) => !b.storniert)}
               <tr>
-                <td>{x.sortName}{x.verein ? ` (${x.verein})` : ''}</td>
+                <td>{x.sortName}{x.verein ? ` (${x.verein})` : ''}{#each ermaessigungsJahrgaenge(x) as jahrgang (jahrgang)}<br /><strong class="ermaessigt" data-testid="druck-ermaessigt">{T.kasse.ermaessigtSelbstauskunft(jahrgang)}</strong>{/each}</td>
                 <td class="m">{x.da ? '✓' : '☐'}</td>
                 <td class="z">{euro(x.soll)}</td>
                 <td class="z">{euro(g.filter((b) => b.art === 'bar').reduce((s, b) => s + b.betrag, 0))}</td>
@@ -527,7 +552,7 @@
               <header>
                 <div>
                   <div class="klein">{z.name}</div>
-                  <div class="fett">{k.einst.name} · {rundeVon(k, s)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}</div>
+                  <div class="fett">{k.einst.name} · {konkTermin(k)} · {rundeVon(k, s)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}</div>
                 </div>
                 <div class="tischfeld">{T.druck.tisch}<strong>{s.tisch ?? ''}</strong></div>
               </header>
@@ -578,7 +603,7 @@
             <section class="block gruppe" data-testid={`gruppenzettel-${k.id}-${g.nr}`}>
               <div class="gruppenzettel-kopf">
                 <div>
-                  <h2>{z.name} · {turnierzeitraum} · {k.einst.name}{#if gruppeVorlaeufig(k, g.nr)} · {T.druck.vorlaeufig}{/if}{k.gruppen.length > 1 ? ` · ${gruppeTitel(k, g.nr)}` : ''}</h2>
+                  <h2>{z.name} · {turnierzeitraum} · {k.einst.name} · {konkTermin(k)}{#if gruppeVorlaeufig(k, g.nr)} · {T.druck.vorlaeufig}{/if}{k.gruppen.length > 1 ? ` · ${gruppeTitel(k, g.nr)}` : ''}</h2>
                   {#if belegung}<p class="gruppenzettel-tische"><strong>{T.gruppenAufruf.tische(belegung.tische)}</strong></p>{/if}
                 </div>
                 {#if !lokal}<div class="qr-klein"><QrCode text={gruppenLink(k, g.nr)} groesse={88} label={T.druck.qrGruppe} /><span class="klein">{T.druck.qrGruppe}</span></div>{/if}
@@ -624,10 +649,16 @@
         {#if !zeige(k).ko}
           <p class="leer">{k.einst.name}: {T.tab.verdecktKo}</p>
         {:else}
-          {#each baeume(k) as b (b)}
+          {@const haupt = baumModell(z, k)}
+          {#each baumDruckModelle(haupt, T.druck.teil, T.druck.endrunde) as bm, bi (bi)}
+            <section class="seite quer baum-seite neu" data-testid="baum-druck-neu">
+              <Turnierbaum {z} {k} vorlage={bm} druck={true} />
+            </section>
+          {/each}
+          {#each baeume(k).filter((b) => b !== 'haupt') as b (b)}
             {#each baumTeile(k, b) as teil, ti (ti)}
               <section class="seite quer baum-seite">
-                <h2>{z.name} · {k.einst.name}{#if wertungVorlaeufig(k)} · vorläufig{/if} · {b === 'haupt' ? (k.einst.modus === 'gruppen_ko' ? T.konk.endrunde : T.konk.modi.ko) : T.konk.baeume[b]}{teil.titel ? ` · ${teil.titel}` : ''}</h2>
+                <h2>{z.name} · {k.einst.name}{#if wertungVorlaeufig(k)} · vorläufig{/if} · {T.konk.baeume[b]}{teil.titel ? ` · ${teil.titel}` : ''}</h2>
                 <div class="baum" style:--n={Math.max(1, teil.spalten[0]?.spiele.length ?? 1)}>
                   {#each teil.spalten as sp, i (i)}
                     <div class="runde">
@@ -647,10 +678,7 @@
                     </div>
                   {/each}
                 </div>
-                {#if b === 'haupt' && k.spiele['ko-p3'] && ti === baumTeile(k, b).length - 1}
-                  {@const p3 = k.spiele['ko-p3']!}
-                  <p class="p3"><strong>{T.konk.platz3}:</strong> {name(z, p3.a, k)} – {name(z, p3.b, k)} {p3.ergebnis ? spielErgebnisText(z, p3, p3.ergebnis) : ''}</p>
-                {/if}
+
               </section>
             {/each}
           {/each}
@@ -669,6 +697,7 @@
         {@const vorlaeufig = vorlaeufigePlatzierungen(k)}
         <section class="block">
           <h2>{k.einst.name} <span class="klein">({T.druck.teilnehmerZahl(k.meldungen.length)})</span></h2>
+          <p class="klein" data-testid="druck-konkurrenz-termin">{konkTermin(k)}</p>
           {#if !k.gestartet.gruppen && !k.gestartet.ko}
             <p class="klein">{T.tab.nichtGestartet}</p>
           {:else}
@@ -862,7 +891,6 @@
   .zeile + .zeile { border-top: 1px solid #999; }
   .zeile.sieger { font-weight: 700; }
   .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .p3 { margin-top: 3mm; }
 
   .endstand { list-style: none; padding: 0; margin: 0; }
   .endstand .pl { display: inline-block; min-width: 14mm; font-weight: 700; }
@@ -933,6 +961,7 @@
   .kassentab .z { text-align: right; white-space: nowrap; }
   .kassentab .m { text-align: center; }
   .kassentab tfoot th { border-top: 2px solid #000; }
+  .kassentab .ermaessigt { font-weight: 700; overflow-wrap: anywhere; }
   .quittungen { display: grid; grid-template-columns: 1fr; gap: 8mm; }
   .quittung { position: relative; border: 1px solid #000; padding: 6mm; break-inside: avoid; min-height: 120mm; display: flex; flex-direction: column; gap: 3mm; }
   .quittung header { display: flex; justify-content: space-between; gap: 6mm; }
@@ -950,6 +979,11 @@
   @media (max-width: 640px) {
     .dokument { padding: 4mm; margin: 8px; font-size: 9pt; overflow-x: auto; }
     .dokument[data-art='gruppen'] { overflow-x: visible; }
+    .dokument[data-art='kasse'] { overflow-x: visible; }
+    .kassentab { table-layout: fixed; font-size: 7pt; }
+    .kassentab th, .kassentab td { padding: 1mm 0.4mm; overflow-wrap: anywhere; }
+    .kassentab th:first-child { width: 27%; }
+    .kassentab .z { white-space: normal; }
     .dokument[data-art='gruppen'] .kreuz { table-layout: fixed; font-size: 7pt; }
     .dokument[data-art='gruppen'] .kreuz th,
     .dokument[data-art='gruppen'] .kreuz td { padding: 1mm 0.5mm; overflow-wrap: anywhere; }

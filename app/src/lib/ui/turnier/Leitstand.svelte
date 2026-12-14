@@ -60,6 +60,7 @@
     kassenRecht = false,
     schiriHelfer = [],
     darfAufrufen = true,
+    darfSpielVerwalten = false,
     darfPause = true,
     ich = null,
     eintragen,
@@ -72,6 +73,8 @@
     kassenRecht?: boolean;
     schiriHelfer?: string[];
     darfAufrufen?: boolean;
+    /** Ab 0.36: Spielabbruch nur Leitung/Helfer mit ausdrücklich „aufruf“ */
+    darfSpielVerwalten?: boolean;
     darfPause?: boolean;
     /** Spieler mit Helfer-Recht: eigene Spiele ruft die Leitung auf */
     ich?: string | null;
@@ -497,6 +500,12 @@
   async function spielende(s: Spiel) {
     const nr = s.tisch;
     if (await senden(ART.spielZettelZurueck, { konkurrenz: s.konkurrenz, spiel: s.id })) melden(T.leitstand.endeMeldung(nr ?? 0));
+  }
+  async function spielAbbrechen(s: Spiel) {
+    if (!confirm(T.tische.spielAbbrechenFrage)) return;
+    const nr = s.tisch;
+    menueZu();
+    if (await senden(ART.spielAbgebrochen, { konkurrenz: s.konkurrenz, spiel: s.id })) melden(T.tische.abgebrochenMeldung(nr ?? 0));
   }
   async function aufrufZurueck(s: Spiel) {
     const nr = s.tisch;
@@ -1465,6 +1474,9 @@
           </select>
         {/if}
         {#if tonBereit && geraet.ansage}<button class="zweit" onclick={() => wiederholen(ms)}>🔊 {T.tische.wiederholen}</button>{/if}
+        {#if darfSpielVerwalten && ms.gestartet && !ms.eintrag}
+          <button class="gefahr" onclick={() => spielAbbrechen(ms)} data-testid="ls-spiel-abbrechen">{T.tische.spielAbbrechen}</button>
+        {/if}
       {:else}
         {#if menueZuletzt}
           {@const l = menueZuletzt}

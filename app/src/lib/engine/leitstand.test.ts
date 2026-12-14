@@ -96,15 +96,17 @@ describe('0.19 Leitstand: Start und Spielende (Spielzettel)', () => {
     expect(a.zuletzt?.id).toBe(s.id);
   });
 
-  it('Spielende ohne Start setzt den Start auf den Aufruf; Aufruf zurück nimmt alles zurück', () => {
+  it('Spielende ohne Start setzt den Start auf den Aufruf; Aufruf zurück ist danach gesperrt', () => {
     const { t } = jgj(4);
     const s = spielVon(t, 'k', 'c', 'd');
     t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: s.id, tisch: 3 }, LEITUNG, START + 5 * MIN);
     t.e(ART.spielZettelZurueck, { konkurrenz: 'k', spiel: s.id }, LEITUNG, START + 20 * MIN);
     expect(t.z.konkurrenzen.k!.spiele[s.id]!.gestartet).toBe(new Date(START + 5 * MIN).toISOString());
     t.e(ART.spielAufrufZurueck, { konkurrenz: 'k', spiel: s.id }, LEITUNG, START + 21 * MIN);
-    expect(t.z.konkurrenzen.k!.spiele[s.id]).toMatchObject({ tisch: null, gestartet: null, ende: null, aufgerufen: null });
-    expect(anstehendeSpiele(t.z, START + 22 * MIN).some((a) => a.spiel.id === s.id)).toBe(true);
+    expect(warnungen(t).at(-1)).toMatch(/gestartet/);
+    expect(t.z.konkurrenzen.k!.spiele[s.id]).toMatchObject({ tisch: null, gestartet: new Date(START + 5 * MIN).toISOString(), aufgerufen: new Date(START + 5 * MIN).toISOString() });
+    expect(t.z.konkurrenzen.k!.spiele[s.id]!.ende).toMatchObject({ tisch: 3 });
+    expect(anstehendeSpiele(t.z, START + 22 * MIN).some((a) => a.spiel.id === s.id)).toBe(false);
   });
 
   it('Rechte: Kasse-Helfer nicht, Spieler mit Helferrecht nicht für eigene Spiele, nicht ohne Tisch', () => {

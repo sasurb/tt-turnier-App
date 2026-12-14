@@ -413,6 +413,7 @@ export function einstellungenLesen(d: unknown, basis: KonkurrenzEinstellungen): 
   if (vo !== undefined) e.veroeffentlichung = vo;
   if (x.festeSaetze === null || x.festeSaetze === 2 || x.festeSaetze === 4) e.festeSaetze = x.festeSaetze;
   if (typeof x.beschleunigt === 'boolean') e.beschleunigt = x.beschleunigt;
+  if (x.tag === null || (typeof x.tag === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.tag) && Number.isFinite(Date.parse(x.tag)) && new Date(x.tag).toISOString().startsWith(x.tag))) e.tag = x.tag;
   if (x.beginn === null || (typeof x.beginn === 'string' && UHRZEIT_MUSTER.test(x.beginn))) e.beginn = x.beginn;
   const sg = zahl(x.startgeld, 0, 100_000);
   if (sg !== undefined) e.startgeld = sg;
@@ -1117,7 +1118,9 @@ export function freieTischeFuerFortsetzung(z: TurnierZustand): number[] {
     if (s.tisch !== null) belegt.add(s.tisch);
     if (s.tisch2 != null) belegt.add(s.tisch2);
   }
-  return Array.from({ length: z.tische ?? 0 }, (_, i) => i + 1).filter(t => !belegt.has(t) && !z.tischeGesperrt.includes(t));
+  // Ohne explizite Tischzahl zeigt die Tischansicht ebenfalls mindestens Tisch 1 (Schnellspiel).
+  const anzahl = z.tische ?? Math.max(1, ...z.tischeGesperrt);
+  return Array.from({ length: anzahl }, (_, i) => i + 1).filter(t => !belegt.has(t) && !z.tischeGesperrt.includes(t));
 }
 
 const berlinDatum = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -1127,8 +1130,17 @@ export function nachTurnierende(enddatum: string | null, zeit: string): boolean 
   return enddatum !== null && Number.isFinite(datum.getTime()) && berlinDatum.format(datum) > enddatum;
 }
 
+/** Konkurrenztage nur im angegebenen mehrtägigen Zeitraum; sonst gilt das Turnierdatum. */
+function konkurrenzTageBegrenzen(z: TurnierZustand): void {
+  const mehrtaegig = !!z.datum && !!z.enddatum && z.enddatum > z.datum;
+  for (const k of Object.values(z.konkurrenzen)) {
+    const tag = k.einst.tag;
+    k.einst.tag = mehrtaegig && tag && tag >= z.datum! && tag <= z.enddatum! ? tag : null;
+  }
+}
+
 export function fristgebundeneAktion(art: string): boolean {
-  return art === ART.spielErgebnis || art === ART.spielFortgesetzt || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationStart || art === ART.stationPause || art === ART.stationPauseEnde || art === ART.spielAufgerufen || art === ART.phaseGestartet;
+  return art === ART.spielErgebnis || art === ART.spielFortgesetzt || art === ART.spielAbgebrochen || art === ART.stationSatz || art === ART.stationErgebnis || art === ART.stationStart || art === ART.stationPause || art === ART.stationPauseEnde || art === ART.spielAufgerufen || art === ART.phaseGestartet;
 }
 
 /* ---------------- Ereignisse anwenden ---------------- */
@@ -1171,6 +1183,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       }
       if (typeof d.name === 'string') z.name = d.name;
       if (typeof d.datum === 'string' || d.datum === null) z.datum = d.datum as string | null;
+      konkurrenzTageBegrenzen(z);
       break;
     }
     case ART.turnierAbgeschlossen:
@@ -1270,6 +1283,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       if (typeof d.wertungUebernommen === 'string' && d.wertungUebernommen.length <= 40 && !z.wertungUebernommen) z.wertungUebernommen = d.wertungUebernommen;
       // „Ergebnisse veröffentlichen“: Abweichungen der Konkurrenzen zurücknehmen
       if (d.alleKonkurrenzen === true) for (const k of Object.values(z.konkurrenzen)) k.einst.veroeffentlichung = null;
+      konkurrenzTageBegrenzen(z);
       break;
     }
 
@@ -1331,6 +1345,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       const einst = einstellungenLesen(d.einst, standardEinstellungen('Konkurrenz'));
       z.konkurrenzen[id] = neueKonkurrenz(id, einst);
       z.konkurrenzReihe.push(id);
+      konkurrenzTageBegrenzen(z);
       break;
     }
     case ART.konkurrenzGeaendert: {
@@ -1366,6 +1381,7 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         k.auslosungVerworfen = true;
       }
       k.einst = neu;
+      konkurrenzTageBegrenzen(z);
       statusAktualisieren(k);
       break;
     }
@@ -1911,17 +1927,52 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
     }
 
     case ART.spielFortgesetzt: {
-      if (!nurLeitung()) break;
+      if (!aufgaben.includes('aufruf') || e.autor?.rolle === 'spieler') {
+        warnen('Spiele fortsetzen dürfen nur die Turnierleitung und Helfer mit der Aufgabe „Aufruf“.');
+        break;
+      }
       const k = konkurrenz();
-      // Ab 07.12.2026: einzelnes Teilspiel einer Mannschaftsbegegnung fortsetzen
+      // Ab 07.12.2026: einzelnes Teilspiel einer Mannschaftsbegegnung fortsetzen (weiterhin nur Leitung)
       const teil = k && typeof d.spiel === 'string' && istMannschaft(k) ? teilAus(d.spiel) : null;
       if (k && teil) {
+        if (!nurLeitung()) break;
         const f = teilFortsetzen(z, k, teil.spiel, teil.nr, e, d);
         if (f) warnen(f);
         statusAktualisieren(k);
         break;
       }
       const s = k && typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
+      // Ab 0.36: nur versehentlich beendet, noch ohne Ergebnis. Start und ursprünglicher Tisch bleiben erhalten.
+      if (k && s && !istMannschaft(k) && s.status === 'offen' && s.ende && !s.eintrag) {
+        const ende = s.ende;
+        const tisch = ende.tisch;
+        const tisch2 = ende.tisch2 ?? null;
+        const freie = freieTischeFuerFortsetzung(z);
+        if (z.abgeschlossen || z.tagEnde || !s.a || !s.b || s.gestrichen || s.gesperrt || !s.gestartet
+            || !ISO_UTC.test(e.zeit) || zukunftsZeit(e) || d.tisch !== tisch || d.ergebnisEintrag !== null
+            || !Array.isArray(d.folgen) || d.folgen.length > 0) {
+          warnen('Dieses Spiel kann nicht fortgesetzt werden.');
+          break;
+        }
+        if (tisch === null || !freie.includes(tisch) || (tisch2 !== null && !freie.includes(tisch2))) {
+          warnen('Der ursprüngliche Tisch ist inzwischen anderweitig belegt.');
+          break;
+        }
+        const beteiligt = [...spielerVon(k, s.a), ...spielerVon(k, s.b)];
+        if (beteiligt.some(id => inPause(z, id, Date.parse(e.zeit))) || alleOffenenAufgerufenen(z).some(x => {
+          const andere = z.konkurrenzen[x.konkurrenz]!;
+          return [...spielerVon(andere, x.a), ...spielerVon(andere, x.b)].some(id => beteiligt.includes(id));
+        })) {
+          warnen('Teilnehmer sind noch an einem anderen Tisch oder in Pause.');
+          break;
+        }
+        s.ende = null;
+        s.tisch = tisch;
+        s.tisch2 = tisch2;
+        statusAktualisieren(k);
+        break;
+      }
+      if (!nurLeitung()) break;
       if (!k || !s || z.abgeschlossen || z.tagEnde || istMannschaft(k) || !s.a || !s.b || s.gestrichen || s.gesperrt
           || !(s.ende || (s.status === 'gespielt' && s.eintrag)) || (s.eintrag && s.stand !== 'bestaetigt')) {
         warnen('Dieses Spiel kann nicht fortgesetzt werden.'); break;
@@ -1993,6 +2044,32 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       }
       break;
     }
+    case ART.spielAbgebrochen: {
+      if (!aufgaben.includes('aufruf') || e.autor?.rolle === 'spieler') {
+        warnen('Spiele abbrechen dürfen nur die Turnierleitung und Helfer mit der Aufgabe „Aufruf“.');
+        break;
+      }
+      const k = konkurrenz();
+      const s = k && typeof d.spiel === 'string' ? k.spiele[d.spiel] : undefined;
+      if (!k || !s || z.abgeschlossen || z.tagEnde || s.status !== 'offen' || s.tisch === null || !s.gestartet
+          || s.eintrag || s.ende || s.gestrichen || s.gesperrt || !ISO_UTC.test(e.zeit) || zukunftsZeit(e)) {
+        warnen('Nur ein laufendes Spiel ohne Ergebnis kann abgebrochen werden.');
+        break;
+      }
+      if (gruppenSpielGebunden(z, s)) {
+        warnen('Dieses Spiel gehört zu einem Gruppenzettel. Bitte den Gruppenzettel zurücknehmen.');
+        break;
+      }
+      s.tisch = null;
+      s.tisch2 = null;
+      s.aufgerufen = null;
+      s.gestartet = null;
+      s.schiri = null;
+      s.ende = null;
+      delete s.stationsSaetze;
+      delete s.fortsetzung;
+      break;
+    }
     case ART.spielGestartet:
     case ART.spielZettelZurueck: {
       const k = konkurrenz();
@@ -2057,6 +2134,10 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       }
       if (gruppenSpielGebunden(z, s)) {
         warnen('Dieses Spiel gehört zu einem Gruppenzettel. Bitte den Gruppenzettel zurücknehmen.');
+        break;
+      }
+      if (e.art === ART.spielAufrufZurueck && s.gestartet) {
+        warnen('Ein gestartetes Spiel bitte über „Spiel abbrechen“ zurücknehmen.');
         break;
       }
       if (e.art === ART.spielAufrufZurueck) {
@@ -2976,11 +3057,15 @@ export function zurueckgenommeneEintraege(ereignisse: (Pick<LokalesEreignis, 'id
   return new Set([...stand].filter(([, v]) => v).map(([id]) => id));
 }
 
-export function berechnen(alle: LokalesEreignis[]): TurnierZustand {
+export function berechnen(alle: LokalesEreignis[], kopf?: { name?: string; datum?: string | null }): TurnierZustand {
   // Vom Server abgelehnte Einträge zählen nie (sie bleiben nur sichtbar, bis das Gerät sie verwirft)
   const ereignisse = alle.some((e) => e.status === 'abgelehnt') ? alle.filter((e) => e.status !== 'abgelehnt') : alle;
   const weg = zurueckgenommeneEintraege(ereignisse);
   const z = leererZustand();
+  // Online-Turniere besitzen kein Ereignis „turnier.angelegt“. Der Server-Kopf muss bereits
+  // vor der Reducer-Berechnung stehen, damit Konkurrenztage nicht ohne Startdatum verworfen werden.
+  if (kopf?.name) z.name = kopf.name;
+  if (kopf?.datum) z.datum = kopf.datum;
   const nummern = new Map<string, number>();
   const spielReihenfolgen = new Map<string, { reihenfolge: string[]; laenge: number }>();
   function nummernMerken(k: KonkurrenzZustand) {

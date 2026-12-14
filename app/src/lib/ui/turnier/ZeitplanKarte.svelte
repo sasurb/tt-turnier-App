@@ -2,7 +2,7 @@
   import { ART } from '@shared/protokoll';
   import { T } from '../../texte';
   import { name } from '../../engine/abfragen';
-  import { uhrzeitText } from '../../engine/modell';
+  import { datumAnzeige, uhrzeitText } from '../../engine/modell';
   import { gelernteSatzMinuten, zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
   import type { TurnierZustand } from '../../engine/zustand';
   import Hilfe from '../Hilfe.svelte';
@@ -41,6 +41,10 @@
   });
   const gelernt = $derived(gelernteSatzMinuten(z));
   const offeneKonkurrenzen = $derived(z.konkurrenzReihe.filter((id) => plan.konkurrenzEnde.get(id) !== null));
+  function termin(kid: string): string {
+    const e = z.konkurrenzen[kid]!.einst;
+    return [datumAnzeige(e.tag ?? z.datum), e.beginn ? T.meldung.karten.ab(e.beginn) : ''].filter(Boolean).join(', ');
+  }
   const SATZ_MINUTEN = [2, 3, 4, 5, 6, 7, 8, 10];
   function planName(e: { spiel: string | null; konkurrenz: string; titel: string }): string {
     const k = z.konkurrenzen[e.konkurrenz]!;
@@ -53,15 +57,15 @@
   }
 </script>
 
-<details class="karte zeitplan" data-testid="zeitplan" open={offen}>
+<details class="karte zeitplan" data-testid="zeitplan" open={offen} ontoggle={(e) => (offen = e.currentTarget.open)}>
   <summary>{T.tische.zeitplan}<Hilfe text={T.tische.zeitplanHilfe} /></summary>
   {#if plan.ende === null}
     <p class="leise">{T.tische.zeitplanLeer}</p>
   {:else}
     <p class="ende" data-testid="zeitplan-ende"><strong>{T.tische.ende(uhrzeitText(plan.ende))}</strong></p>
-    {#if offeneKonkurrenzen.length > 1}
+    {#if offeneKonkurrenzen.length > 1 || (offeneKonkurrenzen.length === 1 && z.enddatum && z.enddatum !== z.datum)}
       <ul class="enden">
-        {#each offeneKonkurrenzen as kid (kid)}<li>{T.tische.endeKonkurrenz(z.konkurrenzen[kid]!.einst.name, uhrzeitText(plan.konkurrenzEnde.get(kid)!))}</li>{/each}
+        {#each offeneKonkurrenzen as kid (kid)}<li><span>{termin(kid)} · </span>{T.tische.endeKonkurrenz(z.konkurrenzen[kid]!.einst.name, uhrzeitText(plan.konkurrenzEnde.get(kid)!))}</li>{/each}
       </ul>
     {/if}
     <p class="leise klein">{T.tische.satzMinuten(plan.satzMinuten, plan.gelernt)}</p>

@@ -43,6 +43,8 @@ export interface BaumModell {
   platz3: BaumSpiel | null;
   /** true = Vorlage vor der Auslosung/vor dem Start (nichts anklickbar) */
   vorlage: boolean;
+  /** Optionaler Seitentitel beim mehrseitigen Druck großer Bäume */
+  druckTeil?: string;
 }
 
 const leereSeite = (nr: number | null, gesetzt: boolean): BaumSeite => ({ nr, gesetzt, text: '', frei: false, sieger: false, satz: '' });
@@ -86,6 +88,37 @@ export function baumModell(z: TurnierZustand, k: KonkurrenzZustand): BaumModell 
     platz3: k.spiele[PLATZ3_ID] ? { spiel: k.spiele[PLATZ3_ID]!, a: seiteVon(z, k, k.spiele[PLATZ3_ID]!, 'a', P), b: seiteVon(z, k, k.spiele[PLATZ3_ID]!, 'b', P) } : null,
     vorlage: false,
   };
+}
+
+/**
+ * Druckseiten für große Bäume: zunächst Viertel/Hälften der ersten Runde samt zugehöriger Folgerunden,
+ * danach eine eigene Endrundenseite. Kleine Bäume bleiben unverändert auf einer Seite.
+ */
+export function baumDruckModelle(
+  m: BaumModell | null,
+  teilText: (teil: number, gesamt: number) => string,
+  endeText: string,
+): BaumModell[] {
+  if (!m) return [];
+  const n = m.runden[0]?.spiele.length ?? 0;
+  const teile = n > 32 ? 4 : n > 16 ? 2 : 1;
+  if (teile === 1) return [m];
+  const aus: BaumModell[] = [];
+  for (let p = 0; p < teile; p++) {
+    const runden: BaumRunde[] = [];
+    for (const r of m.runden) {
+      if (r.spiele.length < teile) break;
+      const je = r.spiele.length / teile;
+      runden.push({ ...r, spiele: r.spiele.slice(p * je, (p + 1) * je) });
+    }
+    aus.push({ ...m, runden, sieger: '', platz3: null, druckTeil: teilText(p + 1, teile) });
+  }
+  aus.push({
+    ...m,
+    runden: m.runden.filter((r) => r.spiele.length < teile),
+    druckTeil: endeText,
+  });
+  return aus;
 }
 
 /**

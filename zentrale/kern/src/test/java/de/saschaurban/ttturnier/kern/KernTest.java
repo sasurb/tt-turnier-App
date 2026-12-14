@@ -819,6 +819,33 @@ public final class KernTest {
                 : a.s >= 400 || (a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 2),
                 "Gruppenzettel: Rechte für " + gruppenNamen[i]);
         }
+        // 0.36 Spiel abbrechen/fortsetzen: nur Leitung und Helfer mit genau „aufruf“
+        a = rufe(z, "POST", "codes.anlegen", Json.obj("turnier", tid, "eintraege", liste(
+            Json.obj("rolle", "helfer", "bezug", "h-tischaufruf", "name", "Altrecht", "aufgaben", liste("tischaufruf")))), leit);
+        String altCode = null;
+        for (Object eintrag : a.l("codes")) {
+            Map<String, Object> e = Json.alsObjekt(eintrag);
+            if ("h-tischaufruf".equals(e.get("bezug"))) altCode = (String)e.get("code");
+        }
+        String altrecht = rufe(z, "POST", "turnier.zugang", Json.obj("turnier", tid, "code", altCode), null).t("token");
+        String[] spiel36Tokens = {ali, leit, altrecht, kasse, sp, spH};
+        boolean[] spiel36Recht = {true, true, false, false, false, false};
+        String[] spiel36Namen = {"Helfer mit Aufruf", "Leitung", "Helfer nur mit Tischaufruf", "Kasse", "Spieler", "Spieler mit Helferrecht"};
+        for (int i = 0; i < spiel36Tokens.length; i++) {
+            a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(
+                ev("k-000036" + i + "1", "spiel.abgebrochen", Json.obj("konkurrenz", "k", "spiel", "x")),
+                ev("k-000036" + i + "2", "spiel.fortgesetzt", Json.obj("konkurrenz", "k", "spiel", "x", "tisch", 1L, "ergebnisEintrag", null, "folgen", liste())))),
+                spiel36Tokens[i], q("turnier", tid), false);
+            pruefe(spiel36Recht[i]
+                ? a.s == 200 && a.l("angenommen").size() == 2 && (a.l("abgelehnt") == null || a.l("abgelehnt").isEmpty())
+                : a.s >= 400 || (a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 2),
+                "Spiel abbrechen/fortsetzen: Rechte für " + spiel36Namen[i]);
+        }
+        Map<String, Object> abbruchZukunft = ev("k-00003699", "spiel.abgebrochen", Json.obj("konkurrenz", "k", "spiel", "x"));
+        abbruchZukunft.put("zeit", Instant.now().plusSeconds(3600).toString());
+        a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(abbruchZukunft)), ali, q("turnier", tid), false);
+        pruefe(a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 1,
+            "Spiel abbrechen: vordatierter Eintrag wird abgelehnt");
         // 0.21 Spieler ersetzen: nur Leitung, genau { konkurrenz, alt, neu } (wie PHP)
         for (String tok : new String[] {ali, kasse, sp, spH}) {
             a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("k-0000120", "spieler.ersetzt", Json.obj("konkurrenz", "k", "alt", "sp1", "neu", "sp2")))), tok, q("turnier", tid), false);

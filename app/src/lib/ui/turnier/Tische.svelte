@@ -30,6 +30,7 @@
     schiriHelfer = [],
     ich = null,
     darfAufrufen,
+    darfSpielVerwalten = false,
     mitSchiri,
     eintragen,
     oeffnen,
@@ -42,6 +43,8 @@
     /** Spieler mit Helfer-Recht: eigene Spiele werden nicht automatisch aufgerufen */
     ich?: string | null;
     darfAufrufen: boolean;
+    /** Ab 0.36: Abbruch/Fortsetzung nur mit ausdrücklichem Recht „aufruf“, nicht mit altem „tischaufruf“ */
+    darfSpielVerwalten?: boolean;
     /** Schiedsrichter-Namen nur für Angemeldete, nicht für Zuschauer (Datenminimierung) */
     mitSchiri: boolean;
     eintragen: (art: string, d: Record<string, unknown>, opt?: { still?: boolean }) => Promise<unknown>;
@@ -324,6 +327,11 @@
     }
     await eintragen(ART.spielGestartet, { konkurrenz: s.konkurrenz, spiel: s.id });
   }
+  async function spielAbbrechen(s: Spiel) {
+    if (!confirm(T.tische.spielAbbrechenFrage)) return;
+    schliessen();
+    await eintragen(ART.spielAbgebrochen, { konkurrenz: s.konkurrenz, spiel: s.id });
+  }
   function namen(ids: string[]) {
     return ids.map((id) => spielerName(z.spieler[id])).join(', ');
   }
@@ -556,7 +564,11 @@
           </select>
         {/if}
         {#if tonBereit && geraet.ansage}<button class="zweit" onclick={() => wiederholen(s)}>🔊 {T.tische.wiederholen}</button>{/if}
-        <button class="gefahr" onclick={() => { const sp = s; schliessen(); void zurueck(sp); }}>{T.tische.zurueck}</button>
+        {#if darfSpielVerwalten && s.gestartet && !s.eintrag}
+          <button class="gefahr" onclick={() => spielAbbrechen(s)} data-testid="tisch-abbrechen">{T.tische.spielAbbrechen}</button>
+        {:else if !s.gestartet}
+          <button class="gefahr" onclick={() => { const sp = s; schliessen(); void zurueck(sp); }}>{T.tische.zurueck}</button>
+        {/if}
       {:else}
         {#if a.zustand === 'frei' && naechste.length}
           {@const n = naechste[0]!.spiel}

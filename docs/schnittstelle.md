@@ -482,7 +482,8 @@ Neue Ereignisarten (alle nur IDs, Zahlen und Zeiten, für alle Sichten sichtbar,
 | `spieler.pause_ende` | `{spieler: [IDs]}` | wie `spieler.pause` |
 | `tisch.konkurrenz` | `{tisch, konkurrenz: ID \| null}` – Automatik und Zeitplan nehmen an diesem Tisch nur Spiele dieser Konkurrenz, solange sie Spiele hat, die auf einen Aufruf warten | nur Leitung |
 
-`spiel.aufruf_zurueck` setzt zusätzlich Start und Spielende zurück. Für Pausen und Wartezeiten zählt das Spielende
+`spiel.aufruf_zurueck` setzt vor dem Spielstart Aufruf, Start und Spielende zurück; nach dem Start ist es gesperrt
+(siehe `spiel.abgebrochen` ab 0.36). Für Pausen und Wartezeiten zählt das Spielende
 (`ende.zeit`), sonst die Zeit des gültigen Ergebnisses. Die Server prüfen nur die Art je Rolle (Whitelist); Inhalt,
 Pause und eigene Spiele prüft die Engine (wie bei `spiel.aufgerufen`). Konkurrenz-Einstellungen haben `kuerzel`
 (höchstens 5 Zeichen, Buchstaben, Ziffern, `+`, `-`; leer = aus dem Namen vorgeschlagen).
@@ -506,3 +507,27 @@ Konkurrenz-Einstellungen: `vorrundeUebernehmen` (bei `gruppen_platz`, Standard `
 direkte Vorrundenbegegnungen in die Platzierungsrunde. Das neue Spiel referenziert das Original als
 `ausVorrunde`. `plaetze5bis8` (bei `gruppen_ko`, Standard `false`) ergänzt Platzierungsspiele mit `platzAb`;
 direkte Quellen verwenden `{teilnehmer}`. Beide Optionen sind nach Beginn der zweiten Phase gesperrt.
+
+## Spielverwaltung, Konkurrenztage und Kassenjahrgang (ab 0.36)
+
+| Art | Daten | Wer |
+|---|---|---|
+| `spiel.abgebrochen` | `{konkurrenz, spiel}` – bricht ein gestartetes Spiel ohne Ergebnis ab; Tisch, zweiter Tisch, Aufruf, Start, Schiri und Ende werden zurückgesetzt | Leitung, Helfer mit `aufruf` |
+| `spiel.fortgesetzt` | zusätzlich zur bisherigen Ergebniskorrektur: `{konkurrenz, spiel, tisch, ergebnisEintrag: null, folgen: []}` setzt ein beendetes Spiel ohne Ergebnis am freien ursprünglichen Tisch fort; Aufruf und Start bleiben unverändert, nur `ende` wird verworfen | bei `ergebnisEintrag: null` Leitung, Helfer mit `aufruf`; Ergebniskorrektur weiterhin nur Leitung |
+
+Beide Arten stehen in `ARTEN_HELFER`, `ARTEN_JE_AUFGABE["aufruf"]`, `ARTEN_NICHT_FUER_SPIELER` und
+`ARTEN_MIT_ZEITPRUEFUNG`. PHP und Kern prüfen Rolle, Aufgabe und Zeit; die Engine prüft zusätzlich Spielzustand,
+Ergebnislosigkeit, Tischkonflikte, Spielerbeschäftigung und Pausen. Spieler mit Helferrecht dürfen sie nicht senden.
+Nach `spiel.gestartet` ist `spiel.aufruf_zurueck` gesperrt; dafür dient `spiel.abgebrochen`. Einzelspiele eines
+ausgegebenen Gruppenzettels können nicht abgebrochen werden. Ohne explizite Tischzahl gilt wie in der Tischansicht
+mindestens Tisch 1. Beide Vorgänge bleiben im Protokoll und sind über `eintrag.zurueck` umkehrbar.
+
+Konkurrenz-Einstellungen besitzen `tag: string | null`. Bei mehrtägigen Turnieren muss der Kalendertag zwischen
+`datum` und `enddatum` liegen; die PHP-Anmeldeantwort verwirft ungültige Kalendertage zusätzlich mit `checkdate()`.
+Bei eintägigen Turnieren bleibt `tag` leer. `GET anmeldung&turnier=` liefert je Konkurrenz `tag` und `beginn`.
+Online-Turniere ohne `turnier.angelegt` erhalten Name und Startdatum aus dem Server-Kopf bereits vor der
+Reducer-Verarbeitung, damit die Tagesauswahl erhalten bleibt.
+
+Bei jahrgangsabhängiger Ermäßigung zeigen Kassenzeile und Kassenliste den abgeleiteten Text
+`ermäßigt laut Selbstauskunft (Jahrgang XXXX)`, auch bei Betrag 0. Dafür wird kein neues öffentliches Datenfeld
+eingeführt: Jahrgänge bleiben in den gefilterten Zuschauer-, Spieler- und Helfer-Sichten ohne Kassenrecht entfernt.

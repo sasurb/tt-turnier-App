@@ -19,6 +19,7 @@ export function anmeldeKonkurrenzen(z: TurnierZustand, auswahl: string[], formen
       const aus: AnmeldungKonkurrenz = { id, name: k.einst.name, art, max: k.einst.maxTeilnehmer, startgeld: k.einst.startgeld };
       // ab 08.12.2026: Ermäßigung und Angaben für die Konkurrenz-Karten der Anmeldeseite (keine Personendaten)
       if (k.einst.startgeld && k.einst.ermaessigung) aus.ermaessigung = { ...k.einst.ermaessigung };
+      aus.tag = k.einst.tag ?? z.datum;
       if (k.einst.beginn) aus.beginn = k.einst.beginn;
       aus.modus = k.einst.modus;
       const zu = k.einst.zulassung;

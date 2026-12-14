@@ -187,6 +187,8 @@ export interface KonkurrenzEinstellungen {
   festeSaetze: 2 | 4 | null;
   /** Beschleunigtes Schweizer System: in den ersten beiden Runden zählt die obere Hälfte der Startliste einen Punkt mehr */
   beschleunigt: boolean;
+  /** Turniertag dieser Konkurrenz (ISO-Datum zwischen Turnierbeginn und -ende); null = Turnierdatum */
+  tag: string | null;
   /** Frühester Beginn dieser Konkurrenz („HH:MM“, für Zeitplan und Spielaufruf); null = sofort */
   beginn: string | null;
   /** Startgeld je Spieler in Cent (ab 0.11, für Kasse und Online-Anmeldung); null = keins */
@@ -241,6 +243,11 @@ export function kuerzelVon(einst: Pick<KonkurrenzEinstellungen, 'name' | 'kuerze
   return einst.kuerzel || kuerzelVorschlag(einst.name);
 }
 
+/** Einheitliche Datumsanzeige für Konkurrenztag, Anmeldung und Druck (ohne UTC-Verschiebung). */
+export function datumAnzeige(datum: string | null): string {
+  return datum ? new Date(`${datum}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+}
+
 export function standardEinstellungen(name = ''): KonkurrenzEinstellungen {
   return {
     name,
@@ -275,6 +282,7 @@ export function standardEinstellungen(name = ''): KonkurrenzEinstellungen {
     vorgabeMax: 8,
     festeSaetze: null,
     beschleunigt: false,
+    tag: null,
     beginn: null,
     startgeld: null,
     ermaessigung: null,

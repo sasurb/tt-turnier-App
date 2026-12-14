@@ -15,7 +15,7 @@
   import { T } from '../../texte';
   import { auslosungErstellen, gruppenKlassen, gruppenZahlVorschlag, klassenDerMeldungen, name, teilnehmerDaten } from '../../engine/abfragen';
   import { setzreihe } from '../../engine/auslosung';
-  import { inEndrunde, type KonkurrenzEinstellungen, type KonkurrenzZustand } from '../../engine/modell';
+  import { datumAnzeige, inEndrunde, type KonkurrenzEinstellungen, type KonkurrenzZustand } from '../../engine/modell';
   import { angeboten, auswahlErgaenzen, mitAllenModi } from '../../engine/auswahl';
   import { neuerZufallswert } from '../../engine/zufall';
   import {
@@ -235,13 +235,13 @@
   <!-- Ab 0.33: Nur der Kopf klappt ein; Meldungen und der restliche Inhalt bleiben immer sichtbar. -->
   <details class="konk-kopf" open={auf ?? standardOffen} data-testid="konkurrenz-kopf">
   <summary onclick={kopfUmschalten}>
-    <span>{k.einst.name} <span class="leise">· {doppel || mannschaft ? T.konk.arten[k.einst.art] + ' · ' : ''}{T.konk.modi[k.einst.modus]} · {mannschaft ? T.mannschaft.anzahl(n) : doppel ? T.konk.paare(n) : T.konk.teilnehmer(n)}</span></span>
+    <span>{k.einst.name} <span class="leise">· {doppel || mannschaft ? T.konk.arten[k.einst.art] + ' · ' : ''}{T.konk.modi[k.einst.modus]} · {mannschaft ? T.mannschaft.anzahl(n) : doppel ? T.konk.paare(n) : T.konk.teilnehmer(n)}<span data-testid="konkurrenz-termin">{#if z.enddatum && z.enddatum !== z.datum}<br />{datumAnzeige(k.einst.tag ?? z.datum)}{k.einst.beginn ? ` · ${T.meldung.karten.ab(k.einst.beginn)}` : ''}{/if}</span></span></span>
     <span class="marke">{T.konk.status[istRundenModus(k.einst.modus) && k.status === 'gruppen' ? 'runden' : k.status]}</span>
   </summary>
 
   <!-- 09.12.2026: „„Name“ bearbeiten“ über der Online-Anmeldung, damit der Knopf nicht wie deren Einstellung wirkt -->
   {#if bearbeiten}
-    <KonkurrenzForm datum={z.datum} start={k.einst} {gestartet} endrundeGestartet={k.gestartet.ko} mitMeldungen={n > 0} auswahl={mitAllenModi(angeboten(z))} knopf={T.konk.speichern} {speichern} abbrechen={() => (bearbeiten = false)} />
+    <KonkurrenzForm datum={z.datum} enddatum={z.enddatum} start={k.einst} {gestartet} endrundeGestartet={k.gestartet.ko} mitMeldungen={n > 0} auswahl={mitAllenModi(angeboten(z))} knopf={T.konk.speichern} {speichern} abbrechen={() => (bearbeiten = false)} />
   {:else}
     <div class="reihe">
       <button class="zweit klein" onclick={() => (bearbeiten = true)} data-testid="konkurrenz-bearbeiten">{T.konk.bearbeitenName(k.einst.name)}</button>
