@@ -461,7 +461,7 @@
       {#if typ==='pausenraum'}<label>Maximale Pause in Minuten <input type="number" min="1" max="120" required bind:value={max}/></label>{/if}
       <div>
         <label for="station-start-kennung">Leitungs-/Helferkennung</label>
-        <KennungFeld id="station-start-kennung" label={T.zugang.stationFreigabe} bind:wert={freigabe} disabled={beschaeftigt} />
+        <KennungFeld id="station-start-kennung" label="Leitungs-/Helferkennung" bind:wert={freigabe} disabled={beschaeftigt} />
       </div>
       <button disabled={beschaeftigt}>Station freigeben</button>
       <a href={linkZu('t/'+id+'/leitstand')}>Zurück zum Turnier</a>
@@ -475,7 +475,7 @@
           <p>Nur eine berechtigte Person darf diese Eingabestation beenden.</p>
           <div>
             <label for="station-ende-kennung">Leitungs- oder Helferkennung</label>
-            <KennungFeld id="station-ende-kennung" label={T.zugang.stationEndeCode} bind:wert={freigabe} disabled={beschaeftigt} />
+            <KennungFeld id="station-ende-kennung" label="Leitungs- oder Helferkennung" bind:wert={freigabe} disabled={beschaeftigt} />
           </div>
           {#if endeFehler}<p role="alert" class="meldung fehler">{endeFehler}</p>{/if}
           <div class="paar">
