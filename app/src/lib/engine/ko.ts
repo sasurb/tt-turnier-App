@@ -146,6 +146,57 @@ export function koAnlegen(k: KonkurrenzZustand): string[] {
   return ids;
 }
 
+/**
+ * Zusätzliche Platzierungsspiele nach Gruppen + K.-o. Je zwei benachbarte Gruppen und je zwei
+ * aufeinanderfolgenden Rängen entsteht ein Viererblock (A3–B4, B3–A4, danach Platz 5/7).
+ * Weitere Gruppenpaare/Rangpaare folgen mit den nächsten Plätzen. Eine ungerade letzte Gruppe
+ * spielt ihre beiden verbleibenden Plätze direkt aus. Unvollständige Zweier-Rangpaare bleiben aus.
+ */
+export function platzSpieleAnlegen(k: KonkurrenzZustand, ranglisten: string[][]): string[] {
+  const ids: string[] = [];
+  let ab = ranglisten.reduce((n, r) => n + Math.min(k.einst.aufsteiger, r.length), 0) + 1;
+  const neu = (id: string, runde: number, index: number, qa: Quelle, qb: Quelle, platzAb: number) => {
+    const s = leeresSpiel(k.id, id, runde, index, 'haupt');
+    s.quelleA = qa;
+    s.quelleB = qb;
+    s.platzAb = platzAb;
+    k.spiele[id] = s;
+    ids.push(id);
+    return s;
+  };
+  for (let g = 0; g < ranglisten.length; g += 2) {
+    const a = ranglisten[g]!;
+    const b = ranglisten[g + 1] ?? [];
+    const tiefe = Math.max(a.length, b.length);
+    for (let r = k.einst.aufsteiger; r < tiefe; r += 2) {
+      const block = [b[r] ? a[r] : undefined, b[r + 1] ? b[r] : undefined, b[r] ? b[r + 1] : undefined, a[r + 1] ? a[r + 1] : undefined];
+      const start = ab;
+      if (block.every(Boolean)) {
+        const s1 = neu(`pl${start}-0`, 1, 0, { teilnehmer: a[r]! }, { teilnehmer: b[r + 1]! }, start);
+        const s2 = neu(`pl${start}-1`, 1, 1, { teilnehmer: b[r]! }, { teilnehmer: a[r + 1]! }, start);
+        neu(`pl${start}-2`, 2, 0, sieger(s1.id), sieger(s2.id), start);
+        neu(`pl${start}-3`, 2, 1, verlierer(s1.id), verlierer(s2.id), start);
+        ab += 4;
+      } else {
+        const direkt = [a[r], b[r], a[r + 1], b[r + 1]].filter((x): x is string => !!x);
+        if (direkt.length !== 2) continue;
+        neu(`pl${start}-2`, 2, 0, { teilnehmer: direkt[0]! }, { teilnehmer: direkt[1]! }, start);
+        ab += 2;
+      }
+    }
+  }
+  for (const id of ids) {
+    const s = k.spiele[id]!;
+    for (const [q, seite] of [[s.quelleA, 'a'], [s.quelleB, 'b']] as const) {
+      if (!q || !('spiel' in q)) continue;
+      const vor = k.spiele[q.spiel]!;
+      if (q.wer === 'sieger') vor.weiter = { spiel: id, seite };
+      else vor.verliererWeiter = { spiel: id, seite };
+    }
+  }
+  return ids;
+}
+
 type Ausgang = { id: string | null; frei: boolean; gesperrt: boolean } | undefined;
 
 /** Wer (Teilnehmer-ID) bzw. „frei“ kommt aus einem Spiel als Sieger bzw. Verlierer heraus? undefined = noch offen */
@@ -184,6 +235,7 @@ export function koAktualisieren(k: KonkurrenzZustand, zurueck: Set<string>, opt?
       const id = plaetze[q.platz] ?? null;
       return { id, frei: id === null, gesperrt: false };
     }
+    if ('teilnehmer' in q) return { id: q.teilnehmer, frei: false, gesperrt: false };
     const vor = k.spiele[q.spiel];
     return vor ? ausgang(vor, q.wer) : undefined;
   };
@@ -292,10 +344,10 @@ function siegerVerlierer(s: Spiel | undefined, wer: 'sieger' | 'verlierer'): str
 
 /** Spiele eines Baums und einer Runde in Reihenfolge */
 function rundeSpiele(k: KonkurrenzZustand, baum: Baum, runde: number): Spiel[] {
-  return k.reihenfolge.map((id) => k.spiele[id]!).filter((s) => s.phase === 'ko' && s.baum === baum && s.runde === runde && !s.platz3);
+  return k.reihenfolge.map((id) => k.spiele[id]!).filter((s) => s.phase === 'ko' && s.baum === baum && s.runde === runde && !s.platz3 && !s.platzAb);
 }
 function rundenZahl(k: KonkurrenzZustand, baum: Baum): number {
-  return Math.max(0, ...Object.values(k.spiele).filter((s) => s.phase === 'ko' && s.baum === baum && !s.platz3).map((s) => s.runde));
+  return Math.max(0, ...Object.values(k.spiele).filter((s) => s.phase === 'ko' && s.baum === baum && !s.platz3 && !s.platzAb).map((s) => s.runde));
 }
 
 /** Platzierungen der Hauptrunde bzw. des Doppel-K.-o., soweit entschieden */
@@ -353,7 +405,20 @@ export function koPlatzierungen(k: KonkurrenzZustand): Platzierung[] {
       if (v) aus.push({ platz: von, bezeichnung: `${von}–${bis}`, id: v });
     }
   }
-  return aus;
+  const bloecke = [...new Set(Object.values(k.spiele).map((s) => s.platzAb).filter((x): x is number => typeof x === 'number'))].sort((a, b) => a - b);
+  for (const ab of bloecke) {
+    const finalePlatz = k.spiele[`pl${ab}-2`];
+    const siegerP = siegerVerlierer(finalePlatz, 'sieger');
+    const verliererP = siegerVerlierer(finalePlatz, 'verlierer');
+    if (siegerP) aus.push({ platz: ab, bezeichnung: String(ab), id: siegerP });
+    if (verliererP) aus.push({ platz: ab + 1, bezeichnung: String(ab + 1), id: verliererP });
+    const kleinesFinale = k.spiele[`pl${ab}-3`];
+    const siegerK = siegerVerlierer(kleinesFinale, 'sieger');
+    const verliererK = siegerVerlierer(kleinesFinale, 'verlierer');
+    if (siegerK) aus.push({ platz: ab + 2, bezeichnung: String(ab + 2), id: siegerK });
+    if (verliererK) aus.push({ platz: ab + 3, bezeichnung: String(ab + 3), id: verliererK });
+  }
+  return aus.sort((a, b) => a.platz - b.platz);
 }
 
 /** Platzierungen der Trostrunde (eigene Zählung: Trostrunden-Sieger = 1) */

@@ -779,6 +779,20 @@ public final class KernTest {
             ev("k-0000113", "spieler.pause", Json.obj("spieler", liste("sp2"), "bis", "2026-11-13T10:10:00Z")))), spH, q("turnier", tid), false);
         pruefe(a.s == 200 && a.l("angenommen").size() == 1 && "k-0000113".equals(Json.alsObjekt(a.l("abgelehnt").get(0)).get("id")),
             "Leitstand: Spieler mit Helferrecht startet Spiele, vergibt aber keine Pausen");
+        // 0.34 Gruppenzettel: nur Leitung und Helfer mit Aufgabe „Spielaufruf“
+        String[] gruppenTokens = {ali, leit, kasse, sp, spH};
+        boolean[] gruppenRecht = {true, true, false, false, false};
+        String[] gruppenNamen = {"Helfer mit Spielaufruf", "Leitung", "Kasse", "Spieler", "Spieler mit Helferrecht"};
+        for (int i = 0; i < gruppenTokens.length; i++) {
+            a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(
+                ev("k-000034" + i + "1", "gruppe.tisch", Json.obj("konkurrenz", "k", "gruppe", 1L, "tische", liste(1L, 2L))),
+                ev("k-000034" + i + "2", "gruppe.zettel_zurueck", Json.obj("konkurrenz", "k", "gruppe", 1L)))),
+                gruppenTokens[i], q("turnier", tid), false);
+            pruefe(gruppenRecht[i]
+                ? a.s == 200 && a.l("angenommen").size() == 2 && (a.l("abgelehnt") == null || a.l("abgelehnt").isEmpty())
+                : a.s >= 400 || (a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 2),
+                "Gruppenzettel: Rechte für " + gruppenNamen[i]);
+        }
         // 0.21 Spieler ersetzen: nur Leitung, genau { konkurrenz, alt, neu } (wie PHP)
         for (String tok : new String[] {ali, kasse, sp, spH}) {
             a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("k-0000120", "spieler.ersetzt", Json.obj("konkurrenz", "k", "alt", "sp1", "neu", "sp2")))), tok, q("turnier", tid), false);

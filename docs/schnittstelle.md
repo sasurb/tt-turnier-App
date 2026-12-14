@@ -484,3 +484,23 @@ Neue Ereignisarten (alle nur IDs, Zahlen und Zeiten, für alle Sichten sichtbar,
 (`ende.zeit`), sonst die Zeit des gültigen Ergebnisses. Die Server prüfen nur die Art je Rolle (Whitelist); Inhalt,
 Pause und eigene Spiele prüft die Engine (wie bei `spiel.aufgerufen`). Konkurrenz-Einstellungen haben `kuerzel`
 (höchstens 5 Zeichen, Buchstaben, Ziffern, `+`, `-`; leer = aus dem Namen vorgeschlagen).
+
+## Gruppenzettel und Platzierungen (ab 0.34)
+
+Neue Ereignisarten (IDs, Zahlen und ISO-Zeit, für alle Sichten sichtbar, damit alle Geräte gleich rechnen):
+
+| Art | Daten | Wer |
+|---|---|---|
+| `gruppe.tisch` | `{konkurrenz, gruppe, tische: [Tisch] \| [Tisch1, Tisch2]}` – gibt den Gruppenzettel aus und reserviert die Tische bis zur Rückgabe; nur offene Gruppenphase bzw. Platzierungsgruppe | Leitung, Helfer mit `aufruf` |
+| `gruppe.zettel_zurueck` | `{konkurrenz, gruppe}` – nimmt den Zettel zurück und gibt die Tische frei; fehlende Ergebnisse bleiben offen | Leitung, Helfer mit `aufruf` |
+
+Beide Arten stehen in `ARTEN_HELFER`, `ARTEN_JE_AUFGABE["aufruf"]`, `ARTEN_NICHT_FUER_SPIELER` und
+`ARTEN_MIT_ZEITPRUEFUNG`. Spieler mit Helferrecht dürfen sie nicht senden. PHP und Kern prüfen Rolle, Aufgabe
+und Zeit wie bei den übrigen Leitstand-Ereignissen; die Engine prüft zusätzlich Gruppe, Phase, Turniertag,
+Tischkonflikte, Spielerbeschäftigung und Pausen. Der QR-Code des Gruppenzettels enthält nur den Link zur
+geschützten Spielfeld-Station mit `konkurrenz~gruppe`, keine persönliche Kennung.
+
+Konkurrenz-Einstellungen: `vorrundeUebernehmen` (bei `gruppen_platz`, Standard `false`) kopiert bestätigte
+direkte Vorrundenbegegnungen in die Platzierungsrunde. Das neue Spiel referenziert das Original als
+`ausVorrunde`. `plaetze5bis8` (bei `gruppen_ko`, Standard `false`) ergänzt Platzierungsspiele mit `platzAb`;
+direkte Quellen verwenden `{teilnehmer}`. Beide Optionen sind nach Beginn der zweiten Phase gesperrt.

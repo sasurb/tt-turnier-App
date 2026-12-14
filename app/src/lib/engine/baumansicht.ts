@@ -74,7 +74,7 @@ export function baumModell(z: TurnierZustand, k: KonkurrenzZustand): BaumModell 
   const liste = Array.from({ length: R }, (_, r) =>
     k.reihenfolge
       .map((id) => k.spiele[id]!)
-      .filter((s) => s.phase === 'ko' && s.baum === 'haupt' && s.runde === r + 1 && !s.platz3)
+      .filter((s) => s.phase === 'ko' && s.baum === 'haupt' && s.runde === r + 1 && !s.platz3 && !s.platzAb)
       .sort((x, y) => x.index - y.index),
   );
   if (!liste[0]?.length) return null;

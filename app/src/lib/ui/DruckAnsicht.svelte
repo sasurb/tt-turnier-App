@@ -8,7 +8,7 @@
   import { fehlerText, turnierZugangErmitteln } from '../app.svelte';
   import type { Rolle } from '@shared/protokoll';
   import { TurnierSitzung } from '../engine/turnier';
-  import { berechnen, spielerVon, type TurnierZustand } from '../engine/zustand';
+  import { berechnen, gruppeBelegung, spielerVon, type TurnierZustand } from '../engine/zustand';
   import { spielErgebnisText, anstehendeSpiele, endstand, name, nameLang, platzText, rundeVon, sichtbar, tabelle, trostPlaetze, vorgabeVon } from '../engine/abfragen';
   import { baumRunden, koRunden, rundenName } from '../engine/ko';
   import { einstFuer, gruppeTitel, istSchweizerArt, mitKo, punkteText, type Baum, type KonkurrenzZustand, type Spiel } from '../engine/modell';
@@ -155,7 +155,16 @@
     return [...new Set(spielerVon(k, t).map((sid) => z!.spieler[sid]?.verein ?? '').filter(Boolean))].join(' / ');
   }
 
-  /* Gruppen: Kreuztabelle */
+  /* Gruppen: Kreuztabelle und Gruppenzettel */
+  const gruppenFilter = $derived(param ? decodeURIComponent(param) : '');
+  function gruppenLink(k: KonkurrenzZustand, nr: number) {
+    return `${appBasis()}#/station/${id}/spielfeld/${encodeURIComponent(`${k.id}~${nr}`)}`;
+  }
+  function gruppenTisch(k: KonkurrenzZustand, nr: number, s: Spiel): number | null {
+    const b = z ? gruppeBelegung(z, k.id, nr) : null;
+    if (!b) return null;
+    return b.tische.length === 1 ? b.tische[0]! : b.tische[(Math.max(1, s.runde) - 1) % 2]!;
+  }
   function kreuz(k: KonkurrenzZustand, nr: number, a: string, b: string): string {
     const s = Object.values(k.spiele).find((x) => x.phase === 'gruppen' && x.gruppe === nr && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
     if (!s || !s.ergebnis) return '';
@@ -167,7 +176,7 @@
   /* Baum: große Felder in Teile (obere/untere Hälfte …) und eine Seite für die Endrunde */
   function baumTeile(k: KonkurrenzZustand, baum: Baum) {
     const R = baum === 'haupt' ? (k.auslosungKo ? koRunden(k.auslosungKo.plaetze.length) : 0) : baumRunden(k, baum);
-    const runde = (r: number) => k.reihenfolge.map((sid) => k.spiele[sid]!).filter((s) => s.phase === 'ko' && s.baum === baum && s.runde === r && !s.platz3 && s.status !== 'entfallen');
+    const runde = (r: number) => k.reihenfolge.map((sid) => k.spiele[sid]!).filter((s) => s.phase === 'ko' && s.baum === baum && s.runde === r && !s.platz3 && !s.platzAb && s.status !== 'entfallen');
     const n1 = runde(1).length;
     const teile = n1 > 32 ? 4 : n1 > 16 ? 2 : 1;
     const aus: { titel: string; spalten: { titel: string; spiele: Spiel[] }[] }[] = [];
@@ -562,11 +571,18 @@
         {#if !zeige(k).tabellen}
           <p class="leer">{k.einst.name}: {T.tab.verdeckt}</p>
         {:else}
-          {#each k.gruppen as g (g.nr)}
+          {#each k.gruppen.filter((g) => !gruppenFilter || gruppenFilter === `${k.id}~${g.nr}`) as g (g.nr)}
             {@const t = tabelle(k, g.nr)}
             {@const m = t.zeilen.map((r) => r.id)}
-            <section class="block gruppe">
-              <h2>{z.name} · {k.einst.name}{#if gruppeVorlaeufig(k, g.nr)} · {T.druck.vorlaeufig}{/if}{k.gruppen.length > 1 ? ` · ${gruppeTitel(k, g.nr)}` : ''}</h2>
+            {@const belegung = gruppeBelegung(z, k.id, g.nr)}
+            <section class="block gruppe" data-testid={`gruppenzettel-${k.id}-${g.nr}`}>
+              <div class="gruppenzettel-kopf">
+                <div>
+                  <h2>{z.name} · {turnierzeitraum} · {k.einst.name}{#if gruppeVorlaeufig(k, g.nr)} · {T.druck.vorlaeufig}{/if}{k.gruppen.length > 1 ? ` · ${gruppeTitel(k, g.nr)}` : ''}</h2>
+                  {#if belegung}<p class="gruppenzettel-tische"><strong>{T.gruppenAufruf.tische(belegung.tische)}</strong></p>{/if}
+                </div>
+                {#if !lokal}<div class="qr-klein"><QrCode text={gruppenLink(k, g.nr)} groesse={88} label={T.druck.qrGruppe} /><span class="klein">{T.druck.qrGruppe}</span></div>{/if}
+              </div>
               <table class="kreuz">
                 <thead>
                   <tr>
@@ -593,7 +609,8 @@
               </table>
               <ol class="spielfolge">
                 {#each k.reihenfolge.map((sid) => k.spiele[sid]!).filter((s) => s.phase === 'gruppen' && s.gruppe === g.nr && s.status !== 'entfallen') as s (s.id)}
-                  <li><span>{T.druck.rundeKurz(s.runde)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}</span> {name(z, s.a, k)} – {name(z, s.b, k)} <strong>{s.ergebnis ? spielErgebnisText(z, s, s.ergebnis) : ''}</strong>{s.gestrichen ? ` (${T.druck.gestrichen})` : ''}</li>
+                  {@const tn = gruppenTisch(k, g.nr, s)}
+                  <li><span>{T.druck.rundeKurz(s.runde)}{#if s.nummer} · Spiel {spielNummer(s)}{/if}{tn ? ` · ${T.tische.tisch(tn)}` : ''}</span> {name(z, s.a, k)} – {name(z, s.b, k)} <strong>{s.ergebnis ? spielErgebnisText(z, s, s.ergebnis) : ''}</strong>{s.ausVorrunde ? ` (${T.spiele.ausVorrunde})` : ''}{s.gestrichen ? ` (${T.druck.gestrichen})` : ''}</li>
                 {/each}
               </ol>
             </section>
@@ -816,6 +833,9 @@
   .kreuz .diag { background: #bbb; }
   .kreuz .sp { min-width: 40mm; }
   .kreuz .nr { display: inline-block; min-width: 5mm; color: #555; }
+  .gruppenzettel-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 5mm; }
+  .gruppenzettel-kopf h2 { margin-top: 0; }
+  .gruppenzettel-tische { margin: -2mm 0 3mm; font-size: 14pt; }
   .spielfolge { columns: 2; font-size: 9pt; margin: 3mm 0 0; padding-left: 5mm; }
   .spielfolge li span { color: #555; }
 
@@ -929,6 +949,15 @@
 
   @media (max-width: 640px) {
     .dokument { padding: 4mm; margin: 8px; font-size: 9pt; overflow-x: auto; }
+    .dokument[data-art='gruppen'] { overflow-x: visible; }
+    .dokument[data-art='gruppen'] .kreuz { table-layout: fixed; font-size: 7pt; }
+    .dokument[data-art='gruppen'] .kreuz th,
+    .dokument[data-art='gruppen'] .kreuz td { padding: 1mm 0.5mm; overflow-wrap: anywhere; }
+    .dokument[data-art='gruppen'] .kreuz th { padding-inline: 0.25mm; font-size: 6.5pt; }
+    .dokument[data-art='gruppen'] .kreuz .sp { min-width: 0; width: 30%; }
+    .dokument[data-art='gruppen'] .kreuz .feld { width: auto; }
+    .dokument[data-art='gruppen'] .kreuz .nr { min-width: 0; }
+    .dokument[data-art='gruppen'] .kreuz .klein { font-size: 6.5pt; }
     .zettel-raster { grid-template-columns: 1fr; }
     .spielfolge, .spiele-liste { columns: 1; }
   }

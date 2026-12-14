@@ -119,6 +119,7 @@
         <h3 class="stufe">{platzGruppe ? T.konk.platzRunde : T.konk.vorrunde}</h3>
       {/if}
       <div class="gruppe">
+      {#if Object.values(k.spiele).some((s) => s.gruppe === g.nr && s.ausVorrunde)}<p class="leise" data-testid="vorrunde-uebernommen">{T.spiele.ausVorrundeHinweis}</p>{/if}
       <h3>{platzGruppe || k.gruppen.length > 1 ? gruppeTitel(k, g.nr) : T.konk.modi.jgj}{#if gruppeVorlaeufig(k, g.nr)} <span class="marke">{T.druck.vorlaeufig}</span>{/if}{#if klassen[g.nr]}<span class="marke klasse">{klassen[g.nr]}</span>{/if}<Hilfe text={ms ? T.mannschaft.systemHilfe : T.wertung.kurz[k.einst.wertung] + '. ' + T.wertung[k.einst.wertung]} /></h3>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (Der horizontale Tabellenbereich muss per Tastatur scrollbar sein.) -->
       <div class="rollen" role="region" aria-label={gruppeTitel(k, g.nr)} tabindex="0">

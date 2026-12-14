@@ -64,7 +64,7 @@ export const ARTEN_JE_AUFGABE: Record<Aufgabe, readonly string[]> = {
   startgeld: ['startgeld.gebucht', 'startgeld.storniert', 'praemie.ausgezahlt'],
   checkin: ['teilnehmer.eingecheckt', 'konkurrenz.checkin'],
   pause: ['spieler.pause', 'spieler.pause_ende'],
-  aufruf: ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende'],
+  aufruf: ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'gruppe.tisch', 'gruppe.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende'],
   kasse: ['startgeld.gebucht', 'startgeld.storniert', 'teilnehmer.eingecheckt', 'konkurrenz.checkin', 'praemie.ausgezahlt'],
   oberschiri: ['spiel.ergebnis', 'spiel.entschieden', 'spiel.zurueckgesetzt', 'mannschaft.aufgestellt'],
 };
@@ -717,9 +717,9 @@ export const PAUSE_SPERRE_STANDARD = 30;
  * Aufgaben (ARTEN_JE_AUFGABE); ARTEN_HELFER entspricht HELFER_STANDARD.
  */
 /** Ab 0.19: Diese Helfer-Arten darf eine Spielerkennung mit Helferrecht nicht senden (Pausen nur durch Leitung/Helferkennung) */
-export const ARTEN_NICHT_FUER_SPIELER = ['spieler.pause', 'spieler.pause_ende'] as const;
+export const ARTEN_NICHT_FUER_SPIELER = ['spieler.pause', 'spieler.pause_ende', 'gruppe.tisch', 'gruppe.zettel_zurueck'] as const;
 /** Ab 0.19: Neue Arten, deren Gerätezeit die Server prüfen (höchstens ZEIT_TOLERANZ_MINUTEN in der Zukunft, ISO in UTC) */
-export const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'tisch.konkurrenz'] as const;
+export const ARTEN_MIT_ZEITPRUEFUNG = ['spiel.aufgerufen', 'spiel.aufruf_zurueck', 'spiel.gestartet', 'spiel.zettel_zurueck', 'gruppe.tisch', 'gruppe.zettel_zurueck', 'spieler.pause', 'spieler.pause_ende', 'tisch.konkurrenz'] as const;
 export const ZEIT_TOLERANZ_MINUTEN = 10;
 export const ARTEN_SPIELER = ['spiel.ergebnis', 'spiel.bestaetigt', 'spiel.angefochten', 'mannschaft.aufgestellt'] as const;
 export const ARTEN_HELFER = [
@@ -927,6 +927,10 @@ export const ART = {
   phaseZurueck: 'phase.zurueckgenommen',
   /** Losentscheid bei Gleichstand in einer Gruppe */
   gruppeLos: 'gruppe.los',
+  /** Ganze Gruppe an einen oder zwei Tische ausgeben (Daten: { konkurrenz, gruppe, tische: [1] | [1, 2] }). */
+  gruppeTisch: 'gruppe.tisch',
+  /** Gruppenzettel zurücknehmen; aktive Spiele ohne Ergebnis erscheinen unter „Ergebnis fehlt“. */
+  gruppeZettelZurueck: 'gruppe.zettel_zurueck',
   spielErgebnis: 'spiel.ergebnis',
   /** Nur aus Stations-API, mit serverseitig geprüften Spieleridentitäten. */
   stationSatz: 'station.satz',

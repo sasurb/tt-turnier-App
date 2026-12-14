@@ -1286,6 +1286,22 @@ pruefe($s === 200 && count($d['angenommen']) === 1, 'Leitstand: Leitung ordnet e
 $arten = array_column($d['ereignisse'], 'art');
 pruefe(in_array('spieler.pause', $arten, true) && in_array('spiel.gestartet', $arten, true) && in_array('tisch.konkurrenz', $arten, true),
     'Leitstand: Start, Pause und Tisch-Zuordnung sehen alle (alle Geräte rechnen gleich)');
+// 0.34 Gruppenzettel: ausschließlich Leitung und Helfer mit Aufgabe „Spielaufruf“
+$gruppen19 = fn(string $p) => [
+    $ev19("$p-000001", 'gruppe.tisch', ['konkurrenz' => 'k', 'gruppe' => 1, 'tische' => [1, 2]]),
+    $ev19("$p-000002", 'gruppe.zettel_zurueck', ['konkurrenz' => 'k', 'gruppe' => 1]),
+];
+foreach ([[$aliTok, 'Helfer mit Spielaufruf', true], [$leit, 'Leitung', true], [$kasse, 'Kasse', false], [$spTok, 'Spieler', false], [$d19tok, 'Spieler mit Helferrecht', false]] as $nr => [$tok, $wer, $erlaubt]) {
+    [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $gruppen19("k34-$nr")], $tok, ['turnier' => $tid]);
+    pruefe($s === 200 && count($d['angenommen']) === ($erlaubt ? 2 : 0) && count($d['abgelehnt'] ?? []) === ($erlaubt ? 0 : 2),
+        "Gruppenzettel: $wer" . ($erlaubt ? ' darf zuweisen und zurücknehmen' : ' wird auf beiden Routen abgelehnt'));
+}
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $gruppen19('k34-zeit')], $aliTok, ['turnier' => $tid]);
+pruefe($s === 200 && count($d['angenommen']) === 2, 'Gruppenzettel: ISO-Zeitprüfung akzeptiert gültige Einträge');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ev19('k34-zukunft', 'gruppe.tisch', ['konkurrenz' => 'k', 'gruppe' => 1, 'tische' => [1]], $zukunft),
+]], $aliTok, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d, 'ungueltig'), 'Gruppenzettel: vordatierter Eintrag wird abgelehnt');
 // 0.21 Spieler ersetzen: nur Leitung, Daten genau { konkurrenz, alt, neu }, kein Freitext (Gesundheitsdaten)
 $ers = fn(string $id, array $daten) => $ev19($id, 'spieler.ersetzt', $daten);
 foreach ([[$aliTok, 'Helfer mit Spielaufruf'], [$kasse, 'Kasse'], [$spTok, 'Spieler'], [$d19tok, 'Spieler mit Helferrecht']] as [$tok, $wer]) {

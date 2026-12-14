@@ -205,7 +205,8 @@ export const HANDBUCH: HandbuchKapitel[] = [
         text: [
           '• Jeder gegen jeden: eine Gruppe, alle spielen gegeneinander.',
           '• Gruppen und K.-o.: Gruppenphase, die Besten jeder Gruppe kommen ins K.-o.; Gruppensieger sind gesetzt, Spieler aus derselben Gruppe treffen erst spät aufeinander.',
-          '• Gruppen + Platzierungsgruppen: Vorrunde in Gruppen, danach spielen die Gleichplatzierten aller Gruppen neu jeder gegen jeden (bei 2 Gruppen à 4: Erste und Zweite um Platz 1–4, Dritte und Vierte um Platz 5–8). Vorrunden-Ergebnisse zählen nicht mit. Ergibt eine vollständige Gesamtplatzierung für Ergebnisliste, Urkunden und Siegerehrung. Gestartet wird die Platzierungsrunde unter „Konkurrenzen“, unter „Spiele“ oder im Leitstand direkt unter dem Namen der Konkurrenz, sobald alle Vorrundentabellen fertig sind.',
+          '• Gruppen + Platzierungsgruppen: Vorrunde in Gruppen, danach spielen die Gleichplatzierten aller Gruppen neu jeder gegen jeden (bei 2 Gruppen à 4: Erste und Zweite um Platz 1–4, Dritte und Vierte um Platz 5–8). Optional übernimmt die App bestätigte direkte Begegnungen aus der Vorrunde; sie werden nicht erneut gespielt und stehen mit „aus Vorrunde“ in Tabelle und Spielliste. Ohne diese Option zählen Vorrunden-Ergebnisse nicht mit. Nach dem Start der Platzierungsrunde ist die Option gesperrt. Das ergibt eine vollständige Gesamtplatzierung für Ergebnisliste, Urkunden und Siegerehrung. Gestartet wird die Platzierungsrunde unter „Konkurrenzen“, unter „Spiele“ oder im Leitstand direkt unter dem Namen der Konkurrenz, sobald alle Vorrundentabellen fertig sind.',
+          '• Plätze 5–8 bei Gruppen und K.-o.: Optional spielen bei zwei Vierergruppen zunächst A3 gegen B4 und B3 gegen A4, danach die Sieger um Platz 5 und die Verlierer um Platz 7. Bei weiteren Gruppen bildet die App entsprechende Platzierungsblöcke aus benachbarten Gruppen und aufeinanderfolgenden Rängen; eine ungerade letzte Gruppe spielt zwei Plätze direkt aus. Die entschiedenen Plätze fließen in den Endstand ein.',
           '• Zweite Stufe: Bei „Gruppen und K.-o.“ und „Gruppen + Platzierungsgruppen“ lassen sich für die Endrunde eigene Gewinnsätze (und bei Mannschaften ein eigenes Spielsystem) einstellen.',
           '• K.-o.: einfaches Ausscheiden, wahlweise mit Spiel um Platz 3 und Trostrunde für die Verlierer der ersten Runde.',
           '• Doppel-K.-o.: wer zweimal verliert, scheidet aus (Gewinner- und Verliererrunde, Finale ggf. mit Wiederholung).',
@@ -384,6 +385,14 @@ export const HANDBUCH: HandbuchKapitel[] = [
           'Ein Spiel am Griff ⠿ auf einen Tisch ziehen oder unter „Auf Tisch …“ einen Tisch wählen. Der Tisch wird gelb und zeigt, wer aufgerufen ist. Auf einen gelben Tisch gezogen, ersetzt das neue Spiel den Aufruf; das vorige geht zurück in die Liste und wird 5 Minuten nicht automatisch aufgerufen.',
           '„Start“ drücken, sobald der Spielzettel ausgegeben ist – der Tisch wird rot. „Spielende“ drücken, wenn der Zettel zurück ist: Der Tisch ist sofort frei, das Spiel steht unter „Ergebnisse eintragen“ mit „Ergebnis fehlt“. Das Ergebnis lässt sich später in Ruhe nachtragen; für Pausen und Wartezeiten zählt das Spielende, nicht der Zeitpunkt des Eintragens.',
           'Start und Spielende gibt es auch im Reiter „Tische“ beim Antippen eines Tisches. Wer ohne Spielzettel arbeitet, trägt wie bisher einfach das Ergebnis ein.',
+        ],
+      },
+      {
+        titel: 'Gruppenzettel an einen oder zwei Tische',
+        text: [
+          '„Gruppen an Tische“ gibt einen ganzen Gruppenzettel mit einem Klick an einen oder zwei freie Tische aus. Das geht in der Vorrunde und in Platzierungsgruppen. Alle Spieler der Gruppe gelten bis zur Rückgabe als beschäftigt; Automatik und andere Konkurrenzen rufen sie nicht anderweitig auf.',
+          'Bei zwei Tischen laufen nur die beiden Spiele desselben Durchgangs parallel: 1–4/2–3, dann 1–3/2–4, dann 1–2/3–4. Die Tischkacheln zeigen die Gruppe statt eines Einzelspiels. „Drucken → Gruppen“ bzw. der Drucklink am Zettel enthält Spielfolge, Kreuztabelle, Tischnummern und einen QR-Code zur geschützten Ergebniseingabe dieser Gruppe.',
+          '„Zettel zurück“ gibt die Tische frei; fehlende Ergebnisse und noch offene Gruppenspiele bleiben sichtbar. Nur die Turnierleitung und Helfer mit der Aufgabe „Spielaufruf“ können Gruppenzettel ausgeben und zurücknehmen.',
         ],
       },
       {
@@ -639,7 +648,7 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Drucken und Export',
         text: [
-          'Spielzettel mit QR-Code, Gruppenübersichten, K.-o.-Baum, Ergebnisliste, Teilnehmerliste, Aushang, Urkunden, Kassenliste und Quittungen. Am Handy und in der Zentrale öffnet sich der Druckdialog – dort gibt es auch „Als PDF speichern“.',
+          'Spielzettel mit QR-Code, Gruppenübersichten und ausgegebene Gruppenzettel mit Spielfolge, Kreuztabelle, Tischnummern und QR-Code zur Ergebniseingabe, K.-o.-Baum, Ergebnisliste, Teilnehmerliste, Aushang, Urkunden, Kassenliste und Quittungen. Am Handy und in der Zentrale öffnet sich der Druckdialog – dort gibt es auch „Als PDF speichern“.',
           'CSV-Export für Excel: Spieler, Ergebnisse und Endstand.',
         ],
       },

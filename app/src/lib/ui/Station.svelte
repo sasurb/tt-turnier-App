@@ -22,7 +22,15 @@
   import { T } from '../texte';
   import Hilfe from './Hilfe.svelte';
 
-  let { id, modus }: {id:string; modus:StationsModus} = $props();
+  let { id, modus, gruppe = null }: {id:string; modus:StationsModus; gruppe?:string|null} = $props();
+  const gruppenFilter = $derived.by(() => {
+    if (!gruppe) return null;
+    const [kid, nr] = decodeURIComponent(gruppe).split('~');
+    return kid && /^\d+$/.test(nr ?? '') ? { kid, nr: Number(nr) } : null;
+  });
+  function inGruppe(x: Spiel): boolean {
+    return !gruppenFilter || (x.konkurrenz === gruppenFilter.kid && x.phase === 'gruppen' && x.gruppe === gruppenFilter.nr);
+  }
   let code = $state(''), code2 = $state(''), freigabe = $state(''), max = $state(30);
   let ergebnisFreigabe = $state<StationPruefenAntwort|null>(null), zweitePINNoetig = $state(false);
   let fehler = $state(''), meldung = $state(''), bereit = $state(false), beschaeftigt = $state(false);
@@ -38,7 +46,7 @@
   let startWahl = $state<{k:string;s:string}|null>(null), startCode = $state('');
   let k = $derived(auswahl ? z.konkurrenzen[auswahl.k] : undefined);
   let s = $derived(k && auswahl ? k.spiele[auswahl.s] : undefined);
-  let spiele = $derived(alleOffenenAufgerufenen(z).filter(x=>!!x.gestartet && !x.eintrag && !!x.a && !!x.b && !istMannschaft(z.konkurrenzen[x.konkurrenz]!)).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
+  let spiele = $derived(alleOffenenAufgerufenen(z).filter(x=>inGruppe(x) && !!x.gestartet && !x.eintrag && !!x.a && !!x.b && !istMannschaft(z.konkurrenzen[x.konkurrenz]!)).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
   let begrenzung = $derived(Math.min(aktiv?.maxPause ?? 120,120));
   let jetzt = $state(Date.now());
   /* ---------- Pausenraum (ab 08.12.2026): nächste Spiele, großer Knopf, Kennung nur einmal ---------- */
@@ -59,7 +67,7 @@
     return spielerVon(k, tn).map(id => kurzName(z.spieler[id])).join(' / ') || nameLang(z, tn, k);
   }
   const MAX_NAECHSTE = 40;
-  let aufgerufen = $derived(alleOffenenAufgerufenen(z).filter(x => !x.gestartet).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
+  let aufgerufen = $derived(alleOffenenAufgerufenen(z).filter(x => inGruppe(x) && !x.gestartet).sort((a,b)=>(a.tisch??0)-(b.tisch??0)));
   let naechste = $derived(typ === 'pausenraum' ? anstehendeSpiele(z, jetzt).slice(0, MAX_NAECHSTE) : []);
   function ortText(sp: Spiel): string {
     const kk = z.konkurrenzen[sp.konkurrenz]!;

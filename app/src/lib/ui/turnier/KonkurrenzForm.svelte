@@ -345,6 +345,12 @@
     </fieldset>
   {/if}
 
+  {#if e.modus === 'gruppen_platz'}
+    <div class="haken-zeile"><label class="haken"><input type="checkbox" bind:checked={e.vorrundeUebernehmen} disabled={endrundeGestartet} data-testid="vorrunde-uebernehmen" /> {T.konk.vorrundeUebernehmen}</label><Hilfe text={T.konk.vorrundeUebernehmenHilfe} /></div>
+  {:else if e.modus === 'gruppen_ko'}
+    <div class="haken-zeile"><label class="haken"><input type="checkbox" bind:checked={e.plaetze5bis8} disabled={endrundeGestartet} data-testid="plaetze-5-bis-8" /> {T.konk.plaetze5bis8}</label><Hilfe text={T.konk.plaetze5bis8Hilfe} /></div>
+  {/if}
+
   {#if e.modus === 'schweizer'}
     <div class="haken-zeile"><label class="haken"><input type="checkbox" bind:checked={e.beschleunigt} disabled={gestartet} /> {T.konk.beschleunigt}</label><Hilfe text={T.konk.beschleunigtHilfe} /></div>
   {/if}

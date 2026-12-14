@@ -60,10 +60,10 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     private static final int MAX_EMPFAENGER = 3;
     private static final String ART_ABGESCHLOSSEN = "turnier.abgeschlossen";
     private static final List<String> ARTEN_SPIELER = Arrays.asList("spiel.ergebnis", "spiel.bestaetigt", "spiel.angefochten", "mannschaft.aufgestellt");
-    private static final List<String> ARTEN_HELFER = Arrays.asList("spiel.ergebnis", "spiel.aufgerufen", "spiel.aufruf_zurueck", "spiel.gestartet", "spiel.zettel_zurueck", "spieler.pause", "spieler.pause_ende", "mannschaft.aufgestellt");
+    private static final List<String> ARTEN_HELFER = Arrays.asList("spiel.ergebnis", "spiel.aufgerufen", "spiel.aufruf_zurueck", "spiel.gestartet", "spiel.zettel_zurueck", "gruppe.tisch", "gruppe.zettel_zurueck", "spieler.pause", "spieler.pause_ende", "mannschaft.aufgestellt");
     private static final List<String> ARTEN_SPIELER_HELFER = Arrays.asList("spiel.ergebnis", "spiel.bestaetigt", "spiel.angefochten", "spiel.aufgerufen", "spiel.aufruf_zurueck", "spiel.gestartet", "spiel.zettel_zurueck", "mannschaft.aufgestellt");
     /** shared/protokoll.ts ARTEN_MIT_ZEITPRUEFUNG, ZEIT_TOLERANZ_MINUTEN (ab 0.19): Gerätezeit ISO in UTC, höchstens 10 Minuten voraus */
-    private static final List<String> ARTEN_MIT_ZEITPRUEFUNG = Arrays.asList("spiel.aufgerufen", "spiel.aufruf_zurueck", "spiel.gestartet", "spiel.zettel_zurueck", "spiel.fortgesetzt", "spieler.pause", "spieler.pause_ende", "tisch.konkurrenz");
+    private static final List<String> ARTEN_MIT_ZEITPRUEFUNG = Arrays.asList("spiel.aufgerufen", "spiel.aufruf_zurueck", "spiel.gestartet", "spiel.zettel_zurueck", "spiel.fortgesetzt", "gruppe.tisch", "gruppe.zettel_zurueck", "spieler.pause", "spieler.pause_ende", "tisch.konkurrenz");
     private static final java.util.regex.Pattern ISO_UTC = java.util.regex.Pattern.compile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$");
     private static final int MAX_CODES = 400;
     private static final int MAX_POOL = 3000;
@@ -93,7 +93,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         ARTEN_JE_AUFGABE.put("startgeld", Arrays.asList("startgeld.gebucht", "startgeld.storniert", "praemie.ausgezahlt"));
         ARTEN_JE_AUFGABE.put("checkin", Arrays.asList("teilnehmer.eingecheckt", "konkurrenz.checkin"));
         ARTEN_JE_AUFGABE.put("pause", Arrays.asList("spieler.pause", "spieler.pause_ende"));
-        ARTEN_JE_AUFGABE.put("aufruf", Arrays.asList("spiel.aufgerufen", "spiel.aufruf_zurueck", "spiel.gestartet", "spiel.zettel_zurueck", "spieler.pause", "spieler.pause_ende"));
+        ARTEN_JE_AUFGABE.put("aufruf", Arrays.asList("spiel.aufgerufen", "spiel.aufruf_zurueck", "spiel.gestartet", "spiel.zettel_zurueck", "gruppe.tisch", "gruppe.zettel_zurueck", "spieler.pause", "spieler.pause_ende"));
         ARTEN_JE_AUFGABE.put("kasse", Arrays.asList("startgeld.gebucht", "startgeld.storniert", "teilnehmer.eingecheckt", "konkurrenz.checkin", "praemie.ausgezahlt"));
         ARTEN_JE_AUFGABE.put("oberschiri", Arrays.asList("spiel.ergebnis", "spiel.entschieden", "spiel.zurueckgesetzt", "mannschaft.aufgestellt"));
     }
