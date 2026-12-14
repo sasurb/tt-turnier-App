@@ -603,7 +603,17 @@ public final class Zentrale implements HttpServer.Bearbeiter {
             if (versuche.size() > 5000) {
                 long grenze = jetzt() - 86400 - VERSUCHE_FENSTER;
                 versuche.values().removeIf(l -> { l.removeIf(z -> z < grenze); return l.isEmpty(); });
-                if (versuche.size() > 20000) throw new ApiFehler("zu_viele_versuche", "Zu viele Anfragen. Bitte später erneut versuchen.");
+                if (versuche.size() > 20000) {
+                    // Nie alle aussperren: die am längsten ruhenden Schlüssel verdrängen (zuerst kurzlebige ev:/st:-Zähler)
+                    List<Map.Entry<String, List<Long>>> l = new ArrayList<>(versuche.entrySet());
+                    l.sort((x, y) -> {
+                        boolean kx = x.getKey().startsWith("ev:") || x.getKey().startsWith("st:");
+                        boolean ky = y.getKey().startsWith("ev:") || y.getKey().startsWith("st:");
+                        if (kx != ky) return kx ? -1 : 1;
+                        return Long.compare(x.getValue().get(x.getValue().size() - 1), y.getValue().get(y.getValue().size() - 1));
+                    });
+                    for (int i = 0; i < l.size() - 15000; i++) versuche.remove(l.get(i).getKey());
+                }
             }
             versuche.computeIfAbsent(schluessel, k -> new ArrayList<>()).add(jetzt());
         }
