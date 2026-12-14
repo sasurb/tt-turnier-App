@@ -13,7 +13,8 @@
   import Hilfe from '../Hilfe.svelte';
   import KoBaum from './KoBaum.svelte';
   import Turnierbaum from './Turnierbaum.svelte';
-  import { baumVorlage } from '../../engine/baumansicht';
+  import { baumVorlage, platzBaumModelle } from '../../engine/baumansicht';
+  import StufenBaum from './StufenBaum.svelte';
   import RundenTabelle from './RundenTabelle.svelte';
   import { istRundenModus } from '../../engine/runden';
   import WertungInfo from './WertungInfo.svelte';
@@ -33,7 +34,7 @@
   const zeige = $derived(k ? (leitung ? { tabellen: true, ko: true } : sichtbar(z, k)) : { tabellen: true, ko: true });
   const klassen = $derived(k?.auslosungGruppen ? gruppenKlassen(z, k, k.auslosungGruppen.gruppen) : []);
 
-  /* ---------- Ab 0.23: wahlweise Gruppentabellen, Turnierbaum oder beides (Gruppen + K.-o.), je Konkurrenz ---------- */
+  /* ---------- Ab 0.23: wahlweise Gruppentabellen, Turnierbaum oder beides, je Konkurrenz (ab 0.36 auch Platzierungsgruppen) ---------- */
   type BaumWahl = 'beides' | 'tabellen' | 'baum';
   const ANSICHT = 'tt-tabellen-ansicht';
   function ansichtLesen(): Record<string, BaumWahl> {
@@ -45,8 +46,15 @@
     }
   }
   let ansichten = $state<Record<string, BaumWahl>>(ansichtLesen());
-  const mitBaumWahl = $derived(!!k && k.einst.modus === 'gruppen_ko');
-  const ansicht = $derived<BaumWahl>(k && mitBaumWahl && ['beides', 'tabellen', 'baum'].includes(ansichten[k.id] ?? '') ? ansichten[k.id]! : 'beides');
+  const mitBaumWahl = $derived(!!k && (k.einst.modus === 'gruppen_ko' || k.einst.modus === 'gruppen_platz'));
+  /** Standard: Gruppen + K.-o. beides; Platzierungsgruppen nur Tabellen (Ablaufbaum zuschaltbar) */
+  const ansicht = $derived<BaumWahl>(
+    k && mitBaumWahl && ['beides', 'tabellen', 'baum'].includes(ansichten[k.id] ?? '')
+      ? ansichten[k.id]!
+      : k?.einst.modus === 'gruppen_platz' ? 'tabellen' : 'beides',
+  );
+  /** Ab 0.36: Zusatzbäume für die Spiele um die weiteren Plätze (Gruppen + K.-o.) */
+  const platzBaeume = $derived(k && k.gestartet.ko && k.einst.modus === 'gruppen_ko' ? platzBaumModelle(z, k) : []);
   function ansichtSetzen(w: BaumWahl) {
     if (!k) return;
     ansichten = { ...ansichten, [k.id]: w };
@@ -177,7 +185,7 @@
 
     {#if k.einst.modus === 'gruppen_ko' && !k.gestartet.ko}
       <p class="meldung info">{T.tab.endrundeWartet}</p>
-      {#if ansicht === 'baum' && vorschau && zeige.ko}
+      {#if zeigeBaum && vorschau && zeige.ko}
         <h3>{T.konk.endrunde} <span class="marke">{T.tab.vorschau}</span></h3>
         <div data-testid="baum-vorschau" role="region" aria-label={T.tab.vorschauBaum}>
           <Turnierbaum {z} {k} vorlage={baumVorlage(vorschau.P, [], k.einst.setzung !== 'keine')} />
@@ -193,6 +201,10 @@
     {/if}
     {#if k.einst.modus === 'gruppen_platz'}
       {@const gp = zeige.tabellen ? platzierungen(k) : []}
+      {#if zeigeBaum && zeige.tabellen}
+        <h3>{T.tab.ansichtBaum}</h3>
+        <StufenBaum {z} {k} />
+      {/if}
       {#if !k.gestartet.ko}
         <p class="meldung info">{T.konk.platzRundeText}</p>
       {:else if gp.length}
@@ -208,6 +220,9 @@
     {:else if k.gestartet.ko && zeigeBaum}
       <h3>{k.einst.modus === 'gruppen_ko' ? T.konk.endrunde : T.konk.modi.ko}</h3>
       <Turnierbaum {z} {k} {oeffnen} />
+      {#each platzBaeume as pb (pb.titel)}
+        <div data-testid="platzbaum"><Turnierbaum {z} {k} {oeffnen} vorlage={pb} kompakt /></div>
+      {/each}
       {#if baumRunden(k, 'verlierer')}
         <h3>{T.konk.baeume.verlierer}</h3>
         <KoBaum {z} {k} baum="verlierer" {oeffnen} />

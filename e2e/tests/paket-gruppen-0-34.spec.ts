@@ -182,3 +182,38 @@ test('Plätze 5–8 erscheinen als eigene Spiele; Option ist nach K.-o.-Start ge
   await expect(page.getByTestId('plaetze-5-bis-8')).toBeChecked();
   await expect(page.getByTestId('plaetze-5-bis-8')).toBeDisabled();
 });
+
+test('Turnierbaum für Plätze 5–8 unter „Tabellen“ und im Druck', async ({ page }) => {
+  const t = await turnier(page, 'Platzbaum', { modus: 'gruppen_ko', plaetze: true, zweitePhase: true });
+  await oeffnen(page, t.tid, 'tabellen');
+  const pb = page.getByTestId('platzbaum');
+  await expect(pb).toHaveCount(1);
+  await expect(pb.getByTestId('tb-titel')).toHaveText('Plätze 5–8');
+  await expect(pb.getByText('Spiel um Platz 7')).toBeVisible();
+  await expect(pb.getByTestId('tb-spiel')).toHaveCount(4);
+  // Optional: nur Gruppentabellen blendet die Bäume aus
+  await page.getByTestId('tabellen-ansicht').getByRole('button', { name: 'Gruppentabellen' }).click();
+  await expect(pb).toHaveCount(0);
+  await page.getByTestId('ansicht-baum').click();
+  await expect(page.getByTestId('platzbaum')).toHaveCount(1);
+  await darstellung(page);
+  await bild(page, 'baeume-036-platzbaum');
+  await page.goto(`./#/druck/${t.tid}/baum`);
+  await expect(page.getByTestId('platzbaum-druck')).toBeVisible();
+});
+
+test('Ablaufbaum bei Gruppen + Platzierungsgruppen ist zuschaltbar', async ({ page }) => {
+  const t = await turnier(page, 'Ablaufbaum', { modus: 'gruppen_platz', zweitePhase: true });
+  await oeffnen(page, t.tid, 'tabellen');
+  await expect(page.getByTestId('stufenbaum')).toHaveCount(0);
+  await page.getByTestId('ansicht-baum').click();
+  const sb = page.getByTestId('stufenbaum');
+  await expect(sb).toBeVisible();
+  await expect(sb.getByTestId('stufenbaum-block')).toHaveCount(2);
+  await expect(sb.getByTestId('stufenbaum-block').first()).toContainText('Plätze 1–4');
+  await expect(sb.getByTestId('stufenbaum-block').first()).toContainText('A1');
+  await darstellung(page);
+  await bild(page, 'baeume-036-ablauf');
+  await page.goto(`./#/druck/${t.tid}/baum`);
+  await expect(page.getByTestId('stufenbaum-druck')).toBeVisible();
+});

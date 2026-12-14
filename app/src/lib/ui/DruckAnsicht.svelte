@@ -26,7 +26,8 @@
   import { euro } from '../engine/modell';
   import { enthalteneUst, gemeldetIrgendwo, kassenListeAlphabetisch, kassenSumme, postenVon, quittungsNr, startgeldKassiert, type KassenZeile } from '../engine/kasse';
   import Turnierbaum from './turnier/Turnierbaum.svelte';
-  import { baumDruckModelle, baumModell } from '../engine/baumansicht';
+  import { baumDruckModelle, baumModell, platzBaumModelle } from '../engine/baumansicht';
+  import StufenBaum from './turnier/StufenBaum.svelte';
 
   /**
    * Druckvorlagen: Spielzettel, Gruppenblätter, Turnierbaum, Ergebnisliste, Teilnehmerliste,
@@ -645,8 +646,17 @@
         <p class="leer">{T.druck.keineGruppen}</p>
       {/each}
     {:else if aktiv === 'baum'}
-      {#each gestartet.filter((k) => k.gestartet.ko && mitKo(k.einst.modus)) as k (k.id)}
-        {#if !zeige(k).ko}
+      {#each gestartet.filter((k) => (k.gestartet.ko && mitKo(k.einst.modus)) || (k.einst.modus === 'gruppen_platz' && k.gestartet.gruppen)) as k (k.id)}
+        {#if k.einst.modus === 'gruppen_platz'}
+          {#if !zeige(k).tabellen}
+            <p class="leer">{k.einst.name}: {T.tab.verdecktKo}</p>
+          {:else}
+            <section class="seite quer baum-seite neu" data-testid="stufenbaum-druck">
+              <h2>{z.name} · {k.einst.name}{#if wertungVorlaeufig(k)} · vorläufig{/if} · {T.druck.ablauf}</h2>
+              <StufenBaum {z} {k} druck={true} />
+            </section>
+          {/if}
+        {:else if !zeige(k).ko}
           <p class="leer">{k.einst.name}: {T.tab.verdecktKo}</p>
         {:else}
           {@const haupt = baumModell(z, k)}
@@ -655,6 +665,13 @@
               <Turnierbaum {z} {k} vorlage={bm} druck={true} />
             </section>
           {/each}
+          {@const pbs = k.einst.modus === 'gruppen_ko' ? platzBaumModelle(z, k) : []}
+          {#if pbs.length}
+            <section class="seite quer baum-seite neu" data-testid="platzbaum-druck">
+              <h2>{z.name} · {k.einst.name}{#if wertungVorlaeufig(k)} · vorläufig{/if} · {T.druck.weiterePlaetze}</h2>
+              {#each pbs as pb (pb.titel)}<Turnierbaum {z} {k} vorlage={pb} druck={true} kompakt />{/each}
+            </section>
+          {/if}
           {#each baeume(k).filter((b) => b !== 'haupt') as b (b)}
             {#each baumTeile(k, b) as teil, ti (ti)}
               <section class="seite quer baum-seite">

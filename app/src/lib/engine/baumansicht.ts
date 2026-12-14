@@ -45,6 +45,11 @@ export interface BaumModell {
   vorlage: boolean;
   /** Optionaler Seitentitel beim mehrseitigen Druck großer Bäume */
   druckTeil?: string;
+  /** Ab 0.36: Überschrift eines Zusatzbaums (z. B. „Plätze 5–8“) */
+  titel?: string;
+  /** Ab 0.36: Beschriftung der Sieger-Spalte (Standard „Sieger“) bzw. des Nebenspiels (Standard „Spiel um Platz 3“) */
+  siegerTitel?: string;
+  nebenTitel?: string;
 }
 
 const leereSeite = (nr: number | null, gesetzt: boolean): BaumSeite => ({ nr, gesetzt, text: '', frei: false, sieger: false, satz: '' });
@@ -54,10 +59,10 @@ function gesetztAn(nr: number, P: number, mitSetzung: boolean): boolean {
   return mitSetzung && P >= 4 && (nr === 1 || nr === P);
 }
 
-function seiteVon(z: TurnierZustand, k: KonkurrenzZustand, s: Spiel, seite: 'a' | 'b', P: number): BaumSeite {
+function seiteVon(z: TurnierZustand, k: KonkurrenzZustand, s: Spiel, seite: 'a' | 'b', P: number, ohneNr = false): BaumSeite {
   const frei = seite === 'a' ? s.aFrei : s.bFrei;
   const id = seite === 'a' ? s.a : s.b;
-  const nr = s.runde === 1 ? 2 * s.index + (seite === 'a' ? 1 : 2) : null;
+  const nr = s.runde === 1 && !ohneNr ? 2 * s.index + (seite === 'a' ? 1 : 2) : null;
   return {
     nr,
     gesetzt: nr !== null && gesetztAn(nr, P, k.einst.setzung !== 'keine'),
@@ -138,4 +143,111 @@ export function baumVorlage(P: number, belegung: string[] = [], mitSetzung = tru
     });
   }
   return { plaetze: P, runden: rs, sieger: '', platz3: null, vorlage: true };
+}
+
+const siegerName = (z: TurnierZustand, k: KonkurrenzZustand, s: Spiel | undefined): string =>
+  s?.status === 'gespielt' && s.gewinner ? name(z, s.gewinner === 'a' ? s.a : s.b, k) : '';
+
+/**
+ * Ab 0.36: Zusatzbäume der Platzierungsspiele (Plätze 5–8 usw. bei Gruppen + K.-o.). Aufbau wie der
+ * Hauptbaum mit Spiel um Platz 3: Kreuzspiele → „Spiel um Platz X“ (Sieger = Platz X), daneben
+ * „Spiel um Platz X+2“ der Verlierer. Ein direkt ausgespielter Zweierblock ist ein einzelnes Spiel.
+ */
+export function platzBaumModelle(z: TurnierZustand, k: KonkurrenzZustand): BaumModell[] {
+  const bloecke = [...new Set(Object.values(k.spiele).map((s) => s.platzAb).filter((x): x is number => typeof x === 'number'))].sort((a, b) => a - b);
+  const bs = (s: Spiel): BaumSpiel => ({ spiel: s, a: seiteVon(z, k, s, 'a', 0, true), b: seiteVon(z, k, s, 'b', 0, true) });
+  const aus: BaumModell[] = [];
+  for (const ab of bloecke) {
+    const s0 = k.spiele[`pl${ab}-0`];
+    const s1 = k.spiele[`pl${ab}-1`];
+    const s2 = k.spiele[`pl${ab}-2`];
+    const s3 = k.spiele[`pl${ab}-3`];
+    if (!s2) continue;
+    const vier = !!(s0 && s1);
+    aus.push({
+      plaetze: vier ? 4 : 2,
+      runden: vier
+        ? [{ name: 'Kreuzspiele', spiele: [bs(s0), bs(s1)] }, { name: `Spiel um Platz ${ab}`, spiele: [bs(s2)] }]
+        : [{ name: `Spiel um Platz ${ab}`, spiele: [bs(s2)] }],
+      sieger: siegerName(z, k, s2),
+      platz3: s3 ? bs(s3) : null,
+      vorlage: false,
+      titel: vier ? `Plätze ${ab}–${ab + 3}` : `Plätze ${ab}–${ab + 1}`,
+      siegerTitel: `Platz ${ab}`,
+      nebenTitel: `Spiel um Platz ${ab + 2}`,
+    });
+  }
+  return aus;
+}
+
+/* ---------- Ab 0.36: Ablaufbaum für Gruppen + Platzierungsgruppen ---------- */
+
+export interface StufenZeile {
+  /** Platz in der Gruppe bzw. Endplatz; null = steht noch nicht fest */
+  platz: number | null;
+  /** Herkunft, z. B. „A1“ */
+  herkunft: string;
+  text: string;
+}
+export interface StufenBlock {
+  titel: string;
+  zeilen: StufenZeile[];
+}
+export interface StufenModell {
+  vorrunde: StufenBlock[];
+  platzierung: StufenBlock[];
+  /** true = Platzierungsrunde noch nicht gestartet (Plan aus den Vorrundenplätzen) */
+  vorlage: boolean;
+}
+
+/**
+ * Wer aus welcher Vorrundengruppe in welche Platzierungsgruppe kommt (Bildung wie platzGruppenBilden:
+ * je „Aufsteiger“-Ränge aller Gruppen bilden eine Platzierungsgruppe). Namen erscheinen, sobald die
+ * Vorrundentabelle fertig ist; vorher nur die Herkunft („A1, B1, …“).
+ */
+export function stufenModell(z: TurnierZustand, k: KonkurrenzZustand, tabelleVon: (nr: number) => { fertig: boolean; zeilen: { id: string; platz: number; zurueckgezogen?: boolean }[] }, gruppenBuchstabe: (nr: number) => string): StufenModell | null {
+  if (k.einst.modus !== 'gruppen_platz') return null;
+  const vor = k.gruppen.filter((g) => typeof g.platzAb !== 'number');
+  if (!vor.length) return null;
+  const herkunft = new Map<string, string>();
+  const vorrunde: StufenBlock[] = vor.map((g) => {
+    const t = tabelleVon(g.nr);
+    const zeilen = t.zeilen.filter((r) => !r.zurueckgezogen);
+    zeilen.forEach((r, i) => herkunft.set(r.id, `${gruppenBuchstabe(g.nr)}${i + 1}`));
+    return { titel: `Gruppe ${gruppenBuchstabe(g.nr)}`, zeilen: zeilen.map((r, i) => ({ platz: t.fertig ? i + 1 : null, herkunft: `${gruppenBuchstabe(g.nr)}${i + 1}`, text: name(z, r.id, k) })) };
+  });
+  const platzGruppen = k.gruppen.filter((g) => typeof g.platzAb === 'number');
+  if (platzGruppen.length) {
+    return {
+      vorrunde,
+      platzierung: platzGruppen.map((g) => {
+        const t = tabelleVon(g.nr);
+        const bis = g.platzAb! + g.mitglieder.length - 1;
+        const zeilen = t.zeilen.filter((r) => !r.zurueckgezogen);
+        return {
+          titel: bis > g.platzAb! ? `Plätze ${g.platzAb}–${bis}` : `Platz ${g.platzAb}`,
+          zeilen: zeilen.map((r) => ({ platz: t.fertig ? g.platzAb! + r.platz - 1 : null, herkunft: herkunft.get(r.id) ?? '', text: name(z, r.id, k) })),
+        };
+      }),
+      vorlage: false,
+    };
+  }
+  const je = Math.max(1, k.einst.aufsteiger);
+  const reihen = vor.map((g) => {
+    const t = tabelleVon(g.nr);
+    const n = t.zeilen.filter((r) => !r.zurueckgezogen).length || g.mitglieder.length;
+    return Array.from({ length: n }, (_, i) => ({ herkunft: `${gruppenBuchstabe(g.nr)}${i + 1}`, text: t.fertig ? name(z, t.zeilen.filter((r) => !r.zurueckgezogen)[i]!.id, k) : '' }));
+  });
+  const tiefe = Math.max(0, ...reihen.map((r) => r.length));
+  const platzierung: StufenBlock[] = [];
+  let platz = 1;
+  for (let ab = 0; ab < tiefe; ab += je) {
+    const zeilen: StufenZeile[] = [];
+    for (let p = ab; p < ab + je; p++) for (const r of reihen) if (r[p]) zeilen.push({ platz: null, ...r[p]! });
+    if (!zeilen.length) continue;
+    const bis = platz + zeilen.length - 1;
+    platzierung.push({ titel: bis > platz ? `Plätze ${platz}–${bis}` : `Platz ${platz}`, zeilen });
+    platz = bis + 1;
+  }
+  return { vorrunde, platzierung, vorlage: true };
 }
