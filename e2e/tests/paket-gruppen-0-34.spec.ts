@@ -139,6 +139,14 @@ test('Gruppenzettel an zwei und einen Tisch, Gruppenkachel, Druck mit QR und Rü
   expect(await page.getByTestId('druck-dokument').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'Druckvorschau ohne internen Horizontalbalken').toBe(true);
   await bild(page, '034-gruppenzettel-druck');
 
+  // 0.37: Kreuztabelle (Aushang) mit Namen in den Spaltenköpfen
+  await page.getByTestId('druck-art').selectOption('gruppen');
+  await expect(page.getByTestId('kreuz-kopf').first()).toContainText('Anna Alpha');
+  await expect(page.getByTestId('kreuz-kopf')).toHaveCount(4);
+  await darstellung(page);
+  expect(await page.locator('table.kreuz').first().evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'Kreuztabelle vollständig sichtbar').toBe(true);
+  await bild(page, '037-kreuztabelle-namen');
+
   // 0.37: „Zurück“ führt zum Leitstand zurück
   await page.getByTestId('druck-zurueck').click();
   await expect(page.getByTestId('leitstand')).toBeVisible();

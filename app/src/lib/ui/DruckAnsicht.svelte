@@ -723,7 +723,7 @@
                   <tr>
                     <th>{T.tab.platz}</th>
                     <th class="sp">{T.tab.spieler}</th>
-                    {#each m as _, j (j)}<th class="feld">{j + 1}</th>{/each}
+                    {#each m as b, j (b)}<th class="feld kopf-name" data-testid="kreuz-kopf"><span class="kopf-nr">{j + 1}</span><span class="kopf-spieler">{name(z, b, k)}</span></th>{/each}
                     <th>{T.tab.sn}</th>
                     <th>{T.tab.saetze}</th>
                     {#if k.einst.eingabe === 'punkte'}<th>{T.tab.baelle}</th>{/if}
@@ -987,6 +987,10 @@
   .qr-klein .klein { font-size: 6.5pt; }
 
   .kreuz .feld { width: 11mm; text-align: center; font-variant-numeric: tabular-nums; }
+  /* Ab 0.37: Spaltenköpfe mit Namen, damit man sofort sieht, wer gegen wen spielt */
+  .kreuz th.kopf-name { width: 19mm; vertical-align: bottom; line-height: 1.15; }
+  .kreuz .kopf-nr { display: block; font-weight: 800; }
+  .kreuz .kopf-spieler { display: block; font-size: 7.5pt; font-weight: 600; overflow-wrap: anywhere; hyphens: auto; }
   .kreuz .diag { background: #bbb; }
   .kreuz .sp { min-width: 40mm; }
   .kreuz .nr { display: inline-block; min-width: 5mm; color: #555; }
