@@ -96,6 +96,21 @@ describe('Gruppenzettel an einem oder zwei Tischen', () => {
     expect(t.z.warnungen.at(-1)?.text).toContain('Spielzettel zurück');
   });
 
+  it('Rücknahme-Sperre nach Ereignisreihenfolge, nicht nach Gerätezeit; Rückgabe nie vor dem Aufruf (0.37)', () => {
+    const t = vierer(false);
+    const k = () => t.z.konkurrenzen.k!;
+    const s0 = spiele(t).find((s) => s.tisch !== null)!;
+    // Ergebnis mit alter Gerätezeit nach dem Aufruf sperrt trotzdem die Rücknahme
+    t.e(ART.spielErgebnis, { konkurrenz: 'k', spiel: s0.id, a: s0.a, b: s0.b, ergebnis: { saetze: [[11, 5], [11, 6], [11, 7]] } }, undefined, Date.parse('2000-01-01T00:00:00.000Z'));
+    expect(spiele(t).find((s) => s.id === s0.id)!.eintrag).toBeTruthy();
+    expect(gruppeAufrufZuruecknehmbar(t.z, k(), 0)).toBe(false);
+    // rückdatierte Rückgabe: Spielende frühestens beim Aufruf
+    const seit = t.z.gruppenTische['k/0']!.seit;
+    t.e(ART.gruppeZettelZurueck, { konkurrenz: 'k', gruppe: 0 }, AUFRUF, Date.parse('2000-01-01T00:00:00.000Z'));
+    const offen = spiele(t).filter((s) => !s.eintrag);
+    expect(offen.every((s) => s.ende?.zeit === seit && s.ende?.gruppe === true)).toBe(true);
+  });
+
   it('Gruppe ist nicht zuweisbar, wenn ein Spieler beschäftigt oder alles gespielt ist (0.37)', () => {
     const t = new Baukasten();
     for (const id of ['a', 'b', 'c', 'd']) t.spieler(id);

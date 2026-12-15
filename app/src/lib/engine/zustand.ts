@@ -78,6 +78,8 @@ export interface GruppenTischBelegung {
   gruppe: number;
   tische: number[];
   seit: string;
+  /** Ab 0.37: Ergebnis-Einträge der Gruppe beim Aufruf – nach der Reihenfolge der Ereignisse, nicht nach Gerätezeit */
+  eintraegeBeiAufruf?: string[];
 }
 
 export interface TurnierZustand {
@@ -1095,8 +1097,8 @@ export function gruppeZuweisbar(z: TurnierZustand, k: KonkurrenzZustand, nr: num
 export function gruppeAufrufZuruecknehmbar(z: TurnierZustand, k: KonkurrenzZustand, nr: number): boolean {
   const b = gruppeBelegung(z, k.id, nr);
   if (!b) return false;
-  const seit = Date.parse(b.seit);
-  return !Object.values(k.spiele).some((s) => s.phase === 'gruppen' && s.gruppe === nr && !!s.eintrag && Date.parse(s.eintrag.zeit) >= seit);
+  const vorher = new Set(b.eintraegeBeiAufruf ?? []);
+  return !Object.values(k.spiele).some((s) => s.phase === 'gruppen' && s.gruppe === nr && !!s.eintrag && !vorher.has(s.eintrag.ereignis));
 }
 
 /** Dieses Spiel gehört zu einem ausgegebenen Gruppenzettel und wird nicht einzeln aufgerufen. */
@@ -1123,7 +1125,7 @@ export function gruppenTischeAktualisieren(z: TurnierZustand): void {
       .sort((a, c) => a.runde - c.runde || a.index - c.index);
     for (const s of spiele) {
       if (s.tisch === null || (!s.eintrag && s.status === 'offen')) continue;
-      s.ende ??= { zeit: s.eintrag?.zeit ?? b.seit, tisch: s.tisch, tisch2: null };
+      s.ende ??= { zeit: s.eintrag?.zeit ?? b.seit, tisch: s.tisch, tisch2: null, gruppe: true };
       s.tisch = null;
       s.tisch2 = null;
     }
@@ -1943,7 +1945,8 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
           if (!s.a || !s.b || s.gesperrt || s.gestrichen || s.ausVorrunde) continue;
           s.aufgerufen ??= b.seit;
           s.gestartet ??= s.aufgerufen;
-          s.ende = { zeit: e.zeit, tisch: s.tisch ?? b.tische[0]!, tisch2: null };
+          // nie vor dem Aufruf (rückdatierte Rückgabe würde Wartezeiten verfälschen); Gruppenspiel für die Lernstatistik kennzeichnen
+          s.ende = { zeit: Date.parse(e.zeit) < Date.parse(b.seit) ? b.seit : e.zeit, tisch: s.tisch ?? b.tische[0]!, tisch2: null, gruppe: true };
           s.tisch = null;
           s.tisch2 = null;
         }
@@ -1981,7 +1984,8 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         warnen('Ein Spieler dieser Gruppe ist noch beschäftigt oder in Pause.');
         break;
       }
-      z.gruppenTische[key] = { konkurrenz: k.id, gruppe: g.nr, tische: gewaehlt, seit: e.zeit };
+      const eintraegeBeiAufruf = Object.values(k.spiele).filter((s) => s.phase === 'gruppen' && s.gruppe === g.nr && !!s.eintrag).map((s) => s.eintrag!.ereignis);
+      z.gruppenTische[key] = { konkurrenz: k.id, gruppe: g.nr, tische: gewaehlt, seit: e.zeit, eintraegeBeiAufruf };
       break;
     }
 
@@ -2170,7 +2174,8 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         break;
       }
       s.gestartet ??= s.aufgerufen ?? e.zeit;
-      s.ende = { zeit: e.zeit, tisch: s.tisch, tisch2: s.tisch2 ?? null };
+      // Ab 0.37: Spielende nie vor dem Start (rückdatiert würde die Mindestpause umgangen)
+      s.ende = { zeit: Date.parse(e.zeit) < Date.parse(s.gestartet) ? s.gestartet : e.zeit, tisch: s.tisch, tisch2: s.tisch2 ?? null };
       s.tisch = null;
       s.tisch2 = null;
       break;

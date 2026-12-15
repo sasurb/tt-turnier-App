@@ -143,7 +143,7 @@
   /* ---------- Auswahl ---------- */
   /** Ab 0.37: Mit Gruppen-Parameter („<konkurrenz>~<gruppe>“) zählt dessen Konkurrenz, nicht die gemerkte Auswahl
    *  (sonst blieb die Seite leer, wenn zuvor eine andere Konkurrenz gewählt war). */
-  const paramKonkurrenz = $derived((aktiv === 'gruppen' || aktiv === 'gruppenzettel') && param && param.includes('~') ? decodeURIComponent(param).split('~')[0]! : null);
+  const paramKonkurrenz = $derived((aktiv === 'gruppen' || aktiv === 'gruppenzettel') && param && param.includes('~') ? param.split('~')[0]! : null);
   const konkurrenzen = $derived(z ? z.konkurrenzReihe.map((k) => z!.konkurrenzen[k]!).filter((k) => paramKonkurrenz ? k.id === paramKonkurrenz : !e.konkurrenz || k.id === e.konkurrenz) : []);
   const gestartet = $derived(konkurrenzen.filter((k) => k.gestartet.gruppen || k.gestartet.ko));
   function zeige(k: KonkurrenzZustand) {
@@ -172,7 +172,8 @@
   }
 
   /* Gruppen: Kreuztabelle und Gruppenzettel */
-  const gruppenFilter = $derived(param ? decodeURIComponent(param) : '');
+  // Der Router dekodiert bereits; ein zweites Dekodieren konnte bei präparierten Adressen abbrechen (URIError)
+  const gruppenFilter = $derived(param ?? '');
   function gruppenLink(k: KonkurrenzZustand, nr: number) {
     return `${appBasis()}#/station/${id}/spielfeld/${encodeURIComponent(`${k.id}~${nr}`)}`;
   }
@@ -306,7 +307,7 @@
   const mitMannschaften = $derived(!!z && z.konkurrenzReihe.some((k) => z!.konkurrenzen[k]!.einst.art === 'mannschaft'));
   const berichte = $derived.by(() => {
     if (!z || !berichtArt) return [] as { k: KonkurrenzZustand; s: Spiel }[];
-    const [kid, sid] = param ? decodeURIComponent(param).split('~') : [null, null];
+    const [kid, sid] = param ? param.split('~') : [null, null];
     const aus: { k: KonkurrenzZustand; s: Spiel }[] = [];
     for (const id of z.konkurrenzReihe) {
       const k = z.konkurrenzen[id]!;
@@ -361,7 +362,7 @@
         <!-- keine weiteren Optionen -->
       {:else if paramKonkurrenz && z.konkurrenzen[paramKonkurrenz]}
         <div class="voll nur-gruppe" data-testid="druck-nur-gruppe">
-          <span>{T.druck.nurGruppe(z.konkurrenzen[paramKonkurrenz]!.einst.name, gruppeTitel(z.konkurrenzen[paramKonkurrenz]!, Number(decodeURIComponent(param ?? '').split('~')[1])))}</span>
+          <span>{T.druck.nurGruppe(z.konkurrenzen[paramKonkurrenz]!.einst.name, gruppeTitel(z.konkurrenzen[paramKonkurrenz]!, Number((param ?? '').split('~')[1])))}</span>
           <a href={linkZu(`druck/${id}/${aktiv}`)} onclick={(ev) => { ev.preventDefault(); ersetze(`druck/${id}/${aktiv}`); }} data-testid="druck-alle-gruppen">{T.druck.alleGruppenZeigen}</a>
         </div>
       {:else if aktiv !== 'aushang'}
