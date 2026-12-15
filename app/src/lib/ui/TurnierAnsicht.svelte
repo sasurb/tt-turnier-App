@@ -3,7 +3,7 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { ALLE_AUFGABEN, ART, hatAufgabe, HELFER_STANDARD, type Aufgabe, type Rolle, type AnmeldungEinstellungen, type TurnierEinstellungen as Einstellungen } from '@shared/protokoll';
   import { T } from '../texte';
-  import { ersetze, linkZu } from '../router.svelte';
+  import { ersetze, linkZu, zurueck } from '../router.svelte';
   import { api, serverPruefen, speicher } from '../dienste';
   import { app, fehlerText } from '../app.svelte';
   import { ApiFehler } from '../engine/api';
@@ -1097,7 +1097,7 @@
 {:else if fehler}
   <div class="meldung fehler" role="alert">{fehler}</div>
   {#if wechsel}<button onclick={() => location.reload()}>Neu laden</button>{/if}
-  <a class="knopf zweit" href={linkZu('')}>{T.app.zurueck}</a>
+  <a class="knopf zweit" href={linkZu('')} onclick={(ev) => zurueck('', ev)}>{T.app.zurueck}</a>
 {:else if rolle === 'zuschauer' && !lokal && zustand}
   <!-- ab 0.24: Zuschauer ohne eigene Kennung sehen nur die Live-Anzeige, solange das Turnier läuft -->
   {@const fenster = zuschauerFenster({ ...zustand, datum: zustand.datum ?? eintrag?.datum ?? null }, jetzt)}

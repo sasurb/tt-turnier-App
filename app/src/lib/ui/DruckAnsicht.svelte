@@ -3,7 +3,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { spielNummer } from '../engine/abfragen';
   import { T } from '../texte';
-  import { linkZu, ersetze } from '../router.svelte';
+  import { linkZu, ersetze, zurueck } from '../router.svelte';
   import { api, serverPruefen, speicher } from '../dienste';
   import { fehlerText, turnierZugangErmitteln } from '../app.svelte';
   import type { Rolle } from '@shared/protokoll';
@@ -47,6 +47,8 @@
   let laedt = $state(true);
   // svelte-ignore state_referenced_locally
   let e = $state<DruckEinstellungen>(druckEinstellungen(id));
+  /** Ersatzziel für „Zurück“, wenn die Druckseite direkt geöffnet wurde (sonst geht es zur Herkunft zurück) */
+  const zurueckZiel = $derived(`t/${id}/${kassenArt ? 'kasse' : berichtArt && param ? 'spiele' : 'drucken'}`);
   const aktiv = $derived<DruckArt>((DRUCK_ARTEN as readonly string[]).includes(art) ? (art as DruckArt) : 'spielzettel');
   let logoFehler = $state('');
 
@@ -139,7 +141,10 @@
   }
 
   /* ---------- Auswahl ---------- */
-  const konkurrenzen = $derived(z ? z.konkurrenzReihe.map((k) => z!.konkurrenzen[k]!).filter((k) => !e.konkurrenz || k.id === e.konkurrenz) : []);
+  /** Ab 0.37: Mit Gruppen-Parameter („<konkurrenz>~<gruppe>“) zählt dessen Konkurrenz, nicht die gemerkte Auswahl
+   *  (sonst blieb die Seite leer, wenn zuvor eine andere Konkurrenz gewählt war). */
+  const paramKonkurrenz = $derived((aktiv === 'gruppen' || aktiv === 'gruppenzettel') && param && param.includes('~') ? decodeURIComponent(param).split('~')[0]! : null);
+  const konkurrenzen = $derived(z ? z.konkurrenzReihe.map((k) => z!.konkurrenzen[k]!).filter((k) => paramKonkurrenz ? k.id === paramKonkurrenz : !e.konkurrenz || k.id === e.konkurrenz) : []);
   const gestartet = $derived(konkurrenzen.filter((k) => k.gestartet.gruppen || k.gestartet.ko));
   function zeige(k: KonkurrenzZustand) {
     return allesSichtbar ? { tabellen: true, ko: true } : sichtbar(z!, k);
@@ -176,6 +181,28 @@
     if (!b) return null;
     return b.tische.length === 1 ? b.tische[0]! : b.tische[(Math.max(1, s.runde) - 1) % 2]!;
   }
+  /* Ab 0.37: Gruppenspielzettel – ein Blatt je Gruppe mit allen Spielen zum Ausfüllen */
+  function gzSpiele(k: KonkurrenzZustand, nr: number): Spiel[] {
+    return k.reihenfolge.map((sid) => k.spiele[sid]!).filter((s) => s.phase === 'gruppen' && s.gruppe === nr && s.status !== 'entfallen' && !s.gestrichen);
+  }
+  function gzGruppen(k: KonkurrenzZustand) {
+    return k.gruppen.filter((g) => {
+      if (gruppenFilter) return gruppenFilter === `${k.id}~${g.nr}`;
+      if (e.gruppenAuswahl === 'alle') return true;
+      return gzSpiele(k, g.nr).some((s) => s.status === 'offen' && !s.eintrag && !!s.a && !!s.b);
+    });
+  }
+  const gzKonkurrenzen = $derived(gestartet.filter((k) => k.gruppen.length && !istRundenModus(k.einst.modus)));
+  const gzLeer = $derived(gzKonkurrenzen.every((k) => !gzGruppen(k).length));
+  function gzNr(k: KonkurrenzZustand, nr: number, seite: string | null): string {
+    const i = seite ? k.gruppen[nr]?.mitglieder.indexOf(seite) ?? -1 : -1;
+    return i >= 0 ? String(i + 1) : '';
+  }
+  function gzSieger(k: KonkurrenzZustand, nr: number, s: Spiel): string {
+    if (!s.ergebnis?.gewinner) return '';
+    return gzNr(k, nr, s.ergebnis.gewinner === 'a' ? s.a : s.b);
+  }
+
   function kreuz(k: KonkurrenzZustand, nr: number, a: string, b: string): string {
     const s = Object.values(k.spiele).find((x) => x.phase === 'gruppen' && x.gruppe === nr && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
     if (!s || !s.ergebnis) return '';
@@ -313,7 +340,7 @@
 {:else}
   <div class="werkzeug" data-testid="druck-werkzeug">
     <div class="reihe">
-      <a class="knopf zweit" href={linkZu(`t/${id}/${kassenArt ? 'kasse' : berichtArt && param ? 'spiele' : 'drucken'}`)}>← {T.app.zurueck}</a>
+      <a class="knopf zweit" href={linkZu(zurueckZiel)} onclick={(ev) => zurueck(zurueckZiel, ev)} data-testid="druck-zurueck">← {T.app.zurueck}</a>
       <strong class="wachsen">{z.name}</strong>
       <button onclick={() => seiteDrucken(titel)} data-testid="drucken">{T.druck.drucken}</button>
     </div>
@@ -332,12 +359,26 @@
       </div>
       {#if kassenArt || berichtArt}
         <!-- keine weiteren Optionen -->
+      {:else if paramKonkurrenz && z.konkurrenzen[paramKonkurrenz]}
+        <div class="voll nur-gruppe" data-testid="druck-nur-gruppe">
+          <span>{T.druck.nurGruppe(z.konkurrenzen[paramKonkurrenz]!.einst.name, gruppeTitel(z.konkurrenzen[paramKonkurrenz]!, Number(decodeURIComponent(param ?? '').split('~')[1])))}</span>
+          <a href={linkZu(`druck/${id}/${aktiv}`)} onclick={(ev) => { ev.preventDefault(); ersetze(`druck/${id}/${aktiv}`); }} data-testid="druck-alle-gruppen">{T.druck.alleGruppenZeigen}</a>
+        </div>
       {:else if aktiv !== 'aushang'}
         <div>
           <label for="dk">{T.druck.konkurrenz}</label>
           <select id="dk" value={e.konkurrenz} onchange={(ev) => einstellen({ konkurrenz: ev.currentTarget.value })}>
             <option value="">{T.live.alleKonkurrenzen}</option>
             {#each z.konkurrenzReihe as kid (kid)}<option value={kid}>{z.konkurrenzen[kid]!.einst.name}</option>{/each}
+          </select>
+        </div>
+      {/if}
+      {#if aktiv === 'gruppenzettel' && !gruppenFilter}
+        <div>
+          <label for="dgz">{T.druck.gzAuswahl}</label>
+          <select id="dgz" value={e.gruppenAuswahl ?? 'offen'} onchange={(ev) => einstellen({ gruppenAuswahl: ev.currentTarget.value as 'offen' | 'alle' })} data-testid="druck-gz-auswahl">
+            <option value="offen">{T.druck.gzOffen}</option>
+            <option value="alle">{T.druck.gzAlle}</option>
           </select>
         </div>
       {/if}
@@ -592,6 +633,73 @@
           {/each}
         </div>
       {/if}
+    {:else if aktiv === 'gruppenzettel'}
+      {#if gzLeer}<p class="leer" data-testid="gz-leer">{gzKonkurrenzen.length ? T.druck.gzKeine : T.druck.keineGruppen}</p>{/if}
+      {#each gzKonkurrenzen as k (k.id)}
+        {#if !zeige(k).tabellen}
+          <p class="leer">{k.einst.name}: {T.tab.verdeckt}</p>
+        {:else}
+          {#each gzGruppen(k) as g (g.nr)}
+            {@const belegung = gruppeBelegung(z, k.id, g.nr)}
+            {@const spiele = gzSpiele(k, g.nr)}
+            <section class="gz-blatt" data-testid={`gz-blatt-${k.id}-${g.nr}`}>
+              <header class="gz-kopf">
+                <div>
+                  <p class="gz-turnier">{z.name}{turnierzeitraum ? ` · ${turnierzeitraum}` : ''}</p>
+                  <h2>{k.einst.name} · {gruppeTitel(k, g.nr)}</h2>
+                  <p class="klein">{konkTermin(k)}{#if gruppeVorlaeufig(k, g.nr)} · {T.druck.vorlaeufig}{/if}</p>
+                </div>
+                <div class="gz-tisch" data-testid="gz-tisch">{belegung ? T.gruppenAufruf.tische(belegung.tische) : `${T.druck.gzTisch} ____`}</div>
+                {#if !lokal}<div class="qr-klein"><QrCode text={gruppenLink(k, g.nr)} groesse={80} label={T.druck.qrGruppe} /><span class="klein">{T.druck.qrGruppe}</span></div>{/if}
+              </header>
+              <table class="gz-spieler">
+                <thead><tr><th class="z">{T.druck.gzNr}</th><th>{T.druck.gzSpieler}</th><th>{T.druck.gzVerein}</th></tr></thead>
+                <tbody>
+                  {#each g.mitglieder as m, i (m)}<tr><td class="z"><strong>{i + 1}</strong></td><td><strong>{name(z, m, k)}</strong></td><td>{verein(k, m)}</td></tr>{/each}
+                </tbody>
+              </table>
+              <table class="gz-spiele">
+                <thead>
+                  <tr>
+                    <th class="z">{T.druck.gzSpiel}</th>
+                    <th class="z">{T.druck.gzTisch}</th>
+                    <th>{T.druck.gzSpieler}</th>
+                    {#each Array.from({ length: k.einst.bestOf }, (_, i) => i) as i (i)}<th class="satz">{T.druck.gzSatz(i + 1)}</th>{/each}
+                    <th class="satz">{T.druck.gzErgebnis}</th>
+                    <th class="satz">{T.druck.gzSieger}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each spiele as s (s.id)}
+                    {@const tn = gruppenTisch(k, g.nr, s)}
+                    <tr class:fertig={!!s.ergebnis}>
+                      <td class="z">{spielNummer(s)}<span class="klein"> · {T.druck.rundeKurz(s.runde)}</span></td>
+                      <td class="z">{tn ?? ''}</td>
+                      <td class="paar"><span class="nr">{gzNr(k, g.nr, s.a)}</span> {name(z, s.a, k)} – <span class="nr">{gzNr(k, g.nr, s.b)}</span> {name(z, s.b, k)}{s.ausVorrunde ? ` (${T.spiele.ausVorrunde})` : ''}</td>
+                      {#each Array.from({ length: k.einst.bestOf }, (_, i) => i) as i (i)}
+                        <td class="satz">{s.ergebnis?.saetze?.[i] ? `${s.ergebnis.saetze[i]![0]}:${s.ergebnis.saetze[i]![1]}` : ':'}</td>
+                      {/each}
+                      <td class="satz">{s.ergebnis ? `${s.ergebnis.satzA}:${s.ergebnis.satzB}` : ':'}</td>
+                      <td class="satz">{gzSieger(k, g.nr, s)}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+              <h3 class="gz-zwischen">{T.druck.gzEndstand}</h3>
+              <table class="gz-endstand">
+                <thead><tr><th class="z">{T.druck.gzNr}</th><th>{T.druck.gzSpieler}</th><th class="satz">{T.druck.gzSiege}</th><th class="satz">{T.druck.gzErgebnis}</th><th class="satz">{T.druck.gzPlatz}</th></tr></thead>
+                <tbody>
+                  {#each g.mitglieder as m, i (m)}<tr><td class="z">{i + 1}</td><td>{name(z, m, k)}</td><td class="satz"></td><td class="satz">:</td><td class="satz"></td></tr>{/each}
+                </tbody>
+              </table>
+              <footer class="gz-fuss">
+                <p><strong>{T.druck.gzAbgeben}</strong></p>
+                <p class="gz-unterschrift">{T.druck.gzUnterschrift}: ______________________________</p>
+              </footer>
+            </section>
+          {/each}
+        {/if}
+      {/each}
     {:else if aktiv === 'gruppen'}
       {#each gestartet.filter((k) => k.gruppen.length && !istRundenModus(k.einst.modus)) as k (k.id)}
         {#if !zeige(k).tabellen}
@@ -839,6 +947,8 @@
   .werkzeug strong.wachsen { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .optionen { max-width: 60rem; margin: 6px auto 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0 12px; }
   .optionen .voll { grid-column: 1 / -1; }
+  .nur-gruppe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; }
+  .nur-gruppe a { min-height: 44px; display: inline-flex; align-items: center; }
   .optionen label { margin: 8px 0 4px; }
   .tipp { max-width: 60rem; margin: 8px auto 0; }
   .haken { display: flex; gap: 10px; align-items: center; font-weight: 400; min-height: 44px; }
@@ -879,6 +989,36 @@
   .kreuz .diag { background: #bbb; }
   .kreuz .sp { min-width: 40mm; }
   .kreuz .nr { display: inline-block; min-width: 5mm; color: #555; }
+  /* Ab 0.37: Gruppenspielzettel – ein A4-Blatt je Gruppe */
+  .gz-blatt { color: #000; margin: 0 0 10mm; break-after: page; min-width: 0; }
+  .gz-blatt + .gz-blatt { border-top: 2px dashed #999; padding-top: 8mm; }
+  .gz-blatt:last-child { break-after: auto; }
+  .gz-kopf { display: flex; align-items: flex-start; gap: 6mm; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 3mm; margin-bottom: 4mm; }
+  .gz-kopf h2 { margin: 1mm 0; font-size: 15pt; }
+  .gz-turnier { margin: 0; font-size: 10pt; }
+  .gz-tisch { font-size: 18pt; font-weight: 800; border: 2px solid #000; border-radius: 2mm; padding: 2mm 4mm; white-space: nowrap; align-self: center; }
+  .gz-blatt table { width: 100%; border-collapse: collapse; margin: 0 0 4mm; font-size: 10pt; }
+  .gz-blatt th, .gz-blatt td { border: 1px solid #000; padding: 1.6mm 1.5mm; text-align: left; vertical-align: middle; }
+  .gz-blatt th { background: #eee; font-size: 8.5pt; }
+  .gz-blatt td.z, .gz-blatt th.z { text-align: center; white-space: nowrap; width: 1%; }
+  .gz-blatt .satz { text-align: center; width: 13mm; min-width: 13mm; }
+  .gz-spiele td { height: 9mm; }
+  .gz-spiele tr.fertig td { background: #f4f4f4; }
+  .gz-spiele .paar { overflow-wrap: anywhere; }
+  .gz-spiele .nr, .gz-blatt .klein { font-size: 8pt; color: #333; }
+  .gz-spiele .nr { font-weight: 700; }
+  .gz-endstand td { height: 8mm; }
+  .gz-zwischen { font-size: 10.5pt; margin: 2mm 0 1.5mm; }
+  @media screen and (max-width: 700px) {
+    .gz-kopf { flex-wrap: wrap; gap: 3mm; }
+    .gz-blatt table { table-layout: fixed; font-size: 8.5pt; }
+    .gz-blatt th, .gz-blatt td { padding: 1mm 0.6mm; overflow-wrap: anywhere; }
+    .gz-blatt .satz { width: 8mm; min-width: 0; }
+    .gz-blatt td.z, .gz-blatt th.z { width: 9mm; white-space: normal; }
+    .gz-blatt th { font-size: 7pt; }
+  }
+  .gz-fuss { margin-top: 3mm; font-size: 10pt; }
+  .gz-unterschrift { margin-top: 6mm; }
   .gruppenzettel-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 5mm; }
   .gruppenzettel-kopf h2 { margin-top: 0; }
   .gruppenzettel-tische { margin: -2mm 0 3mm; font-size: 14pt; }
@@ -1016,6 +1156,9 @@
   @page { size: A4; margin: 10mm; }
   @page quer { size: A4 landscape; margin: 8mm; }
   @media print {
+    .gz-blatt { margin: 0; }
+    .gz-blatt + .gz-blatt { border-top: none; padding-top: 0; }
+    .gz-spiele tr.fertig td { background: none; }
     :global(html), :global(body) { background: #fff !important; }
     .werkzeug { display: none; }
     .dokument { box-shadow: none; margin: 0; padding: 0; max-width: none; }

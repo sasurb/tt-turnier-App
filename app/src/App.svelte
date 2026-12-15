@@ -88,6 +88,8 @@
 {:else if route.seite === 'live' && tid}
   {#key tid}<LiveAnsicht id={tid} />{/key}
 {:else if route.seite === 'druck' && tid}
+  <!-- Ab 0.37: Hauptmenü auch auf der Druckseite (nur am Bildschirm) -->
+  <div class="nur-bildschirm druck-kopf"><Kopf /></div>
   {#key tid}<DruckAnsicht id={tid} art={route.rest[0] ?? ''} param={route.rest[1] ?? null} />{/key}
 {:else}
 <Kopf />

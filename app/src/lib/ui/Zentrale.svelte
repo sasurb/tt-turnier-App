@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte';
   import type { OnlineTurnier, TurnierInfo, ZentraleStatus } from '@shared/protokoll';
   import { T } from '../texte';
-  import { gehe, linkZu } from '../router.svelte';
+  import { gehe, linkZu, zurueck } from '../router.svelte';
   import { api } from '../dienste';
   import { app, fehlerText, serverLaden } from '../app.svelte';
   import { ApiFehler } from '../engine/api';
@@ -380,7 +380,7 @@
   <p class="leise">{T.app.laden}</p>
 {/if}
 
-<p><a class="knopf zweit" href={linkZu('')}>{T.app.zurueck}</a></p>
+<p><a class="knopf zweit" href={linkZu('')} onclick={(ev) => zurueck('', ev)}>{T.app.zurueck}</a></p>
 
 <style>
   .schritte {

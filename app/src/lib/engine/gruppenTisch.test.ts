@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ART, type Autor } from '@shared/protokoll';
 import { anstehendeSpiele, beschaeftigt, ergebnisFehlt, tische } from './abfragen';
 import { Baukasten, saetze } from './test/baukasten';
-import { platzGruppenBilden } from './zustand';
+import { gruppeAufrufZuruecknehmbar, gruppeZuweisbar, platzGruppenBilden } from './zustand';
 
 const AUFRUF: Autor = { rolle: 'helfer', name: 'Aufruf', aufgaben: ['aufruf'] };
 const ERGEBNISSE: Autor = { rolle: 'helfer', name: 'Ergebnisse', aufgaben: ['ergebnisse'] };
@@ -53,16 +53,65 @@ describe('Gruppenzettel an einem oder zwei Tischen', () => {
     expect(naechste[0]!.runde).toBe(1);
   });
 
-  it('lässt fehlende Ergebnisse nach der Rückgabe sichtbar und gibt beide Tische frei', () => {
+  it('Spielzettel zurück: alle noch offenen Spiele der Gruppe warten auf ihr Ergebnis, Tische werden frei (0.37)', () => {
     const t = vierer();
     const aktiv = spiele(t).filter((x) => x.tisch !== null);
     t.ergebnis('k', aktiv[0]!.id, saetze(1, 2, 3));
     t.e(ART.gruppeZettelZurueck, { konkurrenz: 'k', gruppe: 0 }, AUFRUF);
     expect(t.z.gruppenTische).toEqual({});
-    expect(ergebnisFehlt(t.z).map((s) => s.id)).toEqual([aktiv[1]!.id]);
-    expect(tische(t.z).filter((x) => x.nr <= 2).every((x) => !x.gruppe)).toBe(true);
-    expect(anstehendeSpiele(t.z).some((x) => x.spiel.id === aktiv[1]!.id)).toBe(false);
-    expect(anstehendeSpiele(t.z).filter((x) => x.spiel.konkurrenz === 'k').length).toBeGreaterThan(0);
+    // 6 Spiele, eines eingetragen → 5 warten auf ihr Ergebnis, auch die nie einzeln ausgegebenen
+    expect(ergebnisFehlt(t.z).filter((s) => s.konkurrenz === 'k')).toHaveLength(5);
+    expect(tische(t.z).filter((x) => x.nr <= 2).every((x) => !x.gruppe && !x.spiel)).toBe(true);
+    expect(anstehendeSpiele(t.z).filter((x) => x.spiel.konkurrenz === 'k')).toEqual([]);
+    for (const s of ergebnisFehlt(t.z)) t.ergebnis('k', s.id, saetze(1, 2, 3));
+    expect(spiele(t).every((s) => !!s.ergebnis)).toBe(true);
+  });
+
+  it('Ergebnisse aller Gruppenspiele lassen sich schon während die Gruppe am Tisch spielt eintragen (0.37)', () => {
+    const t = vierer(false);
+    for (const s of spiele(t)) t.ergebnis('k', s.id, saetze(1, 2, 3));
+    expect(spiele(t).every((s) => !!s.ergebnis)).toBe(true);
+    t.e(ART.gruppeZettelZurueck, { konkurrenz: 'k', gruppe: 0 }, AUFRUF);
+    expect(ergebnisFehlt(t.z)).toEqual([]);
+  });
+
+  it('versehentlicher Gruppenaufruf lässt sich zurücknehmen, solange kein Ergebnis eingetragen ist (0.37)', () => {
+    const t = vierer();
+    const k = () => t.z.konkurrenzen.k!;
+    expect(gruppeAufrufZuruecknehmbar(t.z, k(), 0)).toBe(true);
+    expect(gruppeZuweisbar(t.z, k(), 0)).toBe(false);
+    t.e(ART.gruppeAufrufZurueck, { konkurrenz: 'k', gruppe: 0 }, ERGEBNISSE);
+    expect(t.z.gruppenTische['k/0']).toBeTruthy();
+    t.e(ART.gruppeAufrufZurueck, { konkurrenz: 'k', gruppe: 0 }, AUFRUF);
+    expect(t.z.gruppenTische).toEqual({});
+    expect(spiele(t).every((s) => s.tisch === null && s.aufgerufen == null && s.gestartet == null && !s.ende)).toBe(true);
+    expect(beschaeftigt(t.z).size).toBe(0);
+    expect(gruppeZuweisbar(t.z, k(), 0)).toBe(true);
+    // Nach einem Ergebnis geht nur noch „Spielzettel zurück“
+    t.e(ART.gruppeTisch, { konkurrenz: 'k', gruppe: 0, tische: [1] }, AUFRUF);
+    t.ergebnis('k', spiele(t).find((s) => s.tisch !== null)!.id, saetze(1, 2, 3));
+    expect(gruppeAufrufZuruecknehmbar(t.z, k(), 0)).toBe(false);
+    t.e(ART.gruppeAufrufZurueck, { konkurrenz: 'k', gruppe: 0 }, AUFRUF);
+    expect(t.z.gruppenTische['k/0']).toBeTruthy();
+    expect(t.z.warnungen.at(-1)?.text).toContain('Spielzettel zurück');
+  });
+
+  it('Gruppe ist nicht zuweisbar, wenn ein Spieler beschäftigt oder alles gespielt ist (0.37)', () => {
+    const t = new Baukasten();
+    for (const id of ['a', 'b', 'c', 'd']) t.spieler(id);
+    t.e(ART.turnierDaten, { tische: 4 });
+    t.konkurrenz('k', { modus: 'jgj' }, ['a', 'b', 'c', 'd']);
+    t.auslosen('k');
+    t.starten('k', 'gruppen');
+    const k = () => t.z.konkurrenzen.k!;
+    expect(gruppeZuweisbar(t.z, k(), 0)).toBe(true);
+    const erstes = spiele(t)[0]!;
+    t.e(ART.spielAufgerufen, { konkurrenz: 'k', spiel: erstes.id, tisch: 3 });
+    expect(gruppeZuweisbar(t.z, k(), 0)).toBe(false);
+    t.ergebnis('k', erstes.id, saetze(1, 2, 3));
+    expect(gruppeZuweisbar(t.z, k(), 0)).toBe(true);
+    for (const s of spiele(t)) if (!s.ergebnis) t.ergebnis('k', s.id, saetze(1, 2, 3));
+    expect(gruppeZuweisbar(t.z, k(), 0)).toBe(false);
   });
 
   it('prüft das Aufruf-Recht und verweigert belegte Tische', () => {

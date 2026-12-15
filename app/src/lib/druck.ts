@@ -1,6 +1,6 @@
 import { gptLocalStorage } from './gptSpeicher';
 /** Druckvorlagen und ihre Einstellungen – je Gerät und Turnier (Logo bleibt nur auf diesem Gerät) */
-export const DRUCK_ARTEN = ['spielzettel', 'gruppen', 'baum', 'ergebnisse', 'teilnehmer', 'aushang', 'urkunden'] as const;
+export const DRUCK_ARTEN = ['spielzettel', 'gruppenzettel', 'gruppen', 'baum', 'ergebnisse', 'teilnehmer', 'aushang', 'urkunden'] as const;
 export type DruckArt = (typeof DRUCK_ARTEN)[number];
 
 export const URKUNDENVORLAGEN = {
@@ -24,6 +24,8 @@ export interface DruckEinstellungen {
   unterschrift: string;
   /** Logo als data:-URL (höchstens 400 kB), nur auf diesem Gerät gespeichert */
   logo: string;
+  /** Ab 0.37: Gruppenspielzettel – nur Gruppen mit offenen Spielen oder alle */
+  gruppenAuswahl?: 'offen' | 'alle';
 }
 
 export const DRUCK_STANDARD: DruckEinstellungen = {

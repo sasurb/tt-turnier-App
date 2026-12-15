@@ -1069,6 +1069,36 @@ export function gruppeBelegung(z: TurnierZustand, konkurrenz: string, gruppe: nu
   return z.gruppenTische[gruppenTischSchluessel(konkurrenz, gruppe)] ?? null;
 }
 
+/**
+ * Ab 0.37: Kann diese Gruppe jetzt an einen Tisch? (gleiche Regeln wie das Ereignis gruppe.tisch, ohne Tischwahl)
+ * Nicht schon ausgegeben, noch Spiele ohne Ergebnis, kein Spieler gerade aufgerufen, an einem Gruppenzettel oder in Pause.
+ */
+export function gruppeZuweisbar(z: TurnierZustand, k: KonkurrenzZustand, nr: number, jetzt: string = new Date().toISOString()): boolean {
+  const g = k.gruppen[nr];
+  if (!g || !k.gestartet.gruppen || istRundenModus(k.einst.modus) || z.abgeschlossen || z.tagEnde || gruppeBelegung(z, k.id, nr)) return false;
+  const spiele = Object.values(k.spiele).filter((s) => s.phase === 'gruppen' && s.gruppe === nr);
+  if (!spiele.some((s) => s.status === 'offen' && !s.eintrag && !s.ende && s.tisch === null && !!s.a && !!s.b && !s.gesperrt && !s.gestrichen)) return false;
+  const mitglieder = new Set(g.mitglieder.flatMap((id) => spielerVon(k, id)));
+  for (const s of alleOffenenAufgerufenen(z)) {
+    const ks = z.konkurrenzen[s.konkurrenz]!;
+    if ([...spielerVon(ks, s.a), ...spielerVon(ks, s.b)].some((id) => mitglieder.has(id))) return false;
+  }
+  for (const b of Object.values(z.gruppenTische)) {
+    const kb = z.konkurrenzen[b.konkurrenz];
+    const gb = kb?.gruppen[b.gruppe];
+    if (kb && gb && gb.mitglieder.flatMap((m) => spielerVon(kb, m)).some((id) => mitglieder.has(id))) return false;
+  }
+  return ![...mitglieder].some((id) => inPause(z, id, jetzt));
+}
+
+/** Ab 0.37: Ein Gruppenaufruf lässt sich zurücknehmen, solange seit dem Aufruf kein Ergebnis der Gruppe eingetragen wurde. */
+export function gruppeAufrufZuruecknehmbar(z: TurnierZustand, k: KonkurrenzZustand, nr: number): boolean {
+  const b = gruppeBelegung(z, k.id, nr);
+  if (!b) return false;
+  const seit = Date.parse(b.seit);
+  return !Object.values(k.spiele).some((s) => s.phase === 'gruppen' && s.gruppe === nr && !!s.eintrag && Date.parse(s.eintrag.zeit) >= seit);
+}
+
 /** Dieses Spiel gehört zu einem ausgegebenen Gruppenzettel und wird nicht einzeln aufgerufen. */
 export function gruppenSpielGebunden(z: TurnierZustand, s: Spiel): boolean {
   return s.phase === 'gruppen' && s.gruppe !== null && !!gruppeBelegung(z, s.konkurrenz, s.gruppe);
@@ -1863,7 +1893,8 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
       break;
     }
     case ART.gruppeTisch:
-    case ART.gruppeZettelZurueck: {
+    case ART.gruppeZettelZurueck:
+    case ART.gruppeAufrufZurueck: {
       if (!aufgaben.includes('aufruf') || e.autor?.rolle === 'spieler') {
         warnen('Gruppenzettel dürfen nur die Turnierleitung und Helfer mit der Aufgabe „Aufruf“ verwalten.');
         break;
@@ -1876,15 +1907,43 @@ export function anwenden(z: TurnierZustand, e: LokalesEreignis): TurnierZustand 
         break;
       }
       const key = gruppenTischSchluessel(k.id, g.nr);
-      if (e.art === ART.gruppeZettelZurueck) {
-        if (!z.gruppenTische[key]) {
+      if (e.art === ART.gruppeAufrufZurueck) {
+        const b = z.gruppenTische[key];
+        if (!b) {
           warnen('Für diese Gruppe ist kein Zettel ausgegeben.');
           break;
         }
+        if (!gruppeAufrufZuruecknehmbar(z, k, g.nr)) {
+          warnen('Seit dem Gruppenaufruf wurden schon Ergebnisse eingetragen. Bitte stattdessen „Spielzettel zurück“ verwenden.');
+          break;
+        }
+        // Alles, was der Aufruf gesetzt hat, wieder entfernen: Die Gruppe steht wieder zur Wahl.
         for (const s of Object.values(k.spiele)) {
-          if (s.phase !== 'gruppen' || s.gruppe !== g.nr || s.tisch === null || s.eintrag) continue;
-          s.gestartet ??= s.aufgerufen ?? e.zeit;
-          s.ende = { zeit: e.zeit, tisch: s.tisch, tisch2: null };
+          if (s.phase !== 'gruppen' || s.gruppe !== g.nr || s.eintrag) continue;
+          if (s.tisch !== null && b.tische.includes(s.tisch)) {
+            s.tisch = null;
+            s.tisch2 = null;
+          }
+          if (s.aufgerufen === b.seit) s.aufgerufen = null;
+          if (s.gestartet === b.seit) s.gestartet = null;
+        }
+        delete z.gruppenTische[key];
+        break;
+      }
+      if (e.art === ART.gruppeZettelZurueck) {
+        const b = z.gruppenTische[key];
+        if (!b) {
+          warnen('Für diese Gruppe ist kein Zettel ausgegeben.');
+          break;
+        }
+        // Ab 0.37: Der Spielzettel kommt erst nach allen Spielen zurück. Alle noch offenen Spiele der Gruppe gelten
+        // damit als gespielt und erscheinen bei „Ergebnisse eintragen“ – auch die, die nie einzeln am Tisch standen.
+        for (const s of Object.values(k.spiele)) {
+          if (s.phase !== 'gruppen' || s.gruppe !== g.nr || s.eintrag || s.status !== 'offen' || s.ende) continue;
+          if (!s.a || !s.b || s.gesperrt || s.gestrichen || s.ausVorrunde) continue;
+          s.aufgerufen ??= b.seit;
+          s.gestartet ??= s.aufgerufen;
+          s.ende = { zeit: e.zeit, tisch: s.tisch ?? b.tische[0]!, tisch2: null };
           s.tisch = null;
           s.tisch2 = null;
         }

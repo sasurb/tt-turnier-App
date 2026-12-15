@@ -1,6 +1,6 @@
 <script lang="ts">
   import { T } from '../texte';
-  import { linkZu } from '../router.svelte';
+  import { linkZu, zurueck } from '../router.svelte';
   import { SPENDENWEGE } from '../rechtliches';
 </script>
 
@@ -18,7 +18,7 @@
     <p class="leise">{T.spenden.keine}</p>
   {/if}
   <p>{T.spenden.wuensche} <a href={linkZu('kontakt')}>{T.spenden.kontakt}</a></p>
-  <a class="knopf zweit" href={linkZu('')}>{T.app.zurueck}</a>
+  <a class="knopf zweit" href={linkZu('')} onclick={(ev) => zurueck('', ev)}>{T.app.zurueck}</a>
 </section>
 
 <style>

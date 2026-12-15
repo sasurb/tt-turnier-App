@@ -401,9 +401,9 @@ export const HANDBUCH: HandbuchKapitel[] = [
       {
         titel: 'Gruppenzettel an einen oder zwei Tische',
         text: [
-          '„Gruppen an Tische“ gibt einen ganzen Gruppenzettel mit einem Klick an einen oder zwei freie Tische aus. Das geht in der Vorrunde und in Platzierungsgruppen. Alle Spieler der Gruppe gelten bis zur Rückgabe als beschäftigt; Automatik und andere Konkurrenzen rufen sie nicht anderweitig auf.',
-          'Bei zwei Tischen laufen nur die beiden Spiele desselben Durchgangs parallel: 1–4/2–3, dann 1–3/2–4, dann 1–2/3–4. Die Tischkacheln zeigen die Gruppe statt eines Einzelspiels. „Drucken → Gruppen“ bzw. der Drucklink am Zettel enthält Spielfolge, Kreuztabelle, Tischnummern und einen QR-Code zur geschützten Ergebniseingabe dieser Gruppe.',
-          '„Zettel zurück“ gibt die Tische frei; fehlende Ergebnisse und noch offene Gruppenspiele bleiben sichtbar. Nur die Turnierleitung und Helfer mit der Aufgabe „Spielaufruf“ können Gruppenzettel ausgeben und zurücknehmen.',
+          'Eine Gruppe spielt alle Spiele am selben Tisch. Aufrufen lässt sie sich im Leitstand über den Block „Gruppe an Tisch“ (ein oder zwei Tische) oder über die Auswahl auf einem freien Tisch („Ganze Gruppe an diesen Tisch“). Das geht in der Vorrunde und in Platzierungsgruppen. Alle Spieler der Gruppe gelten bis zur Rückgabe als beschäftigt; Automatik und andere Konkurrenzen rufen sie nicht anderweitig auf. Gibt es keine Gruppe mehr, die aufgerufen werden kann, ist der Block ausgeblendet.',
+          'Bei zwei Tischen laufen die Spiele paarweise: 1–4/2–3, dann 1–3/2–4, dann 1–2/3–4. Die Tischkachel zeigt die Gruppe statt eines Einzelspiels. „Gruppenzettel drucken“ druckt ein Blatt mit allen Spielen zum Ausfüllen (Sätze, Sieger, Endstand), den Tischnummern und einem QR-Code zur Ergebniseingabe. „Alle Gruppenzettel drucken“ bzw. „Drucken → Gruppenspielzettel“ druckt alle Gruppen mit offenen Spielen auf einmal, je Gruppe ein Blatt.',
+          'Ergebnisse vom Zettel trägt man über „Ergebnisse eintragen“ auf der Tischkachel ein – jederzeit, auch bevor der Zettel zurück ist. „Spielzettel zurück“ gibt die Tische frei, wenn die Gruppe fertig ist; alle Spiele ohne Ergebnis stehen danach unter „Ergebnisse eintragen“. Ein versehentlicher Aufruf lässt sich mit „Aufruf zurücknehmen“ rückgängig machen, solange noch kein Ergebnis der Gruppe eingetragen ist. Nur die Turnierleitung und Helfer mit der Aufgabe „Spielaufruf“ können Gruppenzettel ausgeben und zurücknehmen.',
         ],
       },
       {
