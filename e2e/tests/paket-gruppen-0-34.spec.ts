@@ -122,33 +122,62 @@ test('Gruppenzettel an zwei und einen Tisch, Gruppenkachel, Druck mit QR und Rü
   await page.getByTestId('gruppe-zwei-tische-k-0').click();
   await expect(page.getByTestId('ls-tisch-1').locator('.gruppen-kachel')).toContainText('Gruppe A');
   await expect(page.getByTestId('ls-tisch-2').locator('.gruppen-kachel')).toContainText('Gruppe A');
-  await expect(page.getByTestId('gruppen-zurueck-k-0')).toBeVisible();
+  // 0.37: keine Gruppe mehr zur Wahl → Block ausgeblendet
+  await expect(page.getByTestId('gruppen-aufruf')).toHaveCount(0);
+  await expect(page.getByTestId('ls-gruppe-zurueck-1')).toHaveText('Spielzettel zurück');
   await darstellung(page);
   await bild(page, '034-gruppen-zwei-tische');
 
-  await page.getByTestId('gruppen-zettel-k-0').click();
-  const zettel = page.getByTestId('gruppenzettel-k-0');
+  await page.getByTestId('ls-gruppe-drucken-1').click();
+  const zettel = page.getByTestId('gz-blatt-k-0');
   await expect(zettel).toBeVisible();
-  await expect(zettel).toContainText('Tisch 1');
-  await expect(zettel).toContainText('Tisch 2');
+  await expect(zettel.getByTestId('gz-tisch')).toHaveText('Tisch 1 + 2');
+  await expect(zettel.locator('table.gz-spiele tbody tr')).toHaveCount(6);
   await expect(zettel.getByRole('img', { name: 'Gruppen-Ergebniseingabe' })).toBeVisible();
+  await expect(page.locator('header nav, header a').first()).toBeVisible();
   await darstellung(page);
   expect(await page.getByTestId('druck-dokument').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'Druckvorschau ohne internen Horizontalbalken').toBe(true);
-  expect(await zettel.locator('table.kreuz').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'Kreuztabelle vollständig sichtbar').toBe(true);
   await bild(page, '034-gruppenzettel-druck');
 
-  await page.goBack();
+  // 0.37: Kreuztabelle (Aushang) mit Namen in den Spaltenköpfen
+  await page.getByTestId('druck-art').selectOption('gruppen');
+  await expect(page.getByTestId('kreuz-kopf').first()).toContainText('Anna Alpha');
+  await expect(page.getByTestId('kreuz-kopf')).toHaveCount(4);
+  await darstellung(page);
+  expect(await page.locator('table.kreuz').first().evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'Kreuztabelle vollständig sichtbar').toBe(true);
+  await bild(page, '037-kreuztabelle-namen');
+
+  // 0.37: „Zurück“ führt zum Leitstand zurück
+  await page.getByTestId('druck-zurueck').click();
   await expect(page.getByTestId('leitstand')).toBeVisible();
-  await page.getByTestId('gruppen-aufruf').locator('summary').click();
-  await page.getByTestId('gruppen-zurueck-k-0').click();
+  page.on('dialog', (d) => d.accept());
+  await page.getByTestId('ls-gruppe-zurueck-1').click();
   await expect(page.getByTestId('ls-tisch-1').locator('.gruppen-kachel')).toHaveCount(0);
   await expect(page.getByTestId('ls-tisch-2').locator('.gruppen-kachel')).toHaveCount(0);
-  await page.getByTestId('gruppe-ein-tisch-k-0').click();
-  await expect(page.getByTestId('ls-tisch-1').locator('.gruppen-kachel')).toContainText('Gruppe A');
+});
+
+test('Gruppe über die Tischauswahl aufrufen, Aufruf zurücknehmen, alle Ergebnisse eintragen (0.37)', async ({ page }) => {
+  const t = await turnier(page, 'Gruppenwahl');
+  await oeffnen(page, t.tid);
+  page.on('dialog', (d) => d.accept());
+  const wahl = page.getByTestId('ls-tisch-spielwahl-2');
+  await expect(wahl.locator('optgroup[label="Ganze Gruppe an diesen Tisch"] option')).toHaveCount(1);
+  await wahl.selectOption({ index: 1 });
+  await expect(page.getByTestId('ls-tisch-2').locator('.gruppen-kachel')).toContainText('Gruppe A');
+  await expect(page.getByTestId('gruppen-aufruf')).toHaveCount(0);
+  // versehentlich – zurücknehmen
+  await page.getByTestId('ls-gruppe-aufruf-zurueck-2').click();
   await expect(page.getByTestId('ls-tisch-2').locator('.gruppen-kachel')).toHaveCount(0);
-  await page.getByTestId('gruppen-zurueck-k-0').click();
-  await expect(page.getByTestId('gruppe-ein-tisch-k-0')).toBeVisible();
+  await expect(page.getByTestId('gruppen-aufruf')).toHaveCount(1);
+  // erneut an Tisch 1, Ergebnisse aller Spiele über die Kachel
+  await page.getByTestId('ls-tisch-spielwahl-1').selectOption({ index: 1 });
+  await page.getByTestId('ls-gruppe-ergebnisse-1').click();
+  const dlg = page.getByTestId('ls-gruppe-ergebnis-dialog');
+  await expect(dlg.getByTestId('ls-gruppe-erg-spiel')).toHaveCount(6);
   await darstellung(page);
+  await bild(page, '037-gruppe-ergebnisse');
+  await dlg.getByRole('button', { name: 'Eintragen' }).nth(3).click();
+  await expect(page.getByRole('dialog').filter({ hasText: 'Ergebnis' }).first()).toBeVisible();
 });
 
 test('Vorrundenübernahme kennzeichnet Spiele und Tabellen und ist nach Start gesperrt', async ({ page }) => {

@@ -814,11 +814,12 @@ public final class KernTest {
         for (int i = 0; i < gruppenTokens.length; i++) {
             a = rufe(z, "POST", "events", Json.obj("ereignisse", liste(
                 ev("k-000034" + i + "1", "gruppe.tisch", Json.obj("konkurrenz", "k", "gruppe", 1L, "tische", liste(1L, 2L))),
-                ev("k-000034" + i + "2", "gruppe.zettel_zurueck", Json.obj("konkurrenz", "k", "gruppe", 1L)))),
+                ev("k-000034" + i + "2", "gruppe.zettel_zurueck", Json.obj("konkurrenz", "k", "gruppe", 1L)),
+                ev("k-000034" + i + "3", "gruppe.aufruf_zurueck", Json.obj("konkurrenz", "k", "gruppe", 1L)))),
                 gruppenTokens[i], q("turnier", tid), false);
             pruefe(gruppenRecht[i]
-                ? a.s == 200 && a.l("angenommen").size() == 2 && (a.l("abgelehnt") == null || a.l("abgelehnt").isEmpty())
-                : a.s >= 400 || (a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 2),
+                ? a.s == 200 && a.l("angenommen").size() == 3 && (a.l("abgelehnt") == null || a.l("abgelehnt").isEmpty())
+                : a.s >= 400 || (a.s == 200 && a.l("angenommen").isEmpty() && a.l("abgelehnt").size() == 3),
                 "Gruppenzettel: Rechte für " + gruppenNamen[i]);
         }
         // 0.36 Spiel abbrechen/fortsetzen: nur Leitung und Helfer mit genau „aufruf“

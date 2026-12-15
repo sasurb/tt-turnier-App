@@ -510,7 +510,8 @@ export interface Spiel {
    * Ab 0.19: Spielzettel abgegeben (spiel.zettel_zurueck) – Tisch ist frei, das Ergebnis wird später eingetragen.
    * tisch = Tisch, an dem gespielt wurde; zeit = Spielende (zählt für Pausen und Wartezeit).
    */
-  ende?: { zeit: string; tisch: number; tisch2: number | null } | null;
+  /** gruppe: Spiel lief auf einem Gruppenzettel (Dauer gilt nicht als Einzelspieldauer) */
+  ende?: { zeit: string; tisch: number; tisch2: number | null; gruppe?: boolean } | null;
   /**
    * Ab 0.21: Wer das Spiel gespielt hat, wenn ein Spieler später ersetzt wurde (spieler.ersetzt) – Spieler-IDs je
    * Seite zum Zeitpunkt der ersten Ersetzung. Für die Anzeige („gespielt von …“) und die App-Wertung.

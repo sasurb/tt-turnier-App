@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { T } from '../texte';
-  import { linkZu } from '../router.svelte';
+  import { linkZu, zurueck } from '../router.svelte';
   import { api, serverPruefen } from '../dienste';
   import PasswortFeld from './PasswortFeld.svelte';
 
@@ -41,7 +41,7 @@
   <a class="knopf" href={linkZu('anmelden')}>{T.anmelden.knopf}</a>
 {:else if schon}
   <div class="meldung info">{T.einrichtung.schonEingerichtet}</div>
-  <a class="knopf zweit" href={linkZu('')}>{T.app.zurueck}</a>
+  <a class="knopf zweit" href={linkZu('')} onclick={(ev) => zurueck('', ev)}>{T.app.zurueck}</a>
 {:else}
   <p class="leise">{T.einrichtung.hinweis}</p>
   <form class="karte konto-formular" onsubmit={einrichten}>

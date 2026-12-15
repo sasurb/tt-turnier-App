@@ -5,7 +5,7 @@
   import { T } from '../texte';
   import { api, serverPruefen } from '../dienste';
   import { fehlerText } from '../app.svelte';
-  import { gehe, linkZu } from '../router.svelte';
+  import { gehe, linkZu, zurueck } from '../router.svelte';
   import { euro } from '../engine/modell';
   import { giroCode, ibanAnzeige } from '../engine/girocode';
   import Hilfe from './Hilfe.svelte';
@@ -317,7 +317,7 @@
   </div>
 {:else if fehler && !info}
   <div class="meldung fehler" role="alert">{fehler}</div>
-  <a class="knopf zweit" href={linkZu('')}>{T.app.zurueck}</a>
+  <a class="knopf zweit" href={linkZu('')} onclick={(ev) => zurueck('', ev)}>{T.app.zurueck}</a>
 {:else if info}
   <p class="leise">
     {[datum(info.turnier.datum), info.einstellungen.ort, info.turnier.veranstalter].filter(Boolean).join(' · ')}

@@ -2,7 +2,7 @@
   import { gruppeVorlaeufig, strittigerStand, vorlaeufigePlatzierungen, wertungVorlaeufig } from '../engine/modell';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { T } from '../texte';
-  import { linkZu } from '../router.svelte';
+  import { linkZu, zurueck } from '../router.svelte';
   import { api, serverPruefen, speicher } from '../dienste';
   import { fehlerText, turnierZugangErmitteln } from '../app.svelte';
   import type { Rolle } from '@shared/protokoll';
@@ -312,7 +312,7 @@
   {:else if fehler || !z}
     <div class="mitte">
       <p>{fehler || T.turnier.nichtGefunden}</p>
-      <a class="knopf" href={linkZu('')}>{T.app.zurueck}</a>
+      <a class="knopf" href={linkZu('')} onclick={(ev) => zurueck('', ev)}>{T.app.zurueck}</a>
     </div>
   {:else}
     <header class="leiste">

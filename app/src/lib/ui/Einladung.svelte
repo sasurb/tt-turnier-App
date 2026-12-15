@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import type { EinladungInfo } from '@shared/protokoll';
   import { T } from '../texte';
-  import { gehe, linkZu } from '../router.svelte';
+  import { gehe, linkZu, zurueck } from '../router.svelte';
   import { api } from '../dienste';
   import { app, fehlerText, setzeSitzung } from '../app.svelte';
 
@@ -68,5 +68,5 @@
   {/if}
 {:else if fehler}
   <div class="meldung fehler" role="alert">{fehler}</div>
-  <a class="knopf zweit" href={linkZu('')}>{T.app.zurueck}</a>
+  <a class="knopf zweit" href={linkZu('')} onclick={(ev) => zurueck('', ev)}>{T.app.zurueck}</a>
 {/if}

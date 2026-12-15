@@ -92,7 +92,7 @@ export function gelernteSatzMinuten(z: TurnierZustand): number | null {
   const werte: number[] = [];
   for (const kid of z.konkurrenzReihe) {
     for (const s of Object.values(z.konkurrenzen[kid]!.spiele)) {
-      if (!s.eintrag || !s.aufgerufen || !s.ergebnis || s.ergebnis.art !== 'normal') continue;
+      if (!s.eintrag || !s.aufgerufen || !s.ergebnis || s.ergebnis.art !== 'normal' || s.ende?.gruppe) continue;
       const genau = !!s.ende && !!s.gestartet;
       const min = genau ? (Date.parse(s.ende!.zeit) - Date.parse(s.gestartet!)) / MIN : (Date.parse(s.eintrag.zeit) - Date.parse(s.aufgerufen)) / MIN;
       const saetze = s.ergebnis.satzA + s.ergebnis.satzB;

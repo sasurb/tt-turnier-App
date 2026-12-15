@@ -1,6 +1,6 @@
 <script lang="ts">
   import { T } from '../texte';
-  import { linkZu } from '../router.svelte';
+  import { linkZu, zurueck } from '../router.svelte';
   import { api } from '../dienste';
   import { fehlerText } from '../app.svelte';
 
@@ -36,7 +36,7 @@
     {#if fehler}<div class="meldung fehler" role="alert">{fehler}</div>{/if}
     <div class="reihe" style="margin-top:16px">
       <button type="submit" disabled={laeuft}>{T.vergessen.knopf}</button>
-      <a class="knopf zweit" href={linkZu('anmelden')}>{T.app.zurueck}</a>
+      <a class="knopf zweit" href={linkZu('anmelden')} onclick={(ev) => zurueck('anmelden', ev)}>{T.app.zurueck}</a>
     </div>
   </form>
 {/if}

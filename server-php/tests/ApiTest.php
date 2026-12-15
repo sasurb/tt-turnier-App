@@ -1329,14 +1329,19 @@ pruefe(in_array('spieler.pause', $arten, true) && in_array('spiel.gestartet', $a
 $gruppen19 = fn(string $p) => [
     $ev19("$p-000001", 'gruppe.tisch', ['konkurrenz' => 'k', 'gruppe' => 1, 'tische' => [1, 2]]),
     $ev19("$p-000002", 'gruppe.zettel_zurueck', ['konkurrenz' => 'k', 'gruppe' => 1]),
+    $ev19("$p-000003", 'gruppe.aufruf_zurueck', ['konkurrenz' => 'k', 'gruppe' => 1]),
 ];
 foreach ([[$aliTok, 'Helfer mit Spielaufruf', true], [$leit, 'Leitung', true], [$kasse, 'Kasse', false], [$spTok, 'Spieler', false], [$d19tok, 'Spieler mit Helferrecht', false]] as $nr => [$tok, $wer, $erlaubt]) {
     [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $gruppen19("k34-$nr")], $tok, ['turnier' => $tid]);
-    pruefe($s === 200 && count($d['angenommen']) === ($erlaubt ? 2 : 0) && count($d['abgelehnt'] ?? []) === ($erlaubt ? 0 : 2),
-        "Gruppenzettel: $wer" . ($erlaubt ? ' darf zuweisen und zurücknehmen' : ' wird auf beiden Routen abgelehnt'));
+    pruefe($s === 200 && count($d['angenommen']) === ($erlaubt ? 3 : 0) && count($d['abgelehnt'] ?? []) === ($erlaubt ? 0 : 3),
+        "Gruppenzettel: $wer" . ($erlaubt ? ' darf zuweisen, zurückgeben und den Aufruf zurücknehmen' : ' wird bei allen drei Arten abgelehnt'));
 }
 [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => $gruppen19('k34-zeit')], $aliTok, ['turnier' => $tid]);
-pruefe($s === 200 && count($d['angenommen']) === 2, 'Gruppenzettel: ISO-Zeitprüfung akzeptiert gültige Einträge');
+pruefe($s === 200 && count($d['angenommen']) === 3, 'Gruppenzettel: ISO-Zeitprüfung akzeptiert gültige Einträge');
+[$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [
+    $ev19('k37-zukunft', 'gruppe.aufruf_zurueck', ['konkurrenz' => 'k', 'gruppe' => 1], $zukunft),
+]], $aliTok, ['turnier' => $tid]);
+pruefe(abgelehnt($s, $d, 'ungueltig'), 'Gruppenaufruf zurücknehmen: vordatierter Eintrag wird abgelehnt');
 [$s, $d] = rufe($api, 'POST', 'events', ['ereignisse' => [
     $ev19('k34-zukunft', 'gruppe.tisch', ['konkurrenz' => 'k', 'gruppe' => 1, 'tische' => [1]], $zukunft),
 ]], $aliTok, ['turnier' => $tid]);

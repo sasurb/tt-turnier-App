@@ -28,7 +28,7 @@
   } from '../../engine/abfragen';
   import { ergebnisTeile } from '../../engine/ergebnis';
   import { gruppenName, gruppeTitel, kuerzelVon, spielerName, uhrzeitText, type KonkurrenzZustand, type Spiel } from '../../engine/modell';
-  import { alleOffenenAufgerufenen, inPause, spielerVon, TISCHPLAN_MAX_FELDER, TISCHPLAN_MAX_SPALTEN, tischplanLesen, type TurnierZustand } from '../../engine/zustand';
+  import { alleOffenenAufgerufenen, gruppeAufrufZuruecknehmbar, gruppeZuweisbar, inPause, spielerVon, TISCHPLAN_MAX_FELDER, TISCHPLAN_MAX_SPALTEN, tischplanLesen, type TurnierZustand } from '../../engine/zustand';
   import { zeitplanGedrosselt, zeitplanSofort } from '../../engine/zeitplan';
   import { pausePruefen, type PausenPruefung } from '../../engine/pausenpruefung';
   import { tischAnzeige, zuletztAmTisch, type TischAnzeige } from '../../engine/tischanzeige';
@@ -519,6 +519,47 @@
   function mitSchiriName(s: Spiel): boolean {
     return !!s.schiri?.name;
   }
+  /* ---------- Ab 0.37: Gruppen am Tisch – Auswahl, Ergebnisse, Rückgabe, Aufruf zurücknehmen ---------- */
+  /** Gruppen, die jetzt an einen Tisch können (auch in der Auswahl freier Tische) */
+  const zuweisbareGruppen = $derived.by(() => {
+    jetzt;
+    const aus: { k: KonkurrenzZustand; nr: number; offen: number }[] = [];
+    for (const kid of z.konkurrenzReihe) {
+      const k = z.konkurrenzen[kid]!;
+      for (const g of k.gruppen) {
+        if (!gruppeZuweisbar(z, k, g.nr)) continue;
+        aus.push({ k, nr: g.nr, offen: gruppenSpiele(k, g.nr).filter((x) => x.status === 'offen' && !x.eintrag && !x.ende).length });
+      }
+    }
+    return aus;
+  });
+  function gruppenSpiele(k: KonkurrenzZustand, nr: number): Spiel[] {
+    return k.reihenfolge.map((id) => k.spiele[id]!).filter((x) => x.phase === 'gruppen' && x.gruppe === nr && x.status !== 'entfallen' && !x.gestrichen && !!x.a && !!x.b);
+  }
+  async function gruppeAnTisch(kid: string, nr: number, tisch: number) {
+    const ok = await senden(ART.gruppeTisch, { konkurrenz: kid, gruppe: nr, tische: [tisch] });
+    if (!ok) melden(T.gruppenAufruf.fehler);
+  }
+  async function gruppenZettelZurueck(kid: string, nr: number) {
+    const k = z.konkurrenzen[kid];
+    if (!k || !confirm(T.gruppenAufruf.zurueckFrage(gruppeTitel(k, nr)))) return;
+    await senden(ART.gruppeZettelZurueck, { konkurrenz: kid, gruppe: nr });
+  }
+  async function gruppenAufrufZurueck(kid: string, nr: number) {
+    const k = z.konkurrenzen[kid];
+    if (!k || !confirm(T.gruppenAufruf.aufrufZurueckFrage(gruppeTitel(k, nr)))) return;
+    await senden(ART.gruppeAufrufZurueck, { konkurrenz: kid, gruppe: nr });
+  }
+  let gruppenErgebnis = $state<{ konkurrenz: string; gruppe: number } | null>(null);
+  let gruppenErgebnisDialog = $state<HTMLDialogElement>();
+  $effect(() => {
+    if (gruppenErgebnisDialog && !gruppenErgebnisDialog.open) gruppenErgebnisDialog.showModal();
+  });
+  function gruppenErgebnisZu() {
+    gruppenErgebnisDialog?.close();
+    gruppenErgebnis = null;
+  }
+
   /* ---------- Funktionen eines Tisches (ab 08.12.2026, wie früher im Reiter „Tische“) ---------- */
   let tischMenue = $state<number | null>(null);
   let tischMenueDialog = $state<HTMLDialogElement>();
@@ -1206,13 +1247,18 @@
                   {@const g = t.gruppe}
                   {@const gk = z.konkurrenzen[g.konkurrenz]!}
                   {@const offen = Object.values(gk.spiele).filter(x => x.phase === 'gruppen' && x.gruppe === g.gruppe && x.status === 'offen' && !x.eintrag).length}
+                  {@const fehlen = gruppenSpiele(gk, g.gruppe).filter(x => !x.eintrag).length}
                   <div class="gruppen-kachel" data-testid={`ls-gruppe-${t.nr}`}>
                     <strong>{gruppeTitel(gk, g.gruppe)}</strong>
                     <span>{gk.einst.name}</span>
                     <span>{T.gruppenAufruf.tische(g.tische)}</span>
                     <span>{T.gruppenAufruf.offen(offen)}</span>
-                    <a class="knopf zweit" href={linkZu(`druck/${turnierId}/gruppen/${encodeURIComponent(`${g.konkurrenz}~${g.gruppe}`)}`)}>{T.gruppenAufruf.drucken}</a>
-                    <button class="zweit warn" onclick={() => senden(ART.gruppeZettelZurueck, { konkurrenz: g.konkurrenz, gruppe: g.gruppe })} data-testid={`ls-gruppe-zurueck-${t.nr}`}>{T.gruppenAufruf.zurueck}</button>
+                    <button class="ok" onclick={() => (gruppenErgebnis = { konkurrenz: g.konkurrenz, gruppe: g.gruppe })} data-testid={`ls-gruppe-ergebnisse-${t.nr}`}>{T.gruppenAufruf.ergebnisse(fehlen)}</button>
+                    <a class="knopf zweit" href={linkZu(`druck/${turnierId}/gruppenzettel/${encodeURIComponent(`${g.konkurrenz}~${g.gruppe}`)}`)} data-testid={`ls-gruppe-drucken-${t.nr}`}>{T.gruppenAufruf.drucken}</a>
+                    <button class="zweit warn" onclick={() => gruppenZettelZurueck(g.konkurrenz, g.gruppe)} data-testid={`ls-gruppe-zurueck-${t.nr}`}>{T.gruppenAufruf.zurueck}</button>
+                    {#if gruppeAufrufZuruecknehmbar(z, gk, g.gruppe)}
+                      <button class="zweit neutral" onclick={() => gruppenAufrufZurueck(g.konkurrenz, g.gruppe)} data-testid={`ls-gruppe-aufruf-zurueck-${t.nr}`}>{T.gruppenAufruf.aufrufZurueck}</button>
+                    {/if}
                   </div>
                 {/if}
                 <TischFlaeche ohneNummer kompakt anzeige={bild} {details} zeitTestId={`ls-seit-${t.nr}`} endeTestId={`ls-tisch-prognose-${t.nr}`} ende={prognose?.laeuft ? prognose.ende : null} label={s ? `${T.tische.tisch(t.nr)}: ${paarText(s)}` : T.tische.tisch(t.nr)} />
@@ -1255,14 +1301,25 @@
                 {:else if zst === 'frei'}
                   <span class="frei-text">{T.leitstand.wartetAuf(eigenK?.einst.name ?? null)}</span>
                   <span class="klein-hinweis">{T.leitstand.hierherZiehen}</span>
-                  <select class="frei-auswahl" value="" disabled={!zurWahl.length} aria-label="Spiel wählen für Tisch {t.nr}"
+                  <select class="frei-auswahl" value="" disabled={!zurWahl.length && !zuweisbareGruppen.length} aria-label="{zuweisbareGruppen.length ? T.gruppenAufruf.wahlPlatzhalter : 'Spiel wählen'} für Tisch {t.nr}"
                     data-testid="ls-tisch-spielwahl-{t.nr}"
                     onchange={(e) => {
-                      const a = zurWahl.find(a => `${a.spiel.konkurrenz}/${a.spiel.id}` === e.currentTarget.value);
+                      const wert = e.currentTarget.value;
                       e.currentTarget.value = '';
+                      if (wert.startsWith('gruppe:')) {
+                        const [kid, nr] = wert.slice(7).split('|');
+                        if (kid && nr !== undefined) void gruppeAnTisch(kid, Number(nr), t.nr);
+                        return;
+                      }
+                      const a = zurWahl.find(a => `${a.spiel.konkurrenz}/${a.spiel.id}` === wert);
                       if (a) void zuweisen(a.spiel, t.nr);
                     }}>
-                    <option value="">Spiel wählen</option>
+                    <option value="">{zuweisbareGruppen.length ? T.gruppenAufruf.wahlPlatzhalter : 'Spiel wählen'}</option>
+                    {#if zuweisbareGruppen.length}
+                      <optgroup label={T.gruppenAufruf.wahlGruppen}>
+                        {#each zuweisbareGruppen as gw (gw.k.id + '/' + gw.nr)}<option value={`gruppe:${gw.k.id}|${gw.nr}`}>{T.gruppenAufruf.wahlGruppe(kuerzelVon(gw.k.einst), gruppeTitel(gw.k, gw.nr), gw.offen)}</option>{/each}
+                      </optgroup>
+                    {/if}
                     {#each spielwahlGruppen(t.nr, zurWahl) as g, gi (gi)}
                       {#if g.titel}
                         <optgroup label={g.titel}>
@@ -1407,6 +1464,30 @@
     </div>{/if}
   </div>
 </section>
+
+{#if gruppenErgebnis}
+  {@const gek = z.konkurrenzen[gruppenErgebnis.konkurrenz]}
+  {#if gek}
+    {@const titelG = gruppeTitel(gek, gruppenErgebnis.gruppe)}
+    <dialog class="karte verfuegbar-dialog" bind:this={gruppenErgebnisDialog} onclose={() => (gruppenErgebnis = null)} aria-labelledby="gruppen-erg-titel" data-testid="ls-gruppe-ergebnis-dialog">
+      <div class="dkopf">
+        <h2 id="gruppen-erg-titel">{T.gruppenAufruf.ergebnisseTitel(`${gek.einst.name} · ${titelG}`)}</h2>
+        <button class="zweit neutral zu-knopf" onclick={gruppenErgebnisZu} aria-label={T.app.schliessen}>✕</button>
+      </div>
+      <p class="leise">{T.gruppenAufruf.ergebnisseText}</p>
+      <ul class="gruppen-erg-liste">
+        {#each gruppenSpiele(gek, gruppenErgebnis.gruppe) as gs (gs.id)}
+          {@const teile = gs.ergebnis ? ergebnisTeile(gs.ergebnis) : null}
+          <li data-testid="ls-gruppe-erg-spiel">
+            <span class="ge-info"><span class="klein-titel">Spiel {spielNummer(gs)}</span><strong>{paarText(gs)}</strong></span>
+            <span class="ge-stand">{teile?.stand ?? ''}</span>
+            <button class={gs.eintrag ? 'zweit ok' : 'ok'} onclick={() => { const sp = gs; gruppenErgebnisZu(); oeffnen(sp); }} data-testid={`ls-gruppe-erg-${gs.id}`}>{gs.eintrag ? T.gruppenAufruf.aendern : T.gruppenAufruf.eintragen}</button>
+          </li>
+        {/each}
+      </ul>
+    </dialog>
+  {/if}
+{/if}
 
 {#if autoFrage}
   <dialog class="karte verfuegbar-dialog" bind:this={autoFrageDialog} onclose={() => (autoFrage = false)} aria-labelledby="auto-frage-titel" data-testid="ls-auto-frage">
@@ -1870,6 +1951,12 @@
     .spiel .planen { flex: 1 1 100%; }
   }
 
+  /* Ab 0.37: Ergebnisse einer Gruppe am Tisch */
+  .gruppen-erg-liste { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+  .gruppen-erg-liste li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; border-top: 1px solid var(--linie); padding-top: 6px; }
+  .gruppen-erg-liste .ge-info { display: grid; min-width: 0; overflow-wrap: anywhere; }
+  .gruppen-erg-liste .ge-stand { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .gruppen-erg-liste button { min-height: 44px; margin: 0; }
   /* Ergebnisse */
   .ergebnisse { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   /* Ab 08.12.2026: festes Raster, damit jede Kachel gleich aussieht (vorher brach das Ergebnis je nach Satzzahl um) */
