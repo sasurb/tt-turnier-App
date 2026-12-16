@@ -1,7 +1,7 @@
-# Erweiterungen: Mannschaftsturniere und click-TT
+# Erweiterungen: Mannschaftsturniere und Verbandsportale
 
 Stand 21.11.2026 (Version 0.13). Mannschaftsturniere sind seit Etappe 11 umgesetzt (Abschnitt unten beschreibt den
-umgesetzten Stand), click-TT bleibt zurückgestellt und lässt sich ohne Umbau ergänzen.
+umgesetzten Stand). Daten aus Verbandsportalen (click-TT u. a.) werden aus rechtlichen Gründen nicht ausgelesen.
 
 ## Grundsätze, die beides möglich machen
 
@@ -68,20 +68,13 @@ Teilspiele arbeitet. Gruppen, K.-o. und Rundenmodi bleiben unverändert.
 Spielkarte der Begegnung mit Zwischenstand (z. B. „4:2“), aufklappbar zu den Teilspielen. Aufstellung per
 Auswahl aus den gemeldeten Spielern. Druck: Spielberichtsbogen je Begegnung.
 
-## click-TT (zurückgestellt)
+## click-TT, TischtennisLive, myTischtennis (nicht möglich)
 
-click-TT ist das Ergebnis- und Meldesystem der Tischtennisverbände. Eine offene, dokumentierte Schnittstelle
-für Vereinsturniere gibt es dort nach heutigem Stand nicht. Vorgesehen ist daher der Austausch über Dateien,
-die die Turnierleitung herunter- bzw. hochlädt.
+Das Auslesen oder Übernehmen von Daten aus click-TT, TischtennisLive oder myTischtennis ist aus rechtlichen
+Gründen nicht möglich (Stand 16.12.2026). Die App enthält deshalb keinen Import aus diesen Portalen und keine
+Anleitung dazu. Spielstärke-Werte trägt die Turnierleitung von Hand ein (Reiter „Wertung prüfen“).
 
-| Richtung | Vorgehen | Andockpunkt |
-|---|---|---|
-| Import der Meldungen | Meldeliste aus click-TT (XML/CSV) einlesen → `spieler.angelegt` mit Name, Verein, TTR und `lizenz` | gleicher Weg wie der CSV-Import des Spielerpools (`lib/export.ts`/Pool) |
-| TTR aktualisieren | Liste erneut einlesen → `spieler.geaendert { id, ttr }` für Spieler mit gleicher `lizenz` | Abgleich über `lizenz` |
-| Ergebnismeldung | Export der Einzelergebnisse mit `lizenz` beider Spieler, Satzergebnissen und Datum im verlangten Format | `lib/export.ts` (heute CSV), Daten aus `abfragen.ts` |
-
-**Schon vorbereitet (0.12):** Der Spieler hat das Feld `lizenz` (bis 20 Zeichen, Buchstaben, Ziffern,
-Bindestrich). Die Engine liest es, die Server geben es wie den Jahrgang nur in der vollen Sicht heraus.
-
-**Vor der Umsetzung zu klären:** Dateiformate und Nutzungsbedingungen des jeweiligen Landesverbands. Klären,
-ob Lizenznummern gespeichert werden dürfen. Die Datenschutzerklärung entsprechend ergänzen.
+**Reserviert:** Der Spieler hat weiterhin das Feld `lizenz` (bis 20 Zeichen, Buchstaben, Ziffern, Bindestrich),
+ohne Oberfläche. Die Engine liest es, die Server geben es wie den Jahrgang nur in der vollen Sicht heraus. Sollte ein
+Verband künftig eine erlaubte Schnittstelle anbieten, lässt sie sich dort andocken. Vorher Nutzungsbedingungen und
+Datenschutz klären.

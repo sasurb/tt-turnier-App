@@ -992,11 +992,11 @@ rufe($api, 'POST', 'pool.speichern', ['spieler' => [['id' => 'p1', 'vorname' => 
 [, $d] = rufe($api, 'GET', 'pool', null, $vk);
 pruefe(count($d['spieler']) === 2 && $d['spieler'][0]['verein'] === 'TTC Neu', 'Pool ändern');
 [$s, $d] = rufe($api, 'POST', 'pool.speichern', ['spieler' => [
-    ['id' => 'h1', 'vorname' => "Han\nna", 'nachname' => 'H', 'verein' => '', 'ttr' => 1025, 'ttrGeschaetzt' => true, 'appSpiele' => 7, 'wertungTurniere' => ['12345678'], 'lizenz' => 'NU-123', 'ttlive' => 22496],
-    ['id' => 'h2', 'vorname' => 'Hugo', 'nachname' => 'H', 'verein' => '', 'ttrGeschaetzt' => true, 'appSpiele' => -3, 'lizenz' => '<script>', 'ttlive' => '22496'],
+    ['id' => 'h1', 'vorname' => "Han\nna", 'nachname' => 'H', 'verein' => '', 'ttr' => 1025, 'ttrGeschaetzt' => true, 'appSpiele' => 7, 'wertungTurniere' => ['12345678'], 'lizenz' => 'NU-123', 'ttlive' => 12345],
+    ['id' => 'h2', 'vorname' => 'Hugo', 'nachname' => 'H', 'verein' => '', 'ttrGeschaetzt' => true, 'appSpiele' => -3, 'lizenz' => '<script>', 'ttlive' => '12345'],
 ]], $vk);
 $h = array_column($d['spieler'], null, 'id');
-pruefe($s === 200 && $h['h1']['ttrGeschaetzt'] === true && $h['h1']['appSpiele'] === 7 && $h['h1']['lizenz'] === 'NU-123' && $h['h1']['ttlive'] === 22496 && $h['h1']['vorname'] === 'Hanna' && !isset($h['h1']['wertungTurniere']),
+pruefe($s === 200 && $h['h1']['ttrGeschaetzt'] === true && $h['h1']['appSpiele'] === 7 && $h['h1']['lizenz'] === 'NU-123' && $h['h1']['ttlive'] === 12345 && $h['h1']['vorname'] === 'Hanna' && !isset($h['h1']['wertungTurniere']),
     'Pool: geschätzter Wert, App-Spiele, Lizenz; Steuerzeichen entfernt; keine Turnierliste je Person');
 pruefe(!isset($h['h2']['ttrGeschaetzt']) && !isset($h['h2']['appSpiele']) && !isset($h['h2']['lizenz']) && !isset($h['h2']['ttlive']), 'Pool: ungültige Zusatzfelder verworfen (geschätzt nur mit Wert)');
 [$s] = rufe($api, 'POST', 'pool.speichern', ['spieler' => [['id' => "h3\n", 'vorname' => 'X', 'nachname' => 'Y', 'verein' => '']]], $vk);
@@ -1143,7 +1143,7 @@ $codeLea = array_values(array_filter($d['codes'], fn($c) => $c['bezug'] === 'sp1
 [, $d] = rufe($api, 'POST', 'turnier.zugang', ['turnier' => $tid, 'code' => $codeLea]);
 $tokLea = $d['token'];
 rufe($api, 'POST', 'events', ['ereignisse' => [
-    ereignis('d7-000001', 'spieler.angelegt', ['id' => 'sp1', 'vorname' => 'Lea', 'nachname' => 'Löwe', 'verein' => 'TSV', 'ttr' => 1200, 'ttrGeschaetzt' => true, 'jahrgang' => 2012, 'geschlecht' => 'w', 'pool' => 'p-123', 'abgleich' => ['quelle' => 'livepz', 'stand' => 'aktuell', 'am' => '2026-11-30', 'wert' => 1200, 'nr' => 22496]]),
+    ereignis('d7-000001', 'spieler.angelegt', ['id' => 'sp1', 'vorname' => 'Lea', 'nachname' => 'Löwe', 'verein' => 'TSV', 'ttr' => 1200, 'ttrGeschaetzt' => true, 'jahrgang' => 2012, 'geschlecht' => 'w', 'pool' => 'p-123', 'abgleich' => ['quelle' => 'livepz', 'stand' => 'aktuell', 'am' => '2026-11-30', 'wert' => 1200, 'nr' => 12345]]),
     ereignis('d7-000002', 'spiel.aufgerufen', ['konkurrenz' => 'k1', 'spiel' => 'g0-a-b', 'tisch' => 2, 'schiri' => ['name' => 'Opa Paul']]),
     ereignis('d7-000003', 'spiel.aufgerufen', ['konkurrenz' => 'k1', 'spiel' => 'g0-a-c', 'tisch' => 3, 'schiri' => ['name' => 'Lea Löwe', 'spieler' => 'sp1']]),
 ]], $leit, ['turnier' => $tid]);
@@ -1158,7 +1158,7 @@ pruefe(array_unique(array_map(fn($e) => $e['autor']['name'], $d['ereignisse'])) 
 [, $d] = rufe($api, 'GET', 'events', null, $tokLea, ['turnier' => $tid, 'ab' => '0']);
 pruefe($d['sicht'] === 'spieler' && !isset($d['ereignisse'][0]['daten']['abgleich']) && !isset($d['ereignisse'][0]['daten']['jahrgang']) && !isset($d['ereignisse'][0]['daten']['geschlecht']) && $d['ereignisse'][1]['daten']['schiri']['name'] === 'Opa Paul' && $d['ereignisse'][0]['autor']['name'] === 'TTC Süd', 'Spielerkennung: Namen und Schiedsrichter, aber kein Jahrgang/Geschlecht');
 [, $d] = rufe($api, 'GET', 'events', null, $leit, ['turnier' => $tid, 'ab' => '0']);
-pruefe($d['sicht'] === 'voll' && $d['ereignisse'][0]['daten']['jahrgang'] === 2012 && $d['ereignisse'][0]['daten']['pool'] === 'p-123' && $d['ereignisse'][0]['daten']['abgleich']['nr'] === 22496, 'Leitung: alles sichtbar');
+pruefe($d['sicht'] === 'voll' && $d['ereignisse'][0]['daten']['jahrgang'] === 2012 && $d['ereignisse'][0]['daten']['pool'] === 'p-123' && $d['ereignisse'][0]['daten']['abgleich']['wert'] === 1200 && !isset($d['ereignisse'][0]['daten']['abgleich']['nr']), 'Leitung: alles sichtbar, Prüfvermerk ohne Spieler-Nummer (ab 0.38)');
 [, $d] = rufe($api, 'GET', 'events', null, str_repeat('ab', 32), ['turnier' => $tid, 'ab' => '0']);
 pruefe($d['sicht'] === 'zuschauer' && !isset($d['ereignisse'][0]['daten']['jahrgang']), 'ungültiges Token: wie Zuschauer');
 // Kurzform: nur die Leitung kann sie einschalten
@@ -3500,6 +3500,26 @@ if (getenv('TT_TEST_DSN') === 'mysql:host=127.0.0.1;port=3306;dbname=tt_test;cha
         }
     }
 }
+
+// ab 0.38: Prüfvermerk nur mit festen Feldern
+pruefe(Api::abgleichBereinigen(null) === null, 'abgleich null bleibt null');
+$mig = Datenbank::verbinden(['dsn' => 'sqlite::memory:']);
+$mig->migrieren();
+$einfuegen = 'INSERT INTO gpt_ereignisse (turnier_id, event_id, art, daten, zeit, geraet, autor_rolle, autor_name, empfangen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+$mig->ausfuehren($einfuegen, ['MIG1', 'm-0000001', 'spieler.geaendert', '{"id":"a","ttr":1500,"abgleich":{"quelle":"livepz","stand":"aktuell","am":"2026-11-30","wert":1500,"nr":12345,"stern":true}}', '2026-11-30T10:00:00Z', 'geraet-1', 'leitung', 'L', 1]);
+$mig->ausfuehren($einfuegen, ['MIG1', 'm-0000002', 'spieler.geaendert', '{"id":"b","abgleich":{"quelle":"x"}}', '2026-11-30T10:00:00Z', 'geraet-1', 'leitung', 'L', 1]);
+$mig->ausfuehren($einfuegen, ['MIG1', 'm-0000003', 'turnier.daten', '{"abgleich":{"nr":1}}', '2026-11-30T10:00:00Z', 'geraet-1', 'leitung', 'L', 1]);
+$mig->ausfuehren("UPDATE gpt_meta SET wert = '15' WHERE schluessel = 'schema'");
+$mig->migrieren();
+$m = array_column($mig->alle("SELECT event_id, daten FROM gpt_ereignisse WHERE turnier_id = 'MIG1'"), 'daten', 'event_id');
+pruefe($m['m-0000001'] === '{"id":"a","ttr":1500,"abgleich":{"quelle":"livepz","stand":"aktuell","am":"2026-11-30","wert":1500}}'
+    && $m['m-0000002'] === '{"id":"b"}' && $m['m-0000003'] === '{"abgleich":{"nr":1}}'
+    && (int)$mig->eine("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")['wert'] === 16, 'Schema 16: gespeicherte Prüfvermerke ohne Spieler-Nummer und Kennzeichen');
+pruefe(Api::abgleichBereinigen(['quelle' => 'x', 'stand' => 'aktuell', 'am' => '2026-12-16', 'wert' => 1]) === false, 'abgleich: falsche Quelle verworfen');
+pruefe(Api::abgleichBereinigen(['quelle' => 'qttr', 'stand' => 'aktuell', 'am' => '2026-12-16']) === false, 'abgleich: ohne Wert verworfen');
+pruefe(Api::abgleichBereinigen(['quelle' => 'qttr', 'stand' => '20260811', 'am' => '2026-12-16', 'wert' => 5000]) === false, 'abgleich: Wert über 4000 verworfen');
+pruefe(Api::abgleichBereinigen('<script>') === false, 'abgleich: Text verworfen');
+pruefe(get_object_vars(Api::abgleichBereinigen(['quelle' => 'livepz', 'stand' => 'aktuell', 'am' => '2026-12-16', 'wert' => null, 'nr' => 5, 'stern' => true, 'klammer' => true, 'x' => '<b>'])) === ['quelle' => 'livepz', 'stand' => 'aktuell', 'am' => '2026-12-16', 'wert' => null], 'abgleich: nur feste Felder');
 
 echo "\n$anzahl Prüfungen, $fehler Fehler\n";
 exit($fehler === 0 ? 0 : 1);

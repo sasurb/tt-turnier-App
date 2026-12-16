@@ -3,10 +3,9 @@ import { vereinsVorgabeLesen, vorgabeErsetzen, type VereinsVorgabe } from './eng
 import { ablageLesen, ablageSchreiben } from './einstellungen';
 /**
  * Vorschläge für den Vereinsnamen: einmal eingegebene Vereine (auf diesem Gerät gemerkt), die Vereine
- * aus Spielerpool und Turnier und (ab 0.22) alle Vereine des TTVSH (Schleswig-Holstein) in der Schreibweise von
- * TischtennisLive – so passt der Name beim LivePZ-Abgleich. Nur Vereinsnamen, keine Personendaten.
+ * aus Spielerpool und Turnier und (ab 0.22) die Vereine des TTVSH (Schleswig-Holstein). Nur Vereinsnamen, keine Personendaten.
  */
-import { istSammelposten, TTVSH } from './engine/vereinsliste';
+import { TTVSH_VEREINE } from './engine/vereinsliste';
 
 const SCHLUESSEL = 'tt-vereine';
 const MAX = 200;
@@ -34,9 +33,9 @@ export function vereinMerken(name: string | null | undefined) {
   }
 }
 
-/** TTVSH-Vereine (ohne Sammelposten wie „Gastverein“ und Kreisverbände) */
+/** TTVSH-Vereine (nur Namen) */
 export function ttvshVereinsnamen(): string[] {
-  return TTVSH.vereine.filter((v) => !istSammelposten(v)).map((v) => v.name);
+  return [...TTVSH_VEREINE];
 }
 
 /**

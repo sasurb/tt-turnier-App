@@ -803,9 +803,9 @@ export interface PoolSpieler {
   ttrGeschaetzt?: boolean;
   /** Gewertete App-Spiele bisher (K-Faktor der App-Wertung) */
   appSpiele?: number;
-  /** click-TT-Spieler-ID bzw. Lizenznummer (wie im Turnier) */
+  /** Reserviert: Lizenznummer (wie im Turnier, ohne Oberfläche) */
   lizenz?: string | null;
-  /** Ab 0.22: Spieler-Nummer auf TischtennisLive (TTVSH) für den Direktlink zum LivePZ-Verlauf */
+  /** Ab 0.22: Spieler-Nummer auf TischtennisLive (von der Turnierleitung eingetragen) für den Link zum LivePZ-Verlauf */
   ttlive?: number | null;
   /** Letzte Änderung (ISO), setzt der Server */
   geaendert?: string;

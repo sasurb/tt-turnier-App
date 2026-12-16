@@ -1,5 +1,4 @@
 <script lang="ts">
-  import VereinslistePflege from './VereinslistePflege.svelte';
   import { onMount } from 'svelte';
   import type { Konto, Sparte, TurnierInfo } from '@shared/protokoll';
   import { T } from '../texte';
@@ -159,7 +158,6 @@
     {/if}
   </section>
 
-  <VereinslistePflege />
 
   <details class="karte">
     <summary>{T.admin.neuesKonto}</summary>

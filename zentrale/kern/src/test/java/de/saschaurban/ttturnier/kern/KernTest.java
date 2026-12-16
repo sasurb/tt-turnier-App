@@ -482,7 +482,7 @@ public final class KernTest {
 
         System.out.println("Datenschutz beim Abholen (Zuschauer)");
         rufe(z, "POST", "events", Json.obj("ereignisse", liste(
-            ev("d-0000001", "spieler.angelegt", Json.obj("id", "sp1", "vorname", "Lea", "nachname", "Löwe", "verein", "TSV", "jahrgang", 2012L, "geschlecht", "w", "pool", "p-1", "ttr", 1025L, "ttrGeschaetzt", true, "abgleich", Json.obj("quelle", "livepz", "stand", "aktuell", "am", "2026-11-30", "wert", 1025L, "nr", 22496L))),
+            ev("d-0000001", "spieler.angelegt", Json.obj("id", "sp1", "vorname", "Lea", "nachname", "Löwe", "verein", "TSV", "jahrgang", 2012L, "geschlecht", "w", "pool", "p-1", "ttr", 1025L, "ttrGeschaetzt", true, "abgleich", Json.obj("quelle", "livepz", "stand", "aktuell", "am", "2026-11-30", "wert", 1025L, "nr", 12345L))),
             ev("d-0000002", "spiel.aufgerufen", Json.obj("konkurrenz", "k", "spiel", "x", "tisch", 2L, "schiri", Json.obj("name", "Opa Paul"))),
             ev("d-0000003", "spiel.aufgerufen", Json.obj("konkurrenz", "k", "spiel", "y", "tisch", 3L, "schiri", Json.obj("name", "Lea", "spieler", "sp1"))))), leitB, q("turnier", tid), false);
         long vorher = zahlAus(rufe(z, "GET", "events", null, leitB, q("turnier", tid, "ab", "0"), false).g("hoechsteSeq")) - 3;
@@ -506,7 +506,18 @@ public final class KernTest {
         pruefe("kurz".equals(a.t("sicht")) && "L.".equals(lea.get("nachname")), "Kurzform für Zuschauer");
         a = rufe(z, "GET", "events", null, leitB, q("turnier", tid, "ab", String.valueOf(vorher)), false);
         lea = Json.alsObjekt(Json.alsObjekt(a.l("ereignisse").get(0)).get("daten"));
-        pruefe("voll".equals(a.t("sicht")) && "Löwe".equals(lea.get("nachname")) && Long.valueOf(2012).equals(lea.get("jahrgang")) && lea.get("abgleich") != null, "Leitung sieht alles");
+        pruefe("voll".equals(a.t("sicht")) && "Löwe".equals(lea.get("nachname")) && Long.valueOf(2012).equals(lea.get("jahrgang")) && lea.get("abgleich") != null
+            && !Json.alsObjekt(lea.get("abgleich")).containsKey("nr") && Long.valueOf(1025).equals(Json.alsObjekt(lea.get("abgleich")).get("wert")), "Leitung sieht alles, Prüfvermerk ohne Spieler-Nummer (ab 0.38)");
+        pruefe(Zentrale.abgleichBereinigen("x") == null && Zentrale.abgleichBereinigen(Json.obj("quelle", "x", "stand", "aktuell", "am", "2026-12-16", "wert", 1L)) == null
+            && Zentrale.abgleichBereinigen(Json.obj("quelle", "qttr", "stand", "aktuell", "am", "2026-12-16")) == null
+            && Zentrale.abgleichBereinigen(Json.obj("quelle", "qttr", "stand", "20260811", "am", "2026-12-16", "wert", 5000L)) == null
+            && Json.obj("quelle", "livepz", "stand", "aktuell", "am", "2026-12-16", "wert", null).equals(Zentrale.abgleichBereinigen(Json.obj("quelle", "livepz", "stand", "aktuell", "am", "2026-12-16", "wert", null, "nr", 5L, "stern", true))),
+            "Prüfvermerk nur mit festen Feldern (ab 0.38)");
+        pruefe(Json.obj("id", "a", "abgleich", Json.obj("quelle", "qttr", "stand", "aktuell", "am", "2026-12-16", "wert", 1L)).equals(
+                Zentrale.datenBereinigt("spieler.geaendert", Json.obj("id", "a", "abgleich", Json.obj("quelle", "qttr", "stand", "aktuell", "am", "2026-12-16", "wert", 1L, "nr", 7L))))
+            && Json.obj("id", "b").equals(Zentrale.datenBereinigt("spieler.angelegt", Json.obj("id", "b", "abgleich", "kaputt")))
+            && Json.obj("abgleich", Json.obj("nr", 1L)).equals(Zentrale.datenBereinigt("turnier.daten", Json.obj("abgleich", Json.obj("nr", 1L)))),
+            "Übernahme online→Zentrale: Prüfvermerk bereinigt (ab 0.38)");
         rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("d-0000005", "turnier.daten", Json.obj("namen", "voll")))), leitB, q("turnier", tid), false);
         pruefe("zuschauer".equals(rufe(z, "GET", "events", null, null, q("turnier", tid, "ab", "0"), false).t("sicht")) && "É.".equals(Zentrale.kurzname(" élise")), "Kurzform zurückgenommen");
         rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("d-0000006", "turnier.abgeschlossen", Json.obj()))), leitB, q("turnier", tid), false);
@@ -548,8 +559,8 @@ public final class KernTest {
         pruefe(a.s == 200 && a.l("spieler").size() == 2 && p2.get("ttr") == null && !Json.alsObjekt(a.l("spieler").get(0)).containsKey("fremd"), "Pool speichern, Felder geprüft");
         a = rufe(z, "POST", "pool.speichern", Json.obj("spieler", liste(
             Json.obj("id", "h1", "vorname", "Han\nna", "nachname", "H", "verein", "", "ttr", 1025L, "ttrGeschaetzt", true, "appSpiele", 7L,
-                "wertungTurniere", liste("12345678"), "lizenz", "NU-123", "ttlive", 22496L),
-            Json.obj("id", "h2", "vorname", "Hugo", "nachname", "H", "verein", "", "ttrGeschaetzt", true, "appSpiele", -3L, "lizenz", "<script>", "ttlive", "22496"))), konto);
+                "wertungTurniere", liste("12345678"), "lizenz", "NU-123", "ttlive", 12345L),
+            Json.obj("id", "h2", "vorname", "Hugo", "nachname", "H", "verein", "", "ttrGeschaetzt", true, "appSpiele", -3L, "lizenz", "<script>", "ttlive", "12345"))), konto);
         Map<String, Object> h1 = null, h2 = null;
         for (Object o : a.l("spieler")) {
             Map<String, Object> m = Json.alsObjekt(o);
@@ -557,7 +568,7 @@ public final class KernTest {
             if ("h2".equals(m.get("id"))) h2 = m;
         }
         pruefe(h1 != null && Boolean.TRUE.equals(h1.get("ttrGeschaetzt")) && Long.valueOf(7).equals(h1.get("appSpiele")) && "Hanna".equals(h1.get("vorname"))
-            && !h1.containsKey("wertungTurniere") && "NU-123".equals(h1.get("lizenz")) && Long.valueOf(22496).equals(h1.get("ttlive")), "Pool: geschätzter Wert, App-Spiele, Lizenz; Steuerzeichen raus; keine Turnierliste");
+            && !h1.containsKey("wertungTurniere") && "NU-123".equals(h1.get("lizenz")) && Long.valueOf(12345).equals(h1.get("ttlive")), "Pool: geschätzter Wert, App-Spiele, Lizenz; Steuerzeichen raus; keine Turnierliste");
         pruefe(h2 != null && !h2.containsKey("ttrGeschaetzt") && !h2.containsKey("appSpiele") && !h2.containsKey("lizenz") && !h2.containsKey("ttlive"), "Pool: ungültige Zusatzfelder verworfen");
         rufe(z, "POST", "pool.loeschen", Json.obj("ids", liste("p2", "h1", "h2")), konto);
         a = rufe(z, "GET", "pool", null, konto);

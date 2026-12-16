@@ -2090,6 +2090,40 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         }
     }
 
+    private static final java.util.regex.Pattern P_ABGLEICH_STAND = java.util.regex.Pattern.compile("^(aktuell|[0-9]{8})$");
+    private static final java.util.regex.Pattern P_ABGLEICH_TAG = java.util.regex.Pattern.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
+
+    /** Ab 0.38: Prüfvermerk in übernommenen Daten bereinigen (ältere Server-Daten können Zusatzfelder enthalten). */
+    static Object datenBereinigt(String art, Object daten) {
+        Map<String, Object> d = Json.alsObjekt(daten);
+        if (d == null || !("spieler.angelegt".equals(art) || "spieler.geaendert".equals(art)) || !d.containsKey("abgleich") || d.get("abgleich") == null) return daten;
+        Map<String, Object> neu = new LinkedHashMap<>(d);
+        Map<String, Object> sauber = abgleichBereinigen(d.get("abgleich"));
+        if (sauber == null) neu.remove("abgleich");
+        else neu.put("abgleich", sauber);
+        return neu;
+    }
+
+    /** Ab 0.38: Prüfvermerk auf die erlaubten Felder beschränken; null = ungültig (Feld wird verworfen). */
+    static Map<String, Object> abgleichBereinigen(Object o) {
+        Map<String, Object> a = Json.alsObjekt(o);
+        if (a == null) return null;
+        String quelle = Json.alsText(a.get("quelle"));
+        String stand = Json.alsText(a.get("stand"));
+        String am = Json.alsText(a.get("am"));
+        if (!"livepz".equals(quelle) && !"qttr".equals(quelle)) return null;
+        if (stand == null || !P_ABGLEICH_STAND.matcher(stand).matches()) return null;
+        if (am == null || !P_ABGLEICH_TAG.matcher(am).matches()) return null;
+        if (!a.containsKey("wert")) return null;
+        Object w = a.get("wert");
+        Long wert = null;
+        if (w != null) {
+            wert = Json.alsGanzzahl(w);
+            if (wert == null || wert < 0 || wert > 4000) return null;
+        }
+        return Json.obj("quelle", quelle, "stand", stand, "am", am, "wert", wert);
+    }
+
     /** Prüft ein Ereignis wie der PHP-Server; liefert {id, art, daten, zeit, geraet}. */
     static Map<String, Object> ereignisPruefen(Object o) {
         Map<String, Object> e = Json.alsObjekt(o);
@@ -2104,6 +2138,16 @@ public final class Zentrale implements HttpServer.Bearbeiter {
         if (zeit == null || zeit.length() > 40 || !P_ZEIT.matcher(zeit).matches()) throw new ApiFehler("ungueltig", "Ereignis-Zeit ungültig.");
         if (geraet == null || !P_GERAET.matcher(geraet).matches()) throw new ApiFehler("ungueltig", "Geräte-ID ungültig.");
         if (daten == null) throw new ApiFehler("ungueltig", "Ereignis-Daten müssen ein Objekt sein.");
+        if (("spieler.angelegt".equals(art) || "spieler.geaendert".equals(art)) && daten.containsKey("abgleich")) {
+            // ab 0.38: Prüfvermerk nur mit festen Feldern speichern (wie der PHP-Server)
+            daten = new java.util.LinkedHashMap<>(daten);
+            Object ab = daten.get("abgleich");
+            if (ab != null) {
+                Map<String, Object> sauber = abgleichBereinigen(ab);
+                if (sauber == null) daten.remove("abgleich");
+                else daten.put("abgleich", sauber);
+            }
+        }
         if (Json.schreiben(daten).getBytes(StandardCharsets.UTF_8).length > MAX_DATEN_BYTES) {
             throw new ApiFehler("ungueltig", "Ereignis-Daten sind zu groß.");
         }
@@ -3151,7 +3195,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", eid);
                 m.put("art", e.get("art"));
-                m.put("daten", e.get("daten"));
+                m.put("daten", datenBereinigt(Json.alsText(e.get("art")), e.get("daten")));
                 m.put("zeit", e.get("zeit"));
                 m.put("geraet", e.get("geraet"));
                 m.put("seq", ++seq);

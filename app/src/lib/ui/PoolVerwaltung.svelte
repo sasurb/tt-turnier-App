@@ -104,7 +104,7 @@
   </div>
   <p class="leise">{T.pool.importText}</p>
   {#if neu}
-    <SpielerForm angaben={[...ALLE_ANGABEN]} vereine={pool.liste.map((x) => x.verein)} andere={pool.liste} knopf={T.tspieler.hinzufuegen} speichern={anlegen} abbrechen={() => (neu = false)} />
+    <SpielerForm mitSpielerNr angaben={[...ALLE_ANGABEN]} vereine={pool.liste.map((x) => x.verein)} andere={pool.liste} knopf={T.tspieler.hinzufuegen} speichern={anlegen} abbrechen={() => (neu = false)} />
   {/if}
 </section>
 
@@ -118,7 +118,7 @@
       {#each treffer as p (p.id)}
         <li>
           {#if bearbeite === p.id}
-            <SpielerForm angaben={[...ALLE_ANGABEN]} vereine={pool.liste.map((x) => x.verein)} andere={pool.liste.filter((x) => x !== p)} start={p} knopf={T.tspieler.speichern} speichern={(d) => aendern(p, d)} abbrechen={() => (bearbeite = null)} />
+            <SpielerForm mitSpielerNr angaben={[...ALLE_ANGABEN]} vereine={pool.liste.map((x) => x.verein)} andere={pool.liste.filter((x) => x !== p)} start={p} knopf={T.tspieler.speichern} speichern={(d) => aendern(p, d)} abbrechen={() => (bearbeite = null)} />
           {:else}
             <div class="zeile">
               <span class="wachsen">
@@ -127,7 +127,7 @@
                   {p.verein}{p.ttr ? (p.ttrGeschaetzt ? ` · ${T.einstufung.stufe(p.ttr, hobbyStufe(p.ttr)?.id ?? null)}` : ` · TTR ${p.ttr}`) : ''}{p.klasse ? ` · ${p.klasse}` : ''}{p.geschlecht ? ` · ${T.tspieler.geschlechter[p.geschlecht]}` : ''}{p.jahrgang ? ` · ${p.jahrgang}` : ''}
                 </span>
               </span>
-              {#if p.ttlive}<a class="knopf zweit klein" href={livePzSpielerLink(p.ttlive)} target="_blank" rel="noopener" aria-label="{T.livepz.verlauf}: {p.vorname} {p.nachname}">{T.livepz.verlauf} ↗</a>{/if}
+              {#if p.ttlive && livePzSpielerLink(p.ttlive)}<a class="knopf zweit klein" href={livePzSpielerLink(p.ttlive)} target="_blank" rel="noopener" aria-label="{T.livepz.verlauf}: {p.vorname} {p.nachname}">{T.livepz.verlauf} ↗</a>{/if}
               <button class="zweit klein" onclick={() => (bearbeite = p.id)}>{T.tspieler.bearbeiten}</button>
               <button class="gefahr klein" aria-label="{T.pool.loeschen}: {p.vorname} {p.nachname}" onclick={() => loeschen(p)}>✕</button>
             </div>

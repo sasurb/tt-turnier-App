@@ -2316,6 +2316,34 @@ final class Api
             . "des Turniers und gib die Leitungskennungen unter „Zugänge“ neu aus:\n" . $this->appUrl() . '#/t/' . $t['id']);
     }
 
+    /**
+     * Ab 0.38: Prüfvermerk der Spielstärke (Feld „abgleich“) auf die erlaubten Felder beschränken.
+     * null bleibt null (Vermerk entfernen); ungültig → false (Feld wird verworfen).
+     */
+    public static function abgleichBereinigen(mixed $a): \stdClass|null|false
+    {
+        if ($a === null) {
+            return null;
+        }
+        if ($a instanceof \stdClass) {
+            $a = get_object_vars($a);
+        }
+        if (!is_array($a)) {
+            return false;
+        }
+        $quelle = $a['quelle'] ?? null;
+        $stand = $a['stand'] ?? null;
+        $am = $a['am'] ?? null;
+        $wert = array_key_exists('wert', $a) ? $a['wert'] : false;
+        if (!in_array($quelle, ['livepz', 'qttr'], true)
+            || !is_string($stand) || !preg_match('/^(aktuell|\d{8})$/D', $stand)
+            || !is_string($am) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $am)
+            || !($wert === null || (is_int($wert) && $wert >= 0 && $wert <= 4000))) {
+            return false;
+        }
+        return (object)['quelle' => $quelle, 'stand' => $stand, 'am' => $am, 'wert' => $wert];
+    }
+
     /** @param list<string>|null $aufgaben Helfer: Aufgaben der Kennung (im Autor gespeichert) */
     private function einEreignis(string $turnierId, mixed $e, string $rolle, string $name, ?string $bezug = null, bool $helfer = false, ?array $aufgaben = null, ?string $startdatum = null): int
     {
@@ -2347,6 +2375,15 @@ final class Api
         }
         if (!$daten instanceof \stdClass) {
             throw new ApiFehler('ungueltig', 'Ereignis-Daten müssen ein Objekt sein.');
+        }
+        if (($art === 'spieler.angelegt' || $art === 'spieler.geaendert') && property_exists($daten, 'abgleich')) {
+            // ab 0.38: Prüfvermerk nur mit festen Feldern speichern (keine Spieler-Nummern o. Ä. aus alten Fassungen)
+            $ab = self::abgleichBereinigen($daten->abgleich);
+            if ($ab === false) {
+                unset($daten->abgleich);
+            } else {
+                $daten->abgleich = $ab;
+            }
         }
         $json = json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($json === false || strlen($json) > self::MAX_DATEN_BYTES) {
