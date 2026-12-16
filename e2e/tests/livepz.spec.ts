@@ -215,15 +215,15 @@ test('Spielerpool: Spieler-Nr. auf TischtennisLive von Hand, kein Werkzeug für 
   await nr.fill('12ab');
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('Spieler-Nr.: bitte nur Ziffern eingeben.');
-  await nr.fill('22496');
+  await nr.fill('12345');
   await layoutPruefen(page, page.locator('form.spielerform'));
   await bild(page, '98-pool-spielernr', page.locator('form.spielerform'));
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   const zeile = page.getByTestId('pool-liste').locator('li').filter({ hasText: `Lena ${nachname}` });
-  await expect(zeile.getByRole('link', { name: /^LivePZ-Verlauf/ })).toHaveAttribute('href', /L2P=22496/);
+  await expect(zeile.getByRole('link', { name: /^LivePZ-Verlauf/ })).toHaveAttribute('href', /L2P=12345/);
   // Nummer wieder entfernen
   await zeile.getByRole('button', { name: 'Bearbeiten' }).click();
-  await expect(page.getByTestId('pool-ttlive')).toHaveValue('22496');
+  await expect(page.getByTestId('pool-ttlive')).toHaveValue('12345');
   await page.getByTestId('pool-ttlive').fill('');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(zeile.getByRole('link', { name: /^LivePZ-Verlauf/ })).toHaveCount(0);

@@ -34,8 +34,8 @@ describe('Handeingabe', () => {
     expect(wertLesen('[1543]')).toBeUndefined();
     expect(wertLesen('15a')).toBeUndefined();
     expect(wertLesen('')).toBeUndefined();
-    expect(spielerNrLesen('22496')).toBe(22496);
-    expect(spielerNrLesen('https://ttvsh.tischtennislive.de/default.aspx?L1=Public&L2=Kontakt&L2P=71902&Page1=Bilanz')).toBe(71902);
+    expect(spielerNrLesen('12345')).toBe(12345);
+    expect(spielerNrLesen('https://ttvsh.tischtennislive.de/default.aspx?L1=Public&L2=Kontakt&L2P=54321&Page1=Bilanz')).toBe(54321);
     expect(spielerNrLesen('0')).toBeNull();
     expect(spielerNrLesen('<script>')).toBeNull();
     expect(vereinsNrLesen('368')).toBe(368);
@@ -43,7 +43,10 @@ describe('Handeingabe', () => {
     expect(vereinsNrLesen('abc')).toBeNull();
   });
   it('baut Formular der Vereins-Rangliste und den Verlaufslink aus eingetragenen Nummern', () => {
-    expect(livePzSpielerLink(71902)).toBe('https://ttvsh.tischtennislive.de/default.aspx?L1=Public&L2=Kontakt&L2P=71902&Page1=Bilanz&SA=96&Page=EntwicklungTTR');
+    expect(livePzSpielerLink(54321)).toBe('https://ttvsh.tischtennislive.de/default.aspx?L1=Public&L2=Kontakt&L2P=54321&Page1=Bilanz&SA=96&Page=EntwicklungTTR');
+    expect(livePzSpielerLink(0)).toBeNull();
+    expect(livePzSpielerLink(1.5)).toBeNull();
+    expect(livePzSpielerLink(Number('1e12'))).toBeNull();
     expect(livePzFormular(368, 'aktuell')).toEqual({
       action: 'https://ttvsh.tischtennislive.de/default.aspx?L1=Ergebnisse&L2=LivePZ&Action=Filter',
       felder: { Typ: '1', Verein: '368', Geschlecht: '0', Alter: '0', Datum: '0', SpielBer: '1' },
@@ -114,7 +117,7 @@ describe('Turnier: Einstellung, Übernahme, Hinweis vor der Auslosung', () => {
     const b = turnier();
     const k = () => b.z.konkurrenzen.k!;
     expect(ungeprueftIn(b.z, k())).toBe(2);
-    b.e(ART.spielerGeaendert, { id: 'a', ttr: 1543, abgleich: { quelle: 'livepz', stand: 'aktuell', am: '2026-11-30', wert: 1543, nr: 22496 } });
+    b.e(ART.spielerGeaendert, { id: 'a', ttr: 1543, abgleich: { quelle: 'livepz', stand: 'aktuell', am: '2026-11-30', wert: 1543, nr: 12345 } });
     expect(b.z.spieler.a!.ttr).toBe(1543);
     expect(b.z.spieler.a!.abgleich).toEqual({ quelle: 'livepz', stand: 'aktuell', am: '2026-11-30', wert: 1543 });
     expect(ungeprueftIn(b.z, k())).toBe(1);

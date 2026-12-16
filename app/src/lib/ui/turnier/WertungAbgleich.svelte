@@ -43,7 +43,7 @@
     try {
       const v = JSON.parse(gptLocalStorage.getItem(NR_SCHLUESSEL) ?? '{}') as unknown;
       if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
-      const aus: Record<string, number> = {};
+      const aus: Record<string, number> = Object.create(null) as Record<string, number>;
       for (const [k, n] of Object.entries(v)) if (typeof n === 'number' && Number.isInteger(n) && n > 0 && n < 1e6) aus[k] = n;
       return aus;
     } catch {
@@ -53,7 +53,7 @@
   let vereinsNummern = $state<Record<string, number>>(nummernLesen());
   function vereinsNrSetzen(schluessel: string, text: string) {
     const nr = vereinsNrLesen(text);
-    const neu = { ...vereinsNummern };
+    const neu: Record<string, number> = Object.assign(Object.create(null) as Record<string, number>, vereinsNummern);
     if (nr) neu[schluessel] = nr;
     else delete neu[schluessel];
     vereinsNummern = neu;
@@ -69,7 +69,7 @@
    * Android meldet POST-Navigationen nicht an shouldOverrideUrlLoading. Dort gibt es nur einen Link (externer Browser);
    * die CSP der Zentrale bleibt bei form-action 'self'.
    */
-  const amNativ = nativ() !== null || istZentrale();
+  const amNativ = $derived(nativ() !== null || istZentrale());
   function vereinslisteOeffnen(nr: number) {
     const { action, felder } = livePzFormular(nr, W.stand);
     const f = document.createElement('form');
@@ -153,7 +153,8 @@
 
   const poolNachId = $derived(new Map(pool.liste.map((p) => [p.id, p])));
   function spielerNr(s: TurnierSpieler): number | null {
-    return poolNachId.get(s.pool ?? '')?.ttlive ?? null;
+    const nr = poolNachId.get(s.pool ?? '')?.ttlive;
+    return typeof nr === 'number' && Number.isInteger(nr) && nr > 0 && nr < 1e9 ? nr : null;
   }
 
   let laeuft = $state(false);
@@ -270,7 +271,7 @@
 
         {#if aktiverVerein}
           {@const g = aktiverVerein}
-          {@const vnr = vereinsNummern[g.schluessel]}
+          {@const vnr = Object.hasOwn(vereinsNummern, g.schluessel) ? vereinsNummern[g.schluessel] : undefined}
           <div class="verein" data-testid="abgleich-verein">
             <div class="verein-wahl">
               <div class="label-zeile"><label for="vg-{turnierId}">{T.livepz.vereinAnzeigen}</label></div>

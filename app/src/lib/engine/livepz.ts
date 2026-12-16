@@ -91,7 +91,8 @@ export function livePzFormular(vereinNr: number, stand: string): { action: strin
 }
 
 /** Fester Link zum LivePZ-Verlauf einer Person */
-export function livePzSpielerLink(nr: number): string {
+export function livePzSpielerLink(nr: number): string | null {
+  if (!Number.isInteger(nr) || nr <= 0 || nr >= 1e9) return null;
   return `${TTLIVE_BASIS}/default.aspx?L1=Public&L2=Kontakt&L2P=${nr}&Page1=Bilanz&SA=96&Page=EntwicklungTTR`;
 }
 
