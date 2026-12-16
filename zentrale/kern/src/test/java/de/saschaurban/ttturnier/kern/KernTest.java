@@ -513,6 +513,11 @@ public final class KernTest {
             && Zentrale.abgleichBereinigen(Json.obj("quelle", "qttr", "stand", "20260811", "am", "2026-12-16", "wert", 5000L)) == null
             && Json.obj("quelle", "livepz", "stand", "aktuell", "am", "2026-12-16", "wert", null).equals(Zentrale.abgleichBereinigen(Json.obj("quelle", "livepz", "stand", "aktuell", "am", "2026-12-16", "wert", null, "nr", 5L, "stern", true))),
             "Prüfvermerk nur mit festen Feldern (ab 0.38)");
+        pruefe(Json.obj("id", "a", "abgleich", Json.obj("quelle", "qttr", "stand", "aktuell", "am", "2026-12-16", "wert", 1L)).equals(
+                Zentrale.datenBereinigt("spieler.geaendert", Json.obj("id", "a", "abgleich", Json.obj("quelle", "qttr", "stand", "aktuell", "am", "2026-12-16", "wert", 1L, "nr", 7L))))
+            && Json.obj("id", "b").equals(Zentrale.datenBereinigt("spieler.angelegt", Json.obj("id", "b", "abgleich", "kaputt")))
+            && Json.obj("abgleich", Json.obj("nr", 1L)).equals(Zentrale.datenBereinigt("turnier.daten", Json.obj("abgleich", Json.obj("nr", 1L)))),
+            "Übernahme online→Zentrale: Prüfvermerk bereinigt (ab 0.38)");
         rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("d-0000005", "turnier.daten", Json.obj("namen", "voll")))), leitB, q("turnier", tid), false);
         pruefe("zuschauer".equals(rufe(z, "GET", "events", null, null, q("turnier", tid, "ab", "0"), false).t("sicht")) && "É.".equals(Zentrale.kurzname(" élise")), "Kurzform zurückgenommen");
         rufe(z, "POST", "events", Json.obj("ereignisse", liste(ev("d-0000006", "turnier.abgeschlossen", Json.obj()))), leitB, q("turnier", tid), false);

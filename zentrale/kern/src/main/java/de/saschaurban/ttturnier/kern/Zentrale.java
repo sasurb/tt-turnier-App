@@ -2093,6 +2093,17 @@ public final class Zentrale implements HttpServer.Bearbeiter {
     private static final java.util.regex.Pattern P_ABGLEICH_STAND = java.util.regex.Pattern.compile("^(aktuell|[0-9]{8})$");
     private static final java.util.regex.Pattern P_ABGLEICH_TAG = java.util.regex.Pattern.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
 
+    /** Ab 0.38: Prüfvermerk in übernommenen Daten bereinigen (ältere Server-Daten können Zusatzfelder enthalten). */
+    static Object datenBereinigt(String art, Object daten) {
+        Map<String, Object> d = Json.alsObjekt(daten);
+        if (d == null || !("spieler.angelegt".equals(art) || "spieler.geaendert".equals(art)) || !d.containsKey("abgleich") || d.get("abgleich") == null) return daten;
+        Map<String, Object> neu = new LinkedHashMap<>(d);
+        Map<String, Object> sauber = abgleichBereinigen(d.get("abgleich"));
+        if (sauber == null) neu.remove("abgleich");
+        else neu.put("abgleich", sauber);
+        return neu;
+    }
+
     /** Ab 0.38: Prüfvermerk auf die erlaubten Felder beschränken; null = ungültig (Feld wird verworfen). */
     static Map<String, Object> abgleichBereinigen(Object o) {
         Map<String, Object> a = Json.alsObjekt(o);
@@ -3184,7 +3195,7 @@ public final class Zentrale implements HttpServer.Bearbeiter {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", eid);
                 m.put("art", e.get("art"));
-                m.put("daten", e.get("daten"));
+                m.put("daten", datenBereinigt(Json.alsText(e.get("art")), e.get("daten")));
                 m.put("zeit", e.get("zeit"));
                 m.put("geraet", e.get("geraet"));
                 m.put("seq", ++seq);

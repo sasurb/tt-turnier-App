@@ -12,7 +12,7 @@ use PDO;
  */
 final class Datenbank
 {
-    public const SCHEMA_VERSION = 15;
+    public const SCHEMA_VERSION = 16;
 
     public readonly PDO $pdo;
     public readonly string $treiber;
@@ -284,6 +284,35 @@ final class Datenbank
                 }
             }
             $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['15', 'schema']);
+        }
+        if ($version < 16) {
+            // Ab 0.38 (16.12.2026): Prüfvermerke der Spielstärke nur noch mit Quelle, Stand, Prüftag und Wert –
+            // gespeicherte Spieler-Nummern und Kennzeichen aus dem früheren Einfügen von Ranglisten entfernen
+            $this->pruefvermerkeBereinigen();
+            $this->pdo->prepare('UPDATE gpt_meta SET wert = ? WHERE schluessel = ?')->execute(['16', 'schema']);
+        }
+    }
+
+    private function pruefvermerkeBereinigen(): void
+    {
+        $lesen = $this->pdo->prepare("SELECT turnier_id, event_id, daten FROM gpt_ereignisse WHERE art IN ('spieler.angelegt', 'spieler.geaendert') AND daten LIKE ?");
+        $lesen->execute(['%"abgleich"%']);
+        $schreiben = $this->pdo->prepare('UPDATE gpt_ereignisse SET daten = ? WHERE turnier_id = ? AND event_id = ?');
+        foreach ($lesen->fetchAll(\PDO::FETCH_ASSOC) as $z) {
+            $d = json_decode((string)$z['daten']);
+            if (!$d instanceof \stdClass || !property_exists($d, 'abgleich')) {
+                continue;
+            }
+            $ab = Api::abgleichBereinigen($d->abgleich);
+            if ($ab === false) {
+                unset($d->abgleich);
+            } else {
+                $d->abgleich = $ab;
+            }
+            $neu = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if ($neu !== false && $neu !== $z['daten']) {
+                $schreiben->execute([$neu, $z['turnier_id'], $z['event_id']]);
+            }
         }
     }
 

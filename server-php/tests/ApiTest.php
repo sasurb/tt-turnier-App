@@ -3503,6 +3503,18 @@ if (getenv('TT_TEST_DSN') === 'mysql:host=127.0.0.1;port=3306;dbname=tt_test;cha
 
 // ab 0.38: Prüfvermerk nur mit festen Feldern
 pruefe(Api::abgleichBereinigen(null) === null, 'abgleich null bleibt null');
+$mig = Datenbank::verbinden(['dsn' => 'sqlite::memory:']);
+$mig->migrieren();
+$einfuegen = 'INSERT INTO gpt_ereignisse (turnier_id, event_id, art, daten, zeit, geraet, autor_rolle, autor_name, empfangen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+$mig->ausfuehren($einfuegen, ['MIG1', 'm-0000001', 'spieler.geaendert', '{"id":"a","ttr":1500,"abgleich":{"quelle":"livepz","stand":"aktuell","am":"2026-11-30","wert":1500,"nr":12345,"stern":true}}', '2026-11-30T10:00:00Z', 'geraet-1', 'leitung', 'L', 1]);
+$mig->ausfuehren($einfuegen, ['MIG1', 'm-0000002', 'spieler.geaendert', '{"id":"b","abgleich":{"quelle":"x"}}', '2026-11-30T10:00:00Z', 'geraet-1', 'leitung', 'L', 1]);
+$mig->ausfuehren($einfuegen, ['MIG1', 'm-0000003', 'turnier.daten', '{"abgleich":{"nr":1}}', '2026-11-30T10:00:00Z', 'geraet-1', 'leitung', 'L', 1]);
+$mig->ausfuehren("UPDATE gpt_meta SET wert = '15' WHERE schluessel = 'schema'");
+$mig->migrieren();
+$m = array_column($mig->alle("SELECT event_id, daten FROM gpt_ereignisse WHERE turnier_id = 'MIG1'"), 'daten', 'event_id');
+pruefe($m['m-0000001'] === '{"id":"a","ttr":1500,"abgleich":{"quelle":"livepz","stand":"aktuell","am":"2026-11-30","wert":1500}}'
+    && $m['m-0000002'] === '{"id":"b"}' && $m['m-0000003'] === '{"abgleich":{"nr":1}}'
+    && (int)$mig->eine("SELECT wert FROM gpt_meta WHERE schluessel = 'schema'")['wert'] === 16, 'Schema 16: gespeicherte Prüfvermerke ohne Spieler-Nummer und Kennzeichen');
 pruefe(Api::abgleichBereinigen(['quelle' => 'x', 'stand' => 'aktuell', 'am' => '2026-12-16', 'wert' => 1]) === false, 'abgleich: falsche Quelle verworfen');
 pruefe(Api::abgleichBereinigen(['quelle' => 'qttr', 'stand' => 'aktuell', 'am' => '2026-12-16']) === false, 'abgleich: ohne Wert verworfen');
 pruefe(Api::abgleichBereinigen(['quelle' => 'qttr', 'stand' => '20260811', 'am' => '2026-12-16', 'wert' => 5000]) === false, 'abgleich: Wert über 4000 verworfen');
