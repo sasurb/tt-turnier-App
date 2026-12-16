@@ -109,14 +109,14 @@ export interface SpielerDaten {
   /** ID im Spielerpool des Kontos bzw. Geräts (zum Wiederfinden) */
   pool?: string | null;
   /**
-   * Vorbereitung click-TT (ab 0.12, noch ohne Oberfläche): Spieler-ID bzw. Lizenznummer aus click-TT für
-   * Import und Ergebnismeldung (docs/erweiterungen.md). Wie Jahrgang nur in der vollen Sicht.
+   * Reserviert (ab 0.12, ohne Oberfläche): Lizenznummer, falls ein Verband künftig eine erlaubte Schnittstelle
+   * anbietet (docs/erweiterungen.md). Wie Jahrgang nur in der vollen Sicht.
    */
   lizenz?: string | null;
   /** Begleitperson (ab 0.18): z. B. Mannschaftsleitung, die nicht selbst spielt – keine Meldung, kein Startgeld */
   begleitung?: boolean;
   /**
-   * Ab 0.22: geprüfter Wert (LivePZ bzw. Q-TTR) mit Quelle, Stand, Prüftag, Kennzeichen und TTLive-Spieler-Nummer.
+   * Ab 0.22: von Hand geprüfter Wert (LivePZ bzw. Q-TTR) mit Quelle, Stand und Prüftag.
    * Nur in der vollen Sicht (Server filtern es für alle anderen). null = Vermerk entfernt.
    */
   abgleich?: WertungsAbgleich | null;

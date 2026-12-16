@@ -8,6 +8,7 @@
   import Einstufung from '../Einstufung.svelte';
   import Hilfe from '../Hilfe.svelte';
   import { namensKonflikt, type NamensAngabe } from '../../engine/namen';
+  import { spielerNrLesen } from '../../engine/livepz';
 
   let {
     angaben,
@@ -19,7 +20,10 @@
     speichern,
     abbrechen,
     andere = [],
+    mitSpielerNr = false,
   }: {
+    /** Ab 0.38 (Spielerpool): Feld „Spieler-Nr. auf TischtennisLive“, von der Turnierleitung von Hand eingetragen */
+    mitSpielerNr?: boolean;
     /** Ab 0.24: übrige Spieler (Turnier bzw. Pool) für die Prüfung auf gleiche Namen im selben Verein */
     andere?: NamensAngabe[];
     angaben: Angabe[];
@@ -48,6 +52,7 @@
       geschlecht: (start.geschlecht ?? '') as Geschlecht | '',
       jahrgang: start.jahrgang != null ? String(start.jahrgang) : '',
       begleitung: !!start.begleitung,
+      ttlive: (start as { ttlive?: number | null }).ttlive != null ? String((start as { ttlive?: number | null }).ttlive) : '',
     };
   }
   let d = $state(leer());
@@ -93,6 +98,11 @@
     if (angaben.includes('geschlecht')) daten.geschlecht = d.geschlecht || null;
     if (angaben.includes('jahrgang')) daten.jahrgang = Number.isFinite(jg) ? jg : null;
     if (d.begleitung || start.begleitung) daten.begleitung = d.begleitung;
+    if (mitSpielerNr) {
+      const nr = d.ttlive.trim() ? spielerNrLesen(d.ttlive) : null;
+      if (d.ttlive.trim() && nr === null) { fehler = T.livepz.spielerNrUngueltig; return; }
+      (daten as SpielerDaten & { ttlive?: number | null }).ttlive = nr;
+    }
     const vorgabe = daten.verein ? vereinsVorgabeLesen({ ...vereinswahl, verein: daten.verein }) : null;
     if (daten.verein && !vorgabe) { fehler = 'Vereinskürzel: 1 bis 5 Buchstaben oder Ziffern eingeben.'; return; }
     if (vorgabe && turnierVorgaben.some(v => vereinSchluessel(v.verein) !== vereinSchluessel(vorgabe.verein) && v.kurz === vorgabe.kurz)) {
@@ -170,6 +180,12 @@
     {#if angaben.includes('jahrgang')}
       <div><label for="jg-{id}">{T.tspieler.jahrgang}</label><input id="jg-{id}" bind:value={d.jahrgang} inputmode="numeric" maxlength="4" /></div>
     {/if}
+    {#if mitSpielerNr && angaben.includes('ttr')}
+      <div class="ganz">
+        <div class="label-hilfe"><label for="tl-{id}">{T.livepz.spielerNr}</label><Hilfe text={T.livepz.spielerNrHilfe} /></div>
+        <input id="tl-{id}" class="nr-feld" bind:value={d.ttlive} inputmode="numeric" maxlength="200" autocomplete="off" data-testid="pool-ttlive" />
+      </div>
+    {/if}
   </div>
   <datalist id="klassen-vorschlag">
     {#each klassen.liste.length ? klassen.liste : ['Anfänger', 'Fortgeschritten', 'A', 'B', 'C'] as k (k)}<option value={k}></option>{/each}
@@ -204,5 +220,7 @@
   .reihe { margin-top: 12px; }
   .ttr-zusatz { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
   .vereinsmuster { display: inline-block; color: white; border-radius: .25rem; padding: .2rem .5rem; margin-bottom: .35rem; }
+  .label-hilfe { display: flex; align-items: center; gap: 4px; }
+  .nr-feld { max-width: 12rem; }
   .stufe { display: block; font-size: 0.9rem; margin-top: -6px; }
 </style>

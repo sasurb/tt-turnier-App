@@ -71,7 +71,7 @@ app/          Svelte + TypeScript (Vite): Oberfläche und Turnier-Engine
                     (ohne Oberfläche, mit Vitest getestet: turnierlogik.test.ts)
   src/lib/ui/       Seiten und Bausteine
   src/lib/texte.ts  alle Texte der Oberfläche
-  src/lib/daten/    TTVSH-Vereinsliste (ttvsh-vereine.json, jährlich aktualisieren: docs/vereinsliste.md)
+  src/lib/daten/    Vereinsnamen TTVSH als Vorschläge (ttvsh-vereine.json, von Hand gepflegt)
 server-php/   schlanker Ereignis-Server (PHP 8.1+, PDO MySQL/SQLite)
 zentrale/     Android-Zentrale
   kern/             derselbe Server in reinem Java (ohne Bibliotheken), mit JDK getestet: ./pruefen.sh

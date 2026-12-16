@@ -1,4 +1,4 @@
-/** Spielerpool als CSV (Import aus Excel/click-TT, Export) – ohne App-Zustand, damit testbar */
+/** Spielerpool als CSV (Import z. B. aus Excel, Export) – ohne App-Zustand, damit testbar */
 import type { PoolSpieler } from '@shared/protokoll';
 import { kurzId } from './engine/ids';
 import { csvFeld } from './export';
@@ -57,7 +57,7 @@ function geschlechtLesen(t: string): PoolSpieler['geschlecht'] {
 }
 
 /**
- * Liest eine Tabelle (CSV aus Excel/click-TT, Trenner ; , oder Tab).
+ * Liest eine Tabelle (CSV z. B. aus Excel, Trenner ; , oder Tab).
  * Mit Kopfzeile werden die Spalten am Namen erkannt, sonst: Vorname; Nachname; Verein; TTR.
  */
 /** Zeilen trennen – Zeilenumbrüche innerhalb von Anführungszeichen gehören zum Feld */

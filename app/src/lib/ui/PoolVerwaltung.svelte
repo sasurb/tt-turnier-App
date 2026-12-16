@@ -104,7 +104,7 @@
   </div>
   <p class="leise">{T.pool.importText}</p>
   {#if neu}
-    <SpielerForm angaben={[...ALLE_ANGABEN]} vereine={pool.liste.map((x) => x.verein)} andere={pool.liste} knopf={T.tspieler.hinzufuegen} speichern={anlegen} abbrechen={() => (neu = false)} />
+    <SpielerForm mitSpielerNr angaben={[...ALLE_ANGABEN]} vereine={pool.liste.map((x) => x.verein)} andere={pool.liste} knopf={T.tspieler.hinzufuegen} speichern={anlegen} abbrechen={() => (neu = false)} />
   {/if}
 </section>
 
@@ -118,7 +118,7 @@
       {#each treffer as p (p.id)}
         <li>
           {#if bearbeite === p.id}
-            <SpielerForm angaben={[...ALLE_ANGABEN]} vereine={pool.liste.map((x) => x.verein)} andere={pool.liste.filter((x) => x !== p)} start={p} knopf={T.tspieler.speichern} speichern={(d) => aendern(p, d)} abbrechen={() => (bearbeite = null)} />
+            <SpielerForm mitSpielerNr angaben={[...ALLE_ANGABEN]} vereine={pool.liste.map((x) => x.verein)} andere={pool.liste.filter((x) => x !== p)} start={p} knopf={T.tspieler.speichern} speichern={(d) => aendern(p, d)} abbrechen={() => (bearbeite = null)} />
           {:else}
             <div class="zeile">
               <span class="wachsen">
